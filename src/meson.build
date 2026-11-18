@@ -214,6 +214,26 @@ install_data(
   install_dir: moduledir / 'api',
 )
 
+# A test that constructs BabbleApplication registers the real application
+# id, which is unique per session bus. Run side by side on one bus (meson
+# test -jN), the second one becomes a remote instance and crashes. Such a
+# test runs under its own private bus instead: `dbus-run-session -- python3
+# test-X.py`. own_bus is the executable, own_bus_args the leading
+# arguments and own_bus_parallel whether it may run beside other tests.
+# Without dbus-run-session the test still runs with the plain interpreter,
+# but is_parallel is false, so Meson runs it alone even under -jN.
+# `own bus wrapper` (test-own-bus.py) fails if such a test is not wrapped.
+dbus_run_session = find_program('dbus-run-session', required: false)
+if dbus_run_session.found()
+  own_bus = dbus_run_session
+  own_bus_args = ['--', python.full_path()]
+  own_bus_parallel = true
+else
+  own_bus = python
+  own_bus_args = []
+  own_bus_parallel = false
+endif
+
 # One environment for every test. GTK_A11Y=none is what stops a missing
 # AT-SPI registry from aborting the tests that run under
 # G_DEBUG=fatal-criticals; NO_AT_BRIDGE alone does not. no-portals keeps
@@ -321,8 +341,9 @@ test('reading position', python,
   timeout: 60,
 )
 
-test('navigation window', python,
-  args: [files('test-navigation-window.py')],
+test('navigation window', own_bus,
+  args: own_bus_args + [files('test-navigation-window.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 60,
 )
@@ -332,8 +353,9 @@ test('stream dispatch', python,
   env: fatal_test_env,
   timeout: 60,
 )
-test('keyring errors', python,
-  args: [files('test-keyring-errors.py')],
+test('keyring errors', own_bus,
+  args: own_bus_args + [files('test-keyring-errors.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 60,
 )
@@ -420,8 +442,9 @@ test('oauth callback', python,
   env: fatal_test_env,
   timeout: 120,
 )
-test('oauth callback app', python,
-  args: [files('test-oauth-callback-app.py')],
+test('oauth callback app', own_bus,
+  args: own_bus_args + [files('test-oauth-callback-app.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 120,
 )
@@ -717,6 +740,11 @@ test('documentation', python,
   timeout: 60,
 )
 # Needs no display: it reads the test scripts' source only.
+test('own bus wrapper', python,
+  args: [files('test-own-bus.py')],
+  env: test_env,
+  timeout: 60,
+)
 test('settings isolation', python,
   args: [files('test-settings-isolation.py')],
   env: test_env,
@@ -811,8 +839,9 @@ test('plugin links', python,
 )
 # A plugin's entries in the main menu of a real window, and
 # Context.compose opening the real composer.
-test('plugin menu', python,
-  args: [files('test-pluginmenu.py')],
+test('plugin menu', own_bus,
+  args: own_bus_args + [files('test-pluginmenu.py')],
+  is_parallel: own_bus_parallel,
   env: plugin_web_env,
   timeout: 120,
 )
@@ -954,8 +983,9 @@ test('catchup grid', python,
 # (a CSS parse error is otherwise invisible headlessly), the UI strings
 # (a button labelled "Done" is otherwise a review finding), and the
 # schedule picker's spin rows.
-test('app lifecycle', python,
-  args: [files('test-lifecycle.py')],
+test('app lifecycle', own_bus,
+  args: own_bus_args + [files('test-lifecycle.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 120,
 )
@@ -1015,8 +1045,9 @@ a11y_test_env.set('LANG', 'C')
 a11y_test_env.set('LC_ALL', 'C')
 a11y_test_env.set('GSK_RENDERER', 'cairo')
 a11y_test_env.set('G_DEBUG', 'fatal-criticals')
-test('a11y readback', python,
-  args: [files('test-a11y.py')],
+test('a11y readback', own_bus,
+  args: own_bus_args + [files('test-a11y.py')],
+  is_parallel: own_bus_parallel,
   env: a11y_test_env,
   timeout: 60,
 )
@@ -1049,16 +1080,18 @@ test('state stack', python,
 
 # The behaviour both dialog bases promise, pinned before they are merged
 # so the merge can be checked against it.
-test('dialog bases', python,
-  args: [files('test-dialog-bases.py')],
+test('dialog bases', own_bus,
+  args: own_bus_args + [files('test-dialog-bases.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 60,
 )
 
 # Behaviour of the migrated dialogs, written against what each exposed
 # before the migration so it runs unchanged on both sides of it.
-test('dialog behaviour', python,
-  args: [files('test-dialog-behaviour.py')],
+test('dialog behaviour', own_bus,
+  args: own_bus_args + [files('test-dialog-behaviour.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 60,
 )
@@ -1066,24 +1099,27 @@ test('dialog behaviour', python,
 # The sidebar and web-column breakpoints, at every pixel across both
 # edges. Needs a 1280x1024 screen to reach the wide layout and skips
 # (desktop-first) when the screen is smaller.
-test('breakpoints', python,
-  args: [files('test-breakpoints.py')],
+test('breakpoints', own_bus,
+  args: own_bus_args + [files('test-breakpoints.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 120,
 )
 
 # The opt-in translucent sidebar, rendered and read back on both sides of
 # the web column's 1100sp edge. Needs 1280x1024; skips when smaller.
-test('translucent sidebar', python,
-  args: [files('test-translucent-sidebar.py')],
+test('translucent sidebar', own_bus,
+  args: own_bus_args + [files('test-translucent-sidebar.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 60,
 )
 
 # The Wrapped Style menu, rendered: each style must change the card that
 # Save as Image exports, and Accent must keep the chart bars visible.
-test('wrapped styles', python,
-  args: [files('test-wrapped-styles.py')],
+test('wrapped styles', own_bus,
+  args: own_bus_args + [files('test-wrapped-styles.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 60,
 )
