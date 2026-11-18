@@ -369,8 +369,10 @@ if tabs is not None:
 # animation, so both are waited for by the clock.
 def shown(dialog, button):
     dialog.present(window)
+    # A ceiling, not a delay: the dialog is shown after the compositor's
+    # next frames, and 2 s was not enough with four tests sharing it.
     return wait_for(lambda: window.get_visible_dialog() is dialog
-                    and button.get_mapped())
+                    and button.get_mapped(), 10.0)
 
 
 # The discard prompt above outlives the editor it asked for; under it a

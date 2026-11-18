@@ -225,8 +225,18 @@ check('dialog shrinks back without the poll',
 # A narrow window still fits it: only the natural width is pinned.
 app_window.set_default_size(360, 900)
 pump(400)
-# Only a ceiling: on timeout the check below fails with the width it saw.
-settle_until(10, lambda: 0 < dialog.view.get_width() <= 360)
+# Measured once in 9 runs at -j4: the width stayed 600 for the whole 10 s,
+# so a resize asked of a window the compositor had not finished
+# configuring is dropped, not late. Ask again on every poll; on timeout the
+# check below fails with the width it saw.
+
+
+def _narrow():
+    app_window.set_default_size(360, 900)
+    return 0 < dialog.view.get_width() <= 360
+
+
+settle_until(10, _narrow)
 check('dialog fits a narrow window',
       dialog.view.get_width() <= 360,
       '%d' % dialog.view.get_width())
