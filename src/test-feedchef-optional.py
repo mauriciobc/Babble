@@ -156,6 +156,41 @@ check('off: pinning a recipe adds nothing while off', tag not in items)
 
 rss_off = rss_kib()
 from src.feedchef.sharecodec import recipe_share_uri  # noqa: E402
+from src.feedchef.sharecodec import MAX_LINK_CHARS as CODEC_LINK_MAX  # noqa: E402,E501
+import builtins  # noqa: E402
+
+# The size limit is checked before the setting, with nothing of Feed Chef
+# imported for it: an oversized link is refused while off, and never kept.
+check('off: the main module spells the codec limit',
+      babble_main.FEEDCHEF_LINK_MAX == CODEC_LINK_MAX)
+off_toasts, off_imports = [], []
+real_off_show = BabbleWindow.show_toast
+toasts.clear()
+real_off_import = builtins.__import__
+
+
+def recording_import(name, *args, **kwargs):
+    if 'feedchef' in name:
+        off_imports.append(name)
+    return real_off_import(name, *args, **kwargs)
+
+
+BabbleWindow.show_toast = lambda _self, text: off_toasts.append(text)
+builtins.__import__ = recording_import
+try:
+    check('off: the key is off for the oversized link',
+          not settings.get_boolean('feed-chef-enabled'))
+    app._open_feedchef_uri(
+        window, 'babble://feedchef?recipe=' + 'A' * (CODEC_LINK_MAX + 1))
+finally:
+    builtins.__import__ = real_off_import
+    BabbleWindow.show_toast = real_off_show
+check('off: an oversized link gets the could-not-read toast',
+      off_toasts == ['Could not read that Feed Chef link'])
+check('off: an oversized link is not offered a Turn On and is not kept',
+      not toasts and not app._after_sign_in)
+check('off: an oversized link imported nothing of Feed Chef',
+      not off_imports)
 presented = []
 real_present_import = feedchefpages.present_import
 feedchefpages.present_import = lambda win, account, imported: \
@@ -473,6 +508,30 @@ for _round in range(5):
     gc.collect()
     pump(lambda: freed, 0.2)
 check('import dialog is freed after an answer', bool(freed))
+
+# Turning Feed Chef off closes the import question, which is then freed,
+# and an answer that still arrives while it is off saves nothing.
+settings.set_boolean('feed-chef-enabled', True)
+freed_off = []
+late = default_recipe('Late')
+dialog = real_present_import(window, window.account, late)
+dialog.weak_ref(lambda: freed_off.append(True))
+flow_off = dialog._flow
+check('import dialog off: it is the visible dialog',
+      window.get_visible_dialog() is dialog)
+settings.set_boolean('feed-chef-enabled', False)
+pump(lambda: window.get_visible_dialog() is None, 2)
+check('import dialog off: turning Feed Chef off closes it',
+      window.get_visible_dialog() is None)
+flow_off.on_response(None, 'import')
+check('import dialog off: a late Import saves nothing while off',
+      storage.get_recipe_by_id(late.id) is None)
+del dialog, flow_off
+for _round in range(5):
+    gc.collect()
+    pump(lambda: freed_off, 0.2)
+check('import dialog off: it is freed after it closed', bool(freed_off))
+settings.set_boolean('feed-chef-enabled', True)
 
 # The preview path: Preview, then the preview closes and the question
 # comes back, all after the collector ran.
