@@ -141,20 +141,20 @@ check('evict: a merge whose window has an unscored post is refused',
 page, engine, view = make_page()
 source = page.source
 for number in range(7, 125):
-    source.shown.add('%05d' % number)
-    source.scores.put('%05d' % number, 0.01)
+    source.peek_session.shown.add('%05d' % number)
+    source.peek_session.scores.put('%05d' % number, 0.01)
 check('evict: the source keeps what the list shows past 100 entries',
-      all(('%05d' % n) in source.scores for n in range(1, 125)))
+      all(('%05d' % n) in source.peek_session.scores for n in range(1, 125)))
 
 # Pill: nothing visible has a score, so no pill.
-source.scores.clear()
+source.peek_session.scores.clear()
 engine.peek_queue = [([status(70)], {'00070': 9.0}, {'user70': 1})]
 page._on_auto_refresh()
-pump_until(lambda: source.peeked is not None)
+pump_until(lambda: source.peek_session.peeked is not None)
 pump(10)
 check('pill: with no visible post that has a score there is no pill',
       not page.new_posts_revealer.get_reveal_child())
-source.refuse_peek()
+source.peek_session.refuse_peek()
 
 # QA3: a peek of posts the list already has: no pill, the peek is dropped.
 page, engine, view = make_page()
@@ -167,7 +167,7 @@ pump_until(lambda: engine.loggers and any(
 pump(10)
 check('peek: posts the list already has make no pill and the peek is '
       'dropped', not page.new_posts_revealer.get_reveal_child()
-      and source.peeked is None)
+      and source.peek_session.peeked is None)
 
 # The announcement says what the pill says.
 announced = []
@@ -227,9 +227,9 @@ engine.peek_queue = [(boosted, {p['id']: 0.99 for p in boosted},
                       {'user200': 1})]
 page._on_auto_refresh()
 pump_until(lambda: page.new_posts_revealer.get_reveal_child()
-           or page.source.peeked is not None)
+           or page.source.peek_session.peeked is not None)
 pump(10)
-held_before = page.source.peeked is not None
+held_before = page.source.peek_session.peeked is not None
 before_n = page.model.get_n_items()
 try:
     page._on_new_pill_clicked(None)
@@ -240,7 +240,7 @@ check('boosts: a peek with a boosts carousel does not raise (%s)' % raised,
       not raised)
 check('boosts: a window with a carousel row (no score) is refused whole',
       held_before and page.model.get_n_items() == before_n
-      and page.source.peeked is None)
+      and page.source.peek_session.peeked is None)
 
 # TL2: only the head window is diffed; the tail is never touched.
 from src.timelinedata import TimelineModel  # noqa: E402

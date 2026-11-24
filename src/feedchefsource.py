@@ -18,7 +18,7 @@ from gi.repository import Gio, GLib, GObject
 from . import filterrules
 from .feedchef.engine import ScopeFetchError
 from .feedchef.network_reach import FollowListError
-from .feedchefpeek import SourcePeek
+from .feedchefpeek import PeekSession
 from .i18n import gettext as _
 
 # Posts asked of the engine for one page.
@@ -86,7 +86,7 @@ class _Cook:
         self.servers = servers if servers is not None else {}
 
 
-class FeedChefSource(SourcePeek):
+class FeedChefSource:
     """Source protocol of ``TimelinePage`` over ``FeedEngine.process_feed``.
 
     ``paging = 'cook'`` is neither 'id' nor 'link': TimelinePage then does
@@ -143,7 +143,42 @@ class FeedChefSource(SourcePeek):
         self.planner = None
         self.variant_listener = None
         self._session_recipe = None
-        self._peek_init()
+        # The peek state (feedchefpeek): the page reads it through this.
+        self.peek_session = PeekSession(self)
+
+    @property
+    def cooking(self):
+        """A cook of this source is out."""
+        return self._active is not None
+
+    @property
+    def cook_id(self):
+        """The cook session the shown pages belong to ('' before one)."""
+        return self._cook_id
+
+    @property
+    def session_recipe(self):
+        """The recipe the page on screen was cooked from (an experiment's
+        arm, not necessarily the reader's), and never a variant tag."""
+        return self._session_recipe or self.recipe
+
+    def author_counts(self):
+        """A copy of the session's posts per person."""
+        return dict(self._author_counts)
+
+    def instance_counts(self):
+        """A copy of the session's posts per server."""
+        return dict(self._instance_counts)
+
+    def adopt_merge(self, counts, servers, fire_ids):
+        """A merged peek's counts and Hot badges are the session's now."""
+        self._author_counts = dict(counts)
+        self._instance_counts = dict(servers)
+        self.fire_ids.update(fire_ids)
+
+    def keep_audit(self, record):
+        """Keep the record of a merged peek's page, newest last."""
+        self._audits = (self._audits + [record])[-self.audit_keep:]
 
     def audit_for(self, status_id):
         """The audit entry of a post of the shown pages, with the page's
@@ -214,9 +249,9 @@ class FeedChefSource(SourcePeek):
         self.error_kind = None
         # A peek in flight is cancelled by this cook (one engine, one
         # worker); a refresh also ends the session the held one belongs to.
-        self._peek_token = None
+        self.peek_session.supersede()
         if not older:
-            self._peek_forget()
+            self.peek_session.forget()
         self._start(cook, self._cursor if older else None, 0)
 
     def finish(self, result):
@@ -236,8 +271,8 @@ class FeedChefSource(SourcePeek):
         (``_close_paging_scope()`` on dispose, ``_scope.begin()`` when
         it cooks another recipe); otherwise the reader would be shown an
         error page for something they did."""
-        self._peek_token = None
-        self._peek_drop()
+        self.peek_session.supersede()
+        self.peek_session.drop()
         # Whatever cooks next is another cook: not the old one's recipe.
         self._session_recipe = None
         cook, self._active = self._active, None
@@ -319,15 +354,10 @@ class FeedChefSource(SourcePeek):
             self._audits = []
             self.fire_ids = set()
             self._heat_said = False
-            self.scores.clear()
-            self.shown.clear()
-            self._peek_serial = 0
+            self.peek_session.reset()
         # The counts moved: a peek made against the old ones is stale.
-        self._rev += 1
-        self._peek_drop()
-        if self.peek_listener is not None:
-            self.peek_listener(None)
-        self.cache_page(result)
+        self.peek_session.bump()
+        self.peek_session.cache_page(result)
         self.fire_ids.update(
             (result.kitchen_meta.get('fire') or {}).get('ids') or ())
         self._heat_fallback = next(

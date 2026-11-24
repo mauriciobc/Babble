@@ -5,7 +5,7 @@ Synthetic cooks (the seeded fuzz world of ``fuzz.py``) are replayed and
 evaluated; then four records are tampered with, one way each, and each
 must be caught by the check that exists for it. No network, no display,
 and the real log folder is never touched. The recipes and the tampered
-records are in ``selfcases``; this is the runner.
+records are in ``selfcases`` and ``selfcases_merge``; this is the runner.
 """
 
 import os
@@ -16,10 +16,10 @@ from feedchefaudit import evaluate as evalmod
 from feedchefaudit import fuzz
 from feedchefaudit import replay as replaymod
 from feedchefaudit.records import LogError, Loaded, expand, load
-from feedchefaudit.selfcases import (_cook_strict, _copy, _variant_tag,
-                                     heat_cases, negative_cases,
-                                     negative_cases_more, new_cases,
-                                     peek_cases)
+from feedchefaudit.selfcases import (_cook_strict, _copy, negative_cases,
+                                     negative_cases_more)
+from feedchefaudit.selfcases_merge import (_variant_tag, heat_cases,
+                                           new_cases, peek_cases)
 from src.feedchef import audit as auditmod
 from src.feedchef import decisionlog, deps
 from src.feedchef import network_reach as reachmod

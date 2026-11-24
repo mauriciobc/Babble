@@ -3,10 +3,11 @@
 
 Two halves, one for each side of the page:
 
-* ``SourcePeek`` is what ``FeedChefSource`` adds: the cache of scores, the
-  peek (a cook of page one on the engine worker, with the person and server
-  counts of the whole cook session, so the caps keep holding across the
-  merged list) and the bookkeeping that keeps a held peek honest.
+* ``PeekSession`` is what ``FeedChefSource`` owns, as ``source.peek_session``:
+  the cache of scores, the peek (a cook of page one on the engine worker,
+  with the person and server counts of the whole cook session, so the caps
+  keep holding across the merged list) and the bookkeeping that keeps a
+  held peek honest.
 * ``PeekController`` is what ``FeedChefTimelinePage`` adds (a controller the
   page owns, not a mixin): a timer that exists only
   while a recipe page is on screen with Feed Chef on, the pill, and the
@@ -21,6 +22,7 @@ window is hidden, the system saves power or the connection is metered.
 
 import logging
 import threading
+import weakref
 from dataclasses import dataclass, field
 from functools import partial
 from typing import Any
@@ -64,10 +66,16 @@ class PeekResult:
     order: list = field(default_factory=list)
 
 
-class SourcePeek:
-    """The peeking half of ``FeedChefSource`` (a mixin)."""
+class PeekSession:
+    """The peek state of one ``FeedChefSource``: what the source owns as
+    ``source.peek_session``. It holds the source weakly (the source holds
+    it), and reaches the source only through the accessors the source names
+    for it (``engine``, ``cooking``, ``cook_id``, ``session_recipe``,
+    ``author_counts()``, ``instance_counts()``, ``adopt_merge()``,
+    ``keep_audit()``)."""
 
-    def _peek_init(self):
+    def __init__(self, source):
+        self._source = weakref.ref(source)
         # The ids of the posts in the list: their scores are never evicted
         # (the LRU only forgets posts no longer shown).
         self.shown = set()
@@ -75,17 +83,19 @@ class SourcePeek:
         # Bumped whenever the counts of the cook session change; a peek
         # made against another revision no longer fits the list.
         self._rev = 0
-        self._peek_token = None
-        self._peek_serial = 0
+        self._token = None
+        self._serial = 0
         self.peeked = None
         # Called with the PeekResult when one is held, None when the held
         # one is gone; set by the page with a weak method.
-        self.peek_listener = None
+        self.listener = None
 
     @property
     def busy(self):
         """A cook or a peek is out: another would supersede it."""
-        return self._active is not None or self._peek_token is not None
+        source = self._source()
+        return (source is not None and source.cooking) \
+            or self._token is not None
 
     def cache_page(self, result):
         """Remember the final score of every post a page shows."""
@@ -97,14 +107,33 @@ class SourcePeek:
                 self.scores.put(sid, result.score_map[sid],
                                 relevance.get(sid))
 
-    def _peek_forget(self, notify=True):
-        """Drop what is held and what is out; its log is deleted."""
-        self._peek_token = None
-        self._peek_drop()
-        if notify and self.peek_listener is not None:
-            self.peek_listener(None)
+    def reset(self):
+        """A new cook session starts: nothing is shown or scored yet."""
+        self.scores.clear()
+        self.shown.clear()
+        self._serial = 0
 
-    def _peek_drop(self):
+    def bump(self):
+        """The counts of the cook session moved: a peek made against the
+        old ones is stale, and what is held goes."""
+        self._rev += 1
+        self.drop()
+        if self.listener is not None:
+            self.listener(None)
+
+    def supersede(self):
+        """A cook is starting, or the source is closing: a peek in flight
+        is no longer wanted (one engine, one worker)."""
+        self._token = None
+
+    def forget(self, notify=True):
+        """Drop what is held and what is out; its log is deleted."""
+        self._token = None
+        self.drop()
+        if notify and self.listener is not None:
+            self.listener(None)
+
+    def drop(self):
         held, self.peeked = self.peeked, None
         if held is not None:
             self._discard(held.logger)
@@ -112,7 +141,9 @@ class SourcePeek:
     def _background(self, work):
         """Run *work* off the main thread: on the engine's worker, or, when
         the engine is gone, on a short-lived thread (never skipped)."""
-        run = getattr(self.engine, 'run_background', None)
+        source = self._source()
+        engine = source.engine if source is not None else None
+        run = getattr(engine, 'run_background', None)
         try:
             if run is None:
                 raise RuntimeError('no worker')
@@ -128,43 +159,44 @@ class SourcePeek:
         """Cook page one again on the engine worker, leaving out
         *shown_ids*. False when there is nothing to peek at yet or a
         cook is out."""
-        if self.busy or not self._cook_id:
+        source = self._source()
+        if source is None or self.busy or not source.cook_id:
             return False
-        token = self._peek_token = object()
-        self._peek_serial += 1
+        token = self._token = object()
+        self._serial += 1
         # The recipe the page on screen was cooked from (an experiment's
         # arm, not necessarily the reader's), and never a variant tag.
-        self.engine.process_feed(
-            getattr(self, '_session_recipe', None) or self.recipe,
-            count=self.peek_count,
+        source.engine.process_feed(
+            source.session_recipe,
+            count=source.peek_count,
             on_done=partial(self._on_peek_done, token, self._rev),
             on_error=partial(self._on_peek_error, token),
-            author_counts=dict(self._author_counts), hide=self.peek_hide,
-            cook_id=self._cook_id,
-            page_index=PEEK_PAGE_BASE + self._peek_serial,
-            instance_counts=dict(self._instance_counts),
+            author_counts=source.author_counts(), hide=source.peek_hide,
+            cook_id=source.cook_id,
+            page_index=PEEK_PAGE_BASE + self._serial,
+            instance_counts=source.instance_counts(),
             peek=True, exclude=frozenset(shown_ids))
         return True
 
     def _on_peek_error(self, token, error):
-        if token is self._peek_token:
-            self._peek_token = None
+        if token is self._token:
+            self._token = None
             _log.debug('feedchef: a peek failed: %s', error)
 
     def _on_peek_done(self, token, rev, result):
-        if token is not self._peek_token:
+        if token is not self._token:
             self._discard(result.logger)
             return
-        self._peek_token = None
+        self._token = None
         if rev != self._rev or not result.items:
             # The session moved on, or there is nothing new: what was
             # held is not worth the reader's attention any more either.
             self._discard(result.logger)
-            self._peek_drop()
-            if self.peek_listener is not None:
-                self.peek_listener(None)
+            self.drop()
+            if self.listener is not None:
+                self.listener(None)
             return
-        self._peek_drop()
+        self.drop()
         relevance = (result.kitchen_meta or {}).get('relevance_scores') or {}
         self.peeked = PeekResult(
             items=list(result.items), scores=dict(result.score_map),
@@ -175,8 +207,8 @@ class SourcePeek:
                 'ids') or ()),
             logger=result.logger, rev=rev,
             order=[str(s.get('id') or '') for s in result.items])
-        if self.peek_listener is not None:
-            self.peek_listener(self.peeked)
+        if self.listener is not None:
+            self.listener(self.peeked)
 
     def take_peek(self):
         """The held peek, if it still fits the list; it stays held until
@@ -184,12 +216,12 @@ class SourcePeek:
         ``refuse_peek``)."""
         held = self.peeked
         if held is not None and held.rev != self._rev:
-            self._peek_forget()
+            self.forget()
             return None
         return held
 
     def refuse_peek(self):
-        self._peek_forget()
+        self.forget()
 
     def commit_merge(self, held, merge):
         """The reader has the peek's posts: its counts are the cook
@@ -197,9 +229,7 @@ class SourcePeek:
         cook (outcome 'shown') and its file says so."""
         self.peeked = None
         self._rev += 1
-        self._author_counts = dict(held.counts)
-        self._instance_counts = dict(held.servers)
-        self.fire_ids.update(held.fire_ids)
+        self._source().adopt_merge(held.counts, held.servers, held.fire_ids)
         for status in held.items:
             sid = str(status.get('id') or '')
             self.shown.add(sid)
@@ -209,8 +239,7 @@ class SourcePeek:
         logger = held.logger
         if logger is not None and logger.record is not None \
                 and logger.mark_shown(merge, write=False):
-            self._audits = (self._audits + [logger.record])[
-                -self.audit_keep:]
+            self._source().keep_audit(logger.record)
             # Copies made here: the worker never sees the record change.
             self._background(logger.writer())
 
@@ -268,7 +297,7 @@ class PeekController(PageController):
     def __init__(self, page):
         super().__init__(page)
         self._view = None
-        page.source.peek_listener = weak_method(self.on_peek_result)
+        page.source.peek_session.listener = weak_method(self.on_peek_result)
         connect_weak(page, 'map', self.sync)
         connect_weak(page, 'unmap', self.sync)
         monitor = sysstate.monitor()
@@ -316,7 +345,7 @@ class PeekController(PageController):
                 or paused_by(page) \
                 or (client is not None and client.rate_limited()):
             return
-        page.source.peek(self._shown_ids(page))
+        page.source.peek_session.peek(self._shown_ids(page))
 
     @staticmethod
     def _shown_ids(page):
@@ -344,7 +373,7 @@ class PeekController(PageController):
         if not seen:
             seen = [page.model.get_item(position) for position in range(
                 min(UNLAID_ROWS, page.model.get_n_items()))]
-        cache = page.source.scores
+        cache = page.source.peek_session.scores
         scores = [cache.get(_id_of(item)) for item in seen]
         return [score for score in scores if score is not None]
 
@@ -361,7 +390,7 @@ class PeekController(PageController):
             return
         fresh = page.model.unseen(held.items)
         if not fresh:
-            page.source.refuse_peek()
+            page.source.peek_session.refuse_peek()
             return
         worth = smartmerge.worth_interrupting(
             self.visible_scores(), [held.scores.get(
@@ -393,10 +422,11 @@ class PeekController(PageController):
         the spans that changed. A merge that breaks a promise of the list,
         or whose window has a post with no score, is refused."""
         page = self.owner
-        held = page.source.take_peek()
+        held = page.source.peek_session.take_peek()
         if held is None:
             return
-        model, recipe, cache = page.model, page.recipe, page.source.scores
+        model, recipe = page.model, page.recipe
+        cache = page.source.peek_session.scores
         fresh = model.unseen(held.items)
         for status in fresh:
             sid = str(status.get('id') or '')
@@ -415,13 +445,13 @@ class PeekController(PageController):
         if not fresh or broken or not model.plain(fresh):
             _log.warning('feedchef: merge refused (%s)',
                          ', '.join(broken) or 'nothing new, or grouped')
-            page.source.refuse_peek()
+            page.source.peek_session.refuse_peek()
             return
         rank = {sid: i for i, sid in enumerate(after)}
         model.merge_head(
             fresh, lambda items: sorted(
                 items, key=lambda item: rank.get(_id_of(item), len(rank))),
             smartmerge.RERANK_WINDOW_SIZE)
-        page.source.commit_merge(held, smartmerge.merge_record(
+        page.source.peek_session.commit_merge(held, smartmerge.merge_record(
             recipe, inserted=inserted, after=after, statuses=statuses,
             cache=cache))

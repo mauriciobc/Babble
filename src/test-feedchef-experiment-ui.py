@@ -116,7 +116,7 @@ check('experiment: each refresh moves the indicator',
 persisted = storage.load_optimizer('opt-1')
 check('experiment: its state is written as it goes, on the worker',
       persisted is not None and optimizer.done(persisted) == 3)
-page.source.peek(set())
+page.source.peek_session.peek(set())
 pump(10)
 settle()
 check('experiment: a peek never carries a variant',

@@ -653,7 +653,9 @@ known and built elsewhere, so no file has to hold both:
   gettext handed in by the caller. Every text module imports them from here;
   `auditreport` still re-exports them for one release.
 - `bench/feedchefaudit/selfcheck.py` is the runner of `self-test` and
-  `selfcases.py` holds its recipes and tampered records. The size rule
+  `selfcases.py` (the record, replay and contract cases) and
+  `selfcases_merge.py` (the peek, merge, quality and fallback cases) hold its
+  recipes and tampered records. The size rule
   (`file size rule`) walks `bench/feedchefaudit/` as well.
 
 ## Heat levels, the fallback and the Popular badge (Phase 2)
@@ -752,8 +754,14 @@ Tests: `feedchef steps`, `feedchef live`, `feedchef experience`.
 A recipe page asks again for page one while it is on screen, and offers the
 result as a pill only when it is worth interrupting the reader. The decisions
 are in `src/feedchef/smartmerge.py` (no widget); `src/feedchefpeek.py` holds
-the two halves that touch the page (`SourcePeek` for `FeedChefSource`,
-`PeekController` for `FeedChefTimelinePage`, a controller the page owns).
+the two halves that touch the page (`PeekSession`, which `FeedChefSource`
+owns as `source.peek_session`, and `PeekController` for
+`FeedChefTimelinePage`, a controller the page owns). The session holds its
+source by a weak reference and reaches it only through the source's named
+accessors (`cooking`, `cook_id`, `session_recipe`, `author_counts()`,
+`instance_counts()`, `adopt_merge()`, `keep_audit()`); the source drives the
+session's lifecycle (`supersede()`, `forget()`, `drop()`, `reset()`, `bump()`,
+`cache_page()`) and never writes its fields.
 
 - **Score cache.** An LRU (`collections.OrderedDict`) of
   `SCORE_CACHE_SIZE` = 100 final scores by post id in `FeedChefSource`,
@@ -1166,6 +1174,7 @@ private one). A callback that lands after the owner was freed does nothing
 | Owner | Controller | Module |
 | --- | --- | --- |
 | `FeedChefTimelinePage` | `peek`: `PeekController` (the timer, the pill, the merge) | `feedchefpeek` |
+| `FeedChefSource` (not a page: a plain Python object) | `peek_session`: `PeekSession` (the score cache, the peek in flight and the held one; it holds the source weakly) | `feedchefpeek` |
 | `FeedChefTimelinePage` | `experiment`: `ExperimentController` (health, suggestions, the A/B experiment) | `feedchefexperiment` |
 | `FeedChefTimelinePage` | `focus_ctl`: `FocusController` (More Like This, the banner; not `focus`, which would shadow `Gtk.Widget.focus()`) | `feedcheffocus` |
 | `FeedChefListPage` (`feedcheflist`) | `health`: `ListHealth` (the recipe badges) | `feedchefquality` |

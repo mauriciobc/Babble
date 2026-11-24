@@ -23,6 +23,7 @@ import gc  # noqa: E402
 import statistics  # noqa: E402
 import sys  # noqa: E402
 import threading  # noqa: E402
+import weakref  # noqa: E402
 from datetime import timedelta  # noqa: E402
 
 import gi  # noqa: E402
@@ -351,8 +352,8 @@ def ids(page):
 page, engine, view = make_page()
 source = page.source
 check('page: the first page fills the cache with the shown scores',
-      len(source.scores) == 6 and abs(source.scores.get('00001') - 0.9)
-      < 1e-12)
+      len(source.peek_session.scores) == 6
+      and abs(source.peek_session.scores.get('00001') - 0.9) < 1e-12)
 check('page: the Feed Chef page is mapped with the window shown',
       page.get_mapped())
 
@@ -425,7 +426,7 @@ engine.peek_queue = [([status(10)], {'00010': 0.1}, {'user10': 1})]
 page._on_auto_refresh()
 check('peek: a tick asks the engine for a peek (outcome peek, page one)',
       len(engine.peeks) == 1)
-pump_until(lambda: source.peeked is not None)
+pump_until(lambda: source.peek_session.peeked is not None)
 entry = engine.peeks[0]
 check('peek: it asks with the ids on screen to leave out',
       entry['exclude'] >= {'00001', '00006'} and len(entry['exclude']) >= 6)
@@ -442,10 +443,10 @@ engine.peeks.clear()
 engine.peek_queue = [([status(20), status(21)],
                       {'00020': 0.30, '00021': 0.25}, {'user20': 1})]
 page._on_auto_refresh()
-pump_until(lambda: source.peeked is not None
-           and source.peeked.order == ['00020', '00021'])
+pump_until(lambda: source.peek_session.peeked is not None
+           and source.peek_session.peeked.order == ['00020', '00021'])
 check('pill: new posts that score under the viewport are kept silently',
-      source.peeked is not None
+      source.peek_session.peeked is not None
       and not page.new_posts_revealer.get_reveal_child())
 check('pill: the model did not change', len(ids(page)) == 6)
 visible = page.peek.visible_scores()
@@ -491,7 +492,7 @@ check('click: the pill is gone and the count reset',
       not page.new_posts_revealer.get_reveal_child()
       and page._pill_count == 0)
 check('click: the cache has the scores of what was inserted',
-      abs(source.scores.get('00030') - 0.99) < 1e-12)
+      abs(source.peek_session.scores.get('00030') - 0.99) < 1e-12)
 check('click: the cook session counts are the peek\'s now',
       source._author_counts == {'user30': 1, 'user31': 1, 'user32': 1})
 check('click: scrolled to the top',
@@ -509,7 +510,7 @@ check('click: the record is marked on the main thread and the file is '
       'written by the worker', engine.loggers[-1].log[0][0] == 'shown'
       and engine.loggers[-1].log[0][1] == threading.main_thread().name
       and ('flush', 'fake-engine_0') in engine.loggers[-1].log)
-check('click: nothing held is left', source.peeked is None)
+check('click: nothing held is left', source.peek_session.peeked is None)
 
 # A single post on top is a plain insertion at the head.
 engine.peek_queue = [([status(40)], {'00040': 0.999}, {'user40': 1})]
@@ -525,20 +526,20 @@ check('pill: the label for one post is singular',
 # An older page makes a held peek stale: it is dropped, the pill hidden.
 engine.peek_queue = [([status(50)], {'00050': 0.9999}, {'user50': 1})]
 page._on_auto_refresh()
-pump_until(lambda: source.peeked is not None)
-check('stale: a held peek exists', source.peeked is not None)
+pump_until(lambda: source.peek_session.peeked is not None)
+check('stale: a held peek exists', source.peek_session.peeked is not None)
 # The fake's first page was the last one; an older page exists for this.
 source._has_more, source._cursor = True, '00777'
 page.model.exhausted = False
 engine.queue = [([status(8)], False, None, {'00008': 0.1}, {'user8': 1})]
 page.load_older()
-pump_until(lambda: source.peeked is None and not engine.queue)
+pump_until(lambda: source.peek_session.peeked is None and not engine.queue)
 pump(10)
 check('stale: an older page makes the held peek stale, so it is dropped',
-      source.peeked is None
+      source.peek_session.peeked is None
       and not page.new_posts_revealer.get_reveal_child())
 check('stale: the cache holds only what was shown',
-      '00050' not in source.scores)
+      '00050' not in source.peek_session.scores)
 
 # A refresh forgets the whole session.
 engine.queue = [([status(60)], False, None, {'00060': 0.5},
@@ -546,7 +547,7 @@ engine.queue = [([status(60)], False, None, {'00060': 0.5},
 page.refresh()
 pump_until(lambda: ids(page) == ['00060'])
 check('refresh: a new cook session starts the cache again',
-      source.scores.ids() == ['00060'])
+      source.peek_session.scores.ids() == ['00060'])
 
 # --- a dropped page is freed and its timer is gone ----------------------
 
@@ -554,6 +555,8 @@ check('free: the timer exists before the page goes',
       page._auto_refresh_id != 0)
 timer = page._auto_refresh_id
 ref = page.weak_ref()
+source_ref = weakref.ref(source)
+session_ref = weakref.ref(source.peek_session)
 view.pop_to_page(view.get_visible_page())
 window.set_child(Gtk.Label(label='elsewhere'))
 pump(20)
@@ -561,6 +564,9 @@ check('free: leaving the page removes its timer at once, not after a tick',
       context.find_source_by_id(timer) is None)
 page = engine = source = view = None
 check('free: the page is freed', freed(ref))
+gc.collect()
+check('free: the source and its peek session are freed together',
+      source_ref() is None and session_ref() is None)
 check('free: no peek is left in flight on any engine',
       all(not e.peek_queue for e in PeekEngine.made))
 
