@@ -37,6 +37,11 @@ WEB_SCHEMES = ('web+ap', 'web+mastodon')
 # read: past this the oldest are dropped.
 MAX_PENDING_LINKS = 8
 
+# The longest Feed Chef link read. It is `feedchef.sharecodec.MAX_LINK_CHARS`
+# spelled here, because asking the codec would import Feed Chef while it is
+# off (a test holds the two equal).
+FEEDCHEF_LINK_MAX = 16384
+
 # A server name has a dot (``javascript``, ``localhost`` name no
 # instance), or is a bracketed IPv6 literal.
 _HOST = re.compile(r'[\w\-]+(?:\.[\w\-]+)+|\[[0-9A-Fa-f:.]+\]')
@@ -369,12 +374,13 @@ class BabbleApplication(Adw.Application):
 
     def _open_feedchef_uri(self, win, uri):
         """Import a Feed Chef recipe from ``babble://feedchef?recipe=``."""
+        # The size first: an oversized link is refused whether or not
+        # Feed Chef is on, and is never kept for a later Turn On.
+        if len(uri) > FEEDCHEF_LINK_MAX:
+            win.show_toast(_('Could not read that Feed Chef link'))
+            return
         if not win.settings.get_boolean('feed-chef-enabled'):
             self._offer_feedchef(win, (uri,))
-            return
-        from .feedchef.sharecodec import MAX_LINK_CHARS
-        if len(uri) > MAX_LINK_CHARS:
-            win.show_toast(_('Could not read that Feed Chef link'))
             return
         if win.client is None or win.account is None:
             self._queue_after_sign_in(win, ('feedchef', uri))

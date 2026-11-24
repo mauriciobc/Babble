@@ -742,6 +742,7 @@ def present_import(parent, account, recipe):
     dialog.set_close_response('cancel')
 
     flow = _ImportFlow(parent, account, recipe, action)
+    flow.watch(dialog)
     connect_weak(dialog, 'response', flow.on_response)
     # The dialog keeps the flow; the flow never names the dialog, so no
     # cycle forms (the handler above holds the flow weakly).
@@ -761,10 +762,26 @@ class _ImportFlow(GObject.Object):
         self.account = account
         self.recipe = recipe
         self.action = action
+        self._dialog = None
+
+    def watch(self, dialog):
+        """Close *dialog* when Feed Chef turns off, as the builder and
+        the preview do. A weak reference to the dialog, and a weak
+        connect, so the flow it owns forms no cycle with it."""
+        self._dialog = dialog.weak_ref()
+        connect_weak(app_settings(), 'changed::feed-chef-enabled',
+                     self._on_feed_chef_key)
+
+    def _on_feed_chef_key(self, settings, key):
+        dialog = self._dialog() if self._dialog is not None else None
+        if dialog is not None and not settings.get_boolean(key):
+            dialog.force_close()
 
     def on_response(self, _dialog, answer):
         parent = self._parent()
         if parent is None or answer not in ('preview', self.action):
+            return
+        if not app_settings().get_boolean('feed-chef-enabled'):
             return
         if answer == 'preview':
             _preview_import(parent, self.account, self.recipe)
