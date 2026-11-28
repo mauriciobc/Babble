@@ -269,7 +269,7 @@ recorder.clock(NOW)
 ordered, _s, meta = kitchenmod.score_statuses(
     posts40, group_recipe, now=NOW, audit=recorder)
 check('and the kitchen reports it, with nothing removed (meta, audit)',
-      meta['unavailable'] == {'similarity_cluster': down.reason}
+      meta['cluster']['reason'] == down.reason
       and meta['cluster']['status'] == 'unavailable'
       and len(ordered) == 40 and recorder.grouping.status == 'unavailable'
       and not recorder.kitchen_removed)
@@ -280,13 +280,10 @@ engine = FeedEngine(
     fetch_scope=lambda max_id, count: [dict(p) for p in posts40],
     search_statuses=lambda q: [])
 result = engine.process_feed_sync(group_recipe, count=40)
-check('the cook keeps every post, logs the fallback, and says it in the '
-      'kitchen meta and the decision log',
+check('the cook keeps every post, and says it in the kitchen meta and the '
+      'audit record',
       len(result.items) == 40
-      and 'similarity_cluster_unavailable'
-      in result.logger.log.reliability['fallbacks']
-      and result.logger.log.kitchen['unavailable'] == {
-          'similarity_cluster': down.reason}
+      and result.kitchen_meta['cluster']['reason'] == down.reason
       and result.logger.record['cluster']['status'] == 'unavailable')
 engine.shutdown()
 deps._modules['kmedoids'] = saved[0] if saved[0] != 'unset' else None
@@ -652,7 +649,7 @@ if HAVE_KMEDOIDS:
     from feedchefaudit import replay as replaymod  # noqa: E402
     from feedchefaudit.records import (LogError, Loaded,  # noqa: E402
                                        expand, load)
-    logmod.clear_all()
+    logmod.clear()
     grouped_ = default_recipe('replayed')
     grouped_.kitchen.modifiers = [Modifier(type='similarity_cluster',
                                            max_per_cluster=1)]
@@ -777,12 +774,12 @@ heat_recipe.kitchen.modifiers = [
     Modifier(type='heat', percentile_threshold=25)]
 _o, _s, hmeta = kitchenmod.score_statuses(posts40, heat_recipe, now=NOW)
 check('the grouping runs before heat: heat judges what is left of it '
-      '(8 posts, 2 hidden)', hmeta['heat']['before'] == 8
-      and hmeta['heat']['after'] == 6)
+      '(8 posts, 2 hidden)', hmeta['heat_steps'][-1]['before'] == 8
+      and hmeta['heat_steps'][-1]['after'] == 6)
 heat_recipe.kitchen.modifiers[1].percentile_threshold = 50
 _o, _s, hmeta = kitchenmod.score_statuses(posts40, heat_recipe, now=NOW)
 check('and a cut that would leave 4 of those 8 steps down to Cool',
-      hmeta['heat']['before'] == 8 and hmeta['heat']['after'] == 8
-      and hmeta['heat']['requested'] == 50 and hmeta['heat']['used'] == 0)
+      hmeta['heat_steps'] == [
+          {'requested': 50, 'used': 0, 'before': 8, 'after': 8}])
 
 sys.exit(1 if failures else 0)

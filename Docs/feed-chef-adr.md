@@ -52,7 +52,11 @@ v1.
    `feedchef` (not an arbitrary path segment).
 4. Fuzzy synonyms stay **off** in v1 (no 16 MB LGPL `synonyms.json`).
 5. Sentiment is **vendored VADER + LeIA** (`src/feedchef/vendor/`, MIT
-   NOTICE), not mashdon’s JSON lexicon and not a PyPI dependency. `pt` /
+   NOTICE), not mashdon’s JSON lexicon and not a PyPI dependency: the
+   copies track upstream master (VADER `44fc044`, 2026-03-02; LeIA
+   `5daede6`, 2022-01-18), which no PyPI release carries (vaderSentiment
+   3.3.2 is from 2020; PyPI's `LeIA` is another project; `leia-br` is an
+   unofficial repackaging). The NOTICE records the revisions. `pt` /
    `pt-*` status language → LeIA, `en` / `en-*` → VADER, any other language, or none
    and no confident guess → not judged (deviation 15). Scores are VADER
    `compound` in [-1, 1].
@@ -282,7 +286,15 @@ v1.
     mixes sets and a same-person term that are not vectors, and a real post is
     needed as the centre of a group, which a medoid is; at 40 to 120 posts
     FasterPAM takes under a millisecond. The loss is recorded so that another
-    algorithm can be compared with it later.
+    algorithm can be compared with it later. Measured on 2026-11-28 (`emeans`
+    0.2.3, the fuzz World's posts, k by `group_count`, scored on the true
+    distances): e-means over an MDS embedding of the same distances had a
+    higher loss in 100 of 100 pages (median +2 % at 20 posts, +7 % at 40 to
+    160) and, with the embedding, was slower at every size. Over raw TF-IDF,
+    tag and author vectors (no distance matrix) it was faster end to end
+    (3.4 ms against 12.2 ms at 160 posts, 20 ms against 409 ms at 1,000),
+    but it then groups by another similarity than Java's and its loss was
+    5 to 9 % higher. FasterPAM stays.
 21. **The freshness floor.** When a recipe has both "Favor Fresh Posts" and
     "Boost Trending Topics", a freshness factor under 0.2 is raised to 0.2
     (Java's `FRESHNESS_FLOOR_FOR_TRENDING`), so an old viral post is not scored
@@ -508,7 +520,8 @@ Each promise the builder makes is a predicate in `src/feedchef/contract.py`
 (one id each, the name of the recipe field). The stage listed decides; the
 guard runs every predicate again on every returned post
 (`FeedEngine._guard`), drops a violator, logs `contract:<id>:<post id>` in
-the decision log's reliability errors and at warning level, and reports
+the logger's errors (which a failed page's audit record carries) and at
+warning level, and reports
 `FeedResult.guard = {'checked', 'dropped'}`. The oracles in
 `src/test-feedchef-contract.py` are written without the contract module; the
 fuzz runs 240 seeded cases over three pages.
@@ -735,7 +748,7 @@ greps the export for every id, handle and text it recorded).
 **Retention.** The last 20 cooks of each recipe (grouped by `cook_id`, so every
 page and hop of a cook stays together), then a 50 MB cap on the folder, oldest
 cook first and the newest always kept; one busy recipe never evicts another's
-history. `decisionlog.clear_all()` and `clear_recipe(id)` back Clear Audit
+history. `decisionlog.clear()` (all recipes, or one by id) backs Clear Audit
 Logs.
 
 **In the app.** The record is read in two places, both worded by
@@ -763,7 +776,7 @@ also uses, so the command line and the dialogs say the same thing.
   the clipboard, in English, and no post id, handle, name or text. Open Logs
   Folder opens the log folder with `Gtk.FileLauncher` (a portal when
   sandboxed). Clear Audit Logs asks first ("Clear Audit Logs?", Cancel by
-  default) and then calls `decisionlog.clear_all()`, which deletes the
+  default) and then calls `decisionlog.clear()`, which deletes the
   history of every recipe on this machine. With no cook yet the dialog is a
   status page, "No Report Yet".
 
@@ -1011,7 +1024,7 @@ on workers.
 | `health.py` | Working Well / Needs Attention with reasons, and the alert (mean score under 0.5 over the last 10 cooks) |
 | `advice.py` | the rule-based, quality-based, analyzer and comparison recommendations, each with a field, current and suggested value, severity, an impact labelled an estimate, and edits that apply to a copy and undo |
 | `recipeedit.py` | the reversible edits (`heat`, `freshness`, `base_sort`, `scope`, `hard.*`, `hashtags_include`) that advice, modes and the optimizer share |
-| `templates.py` | the New Recipe templates, `smart_defaults`, the modes and the "More Posts <-> Better" slider |
+| `templates.py` | the New Recipe templates, the modes and the "More Posts <-> Better" slider |
 | `optimizer.py` | the A/B optimizer's state machine |
 
 ### What the score measures (the honest caveat)

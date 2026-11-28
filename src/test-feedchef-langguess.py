@@ -289,7 +289,7 @@ if HAVE:
 
     # --- a guessed post records its guess and replays ------------------------------
 
-    logmod.clear_all()
+    logmod.clear()
     rec = default_recipe('guess')
     rec.kitchen.modifiers = [Modifier(type='sentiment_boost',
                                       sentiment_boost=0.5)]

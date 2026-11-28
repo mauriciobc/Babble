@@ -88,11 +88,18 @@ class CookContext:
     recipe: FeedRecipe
     args: CookArgs
     now: datetime
-    started: float
     cancel: Any
     on_stage: Callable[[str, list[dict[str, Any]]], None] | None
     audit: Any
     logger: FeedDecisionLogger
+
+
+def notify(ctx: CookContext, stage: str, posts) -> None:
+    """Tell the caller's ``on_stage`` (if any) the posts a stage left."""
+    on_stage = ctx.on_stage
+    if on_stage:
+        items = list(posts)
+        ctx.engine.ui_idle(lambda: on_stage(stage, items))
 
 
 def begin(engine, recipe, args: CookArgs, *, on_stage, cancel) -> CookContext:
@@ -112,10 +119,8 @@ def begin(engine, recipe, args: CookArgs, *, on_stage, cancel) -> CookContext:
         audit.identity['cook_id'] = logger.cook_id
         if args.peek:
             audit.peeked()
-    now = engine.clock()
-    started = time.time()
     return CookContext(
-        engine=engine, recipe=recipe, args=args, now=now, started=started,
+        engine=engine, recipe=recipe, args=args, now=engine.clock(),
         cancel=cancel, on_stage=on_stage, audit=audit, logger=logger)
 
 
@@ -245,31 +250,17 @@ def _fetched_posts(ctx: CookContext, pending, scope_future, tag_futures):
     return scope_posts, hashtag_posts
 
 
-def _pantry_ready(ctx: CookContext, pantry, timed_out: bool,
-                  report=True) -> pantrymod.PantryResult:
-    """The audit calls and the decision log of a pantry that is built
-    (``gather``'s tail; the time window's preset pantry shares it)."""
-    engine = ctx.engine
+def _pantry_ready(ctx: CookContext, pantry,
+                  timed_out: bool) -> pantrymod.PantryResult:
+    """The audit calls of a pantry that is built (``gather``'s tail; the
+    time window's preset pantry shares it)."""
     audit = ctx.audit
-    logger = ctx.logger
     audit.fetched(pantry.more_like_this, pantry.hashtag_posts,
                   pantry.scope_items)
     audit.pantry(pantry.items)
     audit.counts(ctx.args.author_counts, ctx.args.instance_counts)
     pantry.timed_out = timed_out
-    if report:
-        logger.set_pantry(
-            fetched_count=pantry.fetched_count,
-            deduplicated_count=pantry.deduplicated_count,
-            hashtag_filtered_count=pantry.deduplicated_count,
-            duration_ms=int((time.time() - ctx.started) * 1000),
-            pantry_timed_out=timed_out,
-            pantry_has_more=pantry.has_more,
-        )
-    on_stage = ctx.on_stage
-    if on_stage:
-        items = list(pantry.items)
-        engine.ui_idle(lambda: on_stage('PANTRY', items))
+    notify(ctx, 'PANTRY', pantry.items)
     return pantry
 
 
@@ -319,7 +310,7 @@ def preset_pantry(ctx: CookContext, scope_posts, hashtag_posts=(),
     )
     if has_more is not None:
         pantry.has_more = bool(has_more)
-    return _pantry_ready(ctx, pantry, timed_out, report=False)
+    return _pantry_ready(ctx, pantry, timed_out)
 
 
 def ready(ctx: CookContext, judge=None):
@@ -351,33 +342,25 @@ def ready(ctx: CookContext, judge=None):
 
 
 def diet(ctx: CookContext, pantry, judge, native):
-    """The diet: the posts it lets through, its decisions, and when it
-    started."""
-    recipe = ctx.recipe
-    audit = ctx.audit
-    diet_started = time.time()
+    """The diet: the posts it lets through."""
     after_diet, decisions = dietmod.apply_diet(
-        pantry.items, recipe, sentiment=judge, native_bluesky=native)
-    audit.diet_decisions(decisions)
-    return after_diet, decisions, diet_started
+        pantry.items, ctx.recipe, sentiment=judge, native_bluesky=native)
+    ctx.audit.diet_decisions(decisions)
+    return after_diet
 
 
 def reach(ctx: CookContext, after_diet):
-    """Network reach: the posts of the people the recipe lets in, and the
-    stats of the follow list used."""
-    engine = ctx.engine
-    recipe = ctx.recipe
-    audit = ctx.audit
+    """Network reach: the posts of the people the recipe lets in."""
     logger = ctx.logger
     try:
-        after_reach, reach_stats = reachmod.apply_network_reach(
-            after_diet, recipe, engine.reach)
+        after_reach, _stats = reachmod.apply_network_reach(
+            after_diet, ctx.recipe, ctx.engine.reach)
     except reachmod.FollowListError as error:
         logger.add_error('reach:%s' % error)
         logger.persist()
         raise
-    audit.reach_removed(after_diet, after_reach)
-    return after_reach, reach_stats
+    ctx.audit.reach_removed(after_diet, after_reach)
+    return after_reach
 
 
 def viewer_hide(ctx: CookContext, after_reach):
@@ -400,30 +383,9 @@ def viewer_hide(ctx: CookContext, after_reach):
     return after_reach
 
 
-def diet_report(ctx: CookContext, pantry, after_reach, reach_stats,
-                decisions, diet_started) -> None:
-    """The decision log of the diet stages, and the DIET stage callback."""
-    engine = ctx.engine
-    on_stage = ctx.on_stage
-    logger = ctx.logger
-    logger.set_diet(
-        input_count=len(pantry.items),
-        output_count=len(after_reach),
-        duration_ms=int((time.time() - diet_started) * 1000),
-        network_reach_stats=reach_stats,
-        decisions=[decision.__dict__ for decision in decisions],
-    )
-    if reach_stats.get('stale'):
-        logger.add_fallback('network_reach_stale_cache')
-    if on_stage:
-        items = list(after_reach)
-        engine.ui_idle(lambda: on_stage('DIET', items))
-
-
 def kitchen(ctx: CookContext, after_reach, judge, trends_future):
     """The kitchen: score, group, cut by heat, order and cap each person.
-    Returns the page, the scores, the kitchen's meta and when it
-    started."""
+    Returns the page, the scores and the kitchen's meta."""
     recipe = ctx.recipe
     now = ctx.now
     args = ctx.args
@@ -444,12 +406,10 @@ def kitchen(ctx: CookContext, after_reach, judge, trends_future):
             if sid and score is not None:
                 sentiment_by_id[sid] = score
 
-    kitchen_started = time.time()
-    ordered, score_map, kitchen_meta = kitchenmod.score_statuses(
+    return kitchenmod.score_statuses(
         after_reach, recipe, server=server,
         sentiment_by_id=sentiment_by_id, author_counts=args.author_counts,
         instance_counts=args.instance_counts, now=now, audit=audit)
-    return ordered, score_map, kitchen_meta, kitchen_started
 
 
 def guard(ctx: CookContext, pantry, ordered, score_map, kitchen_meta,
@@ -473,36 +433,6 @@ def guard(ctx: CookContext, pantry, ordered, score_map, kitchen_meta,
             fresh_fallback=bool(kitchen_meta.get('fresh_fallback'))))
     audit.judged_scores(judge, pantry.items)
     return ordered, guard_stats
-
-
-def kitchen_report(ctx: CookContext, after_reach, ordered, kitchen_meta,
-                   kitchen_started) -> None:
-    """The decision log of the kitchen, its fallbacks, and the KITCHEN
-    stage callback."""
-    engine = ctx.engine
-    on_stage = ctx.on_stage
-    logger = ctx.logger
-    logger.set_kitchen(
-        input_count=len(after_reach),
-        output_count=len(ordered),
-        duration_ms=int((time.time() - kitchen_started) * 1000),
-        heat_filter=kitchen_meta.get('heat'),
-        diversity_stats=kitchen_meta.get('diversity'),
-        inert=kitchen_meta.get('inert'),
-        ranks=kitchen_meta.get('ranks'),
-        cluster=kitchen_meta.get('cluster'),
-        unavailable=kitchen_meta.get('unavailable'),
-    )
-    if kitchen_meta.get('fresh_fallback'):
-        # Not a silent change: the page says it used the floor.
-        logger.add_fallback('fresh_floor_fallback')
-    for kind in kitchen_meta.get('unavailable') or ():
-        # A modifier that could not run here (a package it needs is
-        # missing) is a fallback of the cook, not a quiet no-op.
-        logger.add_fallback('%s_unavailable' % kind)
-    if on_stage:
-        items = list(ordered)
-        engine.ui_idle(lambda: on_stage('KITCHEN', items))
 
 
 def caps(ctx: CookContext, ordered):
@@ -569,9 +499,7 @@ def check_promises(engine, recipe: FeedRecipe, ordered: list[dict[str, Any]],
     if facts is not None:
         kept = _guard_list(recipe, kept, facts, logger, audit,
                            dropped)
-    stats = {'checked': len(ordered), 'dropped': dropped}
-    logger.set_guard(**stats)
-    return kept, stats
+    return kept, {'checked': len(ordered), 'dropped': dropped}
 
 
 def _guard_list(recipe, kept, facts, logger, audit, dropped):

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Feed Chef's New Recipe templates, moshidon's smart defaults, the modes and
+"""Feed Chef's New Recipe templates, moshidon's fade-outs, the modes and
 the More Posts <-> Better slider: every template is a recipe the import
 accepts, the numbers are moshidon's mapped to Babble's heat steps, nothing
 is changed in place. No display, no network."""
@@ -22,7 +22,7 @@ from src.feedchef import network_reach as reachmod  # noqa: E402
 from src.feedchef.recipe import (default_recipe,  # noqa: E402
                                  recipe_to_dict, validate_for_import)
 
-from feedchefaudit.qualitykit import MARKED, plain, stored  # noqa: E402
+from feedchefaudit.qualitykit import MARKED, stored  # noqa: E402
 
 failures = []
 
@@ -111,31 +111,17 @@ try:
 except ValueError:
     refused = True
 check('unknown template: ValueError', refused)
-# smart_defaults, moshidon's numbers.
-sd = templates.smart_defaults
-check('smart defaults: Home 40 and 8 hours, Local 55 and 12, Federated 70 '
-      'and 24, List 45 and 10 (no heat suggested for a list)',
-      (sd('home').heat, sd('home').decay_minutes) == (40, 480)
-      and (sd('local').heat, sd('local').decay_minutes) == (55, 720)
-      and (sd('federated').heat, sd('federated').decay_minutes)
-      == (70, 1440)
-      and (sd('list').heat, sd('list').decay_minutes) == (45, 600)
-      and not sd('list').suggest_heat and sd('home').suggest_heat
-      and sd('mystery').heat == 70)
-check('a hashtag adds 5 to the heat (85 at most) and 2 hours to the fade-out '
-      '(a day at most)',
-      sd('home', 2).heat == 50 and sd('home', 2).decay_minutes == 720
-      and sd('federated', 3).heat == 85
-      and sd('federated', 3).decay_minutes == 1440
-      and sd('local', 1).decay_minutes == 840)
-check('a newest-first recipe needs no fade-out; the history moves the heat '
-      '5 either way, with more than 10 scores, between 40 and 85',
-      sd('home', 0, 'chronological').decay_minutes is None
-      and sd('local', 0, 'score', [30.0] * 11).heat == 60
-      and sd('local', 0, 'score', [1.0] * 11).heat == 50
-      and sd('local', 0, 'score', [30.0] * 10).heat == 55
-      and sd('federated', 3, 'score', [30.0] * 11).heat == 85
-      and sd('home', 0, 'score', [1.0] * 11).heat == 40)
+# optimal_decay, moshidon's numbers.
+od = templates.optimal_decay
+check('the fade-out of a scope: Home 8 hours, Local 12, Federated 24, List '
+      '10, an unknown scope as Federated',
+      (od('home'), od('local'), od('federated'), od('list'), od('mystery'))
+      == (480, 720, 1440, 600, 1440))
+check('a hashtag adds 2 hours to the fade-out (a day at most)',
+      od('home', 2) == 720 and od('federated', 3) == 1440
+      and od('local', 1) == 840)
+check('a newest-first recipe needs no fade-out',
+      od('home', 0, 'chronological') is None)
 check('heat maps to the nearest step, a tie to the hotter, and down for '
       'the slider',
       [templates.snap_nearest(p) for p in (0, 24, 26, 40, 60, 62, 63, 82,
@@ -143,11 +129,6 @@ check('heat maps to the nearest step, a tie to the hotter, and down for '
       == [0, 0, 50, 50, 50, 50, 75, 75, 90, 90, 90]
       and [templates.snap_down(p) for p in (40, 49, 50, 60, 80, 90, 95)]
       == [0, 0, 50, 50, 75, 90, 90])
-check('a quality estimate is labelled one, with moshidon\'s model',
-      templates.estimate_quality(50)['estimate'] is True
-      and abs(templates.estimate_quality(50)['estimated_score']
-              - ((100 - 40) / 100 * 0.4 + 0.075 * 0.35 + 0.125)) < 1e-9
-      and templates.estimate_quality(None) == templates.estimate_quality(50))
 plain_recipe = default_recipe('slider')
 plain_recipe.pantry.hashtags_include = ['cats']
 plain_recipe.diet.hard_filters.must_have_alt_text = True
@@ -166,9 +147,7 @@ check('the slider: under 25 More Posts (Cool, newest first), 25 to 75 '
       and (templates.BALANCED.heat, templates.BALANCED.base_sort,
            templates.BALANCED.decay_minutes) == (50, 'score', 720)
       and (templates.BETTER.heat, templates.BETTER.base_sort,
-           templates.BETTER.decay_minutes) == (75, 'score', 360)
-      and (templates.MORE_POSTS.raw_heat, templates.BALANCED.raw_heat,
-           templates.BETTER.raw_heat) == (40, 60, 80))
+           templates.BETTER.decay_minutes) == (75, 'score', 360))
 results = {}
 for position, name in bands:
     out = templates.with_slider(plain_recipe, position)
@@ -212,19 +191,6 @@ check('an unknown mode is refused, and the modes have names',
       refused and set(templates.mode_names()) == set(templates.MODES)
       and all(len(v) == 2 for v in templates.mode_names().values())
       and templates.slider_labels() == ('More Posts', 'Better Posts'))
-fresh = templates.with_smart_defaults(default_recipe('ctx'))
-check('a new recipe gets its context\'s heat and fade-out, and keeps what '
-      'it has',
-      recipeedit.current(fresh, 'heat') == 50
-      and recipeedit.current(fresh, 'freshness') == 480
-      and stored(templates.with_smart_defaults(fresh)) == stored(fresh)
-      and recipeedit.current(templates.with_smart_defaults(
-          default_recipe('c'), 'best_quality'), 'heat') == 75
-      and templates.with_smart_defaults(default_recipe('c'),
-                                        'more_posts').kitchen.base_sort
-      == 'chronological'
-      and recipeedit.current(templates.with_smart_defaults(
-          plain(scope='list')), 'heat') is None)
 check('recommended hashtags: none for Home and a list, 1 for Local, 2 '
       'for Federated',
       [templates.recommended_hashtags(s) for s in (

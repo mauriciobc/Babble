@@ -390,30 +390,24 @@ eng = FeedEngine(account_key='k9', self_account_id='me', fetch_scope=scope,
                  ui_idle=lambda cb: cb())
 out = run_window(eng, window_recipe, cursor='100', pages={}, cook_id='a1')
 _last = out['emissions'][-1][0].logger
-check('window: the decision log pantry carries the window facts',
-      _last.log.pantry['time_window_hours'] == 1
-      and _last.log.pantry['cache_window_complete'] is True
-      and _last.log.pantry['cache_window_stopped_reason'] == 'hit_cutoff'
-      and _last.log.pantry['cache_window_pages_fetched'] == 3
-      and _last.log.pantry['cache_window_oldest_post_timestamp'])
 check('window: the audit record carries the window facts',
       _last.record['window'] == {
           'time_window_hours': 1, 'cache_window_complete': True,
           'cache_window_stopped_reason': 'hit_cutoff',
           'cache_window_pages_fetched': 3,
           'cache_window_oldest_post_timestamp':
-              _last.record['window']['cache_window_oldest_post_timestamp']})
+              _last.record['window']['cache_window_oldest_post_timestamp']}
+      and _last.record['window']['cache_window_oldest_post_timestamp'])
 check('window: the on_done facts say the same',
       out['facts'].stopped_reason == 'hit_cutoff'
       and out['facts'].complete and out['facts'].pages_fetched == 3)
 
-# The pantry facts must be on disk, not just in the in-memory log that
-# set_pantry changes after finish() has already persisted it.
-with open(logmod.recent_cooks(window_recipe.id)[-1][-1]) as _handle:
-    _persisted = json.load(_handle)['stages']['pantry']
-check('window: the persisted decision log carries the window pantry facts',
-      _persisted['cache_window_stopped_reason'] == 'hit_cutoff'
-      and 'fetched_count' in _persisted)
+# The window facts must be on disk, not just in the in-memory record.
+with open(logmod.recent_cooks_many([window_recipe.id])[window_recipe.id]
+          [-1][-1]) as _handle:
+    _persisted = json.load(_handle)['audit']['window']
+check('window: the persisted decision log carries the window facts',
+      _persisted['cache_window_stopped_reason'] == 'hit_cutoff')
 
 # --- 6. the source: the window starts after page one, dies with a cook --
 

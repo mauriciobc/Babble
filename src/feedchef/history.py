@@ -38,20 +38,16 @@ def _shaped(record: Any) -> bool:
     than allowed to break the numbers of a recipe."""
     if not isinstance(record, dict):
         return False
-    for key in ('outcome', 'recipe', 'clock', 'summary'):
-        if record.get(key) is not None and not isinstance(
-                record[key], dict):
-            return False
     posts = record.get('posts')
-    if posts is not None and not (isinstance(posts, list) and all(
-            isinstance(p, dict) for p in posts)):
-        return False
-    for entry in posts or ():
-        for key in ('facts', 'rules', 'removal', 'score'):
-            if entry.get(key) is not None and not isinstance(
-                    entry[key], dict):
-                return False
-    return True
+
+    def plain(row, keys):
+        return all(row.get(key) is None or isinstance(row[key], dict)
+                   for key in keys)
+    return (plain(record, ('outcome', 'recipe', 'clock', 'summary'))
+            and (posts is None or isinstance(posts, list)
+                 and all(isinstance(p, dict) for p in posts))
+            and all(plain(p, ('facts', 'rules', 'removal', 'score'))
+                    for p in posts or ()))
 
 
 def _read(path: str) -> dict[str, Any] | None:
@@ -64,17 +60,14 @@ def _read(path: str) -> dict[str, Any] | None:
 
 
 def _records(files: list[list[str]]) -> list[dict[str, Any]]:
-    found = []
-    for cook in files:
-        found.extend(r for r in map(_read, cook) if r is not None)
-    return found
+    return [r for cook in files for r in map(_read, cook) if r is not None]
 
 
 def load_records(recipe_id: str, cooks: int = health.WINDOW
                  ) -> list[dict[str, Any]]:
     """The audit records of the last *cooks* cooks of a recipe, oldest
     first; a log that cannot be read or has no record is left out."""
-    return _records(decisionlog.recent_cooks(recipe_id, cooks))
+    return _records(decisionlog.recent_cooks_many([recipe_id], cooks)[recipe_id])
 
 
 def _key(record: dict[str, Any]) -> tuple:

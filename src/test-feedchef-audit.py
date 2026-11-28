@@ -227,8 +227,8 @@ check('a busy recipe keeps its last 20 cooks (%d), all their pages'
               and not n.endswith('.text.json')) == 40)
 check('a busy recipe never evicts another one (%d cooks of 5)' % len(quiet),
       len(quiet) == 5)
-removed = logmod.clear_recipe('quiet')
-check('clear_recipe removes one recipe only (%d cooks)' % removed,
+removed = logmod.clear('quiet')
+check('clear(id) removes one recipe only (%d cooks)' % removed,
       removed == 5 and not cooks_of('quiet') and cooks_of('busy'))
 logmod.MAX_BYTES = 300 * 1024
 for number in range(12):
@@ -239,8 +239,8 @@ check('the folder stays under its size cap (%d of %d bytes), oldest first'
       and '%012x' % 211 in cooks_of('big') and '%012x' % 200 not in
       cooks_of('big'))
 logmod.MAX_BYTES = 50 * 1024 * 1024
-removed = logmod.clear_all()
-check('clear_all removes every log and sidecar (%d cooks)' % removed,
+removed = logmod.clear()
+check('clear removes every log and sidecar (%d cooks)' % removed,
       removed > 0 and not [n for n in os.listdir(root)
                            if n.startswith('session_')])
 
@@ -319,7 +319,7 @@ for case in range(TIMED):
     world = fuzz.World(rng, recipe)
     cells = {}
     for flag in (False, True, False, True, False, True):
-        logmod.clear_all()
+        logmod.clear()
         started = time.perf_counter()
         pages = fuzz.cook(world, recipe, case, pages=1, count=40,
                           audit=flag, now=fuzz.NOW, hide=hide_some)
@@ -536,7 +536,7 @@ check('a failed cook records its error without a token, a bearer or a '
       and 'access_token' not in text and 'max_id=1' not in text
       and 'HTTP 500' in text)
 
-# 8c. clear_all removes temporary files too.
+# 8c. clear removes temporary files too.
 root = fresh_logs('tmpfiles')
 os.makedirs(root, exist_ok=True)
 for name in ('session_1_k0__cdead_abcdef.text.json.tmp',
@@ -545,8 +545,8 @@ for name in ('session_1_k0__cdead_abcdef.text.json.tmp',
     with open(os.path.join(root, name), 'w', encoding='utf-8') as handle:
         handle.write('{"p0":{"text":"SECRET"}}')
 persist('k0', 'dead')
-logmod.clear_all()
-check('clear_all removes the temporary files, sidecar ones included',
+logmod.clear()
+check('clear removes the temporary files, sidecar ones included',
       os.listdir(root) == [])
 
 # 8d. a log folder with looser permissions is made private.

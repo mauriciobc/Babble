@@ -77,16 +77,12 @@ def assess(summaries: list[dict[str, Any]]) -> Health:
         return Health(UNKNOWN, (), None, 0, False)
     latest = summaries[-1]
     found = mean_score(summaries)
-    reasons = []
-    if len(summaries) >= BADGE_MIN_COOKS and found is not None \
-            and found < ALERT_BELOW:
-        reasons.append('low_score')
-    if latest['posts'] < FEW_POSTS:
-        reasons.append('few_posts')
-    if latest['zero_scores']:
-        reasons.append('zero_scores')
-    if latest['low_pct'] > MOSTLY_LOW_PCT:
-        reasons.append('mostly_low')
+    reasons = [name for name, hit in (
+        ('low_score', len(summaries) >= BADGE_MIN_COOKS
+         and found is not None and found < ALERT_BELOW),
+        ('few_posts', latest['posts'] < FEW_POSTS),
+        ('zero_scores', latest['zero_scores']),
+        ('mostly_low', latest['low_pct'] > MOSTLY_LOW_PCT)) if hit]
     return Health(ATTENTION if reasons else WORKING, tuple(reasons), found,
                   min(len(summaries), WINDOW), alert(summaries))
 

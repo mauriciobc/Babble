@@ -40,7 +40,7 @@ class Loaded:
 
 
 def default_dir():
-    return decisionlog._dir()
+    return decisionlog.log_dir()
 
 
 def expand(paths):

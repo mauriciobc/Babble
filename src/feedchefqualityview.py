@@ -104,19 +104,17 @@ class QualityReport(PageController):
         self._quality_rows = []
         self.quality_group = Adw.PreferencesGroup(
             title=_('Quality'), description=quality.caveat_text(words))
-        self.engagement_group = Adw.PreferencesGroup(
-            title=_('How People Engaged'),
-            description=_('The posts shown, by how much people reacted'))
-        self.stages_group = Adw.PreferencesGroup(
-            title=_('Posts at Each Stage'),
-            description=_('From your source, through your diet, to your '
-                          'timeline'))
-        self.issues_group = Adw.PreferencesGroup(title=_('Issues'))
-        self.suggestions_group = Adw.PreferencesGroup(
-            title=_('Suggestions'))
-        for group in (self.engagement_group, self.stages_group,
-                      self.issues_group, self.suggestions_group):
-            group.set_visible(False)
+        (self.engagement_group, self.stages_group, self.issues_group,
+         self.suggestions_group) = (
+            Adw.PreferencesGroup(title=title, description=text,
+                                 visible=False)
+            for title, text in (
+                (_('How People Engaged'),
+                 _('The posts shown, by how much people reacted')),
+                (_('Posts at Each Stage'),
+                 _('From your source, through your diet, to your '
+                   'timeline')),
+                (_('Issues'), ''), (_('Suggestions'), '')))
         wait = _row(_('Analyzing…'))
         wait.add_prefix(Gtk.Spinner(spinning=True))
         self._add(self.quality_group, wait)
@@ -322,17 +320,17 @@ class QualityReport(PageController):
         rec = self._quality_recs.get(parameter.get_string())
         if rec is None:
             return
-        undone = partial(weak_method(self._on_quality_undone), rec.id)
-        button = self._quality_buttons.get(rec.id)
-        if self.quality_ctx.apply(rec, self.owner, undone) and button is not None:
-            button.set_label(_('Applied'))
-            button.set_sensitive(False)
+        if self.quality_ctx.apply(rec, self.owner, partial(
+                weak_method(self._mark), rec.id, False)):
+            self._mark(rec.id, True)
 
-    def _on_quality_undone(self, rec_id):
+    def _mark(self, rec_id, applied):
+        """The Apply button of a suggestion says it was done, or is again
+        free to be."""
         button = self._quality_buttons.get(rec_id)
         if button is not None:
-            button.set_label(_('Apply'))
-            button.set_sensitive(True)
+            button.set_label(_('Applied') if applied else _('Apply'))
+            button.set_sensitive(not applied)
 
     @guarded
     def _on_quality_try(self, _action, _parameter):

@@ -151,11 +151,9 @@ results = fuzz.cook(fuzz.World(rng, fade), fade, 1, pages=2, now=NOW)
 page = results[0]
 record = page.logger.record
 check('a real page of one-minute fade-out: the fallback is in the kitchen '
-      'meta, the record, the log\'s fallbacks, and every shown post has '
-      'a score above zero',
+      'meta and the record, and every shown post has a score above zero',
       page.kitchen_meta['fresh_fallback'] is True
       and record['fresh_fallback'] is True and len(page.items) > 5
-      and 'fresh_floor_fallback' in page.logger.log.reliability['fallbacks']
       and page.guard['dropped'] == {}
       and all(page.score_map[i['id']] > 0 for i in page.items
               if kitchen.base_score(i) > 0)
@@ -193,7 +191,7 @@ check('a stage that claims the fallback for a recipe that cannot need it '
       'is caught by the guard (recorded in its stats) and fails evaluate',
       bad.guard['dropped'].get('fresh_fallback') == 1
       and bad.logger.record['fresh_fallback'] is True
-      and evalmod.evaluate_record(load(expand([logmod._dir()])[0])
+      and evalmod.evaluate_record(load(expand([logmod.log_dir()])[0])
                                   ).verdict('floor') == 'FAIL')
 
 # --- a claim of the fallback with nothing scored ------------------------------------

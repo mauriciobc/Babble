@@ -384,7 +384,8 @@ for case in range(CASES):
         for mod in recipe.kitchen.modifiers:
             if mod.type != 'heat' or not mod.percentile_threshold:
                 continue
-            page_ids = list(result.kitchen_meta['ranks'])
+            page_ids = [e['id'] for e in result.logger.record['posts']
+                        if e['score']]
             page_scores = [result.score_map[i] for i in page_ids]
             if not page_scores:
                 continue
@@ -406,7 +407,7 @@ for case in range(CASES):
             # that leaves 5 posts (or Cool); the oracle is written here.
             used = fallback_step(mod.percentile_threshold, n)
             hide = min(math.floor(used * n / 100), n - 1) if used else 0
-            info = result.kitchen_meta['heat']
+            info = result.kitchen_meta['heat_steps'][-1]
             if (info['before'], info['after'], info['used']) \
                     != (n, n - hide, used):
                 fail('heat', seed, 'kept %d of %d at %s, expected %d at %s'
@@ -496,9 +497,9 @@ def shim(**names):
 
 honest = fire_cook()
 check('Fire heat on 40 posts steps down to Hot, leaves 10 and the guard is '
-      'silent (%s)' % honest.kitchen_meta['heat'],
-      honest.kitchen_meta['heat']['requested'] == 90
-      and honest.kitchen_meta['heat']['used'] == 75
+      'silent (%s)' % honest.kitchen_meta['heat_steps'],
+      honest.kitchen_meta['heat_steps'][-1]['requested'] == 90
+      and honest.kitchen_meta['heat_steps'][-1]['used'] == 75
       and len(honest.items) == 10 and not honest.guard['dropped'])
 check('and the page tells the step it asked for and the step it used',
       honest.kitchen_meta['heat_steps'] == [

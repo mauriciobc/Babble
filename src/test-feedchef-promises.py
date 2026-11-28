@@ -481,14 +481,11 @@ check('guard: it counts what it checked and what it dropped by promise '
       # the stages cannot break it with a violator, only a judge can.
       and set(broken.guard['dropped'])
       == set(contract.PROMISE_IDS) - {'language_guess'})
-logged = broken.logger.log.reliability['errors']
-check('guard: each violation is in the decision log as '
+logged = broken.logger.errors
+check('guard: each violation is in the logger\'s errors as '
       'contract:<promise>:<post id>',
       all('contract:%s:%s' % (name, status['id']) in logged
           for name, status in violators.items()))
-check('guard: the decision log carries the guard stats',
-      broken.logger.log.to_dict()['stages']['guard']['checked']
-      == len(scope))
 
 # Hashtag timelines match by construction; the guard asserts it.
 tagged = default_recipe('tagged')

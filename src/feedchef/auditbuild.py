@@ -50,10 +50,7 @@ class Build:
 
 
 def _number(content: dict, *names: str) -> Any:
-    for name in names:
-        if content.get(name):
-            return content[name]
-    return 0
+    return next((content[name] for name in names if content.get(name)), 0)
 
 
 def _verdict(rec, status) -> str:
@@ -187,13 +184,10 @@ def _posts(rec, build) -> tuple[list[dict], dict[str, int]]:
     by_sid: dict[str, dict] = {}
     for status in rec.merged:
         by_sid.setdefault(str(status.get('id') or ''), status)
-    order = [sid for sid in by_sid if sid]
-    merged = set(order)
+    merged = set(by_sid) - {''}
     for status in rec.raw:
-        sid = str(status.get('id') or '')
-        if sid and sid not in by_sid:
-            by_sid[sid] = status
-            order.append(sid)
+        by_sid.setdefault(str(status.get('id') or ''), status)
+    order = [sid for sid in by_sid if sid]
     ranks = {sid: i for i, sid in enumerate(rec.ordered or [])}
     by_reason: dict[str, int] = {}
     posts = []

@@ -586,9 +586,9 @@ check('folder: it opens the audit log folder',
 
 # Clear Audit Logs: asks first; Cancel clears nothing, Clear clears.
 fuzz.cook(fuzz.World(random.Random(1), recipe), recipe, 1, pages=1)
-real_clear = logmod.clear_all
+real_clear = logmod.clear
 CLEARS = []
-logmod.clear_all = lambda: CLEARS.append(1) or real_clear()
+logmod.clear = lambda: CLEARS.append(1) or real_clear()
 
 
 def logs():
@@ -622,7 +622,7 @@ alert = dialog.alert
 alert.emit('response', 'ok')
 alert.force_close()
 pump()
-check('clear: Clear calls clear_all once and the logs are gone',
+check('clear: Clear calls clear once and the logs are gone',
       CLEARS == [1] and not logs())
 statuses = find(dialog, Adw.StatusPage)
 check('clear: the report is swapped for "No Report Yet", no stale counts',
@@ -630,7 +630,7 @@ check('clear: the report is swapped for "No Report Yet", no stale counts',
       and not find(dialog, Adw.ButtonRow)
       and not find(dialog, Adw.PreferencesGroup)
       and dialog.report.pages == 0)
-logmod.clear_all = real_clear
+logmod.clear = real_clear
 
 number = MADE[-1]
 dialog.force_close()

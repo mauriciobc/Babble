@@ -37,6 +37,7 @@ import math
 from typing import Any, NamedTuple
 
 from . import heat as heatmod
+from . import quality
 from . import recipeedit
 from . import templates
 from .words import ENGLISH, Words
@@ -268,30 +269,18 @@ def rule_based(ctx: Context) -> list[Recommendation]:
 
 # -- quality-based (moshidon's QualityBasedRecommender) --------------------------
 
-def _shares(kitchen):
-    total = kitchen.get('total_toots', 0)
-    band = kitchen.get('quality_distribution') or {}
-    if not total:
-        return total, 0.0, 0.0
-    return (total, band.get('low', 0) / total * 100,
-            (band.get('high', 0) + band.get('very_high', 0)) / total * 100)
-
-
 def _distribution(ctx: Context) -> list[Recommendation]:
     recipe = ctx.recipe
-    total, low, high = _shares(ctx.kitchen)
+    total, low, high = quality.shares(ctx.kitchen)
     if not total:
         return []
     found = []
     if low > 80:
-        found += _heat_edit(recipe, ctx, 75, 1, 'high', 'quality_distribution',
-                            'quality', 'low_share', {'pct': '%d%%' % low},
-                            'quality_a')
-        found += _add_fade(recipe, 360, 'high', 'quality_distribution',
-                           'quality', 'low_share', {'pct': '%d%%' % low},
-                           'quality_a')
-        found += _add_tags(recipe, 'high', 'quality_distribution', 'quality',
-                           'low_share', {'pct': '%d%%' % low}, 'quality_a')
+        say = ('high', 'quality_distribution', 'quality')
+        why = ('low_share', {'pct': '%d%%' % low}, 'quality_a')
+        found += _heat_edit(recipe, ctx, 75, 1, *say, *why)
+        found += _add_fade(recipe, 360, *say, *why)
+        found += _add_tags(recipe, *say, *why)
     elif low > 60:
         found += _heat_edit(recipe, ctx, 60, 1, 'medium',
                             'quality_distribution', 'quality', 'low_share',
@@ -310,19 +299,16 @@ def _scores(ctx: Context) -> list[Recommendation]:
     median = kitchen.get('median_quality_score', 0)
     if kitchen.get('total_toots') and avg < 5 and median < 3:
         params = {'avg': '%.1f' % avg}
+        say = ('high', 'low_quality_scores', 'quality')
         if _decay(recipe) is not None:
-            found += _longer_fade(recipe, 'high', 'low_quality_scores',
-                                  'quality', 'avg_low_fresh', params,
+            found += _longer_fade(recipe, *say, 'avg_low_fresh', params,
                                   'time_to_engage')
-            found += _newest_first(recipe, 'high', 'low_quality_scores',
-                                   'quality', 'avg_low_fresh', params,
+            found += _newest_first(recipe, *say, 'avg_low_fresh', params,
                                    'time_to_engage')
         else:
-            found += _heat_edit(recipe, ctx, 75, 1, 'high',
-                                'low_quality_scores', 'quality', 'avg_low',
-                                params, 'quality_a')
-            found += _add_tags(recipe, 'high', 'low_quality_scores',
-                               'quality', 'avg_low', params, 'quality_a')
+            found += _heat_edit(recipe, ctx, 75, 1, *say, 'avg_low', params,
+                                'quality_a')
+            found += _add_tags(recipe, *say, 'avg_low', params, 'quality_a')
             if recipe.pantry.scope not in ('home', 'list'):
                 found.append(_rec('scope_home', 'quality',
                                   'low_quality_scores', 'high', 'scope',
@@ -343,13 +329,12 @@ def _freshness(ctx: Context) -> list[Recommendation]:
         return []
     avg = kitchen.get('avg_quality_score', 0)
     if _decay(recipe) is not None and avg == 0:
-        found = _longer_fade(recipe, 'high', 'freshness_impact', 'quality',
-                             'zero_fresh', None, 'nonzero')
+        say = ('high', 'freshness_impact', 'quality')
+        found = _longer_fade(recipe, *say, 'zero_fresh', None, 'nonzero')
         found.append(_rec('fade_remove', 'quality', 'freshness_impact',
                           'high', 'freshness', _decay(recipe), None,
                           'zero_fresh', None, 'nonzero'))
-        return found + _newest_first(recipe, 'high', 'freshness_impact',
-                                     'quality', 'zero_fresh', None,
+        return found + _newest_first(recipe, *say, 'zero_fresh', None,
                                      'nonzero')
     if _decay(recipe) is None and avg < 10:
         return _add_fade(recipe, 720, 'low', 'freshness_impact', 'quality',
@@ -360,7 +345,7 @@ def _freshness(ctx: Context) -> list[Recommendation]:
 def _heat_pays(ctx: Context) -> list[Recommendation]:
     recipe, kitchen = ctx.recipe, ctx.kitchen
     heat = _heat(recipe)
-    total, _low, high = _shares(kitchen)
+    total, _low, high = quality.shares(kitchen)
     if not heat or not total:
         return []
     page = ctx.page
@@ -410,7 +395,7 @@ def analyzer(ctx: Context) -> list[Recommendation]:
     scores, hashtags for a bare federated recipe, newest first when the
     scores are very low."""
     recipe, kitchen = ctx.recipe, ctx.kitchen
-    total, low, _high = _shares(kitchen)
+    total, low, _high = quality.shares(kitchen)
     if not total:
         return []
     avg = kitchen.get('avg_quality_score', 0)
@@ -592,39 +577,31 @@ def describe(rec: Recommendation, words: Words = ENGLISH) -> Text:
     _ = words.gettext
     p = dict(rec.params)
     reasons = {
-        'low_share': lambda: _('%(pct)s of the posts got little '
-                               'engagement') % p,
-        'few_high': lambda: _('Only %(pct)s of the posts got a lot of '
-                              'engagement') % p,
-        'avg_low': lambda: _('The average engagement is very low '
-                             '(%(avg)s)') % p,
-        'avg_low_fresh': lambda: _('Posts are so recent that they have '
-                                   'little engagement yet'),
-        'zero_fresh': lambda: _('Fading older posts gives every post a '
-                                'score of zero'),
-        'add_fresh': lambda: _('Favoring fresh posts puts newer posts '
-                               'first'),
-        'heat_pays': lambda: _('Hiding so few leaves only %(pct)s of the '
-                               'posts with a lot of engagement') % p,
-        'heat_few': lambda: _('Hiding so many leaves only %(count)d '
-                              'posts') % p,
-        'filters_hide': lambda: _('The filters remove %(pct)s of the '
-                                  'posts') % p,
-        'aggressive': lambda: _('The settings fade and hide posts '
-                                'aggressively'),
-        'too_many_tags': lambda: _('Only the first 3 of %(count)d '
-                                   'hashtags are searched') % p,
-        'wide_scope': lambda: _('The federated timeline with no hashtag '
-                                'is very wide'),
-        'low_score': lambda: _('The recipe score is low (%(score)s)') % p,
-        'similar_heat': lambda: _('%(have)d of %(total)d similar recipes '
-                                  'hide the least engaging') % p,
-        'similar_fresh': lambda: _('%(have)d of %(total)d similar recipes '
-                                   'favor fresh posts') % p,
-        'review_similar': lambda: _('Similar recipes may have settings '
-                                    'that work better'),
-        'validity': lambda: _('Only %(pct)s of the posts meet the '
-                              'rules') % p,
+        'low_share': _('%(pct)s of the posts got little engagement'),
+        'few_high': _('Only %(pct)s of the posts got a lot of engagement'),
+        'avg_low': _('The average engagement is very low (%(avg)s)'),
+        'avg_low_fresh': _('Posts are so recent that they have little '
+                           'engagement yet'),
+        'zero_fresh': _('Fading older posts gives every post a score of '
+                        'zero'),
+        'add_fresh': _('Favoring fresh posts puts newer posts first'),
+        'heat_pays': _('Hiding so few leaves only %(pct)s of the posts '
+                       'with a lot of engagement'),
+        'heat_few': _('Hiding so many leaves only %(count)d posts'),
+        'filters_hide': _('The filters remove %(pct)s of the posts'),
+        'aggressive': _('The settings fade and hide posts aggressively'),
+        'too_many_tags': _('Only the first 3 of %(count)d hashtags are '
+                           'searched'),
+        'wide_scope': _('The federated timeline with no hashtag is very '
+                        'wide'),
+        'low_score': _('The recipe score is low (%(score)s)'),
+        'similar_heat': _('%(have)d of %(total)d similar recipes hide the '
+                          'least engaging'),
+        'similar_fresh': _('%(have)d of %(total)d similar recipes favor '
+                           'fresh posts'),
+        'review_similar': _('Similar recipes may have settings that work '
+                            'better'),
+        'validity': _('Only %(pct)s of the posts meet the rules'),
     }
     impacts = {
         'quality_a': _('about 30 to 40 percent better average engagement'),
@@ -649,6 +626,8 @@ def describe(rec: Recommendation, words: Words = ENGLISH) -> Text:
     change = '' if rec.manual else '%s → %s' % (
         value_text(rec.field, rec.current, words),
         value_text(rec.field, rec.suggested, words))
-    return Text(field_title(rec.field, words), change,
-                reasons.get(rec.reason, lambda: rec.reason)(),
+    reason = reasons.get(rec.reason, rec.reason)
+    if '%(' in reason:  # only a msgid with placeholders is formatted
+        reason %= p
+    return Text(field_title(rec.field, words), change, reason,
                 label % impacts[rec.impact] if rec.impact else '')

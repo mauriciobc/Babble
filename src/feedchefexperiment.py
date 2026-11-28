@@ -13,6 +13,8 @@ state transition of a few dictionary entries. Nothing here starts an
 experiment without the reader saying yes to the dialog that explains it.
 """
 
+from functools import partial
+
 import gi
 
 gi.require_version('Gtk', '4.0')
@@ -178,21 +180,17 @@ class ExperimentController(PageController):
         if not page.switch_to(done.recipe):
             return False
         text = advice.describe(rec, self._words)
-        undo = done.undo
-        ref = self.weak_ref()
-
-        def restore():
-            controller = ref()
-            if controller is not None:
-                controller.undo_recommendation(undo)
-                if undone is not None:
-                    undone()
-
         # Translators: a toast after a suggestion was applied; %s is the
         # setting it changed, such as "Favor Fresh Posts".
-        feedback.show_toast(anchor, _('Applied “%s”') % text.title,
-                            undo=restore)
+        feedback.show_toast(
+            anchor, _('Applied “%s”') % text.title,
+            undo=partial(weak_method(self._undo_applied), done.undo, undone))
         return True
+
+    def _undo_applied(self, undo, undone):
+        self.undo_recommendation(undo)
+        if undone is not None:
+            undone()
 
     @guarded
     def undo_recommendation(self, undo):
@@ -305,14 +303,8 @@ class ExperimentController(PageController):
         """A page of an experiment's cook was shown: score it on the worker."""
         if record is None:
             return
-        ref = self.weak_ref()
-
-        def deliver(score):
-            controller = ref()
-            if controller is not None:
-                controller._on_scored(tag, score)
-
-        worker().submit(lambda: optimizer.score_of([record], tag), deliver)
+        worker().submit(lambda: optimizer.score_of([record], tag),
+                        partial(weak_method(self._on_scored), tag))
 
     @guarded
     def _on_scored(self, tag, score):
@@ -339,15 +331,9 @@ class ExperimentController(PageController):
             feedback.show_toast(
                 page, _('Could not keep the change'))
             return
-        ref = self.weak_ref()
-
-        def restore():
-            controller = ref()
-            if controller is not None:
-                controller.stop_experiment()
-
         feedback.show_toast(
-            page, _('Experiment finished: change kept'), undo=restore)
+            page, _('Experiment finished: change kept'),
+            undo=weak_method(self.stop_experiment))
 
     # The experiment: stopping
 

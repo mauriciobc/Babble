@@ -158,9 +158,7 @@ focused, _s, fmeta = score_statuses(
      status('2', fav=1, content='<p>morning coffee</p>')], recipe)
 check('a focus orders by relevance, over the engagement',
       focused[0]['id'] == '2')
-check('a focus is no longer inert',
-      'active_focus_keywords' not in fmeta.get('inert', [])
-      and fmeta.get('relevance') == 1)
+check('a focus is no longer inert', fmeta.get('relevance') == 1)
 check('the relevance the order used is in the kitchen meta',
       fmeta['relevance_scores']['2'] > fmeta['relevance_scores']['1'] == 0)
 recipe.kitchen.active_focus_keywords = None
@@ -168,9 +166,7 @@ grouped = default_recipe()
 grouped.kitchen.modifiers = [Modifier(type='similarity_cluster')]
 _o, _s, gmeta = score_statuses([status('1'), status('2')], grouped)
 check('grouping fewer than ten posts does nothing and says so',
-      gmeta['cluster']['status'] == 'skipped'
-      and 'similarity_cluster' not in gmeta['inert']
-      and not gmeta['unavailable'])
+      gmeta['cluster']['status'] == 'skipped')
 
 # chronological nulls last
 recipe.kitchen.base_sort = 'chronological'
@@ -261,15 +257,26 @@ _ordered, _scores, meta = score_statuses(
      status('3', author='y', fav=50)],
     recipe)
 # The cap runs after the order: each person keeps their best-ranked post.
-check('kitchen rank kept for survivors',
-      meta['ranks'].get('2', -1) >= 0 and meta['ranks'].get('3', -1) >= 0)
-check('kitchen rank -1 for filtered', meta['ranks'].get('1') == -1)
+check('the cap keeps each person\'s best-ranked post, in rank order',
+      [item['id'] for item in _ordered] == ['2', '3'])
+# The same cook through the engine: the record ranks the kept posts and
+# gives -1 to the one the cap removed.
+capped = FeedEngine(
+    account_key='a#cap', self_account_id='me',
+    fetch_scope=lambda max_id, count: [
+        status('1', author='x', fav=1), status('2', author='x', fav=99),
+        status('3', author='y', fav=50)])
+capped_page = capped.process_feed_sync(recipe, count=40)
+capped_ranks = {entry['id']: entry['rank']
+                for entry in capped_page.logger.record['posts']}
+check('record rank: kept posts ranked in order, the removed one -1',
+      capped_ranks == {'2': 0, '3': 1, '1': -1})
+capped.shutdown()
 
 # --- decision log ---
 with tempfile.TemporaryDirectory() as tmp:
     logmod.set_root(tmp)
     logger = logmod.FeedDecisionLogger('recipe-1')
-    logger.set_pantry(fetched_count=2)
     path = logger.persist()
     check('log written', path and os.path.isfile(path))
     check('log without an audit record is 0600 (default umask)',
@@ -475,8 +482,8 @@ ids_partial = {item['id'] for item in partial_result.items}
 check('timeout: partial results kept', {'s', 'tag-fast'} <= ids_partial)
 check('timeout: slow fetch dropped', 'tag-slow' not in ids_partial)
 check('timeout: returns without waiting (%.2fs)' % elapsed, elapsed < 1.0)
-check('timeout: flagged in the log',
-      partial_result.logger.log.pantry.get('pantry_timed_out') is True)
+check('timeout: flagged in the logger\'s errors',
+      partial_result.logger.errors == ['pantry: 1 fetch(es) timed out'])
 timed.shutdown()
 
 # A cancel must free the run worker at once, not at the pantry deadline.

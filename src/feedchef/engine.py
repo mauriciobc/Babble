@@ -353,18 +353,15 @@ class FeedEngine:
         trends = stages.start_trends(ctx)
         pantry = stages.gather(ctx)
         judge, native = stages.ready(ctx)
-        after_diet, decisions, diet_started = stages.diet(
-            ctx, pantry, judge, native)
-        after_reach, reach_stats = stages.reach(ctx, after_diet)
-        after_reach = stages.viewer_hide(ctx, after_reach)
-        stages.diet_report(ctx, pantry, after_reach, reach_stats, decisions,
-                           diet_started)
-        ordered, score_map, kitchen_meta, kitchen_started = stages.kitchen(
+        after_diet = stages.diet(ctx, pantry, judge, native)
+        after_reach = stages.viewer_hide(
+            ctx, stages.reach(ctx, after_diet))
+        stages.notify(ctx, 'DIET', after_reach)
+        ordered, score_map, kitchen_meta = stages.kitchen(
             ctx, after_reach, judge, trends)
         ordered, guard_stats = stages.guard(
             ctx, pantry, ordered, score_map, kitchen_meta, judge, native)
-        stages.kitchen_report(ctx, after_reach, ordered, kitchen_meta,
-                              kitchen_started)
+        stages.notify(ctx, 'KITCHEN', ordered)
         counts, instances = stages.caps(ctx, ordered)
         stages.finish(ctx, pantry, ordered, score_map, counts, instances)
         # next_page_max_id mirrors Java FeedResult (oldest merged); UI should

@@ -436,7 +436,7 @@ check('10 real cooks of an experiment: the first page of each carries its '
       variant_ok and all(scored) and seen_arms == {'A', 'B'}
       and optimizer.phase(state) == 'kept')
 tally = evalmod.Tally()
-loaded = [load(p) for p in expand([logmod._dir()])]
+loaded = [load(p) for p in expand([logmod.log_dir()])]
 for pages in evalmod.group_cooks([item for item in loaded
                                   if item.record]).values():
     tally.merge(evalmod.evaluate_cook(pages))

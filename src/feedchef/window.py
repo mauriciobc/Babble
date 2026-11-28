@@ -47,8 +47,7 @@ class _Cancelled(Exception):
 
 @dataclass
 class WindowFacts:
-    """What the window fetch did (the decision log's pantry fields and
-    the audit record's ``window``)."""
+    """What the window fetch did (the audit record's ``window``)."""
 
     hours: int | None = None
     complete: bool = False            # completed_by_cutoff (never inferred)
@@ -56,9 +55,8 @@ class WindowFacts:
     pages_fetched: int = 0
     oldest_post_timestamp: str | None = None
     # Where the reader pages on from after the window (not in as_dict:
-    # the decision log's pantry already carries has_more; the source
-    # applies these when the fetch ends, including when a late emission
-    # was dropped).
+    # the page carries has_more; the source applies these when the fetch
+    # ends, including when a late emission was dropped).
     cursor: str | None = None
     has_more: bool = False
 
@@ -256,32 +254,16 @@ class WindowFetcher:
         pantry = stages.preset_pantry(
             ctx, self.scope_posts, hashtag_posts=self.hashtag_posts,
             more_like_this=self.more_like_this, has_more=self.has_more)
-        after_diet, decisions, diet_started = stages.diet(
-            ctx, pantry, judge, native)
-        after_reach, reach_stats = stages.reach(ctx, after_diet)
-        after_reach = stages.viewer_hide(ctx, after_reach)
-        stages.diet_report(ctx, pantry, after_reach, reach_stats, decisions,
-                           diet_started)
-        ordered, score_map, kitchen_meta, kitchen_started = stages.kitchen(
+        after_diet = stages.diet(ctx, pantry, judge, native)
+        after_reach = stages.viewer_hide(
+            ctx, stages.reach(ctx, after_diet))
+        stages.notify(ctx, 'DIET', after_reach)
+        ordered, score_map, kitchen_meta = stages.kitchen(
             ctx, after_reach, judge, trends)
         ordered, guard_stats = stages.guard(
             ctx, pantry, ordered, score_map, kitchen_meta, judge, native)
-        stages.kitchen_report(ctx, after_reach, ordered, kitchen_meta,
-                              kitchen_started)
+        stages.notify(ctx, 'KITCHEN', ordered)
         counts, instances = stages.caps(ctx, ordered)
-        # The decision log's pantry facts are the window's own (the
-        # emission fetched nothing): the whole fetch is its pantry.
-        # Set them before ``finish`` persists the log: otherwise the
-        # pantry fields on disk are the fast path's, changed only in
-        # memory afterwards.
-        ctx.logger.set_pantry(
-            fetched_count=pantry.fetched_count,
-            deduplicated_count=pantry.deduplicated_count,
-            hashtag_filtered_count=pantry.deduplicated_count,
-            duration_ms=int((time.time() - ctx.started) * 1000),
-            pantry_timed_out=pantry.timed_out,
-            pantry_has_more=pantry.has_more,
-            **self.facts.as_dict())
         stages.finish(ctx, pantry, ordered, score_map, counts, instances)
         # Imported here, not at the top: the engine imports this module.
         from .engine import FeedResult

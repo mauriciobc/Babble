@@ -3,6 +3,8 @@ Feed Chef vendors the following MIT-licensed sentiment engines.
 VADER Sentiment Analysis
   https://github.com/cjhutto/vaderSentiment
   Copyright (c) 2016 C.J. Hutto
+  Upstream revision: master 44fc044cd877 (2026-03-02); identical apart
+  from the removed demo below. Lexicons byte-identical.
   See vendor/vader/LICENSE.txt
 
 LeIA — Léxico para Inferência Adaptada
@@ -10,7 +12,15 @@ LeIA — Léxico para Inferência Adaptada
   Portuguese adaptation (fork) of VADER for social-media text. Its
   LICENSE.txt is the VADER MIT licence text, naming C.J. Hutto as the
   copyright holder; it names no other holder.
+  Upstream revision: master 5daede629de1 (2022-01-18), plus an explicit
+  encoding='utf-8' on the negate.txt and booster.txt reads. Lexicons
+  byte-identical.
   See vendor/leia/LICENSE.txt
 
 Neither package is installed from PyPI; sources and lexicons are copied
 into this tree. The optional VADER translation demo (requests) was removed.
+They are vendored because no PyPI release carries these revisions:
+vaderSentiment 3.3.2 (2020) predates upstream's later fixes (special-case
+idiom scores, negation lookup, bytes input), PyPI's "LeIA" is an unrelated
+project, and "leia-br" is an unofficial repackaging of a third-party fork.
+To update, copy the files from a newer upstream revision and record it here.
