@@ -20,7 +20,6 @@ from .feedchef.focus import decay_focus
 from .feedchefcontroller import PageController, guarded
 from .feedchefwindowctl import TOP_SLACK
 from .i18n import gettext as _
-from .timelinepage import TimelinePage
 from .weakconnect import weak_method
 
 _log = logging.getLogger('babble.feedchef')
@@ -28,20 +27,19 @@ _log = logging.getLogger('babble.feedchef')
 
 class RefreshController(PageController):
     """The state of a refresh: whether one is out (the pull spinner stays),
-    whether the reader asked for it, one asked for while a load was out
-    (None, or the reader's own: True), and whether it was asked again once
-    because the list changed under it."""
+    whether one was asked for while a load was out (it runs when the load
+    lands), and whether it was asked again once because the list changed
+    under it."""
 
     def __init__(self, page):
         super().__init__(page)
         self.pending = False
-        self.manual = True
-        self.queued = None
+        self.queued = False
         self.retried = False
         page.source.refresh_listener = weak_method(self.on_event)
 
     @guarded
-    def refresh(self, *, manual=True):
+    def refresh(self):
         """The reader's refresh (the pull, the window's reload). The list
         stays: a peek fetches page one, and the new posts are merged into
         the first rows, ranked with them on one fresh rescoring (see
@@ -50,16 +48,15 @@ class RefreshController(PageController):
         saved with it, once the refresh is going ahead. The page is cooked
         again only when there is nothing to merge into (an empty list, the
         error page), an experiment is running (each refresh is a trial), or
-        page one does not reach back to a post on screen. A refresh the
-        window starts itself passes ``manual=False`` and only logs a
-        failure."""
+        page one does not reach back to a post on screen. Every refresh is
+        the reader's (the pull, the reload action): the timer's peek is
+        ``PeekController``'s and says nothing when it fails."""
         page = self.owner
         if page._scope.closed or self.pending:
             return
         if page.client.rate_limited():
             self.ended()
-            if manual:
-                feedback.show_toast(page, _('Try again later'))
+            feedback.show_toast(page, _('Try again later'))
             return
         if self.must_cook():
             self.fade_focus(close=True)
@@ -67,9 +64,8 @@ class RefreshController(PageController):
             return
         if page.is_loading() or not page.source.can_peek(manual=True):
             # A cook or an older page is out: one refresh when it lands.
-            self.queued = bool(manual or self.queued)
+            self.queued = True
             return
-        self.manual = manual
         self.retried = False
         self.fade_focus(close=False)
         self.start()
@@ -137,7 +133,7 @@ class RefreshController(PageController):
         page = self.owner
         if self.retried or page._scope.closed or not self.start():
             self.ended()
-            if self.manual and not page._scope.closed:
+            if not page._scope.closed:
                 feedback.show_toast(page, _('Could not refresh this recipe'))
             return
         self.retried = True
@@ -149,7 +145,6 @@ class RefreshController(PageController):
         changed under them, the refresh is asked again."""
         if result == 'retry':
             self.retried = False
-            self.manual = True
             self.retry()
 
     @guarded
@@ -173,7 +168,7 @@ class RefreshController(PageController):
             # refresh waits for that page, and goes on when it lands.
             if self.pending:
                 self.pending = False
-                self.queued = bool(self.manual or self.queued)
+                self.queued = True
             return
         if kind == 'dropped' and value == 'stale':
             self.retry()
@@ -181,8 +176,7 @@ class RefreshController(PageController):
         self.ended()
         if kind == 'error':
             _log.info('feedchef: refresh failed: %s', value)
-            if self.manual:
-                feedback.show_toast(page, _('Could not refresh this recipe'))
+            feedback.show_toast(page, _('Could not refresh this recipe'))
 
     def on_result(self, held):
         """What a refresh found. With no post of the page on screen the
@@ -210,7 +204,7 @@ class RefreshController(PageController):
                 # The base pill: posts that arrived, not posts worth
                 # seeing, since the reader asked.
                 page.set_pill_count(0)
-                TimelinePage._show_new_pill(page, len(fresh))
+                page.show_arrived_pill(len(fresh))
         else:
             source.refuse_peek()
         self.settled()
@@ -226,20 +220,19 @@ class RefreshController(PageController):
         page.refresh_spinner.start()
         page.refresh_revealer.set_reveal_child(True)
         page.refresh()
-        if not (page.model.loading or self.pending
-                or self.queued is not None):
+        if not (page.model.loading or self.pending or self.queued):
             page._pull_done()
 
     @guarded
     def run_queued(self):
-        queued, self.queued = self.queued, None
-        if queued is not None and not self.owner._scope.closed:
-            self.owner.refresh(manual=queued)
+        queued, self.queued = self.queued, False
+        if queued and not self.owner._scope.closed:
+            self.owner.refresh()
         return GLib.SOURCE_REMOVE
 
     @guarded
     def load_ended(self):
         """A cook or an older page landed: run the refresh asked for
         meanwhile, once the page is idle."""
-        if self.queued is not None:
+        if self.queued:
             GLib.idle_add(weak_method(self.run_queued))

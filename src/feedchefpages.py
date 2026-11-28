@@ -438,10 +438,17 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
 
     # Cooking
 
-    def refresh(self, *, manual=True):
+    def refresh(self):
         """The reader's refresh: merged into the list in place, see
         ``feedchefrefresh``."""
-        self.refresh_ctl.refresh(manual=manual)
+        self.refresh_ctl.refresh()
+
+    def show_arrived_pill(self, count):
+        """The base pill ("N New Posts") for posts the reader asked for or
+        that a window emission brought, not the "worth seeing" one of the
+        timer's peek."""
+        self._pill_count = 0
+        TimelinePage._show_new_pill(self, count)
 
     def pull_refresh(self):
         """A pull at the top: a refresh, with the spinner until it has its
@@ -449,7 +456,9 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         self.refresh_ctl.pull()
 
     def cook(self):
-        """Cook again: the list is replaced, in kitchen order."""
+        """Cook again: the list is replaced, in kitchen order. A recipe
+        change, an empty list, the error page or a running experiment do
+        it; a refresh merges into the list instead (``feedchefrefresh``)."""""
         if self._scope.closed:
             return
         self.cache.cooking()

@@ -6,12 +6,12 @@ the list again over everything fetched so far. ``WindowController`` is what
 ``FeedChefTimelinePage`` adds for them (a controller the page owns, holding
 it weakly): at the top of the list an emission lands at once; further down
 it is held behind the new-posts pill, so the reader keeps their place until
-they ask for it.
+they ask for it. An emission never removes a post the reader has seen: see
+``ordered_with_seen`` for where each one goes.
 """
 
 from .feedchef.textutil import content_of
 from .feedchefcontroller import PageController, guarded
-from .timelinepage import TimelinePage
 
 # How far from the top the reader still counts as at the top.
 TOP_SLACK = 24
@@ -70,8 +70,7 @@ class WindowController(PageController):
                 # The pill of a held window emission counts emitted posts,
                 # not peek posts worth seeing: reset the shared count and
                 # use the base label/announcement.
-                page.set_pill_count(0)
-                TimelinePage._show_new_pill(page, unseen)
+                page.show_arrived_pill(unseen)
             return
         self.apply(items)
 

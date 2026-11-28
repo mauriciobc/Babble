@@ -21,7 +21,7 @@ from . import filterrules
 from .feedchef.engine import ScopeFetchError
 from .feedchef.network_reach import FollowListError
 from .feedchef.smartmerge import ScoreCache
-from .feedchefpeek import SourcePeek
+from .feedchefpeek import SourcePeek, fallback_of
 from .i18n import gettext as _
 
 _log = logging.getLogger('babble.feedchef')
@@ -191,7 +191,6 @@ class FeedChefSource(SourcePeek):
             'scores': [[sid, score, relevance]
                        for sid, score, relevance in self.scores.entries()],
             'shown': sorted(self.shown),
-            'merged_peek_ids': sorted(self.merged_peek_ids),
         }
 
     @property
@@ -213,7 +212,6 @@ class FeedChefSource(SourcePeek):
         fire_ids = set(state.get('fire_ids') or ())
         audits = list(state.get('audits') or ())
         shown = set(state.get('shown') or ())
-        merged = set(state.get('merged_peek_ids') or ())
         scores = ScoreCache(keep=shown.__contains__)
         scores.restore(state.get('scores'))
         self._cursor = cursor
@@ -228,7 +226,6 @@ class FeedChefSource(SourcePeek):
         self.last_audit = state.get('last_audit')
         self.shown = shown
         self.scores = scores
-        self.merged_peek_ids = merged
         self._session_recipe = self.recipe
         self.error_kind = None
         self._heat_fallback = None
@@ -520,7 +517,6 @@ class FeedChefSource(SourcePeek):
             self.scores.clear()
             self.shown.clear()
             self._peek_serial = 0
-            self.merged_peek_ids.clear()
             self.window_facts = None
         self._absorb_result(result)
 
@@ -532,10 +528,7 @@ class FeedChefSource(SourcePeek):
         self.cache_page(result)
         self.fire_ids.update(
             (result.kitchen_meta.get('fire') or {}).get('ids') or ())
-        self._heat_fallback = next(
-            ((row['requested'], row['used'])
-             for row in result.kitchen_meta.get('heat_steps') or ()
-             if row['used'] != row['requested']), None)
+        self._heat_fallback = fallback_of(result.kitchen_meta)
         record = getattr(result.logger, 'record', None)
         if record is not None:
             self.last_audit = record

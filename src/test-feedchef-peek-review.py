@@ -619,7 +619,7 @@ page._loading_older = True
 engine.peek_queue = [([status(400)], {'00400': 0.5}, {'user400': 1})]
 page.refresh()
 check('refresh: while an older page is out it waits (queued, no peek)',
-      not engine.peeks and page.refresh_ctl.queued is True)
+      not engine.peeks and page.refresh_ctl.queued)
 page._loading_older = False
 page.refresh_ctl.load_ended()
 pump_until(lambda: engine.peeks and not page.refresh_ctl.pending)
@@ -648,7 +648,7 @@ engine.queue = [([status(50)], False, '00050', {'00050': 0.1},
 page.pull_refresh()
 page.load_older()
 pump_until(lambda: not page.refresh_ctl.pending
-           and page.refresh_ctl.queued is None and '00101' in ids_of(page)
+           and not page.refresh_ctl.queued and '00101' in ids_of(page)
            and '00050' in ids_of(page))
 pump(10)
 check('E1: an older page that starts while a refresh is out does not leave '
@@ -668,7 +668,7 @@ page.cache._restore_generation = page.cache._generation
 engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1})]
 page.refresh()
 check('I1: a refresh asked for during a restore waits',
-      page.refresh_ctl.queued is True and not engine.peeks)
+      page.refresh_ctl.queued and not engine.peeks)
 page.cache._on_restored(None, None)
 pump_until(lambda: '00100' in ids_of(page))
 check('I1: the end of the restore runs it', '00100' in ids_of(page)
@@ -765,6 +765,17 @@ pump_until(lambda: not page.refresh_ctl.pending)
 check('badge: the page took the fire ids of that rescoring, and the row '
       'that flipped was told', source.fire_ids == set(real[2])
       and flips == ['00012'])
+
+# A snapshot written before the list stopped keeping the ids a refresh put
+# on top still restores, and is written without them.
+page, engine, view = fresh_page()
+state = page.source.snapshot_state()
+state['merged_peek_ids'] = ['00001']
+page.source.restore_state(state)
+check('snapshot: an old one that carries merged_peek_ids restores, and '
+      'the key is not written again',
+      'merged_peek_ids' not in page.source.snapshot_state()
+      and page.source.cursor == state['cursor'])
 
 print()
 print('%d failure(s)' % len(failures) if failures else 'all passed')

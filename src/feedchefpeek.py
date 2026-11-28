@@ -64,11 +64,13 @@ class PeekResult:
     logger: Any
     rev: int
     order: list = field(default_factory=list)
-    # A refresh in place (the reader asked): the rescoring pass over the
-    # posts on screen and these ones, ``(scores, relevance or None, fire
-    # ids)``, the fresh counts of the posts on screen by id, how many posts
-    # of the scope's page were already on screen, and the heat step the
-    # page fell back to. None / empty for a peek of the timer's older kind.
+    # What the engine's rescoring of the head said (see ``feedchef.rescoring``):
+    # ``(scores, relevance or None, fire ids)`` over the posts on screen and
+    # these ones (None when it could not rescore: no head, or trends it
+    # needed were down), the fresh counts of the posts on screen by id, how
+    # many posts of page one were already on screen and whether it leaves a
+    # gap before the list, whether the reader asked for it (a refresh), and
+    # the heat step the page fell back to.
     rescored: Any = None
     fresh_counts: dict = field(default_factory=dict)
     overlap: int = 0
@@ -91,9 +93,6 @@ class SourcePeek:
         self._peek_token = None
         self._peek_serial = 0
         self.peeked = None
-        # The ids the reader has put on top with Smart New Posts (kept in
-        # the cache's snapshot; a window emission never removes a row).
-        self.merged_peek_ids: set[str] = set()
         # Called with the PeekResult when one is held, None when the held
         # one is gone; set by the page with a weak method.
         self.peek_listener = None
@@ -230,9 +229,10 @@ class SourcePeek:
         if token is self._peek_token:
             self._peek_token = None
             self._peek_manual = False
-            _log.debug('feedchef: a peek failed: %s', error)
             if manual:
                 self._refresh_event('error', error)
+            else:
+                _log.debug('feedchef: a peek failed: %s', error)
 
     def _on_peek_done(self, token, rev, manual, result):
         if token is not self._peek_token:
@@ -264,7 +264,7 @@ class SourcePeek:
             fresh_counts=dict(getattr(result, 'fresh_counts', None) or {}),
             overlap=int(getattr(result, 'overlap', 0) or 0),
             gap=bool(getattr(result, 'gap', False)), manual=manual,
-            fallback=_fallback_of(meta))
+            fallback=fallback_of(meta))
         if manual:
             self._refresh_event('held', self.peeked)
         elif self.peek_listener is not None:
@@ -295,7 +295,6 @@ class SourcePeek:
         if merge is None:
             self._discard(held.logger)
             return
-        self.merged_peek_ids.update(merge.get('inserted') or ())
         self._author_counts = dict(held.counts)
         self._instance_counts = dict(held.servers)
         if held.rescored is None:
@@ -317,8 +316,9 @@ class SourcePeek:
             self._background(logger.writer())
 
 
-def _fallback_of(meta):
-    """(step asked for, step used) when the peek's page stepped down."""
+def fallback_of(meta):
+    """(step asked for, step used) when a page stepped down the heat levels
+    (what ``heat_fallback`` says once per cook session)."""
     return next(((row['requested'], row['used'])
                  for row in meta.get('heat_steps') or ()
                  if row['used'] != row['requested']), None)
