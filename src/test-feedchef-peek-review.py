@@ -9,30 +9,10 @@ written from copies, a note when a shown peek was never marked). Exits 77
 (skip) without a display."""
 
 import os
-import tempfile
+import sys
 
 # Never the user's real dconf, data or state.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
-_TMP = tempfile.mkdtemp(prefix='babble-feedchef-peek-review-')
-for _name in ('DATA', 'STATE', 'CACHE'):
-    os.environ['XDG_%s_HOME' % _name] = os.path.join(_TMP, _name.lower())
-
-import copy  # noqa: E402
-import sys  # noqa: E402
-import threading  # noqa: E402
-from datetime import timedelta  # noqa: E402
-
-import gi  # noqa: E402
-
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
-
-from gi.repository import Adw, Gtk  # noqa: E402
-
-if not os.environ.get('DISPLAY') \
-        and not os.environ.get('WAYLAND_DISPLAY'):
-    print('SKIP - no display available')
-    sys.exit(77)
 
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
@@ -40,33 +20,30 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(srcdir)),
                                 'bench'))
 sys.path.insert(0, srcdir)
 
+from src.testkit.feedchefkit import (  # noqa: E402
+    Client, bootstrap, check, failures, pump, pump_until)
+
+_TMP = bootstrap('babble-feedchef-peek-review-')
+
+import copy  # noqa: E402
+import threading  # noqa: E402
+from datetime import timedelta  # noqa: E402
+
+from gi.repository import Adw, Gtk  # noqa: E402
+
 from feedchefaudit import evaluate as evalmod  # noqa: E402
 from feedchefaudit import fuzz  # noqa: E402
 from feedchefaudit.records import Loaded, expand, load  # noqa: E402
 from src import (appsettings, feedback, feedchefpeek, sysstate)
 from src.statusrun import StatusRunRow  # noqa: E402
 from src.testkit import peekkit  # noqa: E402
-from src.testkit.peekkit import (Client, FakeMonitor,  # noqa: E402
-                                 pump, pump_until,
-                                 status)
+from src.testkit.peekkit import FakeMonitor, status  # noqa: E402
 from src.feedchef import smartmerge  # noqa: E402
 from src.feedchef import decisionlog as logmod  # noqa: E402
 from src.feedchef import storage as storagemod  # noqa: E402
 from src.feedchef.engine import FeedEngine  # noqa: E402
 from src.feedchef import kitchen as kitchenmod  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
-
-failures = []
-
-
-def check(name, condition):
-    if condition:
-        print('ok - %s' % name)
-    else:
-        failures.append(name)
-        print('FAIL - %s' % name)
-
-
 
 cap_recipe = fuzz.default_recipe('caps')
 cap_recipe.kitchen.modifiers = [Modifier(

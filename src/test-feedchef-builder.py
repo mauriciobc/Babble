@@ -6,199 +6,49 @@ the recipe list, the pinned sidebar entry), and the preview dialog. Exits 77
 (skip) without a display."""
 
 import os
-import tempfile
+import sys
 
 # Never the user's real dconf, data or state.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
-_TMP = tempfile.mkdtemp(prefix='babble-feedchef-builder-')
-for _name in ('DATA', 'STATE', 'CACHE'):
-    os.environ['XDG_%s_HOME' % _name] = os.path.join(_TMP, _name.lower())
-
-import gc  # noqa: E402
-import glob  # noqa: E402
-import sys  # noqa: E402
-from types import SimpleNamespace  # noqa: E402
-
-import gi  # noqa: E402
-
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
-gi.require_version('Graphene', '1.0')
-
-from gi.repository import Adw, Gio, GLib, Graphene, Gtk  # noqa: E402
-
-if not os.environ.get('DISPLAY') \
-        and not os.environ.get('WAYLAND_DISPLAY'):
-    print('SKIP - no display available')
-    sys.exit(77)
 
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src import (feedback, feedchefbuilder, feedchefbuilderlive,  # noqa: E402
-                 feedcheflist, feedchefpages, feedchefpreview,
-                 navigation)
+from src.testkit.feedchefkit import (  # noqa: E402
+    Client, FakeEngine, bootstrap, check, descendants, failures, find,
+    freed, ids, install_ui_stubs, pump, pump_until, register_app, status)
+
+_TMP = bootstrap('babble-feedchef-builder-')
+
+from types import SimpleNamespace  # noqa: E402
+
+import gi  # noqa: E402
+
+gi.require_version('Graphene', '1.0')
+
+from gi.repository import Adw, GLib, Graphene, Gtk  # noqa: E402
+
+from src import (feedchefbuilder, feedcheflist,  # noqa: E402
+                 feedchefpreview, navigation)
 from src.feedchef import cluster, icons  # noqa: E402
 from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.engine import FeedResult  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
 from src.statusmenu import StatusMenuButton  # noqa: E402
 from src.statusrun import StatusRunRow  # noqa: E402
 from src.timelinedata import StatusItem  # noqa: E402
 from src.timelinepage import TimelinePage  # noqa: E402
 
-failures = []
-
-
-def check(name, condition):
-    if condition:
-        print('ok - %s' % name)
-    else:
-        failures.append(name)
-        print('FAIL - %s' % name)
-
-
-def pump_until(condition, seconds=5.0):
-    context = GLib.MainContext.default()
-    deadline = GLib.get_monotonic_time() + int(seconds * 1e6)
-    while not condition() and GLib.get_monotonic_time() < deadline:
-        while context.iteration(False):
-            pass
-        GLib.usleep(2000)
-    return condition()
-
-
-def pump(iterations=30):
-    context = GLib.MainContext.default()
-    for _ in range(iterations):
-        while context.iteration(False):
-            pass
-        GLib.usleep(2000)
-
-
-def freed(ref, attempts=5):
-    for _attempt in range(attempts):
-        gc.collect()
-        if ref() is None:
-            return True
-    return ref() is None
-
-
-def descendants(widget):
-    child = widget.get_first_child()
-    while child is not None:
-        yield child
-        yield from descendants(child)
-        child = child.get_next_sibling()
-
-
-def find(widget, kind, predicate=lambda _w: True):
-    return [w for w in descendants(widget)
-            if isinstance(w, kind) and predicate(w)]
-
-
-def status(number, tags=(), text='post'):
-    return {'id': '%05d' % number,
-            'content': '<p>%s %s</p>' % (text, ' '.join(
-                '#%s' % tag for tag in tags)),
-            'tags': [{'name': tag} for tag in tags],
-            'account': {'acct': 'user%d' % number, 'id': str(number)},
-            'created_at': '2026-01-01T00:00:00.000Z'}
-
-
-def ids(page):
-    return [page.model.get_item(i).status_id
-            for i in range(page.model.get_n_items())]
-
-
-class FakeEngine:
-    """Answers each cook with the next queued batch, on the main loop."""
-
-    made = []
-
-    def __init__(self, queue=None):
-        self.calls = []
-        self.queue = list(queue or [])
-        self.fail = False
-        self.cancelled = 0
-        self.shutdown_called = False
-        FakeEngine.made.append(self)
-
-    def init_preload(self):
-        pass
-
-    def cancel(self):
-        self.cancelled += 1
-
-    def shutdown(self):
-        self.shutdown_called = True
-
-    def process_feed(self, recipe, *, max_id=None, count=80, on_stage=None,
-                     on_done=None, on_error=None, author_counts=None,
-                     hide=None, cook_id=None, page_index=0, hop=0,
-                     instance_counts=None):
-        self.calls.append(max_id)
-        items, has_more, cursor = (self.queue.pop(0) if self.queue
-                                   else ([], False, None))
-        fail = self.fail
-        self.fail = False
-
-        def deliver():
-            if fail:
-                on_error(RuntimeError('boom'))
-            else:
-                on_done(FeedResult(items=items, next_page_max_id=None,
-                                   has_more=has_more,
-                                   scope_oldest_id=cursor))
-            return GLib.SOURCE_REMOVE
-        GLib.idle_add(deliver)
-        return 'fake'
-
-
-class Client:
-    token = None
-    instance_info = None
-    instance = 'https://example.org'
-
-
-Adw.init()
-# The real app's setup: the resource bundle registered and an application
-# with the app id, which is what puts the bundled icons in the theme.
-BUILDDIR = os.environ.get('BABBLE_BUILDDIR') or os.path.join(
-    os.path.dirname(os.path.abspath(srcdir)), 'build')
-BUNDLES = sorted(glob.glob(os.path.join(BUILDDIR, '**', 'babble.gresource'),
-                           recursive=True))
+BUNDLES, app = register_app()
 check('setup: the resource bundle is built', bool(BUNDLES))
-if BUNDLES:
-    Gio.resources_register(Gio.Resource.load(BUNDLES[0]))
-app = Adw.Application(application_id='io.github.mauriciobc.Babble',
-                      flags=Gio.ApplicationFlags.NON_UNIQUE)
-app.register(None)
 storagemod.set_root(os.path.join(_TMP, 'recipes'))
 
-# Toasts are recorded, not shown: an Undo toast is answered by the test.
-TOASTS = []
-
-
-def fake_toast(_widget, text, undo=None, undo_label=None, dismissed=None):
-    TOASTS.append(SimpleNamespace(text=text, undo=undo,
-                                  dismissed=dismissed))
-    return TOASTS[-1]
-
-
-feedback.show_toast = fake_toast
-
-feedchefbuilderlive.make_live_cook = lambda _client, _account: SimpleNamespace(
-    request=lambda _recipe, _done, _error: None, supersede=lambda: None,
-    close=lambda: None)
-# The account's lists are answered by the test, not by a server.
-LIST_REQUESTS = []
-feedchefbuilder.pages.call_api = (
-    lambda _widget, _client, _start, on_done, _heading, finish=None:
-    LIST_REQUESTS.append(on_done))
-FIRST_BATCHES = []
-feedchefpages.make_engine = lambda *_args: FakeEngine(FIRST_BATCHES)
+# Toasts are recorded, not shown: an Undo toast is answered by the test; the
+# account's lists are answered by the test, not by a server.
+STUBS = install_ui_stubs()
+TOASTS = STUBS.toasts
+LIST_REQUESTS = STUBS.list_requests
+FIRST_BATCHES = STUBS.queue
 
 account = {'id': '1', 'acct': 'me', 'instance': 'https://example.org'}
 store = feedchefbuilder.storage_for(account)

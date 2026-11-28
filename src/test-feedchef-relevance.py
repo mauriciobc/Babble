@@ -25,6 +25,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
+from src.testkit.feedchefkit import check, failures  # noqa: E402
 from src.feedchef import decisionlog as logmod  # noqa: E402
 from src.feedchef import focus as focusmod  # noqa: E402
 from src.feedchef import kitchen as kitchenmod  # noqa: E402
@@ -37,20 +38,10 @@ from src.feedchef.recipe import (  # noqa: E402
     recipe_to_dict, validate_for_import)
 from src.feedchef.textutil import tfidf_vector  # noqa: E402
 
-failures = 0
 TMP = tempfile.mkdtemp(prefix='feedchef-relevance-')
 reachmod.set_root(os.path.join(TMP, 'reach'))
 logmod.set_root(os.path.join(TMP, 'logs'))
 NOW = datetime.now(timezone.utc)
-
-
-def check(label, condition):
-    global failures
-    if condition:
-        print('ok - %s' % label)
-    else:
-        failures += 1
-        print('FAIL - %s' % label)
 
 
 def close(a, b, tol=1e-12):

@@ -18,6 +18,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
+from src.testkit.feedchefkit import check, failures  # noqa: E402
 from src.feedchef import deps, heat, qrcode, relax  # noqa: E402
 from src.feedchef import sharecodec  # noqa: E402
 from src.feedchef.engine import FeedEngine  # noqa: E402
@@ -26,17 +27,6 @@ from src.feedchef.recipe import (Modifier, default_recipe,  # noqa: E402
                                  recipe_from_dict, recipe_to_dict)
 from src.feedchef.sentence import (chef_line, list_subtitle,  # noqa: E402
                                    recipe_sentence)
-
-failures = []
-
-
-def check(name, condition):
-    if condition:
-        print('ok - %s' % name)
-    else:
-        failures.append(name)
-        print('FAIL - %s' % name)
-
 
 # --- the heat steps and their fallback
 

@@ -9,85 +9,29 @@ its QR code. Exits 77 (skip) without a display."""
 import gc
 import os
 import sys
-import tempfile
 
 # Never the user's real dconf, data or state.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
-_TMP = tempfile.mkdtemp(prefix='babble-feedchef-live-')
-for _name in ('DATA', 'STATE', 'CACHE'):
-    os.environ['XDG_%s_HOME' % _name] = os.path.join(_TMP, _name.lower())
-
-import gi  # noqa: E402
-
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
-
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
-
-if not os.environ.get('DISPLAY') \
-        and not os.environ.get('WAYLAND_DISPLAY'):
-    print('SKIP - no display available')
-    sys.exit(77)
 
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src import (feedback, feedchefbuilder, feedchefbuilderlive,  # noqa: E402
-                 feedchefshare)
+from src.testkit.feedchefkit import (  # noqa: E402
+    Client, bootstrap, check, failures, find, install_ui_stubs, pump,
+    pump_until)
+
+_TMP = bootstrap('babble-feedchef-live-')
+
+from gi.repository import Adw, GLib, Gtk  # noqa: E402
+
+from src import feedchefbuilder, feedchefbuilderlive, feedchefshare  # noqa: E402
 from src.feedchef import deps, qrcode  # noqa: E402
 from src.feedchef import storage as storagemod  # noqa: E402
 from src.feedchef.livecook import LiveCount  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
 from src.feedchef.sharecodec import parse_feedchef_uri  # noqa: E402
 from src.feedchefmodifiers import HeatStepsRow, heat_label  # noqa: E402
-
-failures = []
-
-
-def check(name, condition):
-    if condition:
-        print('ok - %s' % name)
-    else:
-        failures.append(name)
-        print('FAIL - %s' % name)
-
-
-def pump_until(condition, seconds=5.0):
-    context = GLib.MainContext.default()
-    deadline = GLib.get_monotonic_time() + int(seconds * 1e6)
-    while not condition() and GLib.get_monotonic_time() < deadline:
-        while context.iteration(False):
-            pass
-        GLib.usleep(2000)
-    return condition()
-
-
-def pump(iterations=30):
-    context = GLib.MainContext.default()
-    for _ in range(iterations):
-        while context.iteration(False):
-            pass
-        GLib.usleep(2000)
-
-
-def descendants(widget):
-    child = widget.get_first_child()
-    while child is not None:
-        yield child
-        yield from descendants(child)
-        child = child.get_next_sibling()
-
-
-def find(widget, kind, predicate=lambda _w: True):
-    return [w for w in descendants(widget)
-            if isinstance(w, kind) and predicate(w)]
-
-
-class Client:
-    token = None
-    instance_info = None
-    instance = 'https://example.org'
 
 
 class FakeLive:
@@ -127,12 +71,8 @@ class FakeLive:
 
 Adw.init()
 storagemod.set_root(os.path.join(_TMP, 'recipes'))
-feedback.show_toast = lambda *_a, **_k: None
+LISTS = install_ui_stubs(engine=None, live=False, toasts=False).list_requests
 feedchefbuilderlive.make_live_cook = lambda _client, _account: FakeLive()
-LISTS = []
-feedchefbuilder.pages.call_api = (
-    lambda _widget, _client, _start, on_done, _heading, finish=None:
-    LISTS.append(on_done))
 
 account = {'id': '1', 'acct': 'me', 'instance': 'https://example.org'}
 store = feedchefbuilder.storage_for(account)

@@ -4,7 +4,6 @@ and ``test-feedchef-peek-page.py``): a fake engine that answers a peek from a
 worker thread, a fake logger, a fake system monitor and a recipe page over
 them. Import it after the test has set its environment."""
 
-import gc
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -18,6 +17,7 @@ from gi.repository import Adw, GLib, GObject  # noqa: E402
 from src import feedchefpages  # noqa: E402
 from src.feedchef.engine import FeedResult  # noqa: E402
 from src.feedchef.recipe import default_recipe  # noqa: E402
+from src.testkit.feedchefkit import pump, pump_until  # noqa: E402
 
 
 def status(number, text='post', author=None):
@@ -27,33 +27,6 @@ def status(number, text='post', author=None):
             'account': {'acct': 'user%d' % number,
                         'id': str(author or number)},
             'created_at': '2026-01-01T00:00:00.000Z'}
-
-
-def pump(iterations=30):
-    context = GLib.MainContext.default()
-    for _ in range(iterations):
-        while context.iteration(False):
-            pass
-        GLib.usleep(2000)
-
-
-def pump_until(condition, seconds=5.0):
-    context = GLib.MainContext.default()
-    deadline = GLib.get_monotonic_time() + int(seconds * 1e6)
-    while not condition() and GLib.get_monotonic_time() < deadline:
-        while context.iteration(False):
-            pass
-        GLib.usleep(2000)
-    return condition()
-
-
-def freed(ref, attempts=5):
-    for _attempt in range(attempts):
-        gc.collect()
-        pump(3)
-        if ref() is None:
-            return True
-    return ref() is None
 
 
 class FakeLogger:
@@ -153,15 +126,6 @@ class FakeMonitor(GObject.Object):
     online = GObject.Property(type=bool, default=True)
     metered = GObject.Property(type=bool, default=False)
     power_saver = GObject.Property(type=bool, default=False)
-
-
-class Client:
-    token = None
-    instance_info = None
-    instance = 'https://example.org'
-
-    def rate_limited(self):
-        return False
 
 
 def make_page(window, account, client, first_posts=6):

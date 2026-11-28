@@ -24,6 +24,8 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
+from src.testkit.feedchefkit import check, failures  # noqa: E402
+
 import gi  # noqa: E402
 
 gi.require_version('Gio', '2.0')
@@ -43,21 +45,11 @@ from src.feedchefsource import FeedChefSource  # noqa: E402
 # The real pause between window pages is a second; the checks below do
 # not wait for it (the one that does, sets its own).
 FeedEngine.page_pause = 0.0
-failures = 0
 NOW = datetime.now(timezone.utc)
 TMP = tempfile.mkdtemp(prefix='feedchef-window-')
 reachmod.set_root(os.path.join(TMP, 'reach'))
 logmod.set_root(os.path.join(TMP, 'logs'))
 _next = [1000]
-
-
-def check(label, condition):
-    global failures
-    if condition:
-        print('ok - %s' % label)
-    else:
-        failures += 1
-        print('FAIL - %s' % label)
 
 
 def post(minutes=10, **extra):

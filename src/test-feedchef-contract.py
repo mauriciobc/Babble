@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(srcdir))
 
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
+from src.testkit.feedchefkit import check, failures  # noqa: E402
 from feedchefaudit.fuzz import (  # noqa: E402
     ME, NOW, World, cook, random_recipe,
 )
@@ -48,20 +49,10 @@ CASES = int(os.environ.get('FEEDCHEF_CONTRACT_CASES', '240'))
 # Grouping needs the optional kmedoids package: without it the kitchen says
 # so and removes nothing, and there is no group to check (CI installs it).
 HAVE_KMEDOIDS_MISSING = bool(deps.unavailable_reason('numpy', 'kmedoids'))
-failures = 0
 
 TMP = tempfile.mkdtemp(prefix='feedchef-contract-')
 reachmod.set_root(os.path.join(TMP, 'reach'))
 logmod.set_root(os.path.join(TMP, 'logs'))
-
-
-def check(label, condition):
-    global failures
-    if condition:
-        print('ok - %s' % label)
-    else:
-        failures += 1
-        print('FAIL - %s' % label)
 
 
 # --- the oracles (nothing here calls the contract module) ----------------

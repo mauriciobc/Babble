@@ -46,21 +46,17 @@ Gio.Resource.load(bundle)._register()
 
 from src import main as babble_main, mastodon  # noqa: E402
 from src.appsettings import settings as app_settings  # noqa: E402
+from src.testkit.feedchefkit import check, failures  # noqa: E402
 from src.window import BabbleWindow  # noqa: E402
 
-failures = []
-
-
-def check(name, condition):
-    if condition:
-        print('ok - %s' % name)
-    else:
-        failures.append(name)
-        print('FAIL - %s' % name)
+KIT = 'src.testkit.feedchefkit'
 
 
 def feedchef_modules():
-    return sorted(name for name in sys.modules if 'feedchef' in name)
+    # The test's own kit (it imports nothing of Feed Chef) is not a module
+    # the app loaded.
+    return sorted(name for name in sys.modules
+                  if 'feedchef' in name and name != KIT)
 
 
 def feedchef_threads():

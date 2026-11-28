@@ -7,7 +7,6 @@ a test selects ``GSETTINGS_BACKEND=memory``, points XDG_*_HOME at a temporary
 folder and checks for a display first, as every test does. Never installed."""
 
 import copy
-import gc
 import json
 import os
 import random
@@ -36,58 +35,21 @@ from src.feedchef.engine import FeedResult  # noqa: E402,F401
 from src.feedchef.recipe import (Modifier, default_recipe,  # noqa: E402,F401
                                  recipe_to_dict, validate_for_import)
 from src.feedchefnewrecipe import NewRecipeDialog  # noqa: E402,F401
+from src.testkit.feedchefkit import (  # noqa: E402,F401
+    Client, check, descendants, failures, find, install_ui_stubs, pump)
+from src.testkit.feedchefkit import freed as _freed  # noqa: E402
+from src.testkit.feedchefkit import pump_until as _pump_until  # noqa: E402
 
 _TMP = os.path.dirname(os.environ['XDG_DATA_HOME'])
 
-failures = []
-
-
-def check(name, condition):
-    if condition:
-        print('ok - %s' % name)
-    else:
-        failures.append(name)
-        print('FAIL - %s' % name)
-
-
-def pump(iterations=30):
-    context = GLib.MainContext.default()
-    for _ in range(iterations):
-        while context.iteration(False):
-            pass
-        GLib.usleep(2000)
 
 
 def pump_until(condition, seconds=8.0):
-    context = GLib.MainContext.default()
-    deadline = GLib.get_monotonic_time() + int(seconds * 1e6)
-    while not condition() and GLib.get_monotonic_time() < deadline:
-        while context.iteration(False):
-            pass
-        GLib.usleep(2000)
-    return condition()
+    return _pump_until(condition, seconds)
 
 
 def freed(ref, attempts=8):
-    for _attempt in range(attempts):
-        gc.collect()
-        pump(3)
-        if ref() is None:
-            return True
-    return ref() is None
-
-
-def descendants(widget):
-    child = widget.get_first_child()
-    while child is not None:
-        yield child
-        yield from descendants(child)
-        child = child.get_next_sibling()
-
-
-def find(widget, kind, predicate=lambda _w: True):
-    return [w for w in descendants(widget)
-            if isinstance(w, kind) and predicate(w)]
+    return _freed(ref, attempts, pumps=3)
 
 
 def dialogs(kind):
@@ -212,12 +174,6 @@ class FakeEngine:
         return 'fake'
 
 
-class Client:
-    token = None
-    instance_info = None
-    instance = 'https://example.org'
-
-
 Adw.init()
 
 
@@ -227,11 +183,9 @@ def fake_toast(_widget, text, undo=None, undo_label=None, dismissed=None):
     return TOASTS[-1]
 
 
+install_ui_stubs(engine=None, lists=False, toasts=False)
 feedback.show_toast = fake_toast
 feedchefpages.make_engine = lambda *_args: FakeEngine()
-feedchefbuilderlive.make_live_cook = lambda _client, _account: SimpleNamespace(
-    request=lambda _recipe, _done, _error: None, supersede=lambda: None,
-    close=lambda: None)
 
 # The analysis and the health run on the worker: note where.
 THREADS = {'analyze': [], 'health_map': [], 'health_of': [], 'score': []}

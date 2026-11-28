@@ -24,6 +24,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
+from src.testkit.feedchefkit import check, failures  # noqa: E402
 from src.feedchef import contract  # noqa: E402
 from src.feedchef import decisionlog as logmod  # noqa: E402
 from src.feedchef import diet as dietmod  # noqa: E402
@@ -36,22 +37,12 @@ from src.feedchef.recipe import (  # noqa: E402
     Modifier, NetworkReachConfig, default_recipe,
 )
 
-failures = 0
 NOW = datetime.now(timezone.utc)
 ME = 'me'
 
 TMP = tempfile.mkdtemp(prefix='feedchef-promises-')
 reachmod.set_root(os.path.join(TMP, 'reach'))
 logmod.set_root(os.path.join(TMP, 'logs'))
-
-
-def check(label, condition):
-    global failures
-    if condition:
-        print('ok - %s' % label)
-    else:
-        failures += 1
-        print('FAIL - %s' % label)
 
 
 # --- per-language sentiment --------------------------------------------
@@ -156,8 +147,7 @@ for index in range(300):
               for i in range(rng.randint(0, 4))]
     newer, older = pair_scores(recipe, a, b, extras)
     if newer < older:
-        failures += 1
-        print('FAIL - freshness: newer ranked below older, seed %d' % (5000 + index))
+        check('freshness: newer ranked below older, seed %d' % (5000 + index), False)
         break
     strict_fresh += newer > older
 else:
@@ -185,9 +175,8 @@ for index in range(300):
     boosted_score, plain_score = pair_scores(
         recipe, hot, cold, crowd, server)
     if boosted_score < plain_score:
-        failures += 1
-        print('FAIL - trending: trending ranked below plain, seed %d'
-              % (7000 + index))
+        check('trending: trending ranked below plain, seed %d'
+              % (7000 + index), False)
         break
     strict_trend += boosted_score > plain_score
 else:

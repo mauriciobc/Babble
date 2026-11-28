@@ -6,74 +6,27 @@ Needs a display. Exits 77 without one. Kept out of test-feedchef-builder.py
 so that file stays under the 800-line rule."""
 
 import os
-import tempfile
+import sys
 
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
-_TMP = tempfile.mkdtemp(prefix='babble-feedchef-window-ui-')
-for _name in ('DATA', 'STATE', 'CACHE'):
-    os.environ['XDG_%s_HOME' % _name] = os.path.join(_TMP, _name.lower())
-
-import glob  # noqa: E402
-import sys  # noqa: E402
-from types import SimpleNamespace  # noqa: E402
-
-import gi  # noqa: E402
-
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
-
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
-
-if not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
-    print('SKIP - no display available')
-    sys.exit(77)
 
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
+from src.testkit.feedchefkit import (  # noqa: E402
+    Client, bootstrap, check, failures, find, pump)
+
+_TMP = bootstrap('babble-feedchef-window-ui-')
+
+import glob  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+from gi.repository import Adw, Gio, Gtk  # noqa: E402
+
 from src import feedchefbuilder, feedchefbuilderlive, feedcheflist  # noqa: E402
 from src import feedchefpages  # noqa: E402
 from src.feedchef.recipe import default_recipe  # noqa: E402
-
-failures = 0
-
-
-def check(label, condition):
-    global failures
-    if condition:
-        print('ok - %s' % label)
-    else:
-        failures += 1
-        print('FAIL - %s' % label)
-
-
-def pump(iterations=30):
-    context = GLib.MainContext.default()
-    for _ in range(iterations):
-        while context.iteration(False):
-            pass
-        GLib.usleep(2000)
-
-
-def descendants(widget):
-    child = widget.get_first_child()
-    while child is not None:
-        yield child
-        yield from descendants(child)
-        child = child.get_next_sibling()
-
-
-def find(widget, kind, predicate=lambda _w: True):
-    return [w for w in descendants(widget)
-            if isinstance(w, kind) and predicate(w)]
-
-
-class Client:
-    token = None
-    instance_info = None
-    instance = 'https://example.org'
-
 
 Adw.init()
 BUILDDIR = os.environ.get('BABBLE_BUILDDIR') or os.path.join(

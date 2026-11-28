@@ -28,6 +28,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(srcdir))
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
+from src.testkit.feedchefkit import check, failures  # noqa: E402
 from feedchefaudit import evaluate as evalmod  # noqa: E402
 from feedchefaudit import fuzz  # noqa: E402
 from feedchefaudit import replay as replaymod  # noqa: E402
@@ -42,18 +43,8 @@ from src.feedchef import network_reach as reachmod  # noqa: E402
 
 CASES = int(os.environ.get('FEEDCHEF_AUDIT_CASES', '120'))
 TIMED = int(os.environ.get('FEEDCHEF_AUDIT_TIMED', '60'))
-failures = 0
 TMP = tempfile.mkdtemp(prefix='feedchef-audit-')
 reachmod.set_root(os.path.join(TMP, 'reach'))
-
-
-def check(label, condition):
-    global failures
-    if condition:
-        print('ok - %s' % label)
-    else:
-        failures += 1
-        print('FAIL - %s' % label)
 
 
 def fresh_logs(name):

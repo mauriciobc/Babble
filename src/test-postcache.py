@@ -19,17 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
 from src import postcache  # noqa: E402
-
-failures = []
-
-
-def check(name, condition):
-    if condition:
-        print('ok - %s' % name)
-    else:
-        failures.append(name)
-        print('FAIL - %s' % name)
-
+from src.testkit.feedchefkit import check, failures  # noqa: E402
 
 root = os.path.join(_TMP, 'posts')
 postcache.set_root(root)

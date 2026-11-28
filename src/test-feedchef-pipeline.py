@@ -11,22 +11,11 @@ from datetime import datetime, timedelta, timezone
 
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
-failures = 0
-
-
-def check(label, condition):
-    global failures
-    if condition:
-        print('ok - %s' % label)
-    else:
-        failures += 1
-        print('FAIL - %s' % label)
-
-
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
+from src.testkit.feedchefkit import check, failures  # noqa: E402
 from src.feedchef.diet import pass_diet  # noqa: E402
 from src.feedchef.engine import FeedEngine  # noqa: E402
 from src.feedchef.kitchen import (  # noqa: E402

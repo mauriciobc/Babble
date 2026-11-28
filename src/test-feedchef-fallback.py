@@ -22,6 +22,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(srcdir))
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
+from src.testkit.feedchefkit import check, failures  # noqa: E402
 from src.feedchef import heat  # noqa: E402
 from src.feedchef import quality  # noqa: E402
 from src.feedchef import audit as auditmod  # noqa: E402
@@ -35,17 +36,6 @@ from feedchefaudit import fuzz, qualityreport, selfcases  # noqa: E402
 from feedchefaudit.collect import collect  # noqa: E402
 from feedchefaudit.qualitykit import metrics, plain  # noqa: E402
 from feedchefaudit.records import expand, load  # noqa: E402
-
-failures = []
-
-
-def check(name, condition):
-    if condition:
-        print('ok - %s' % name)
-    else:
-        failures.append(name)
-        print('FAIL - %s' % name)
-
 
 TMP = tempfile.mkdtemp(prefix='feedchef-quality-')
 reachmod.set_root(os.path.join(TMP, 'reach'))

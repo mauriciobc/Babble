@@ -7,22 +7,11 @@ import sys
 
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
-failures = 0
-
-
-def check(label, condition):
-    global failures
-    if condition:
-        print('ok - %s' % label)
-    else:
-        failures += 1
-        print('FAIL - %s' % label)
-
-
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
+from src.testkit.feedchefkit import check, failures  # noqa: E402
 from src.feedchef.recipe import default_recipe  # noqa: E402
 from src.feedchef.sharecodec import (  # noqa: E402
     is_feedchef_uri, parse_feedchef_uri, recipe_share_uri,

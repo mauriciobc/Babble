@@ -11,182 +11,39 @@ import copy
 import gc
 import os
 import sys
-import tempfile
-from types import SimpleNamespace
 
 # Never the user's real dconf, data or state.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
-_TMP = tempfile.mkdtemp(prefix='babble-feedchef-experience-')
-for _name in ('DATA', 'STATE', 'CACHE'):
-    os.environ['XDG_%s_HOME' % _name] = os.path.join(_TMP, _name.lower())
-
-import glob  # noqa: E402
-
-import gi  # noqa: E402
-
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
-
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
-
-if not os.environ.get('DISPLAY') \
-        and not os.environ.get('WAYLAND_DISPLAY'):
-    print('SKIP - no display available')
-    sys.exit(77)
 
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src import (feedback, feedchefbuilder, feedchefbuilderlive,  # noqa: E402
-                 feedcheflist, feedchefpages, postcache)
+from src.testkit.feedchefkit import (  # noqa: E402
+    Batch, Client, FakeEngine, bootstrap, check, failures, find,
+    full_status as status, ids, install_ui_stubs, pump, pump_until,
+    register_app, release_widgets)
+
+_TMP = bootstrap('babble-feedchef-experience-')
+
+from gi.repository import Adw, GLib, Gtk  # noqa: E402
+
+from src import (feedchefbuilder, feedcheflist, feedchefpages,  # noqa: E402
+                 postcache)
 from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.engine import FeedResult  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
 from src.feedchef.sharecodec import parse_feedchef_uri  # noqa: E402
 from src.statusrow import StatusRow  # noqa: E402
 from src.feedchefpeek import PeekResult  # noqa: E402
 from src.timelinedata import StatusItem  # noqa: E402
 
-failures = []
-
-
-def check(name, condition):
-    if condition:
-        print('ok - %s' % name)
-    else:
-        failures.append(name)
-        print('FAIL - %s' % name)
-
-
-def pump_until(condition, seconds=5.0):
-    context = GLib.MainContext.default()
-    deadline = GLib.get_monotonic_time() + int(seconds * 1e6)
-    while not condition() and GLib.get_monotonic_time() < deadline:
-        while context.iteration(False):
-            pass
-        GLib.usleep(2000)
-    return condition()
-
-
-def pump(iterations=30):
-    context = GLib.MainContext.default()
-    for _ in range(iterations):
-        while context.iteration(False):
-            pass
-        GLib.usleep(2000)
-
-
-def descendants(widget):
-    child = widget.get_first_child()
-    while child is not None:
-        yield child
-        yield from descendants(child)
-        child = child.get_next_sibling()
-
-
-def find(widget, kind, predicate=lambda _w: True):
-    return [w for w in descendants(widget)
-            if isinstance(w, kind) and predicate(w)]
-
-
-def status(number):
-    return {'id': '%05d' % number,
-            'content': '<p>post %d</p>' % number, 'tags': [],
-            'account': {'acct': 'user%d' % number, 'id': str(number),
-                        'display_name': 'User %d' % number},
-            'visibility': 'public', 'created_at': '2026-01-01T00:00:00.000Z'}
-
-
-def ids(page):
-    return [page.model.get_item(i).status_id
-            for i in range(page.model.get_n_items())]
-
-
-class Batch:
-    """What one cook answers: the posts, and what the kitchen and the audit
-    said about them."""
-
-    def __init__(self, items=(), has_more=False, cursor=None, steps=(),
-                 fire=(), by_reason=None, fetched=40):
-        self.items = list(items)
-        self.has_more = has_more
-        self.cursor = cursor
-        self.steps = list(steps)
-        self.fire = list(fire)
-        record = {'summary': {'raw_fetched': fetched,
-                              'by_reason': by_reason or {}},
-                  'posts': []}
-        self.logger = SimpleNamespace(record=record)
-
-
-class FakeEngine:
-    made = []
-
-    def __init__(self, queue):
-        self.queue = queue
-        self.calls = []
-        self.shutdown_called = False
-        FakeEngine.made.append(self)
-
-    def init_preload(self):
-        pass
-
-    def cancel(self):
-        pass
-
-    def shutdown(self):
-        self.shutdown_called = True
-
-    def process_feed(self, recipe, *, max_id=None, on_done=None, **_kw):
-        self.calls.append(max_id)
-        batch = self.queue.pop(0) if self.queue else Batch()
-
-        def deliver():
-            on_done(FeedResult(
-                items=batch.items, next_page_max_id=None,
-                has_more=batch.has_more, scope_oldest_id=batch.cursor,
-                kitchen_meta={'heat_steps': batch.steps,
-                              'fire': {'ids': batch.fire}},
-                logger=batch.logger))
-            return GLib.SOURCE_REMOVE
-        GLib.idle_add(deliver)
-        return 'fake'
-
-
-class Client:
-    token = None
-    instance_info = None
-    instance = 'https://example.org'
-
-
-Adw.init()
-BUILDDIR = os.environ.get('BABBLE_BUILDDIR') or os.path.join(
-    os.path.dirname(os.path.abspath(srcdir)), 'build')
-BUNDLES = sorted(glob.glob(os.path.join(BUILDDIR, '**', 'babble.gresource'),
-                           recursive=True))
-if BUNDLES:
-    Gio.resources_register(Gio.Resource.load(BUNDLES[0]))
-app = Adw.Application(application_id='io.github.mauriciobc.Babble',
-                      flags=Gio.ApplicationFlags.NON_UNIQUE)
-app.register(None)
+BUNDLES, app = register_app()
 storagemod.set_root(os.path.join(_TMP, 'recipes'))
 postcache.set_root(os.path.join(_TMP, 'posts'))
 
-TOASTS = []
-
-
-def fake_toast(_widget, text, undo=None, undo_label=None, dismissed=None):
-    TOASTS.append(SimpleNamespace(text=text, undo=undo))
-    return TOASTS[-1]
-
-
-feedback.show_toast = fake_toast
-feedchefbuilderlive.make_live_cook = lambda _client, _account: SimpleNamespace(
-    request=lambda _recipe, _done, _error: None, supersede=lambda: None,
-    close=lambda: None)
-QUEUE = []
-feedchefpages.make_engine = lambda *_args: FakeEngine(QUEUE)
+STUBS = install_ui_stubs(engine='shared', lists=False)
+TOASTS = STUBS.toasts
+QUEUE = STUBS.queue
 
 account = {'id': '1', 'acct': 'me', 'instance': 'https://example.org'}
 store = feedchefbuilder.storage_for(account)
@@ -647,4 +504,5 @@ window.destroy()
 pump()
 gc.collect()
 pump()
+release_widgets(globals())
 sys.exit(1 if failures else 0)
