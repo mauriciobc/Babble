@@ -436,11 +436,11 @@ check('decay: a refresh multiplies the focus weights and stores the recipe',
       kit.active_focus_weights == [0.5, 0.5]
       and store.get_recipe_by_id(recipe.id).kitchen.active_focus_weights
       == [0.5, 0.5] and pump_until(lambda: len(engine.peeks) == count + 1))
-pump_until(lambda: not page._refresh_pending)
+pump_until(lambda: not page.refresh_ctl.pending)
 for _step in range(3):
     engine.queue = [([status(3)], False, None)]
     page.refresh()
-    pump_until(lambda: not page._refresh_pending)
+    pump_until(lambda: not page.refresh_ctl.pending)
 check('decay: a weight under 0.1 goes, with none left the focus clears and '
       'the banner follows',
       kit.active_focus_keywords is None and kit.active_focus_hashtags is None

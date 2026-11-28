@@ -440,9 +440,9 @@ engine.peek_queue = [([status(100)], {'00100': 0.5}, new_counts, {
 page.pull_refresh()
 check('refresh: the pull spinner stays while the merge is out',
       page.refresh_revealer.get_reveal_child()
-      and page.refresh_spinner.get_spinning() and page._refresh_pending
+      and page.refresh_spinner.get_spinning() and page.refresh_ctl.pending
       and not page.model.loading)
-pump_until(lambda: not page._refresh_pending)
+pump_until(lambda: not page.refresh_ctl.pending)
 check('refresh: the merge ranked the new post with the ones on screen',
       [page.model.get_item(i).status_id for i in range(7)]
       == ['00001', '00002', '00003', '00004', '00100', '00005', '00006'])
@@ -479,7 +479,7 @@ engine.peek_queue = [([status(100), status(101)], {'00100': 0.5,
                                                    '00101': 0.4},
                       {'user100': 1, 'user101': 1})]
 page.refresh()
-pump_until(lambda: not page._refresh_pending)
+pump_until(lambda: not page.refresh_ctl.pending)
 check('refresh: scrolled down, the new posts wait behind the pill, '
       'counting every one', page.model.get_n_items() == 20
       and page.new_posts_revealer.get_reveal_child()
@@ -499,7 +499,7 @@ engine.peek_queue = [([], {}, dict(source._author_counts), {
     'rescored': ({'00001': 0.1, '00002': 0.2, '00003': 0.3, '00004': 0.4,
                   '00005': 0.5, '00006': 0.9}, None, [])})]
 page.refresh()
-pump_until(lambda: not page._refresh_pending)
+pump_until(lambda: not page.refresh_ctl.pending)
 check('refresh: nothing new, the top is ranked again by the fresh scores',
       [page.model.get_item(i).status_id for i in range(6)]
       == ['00006', '00005', '00004', '00003', '00002', '00001']
@@ -517,7 +517,7 @@ engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}),
                      ([status(101)], {'00101': 0.5}, {'user101': 1})]
 page.refresh()
 source._rev += 1
-pump_until(lambda: not page._refresh_pending)
+pump_until(lambda: not page.refresh_ctl.pending)
 check('refresh: a session that moved under the peek asks again, once',
       len(engine.peeks) == 2 and '00101' in [
           page.model.get_item(i).status_id
@@ -538,7 +538,7 @@ def stale_twice(*args, **kwargs):
 
 engine.process_feed = stale_twice
 page.refresh()
-pump_until(lambda: not page._refresh_pending)
+pump_until(lambda: not page.refresh_ctl.pending)
 pump(10)
 check('refresh: and not a third time (the spinner ends)',
       len(engine.peeks) == 2 and page.model.get_n_items() == 6
@@ -551,7 +551,7 @@ engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}),
                      ([status(101)], {'00101': 0.5}, {'user101': 1})]
 page._on_auto_refresh()
 page.refresh()
-pump_until(lambda: not page._refresh_pending)
+pump_until(lambda: not page.refresh_ctl.pending)
 pump(10)
 ids_now = [page.model.get_item(i).status_id
            for i in range(page.model.get_n_items())]
@@ -565,7 +565,7 @@ page, engine, view = fresh_page()
 engine.peek_error = RuntimeError('network down')
 toasts.clear()
 page.pull_refresh()
-pump_until(lambda: not page._refresh_pending)
+pump_until(lambda: not page.refresh_ctl.pending)
 check('refresh: a failure with posts on screen is a toast, the list stays',
       toasts == ['Could not refresh this recipe']
       and page.stack.get_visible_child_name() == 'list'
@@ -612,10 +612,10 @@ page._loading_older = True
 engine.peek_queue = [([status(400)], {'00400': 0.5}, {'user400': 1})]
 page.refresh()
 check('refresh: while an older page is out it waits (queued, no peek)',
-      not engine.peeks and page._refresh_queued is True)
+      not engine.peeks and page.refresh_ctl.queued is True)
 page._loading_older = False
-page._load_ended()
-pump_until(lambda: engine.peeks and not page._refresh_pending)
+page.refresh_ctl.load_ended()
+pump_until(lambda: engine.peeks and not page.refresh_ctl.pending)
 check('refresh: and runs when it lands', len(engine.peeks) == 1
       and '00400' in [page.model.get_item(i).status_id
                       for i in range(page.model.get_n_items())])

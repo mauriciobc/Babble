@@ -99,6 +99,7 @@ install_data(
   'feedchefnewrecipe.py',
   'feedchefpages.py',
   'feedchefpeek.py',
+  'feedchefrefresh.py',
   'feedchefpreview.py',
   'feedchefquality.py',
   'feedchefqualityview.py',

@@ -35,14 +35,12 @@ from gi.repository import Adw  # noqa: E402
 
 from . import appsettings, feedback, sysstate  # noqa: E402
 from .feedchefcontroller import PageController, guarded  # noqa: E402
-from .feedchefwindowctl import TOP_SLACK  # noqa: E402
 from .feedchef import kitchen as kitchenmod  # noqa: E402
 from .feedchef import smartmerge  # noqa: E402
 from .feedchef.smartmerge import (PEEK_INTERVAL_S,  # noqa: E402
                                   PEEK_PAGE_BASE, ScoreCache)
 from .i18n import ngettext  # noqa: E402
 from .statusrun import StatusRunRow  # noqa: E402
-from .timelinepage import TimelinePage  # noqa: E402
 from .weakconnect import connect_weak, weak_method  # noqa: E402
 
 _log = logging.getLogger(__name__)
@@ -244,7 +242,9 @@ class SourcePeek:
             fresh_counts=dict(getattr(result, 'fresh_counts', None) or {}),
             overlap=int(getattr(result, 'overlap', 0) or 0), manual=manual,
             fallback=_fallback_of(meta))
-        if self.peek_listener is not None:
+        if manual:
+            self._refresh_event('held', self.peeked)
+        elif self.peek_listener is not None:
             self.peek_listener(self.peeked)
 
     def take_peek(self):
@@ -402,10 +402,10 @@ class PeekController(PageController):
                 or paused_by(page) \
                 or (client is not None and client.rate_limited()):
             return
-        page.source.peek(self._shown_ids(page), head=self.head_of(page))
+        page.source.peek(self.shown_ids(page), head=self.head_of(page))
 
     @staticmethod
-    def _shown_ids(page):
+    def shown_ids(page):
         return set().union(*(item.ids() for item in page.model))
 
     @staticmethod
@@ -440,17 +440,13 @@ class PeekController(PageController):
 
     @guarded
     def on_peek_result(self, held):
-        """A peek landed (or the held one is gone). A refresh the reader
-        asked for is merged or held behind the pill at once
-        (``_on_manual_result``). The timer's: the pill is shown only when a
+        """A peek landed (or the held one is gone); a refresh the reader
+        asked for goes to ``feedchefrefresh`` instead. The pill is shown only when a
         new post scores above the viewport's mean plus one standard
         deviation (on the same fresh scores the merge will use); otherwise
         the result waits silently. A peek with nothing the list would take
         is dropped."""
         page = self.owner
-        if held is not None and held.manual:
-            self._on_manual_result(held)
-            return
         if getattr(page, 'has_window_pending', False):
             # A held window emission owns the pill; a peek result must
             # not reset or relabel it (nor hide its posts).
@@ -472,37 +468,6 @@ class PeekController(PageController):
             self.show_new_pill(len(fresh))
         else:
             page.new_posts_revealer.set_reveal_child(False)
-
-    def _on_manual_result(self, held):
-        """What a refresh found. With no post of the page on screen the
-        page may not reach back to it (a gap): the list is cooked again.
-        Otherwise at the top of the list the new posts are merged at once,
-        ranked with the ones on screen; further down they wait behind the
-        pill, counting every new post, and the reader keeps their place.
-        A rerank that brings nothing new is applied only at the top."""
-        page = self.owner
-        source = page.source
-        if held.overlap == 0 and page.model.get_n_items():
-            source.refuse_peek()
-            page.refresh_gap()
-            return
-        fresh = page.model.unseen(held.items)
-        at_top = page.viewport.get_vadjustment().get_value() <= TOP_SLACK
-        if at_top:
-            page.set_pill_count(0)
-            page.new_posts_revealer.set_reveal_child(False)
-            if self.insert_peeked() == 'retry':
-                page.refresh_retry()
-                return
-        elif fresh:
-            if not page.has_window_pending:
-                # The base pill: posts that arrived, not posts worth
-                # seeing, since the reader asked.
-                page.set_pill_count(0)
-                TimelinePage._show_new_pill(page, len(fresh))
-        else:
-            source.refuse_peek()
-        page.refresh_settled()
 
     @guarded
     def show_new_pill(self, count):
