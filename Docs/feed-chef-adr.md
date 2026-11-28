@@ -24,8 +24,8 @@ v1.
 
 | Capability | Java `master` | PRD | Babble v1 |
 |---|---|---|---|
-| `pantry.time_window_hours` | absent | pantry 1–12 h | **absent** |
-| `RequestMode` / `onTimelineCacheUpdated` | absent | yes | **absent** |
+| `pantry.time_window_hours` | absent | pantry 1–12 h | **v1.1: gated like Moshidon** — backfill only when set (1–12); `RequestMode` stays an implementation detail, not a recipe field |
+| `RequestMode` / `onTimelineCacheUpdated` | absent | yes | **v1.1:** the window's emissions are the `onTimelineCacheUpdated` flow (deviation 26); the enum itself stays out |
 | `expected_outcome` | absent | yes | **absent** |
 | Pantry fetch shape | 1 scope + ≤3 tags if `maxId is None` + MLT search if focus; timeout `30+10*n`; partial | + window | **= Java** (parallel, enforced timeout); Babble `has_more` follows **scope page fullness** (not “single_task only”) so scope-oldest pagination works with tags/MLT |
 | UI cursor | last id after kitchen sort | oldest of merged pantry | **smallest wrapper id of the scope response** (deliberate fix) |
@@ -52,7 +52,11 @@ v1.
    `feedchef` (not an arbitrary path segment).
 4. Fuzzy synonyms stay **off** in v1 (no 16 MB LGPL `synonyms.json`).
 5. Sentiment is **vendored VADER + LeIA** (`src/feedchef/vendor/`, MIT
-   NOTICE), not mashdon’s JSON lexicon and not a PyPI dependency. `pt` /
+   NOTICE), not mashdon’s JSON lexicon and not a PyPI dependency: the
+   copies track upstream master (VADER `44fc044`, 2026-03-02; LeIA
+   `5daede6`, 2022-01-18), which no PyPI release carries (vaderSentiment
+   3.3.2 is from 2020; PyPI's `LeIA` is another project; `leia-br` is an
+   unofficial repackaging). The NOTICE records the revisions. `pt` /
    `pt-*` status language → LeIA, `en` / `en-*` → VADER, any other language, or none
    and no confident guess → not judged (deviation 15). Scores are VADER
    `compound` in [-1, 1].
@@ -282,7 +286,15 @@ v1.
     mixes sets and a same-person term that are not vectors, and a real post is
     needed as the centre of a group, which a medoid is; at 40 to 120 posts
     FasterPAM takes under a millisecond. The loss is recorded so that another
-    algorithm can be compared with it later.
+    algorithm can be compared with it later. Measured on 2026-11-28 (`emeans`
+    0.2.3, the fuzz World's posts, k by `group_count`, scored on the true
+    distances): e-means over an MDS embedding of the same distances had a
+    higher loss in 100 of 100 pages (median +2 % at 20 posts, +7 % at 40 to
+    160) and, with the embedding, was slower at every size. Over raw TF-IDF,
+    tag and author vectors (no distance matrix) it was faster end to end
+    (3.4 ms against 12.2 ms at 160 posts, 20 ms against 409 ms at 1,000),
+    but it then groups by another similarity than Java's and its loss was
+    5 to 9 % higher. FasterPAM stays.
 21. **The freshness floor.** When a recipe has both "Favor Fresh Posts" and
     "Boost Trending Topics", a freshness factor under 0.2 is raised to 0.2
     (Java's `FRESHNESS_FLOOR_FOR_TRENDING`), so an old viral post is not scored
@@ -359,6 +371,148 @@ v1.
     `focus_unmatched` (kitchen meta and the record), the focus banner says none
     of the posts here match it, and Why This Post? says the page is in the
     recipe's order. The relevance promise is then not made for that page.
+26. **The first-load time window (v1.1, PRD §5.4.1).** Off by default. When
+    `pantry.time_window_hours` is set (a whole number of 1 to 12; the builder
+    reads it as a spin row where 0 means off, and `validate_for_import`
+    rejects anything else), the recipe timeline opens on the fast path — a
+    normal first page — and then reaches further back in the background
+    (`src/feedchef/window.py`, started by the source after the session's
+    first page, including after a refresh): pages of the scope timeline of
+    `COOK_COUNT` (40), each followed by an **emission** that cooks everything
+    fetched so far — the PRD's DIET+KITCHEN over the accumulated set, the
+    fast path's hashtag and More Like This posts included — through the
+    whole pipeline, and the list is replaced by it (the PRD's
+    `onTimelineCacheUpdated` flow). This matches Moshidon `FeedEngineImpl`:
+    `scheduleBackgroundFullWindowFetch` runs only for `INITIAL_FAST` when
+    `timeWindowHours != null` (and there for federated/local; Babble also
+    paginates home/list — see below). Without a window, older posts come
+    from scroll pagination alone. The Babble choices:
+    - **Stop conditions, in the PRD's order:** empty page (`empty_page`), the
+      cutoff (`hit_cutoff`, which alone sets `completed_by_cutoff`), the page
+      cap `max(5, min(100, hours × 10))` (`max_pages`), a page over its 30 s
+      budget (`timeout`), a failed page (`error`). The last two keep the posts
+      collected so far. The stop is decided **before** the emission is cooked,
+      so the emission that lands carries the final facts; an empty page stops
+      without an emission, and its facts go out with the window's end.
+    - **No synthetic `since_id`** in the page requests (the PRD's snowflake
+      is best-effort there too): the cutoff is client-side, and a wrong
+      snowflake epoch could end the window early with empty pages.
+    - **The cutoff reads the wrapper's `created_at`**: a boost is the new
+      event of the reader's timeline whatever the age of the post it shows,
+      and the window pages by the wrapper ids (the PRD's parenthetical).
+    - **No client-side filter on the window's items**: the boundary posts of
+      the last page (older than the cutoff) stay in the feed. The window
+      decides how far the first load reaches, not what the feed may show; the
+      reader pages on below the window from the scope cursor.
+    - **Every timeline scope backfills** — home, local, federated and list —
+      by paginating the live timeline. The PRD's home path reads the app's
+      persisted home cache (`LocalPostRepository`), which Babble does not
+      have; paginating the API is the honest substitute, and no reader-facing
+      promise changes. `expected_outcome` stays out (it was never in v1).
+    - **The window runs on its own executor** (`feedchef-window`), not the
+      trends worker: a 30 s-per-page fetch of up to 100 pages would starve
+      the trends fetch behind it (the same reasoning as deviation 2).
+    - **A peek never cancels the window.** PRD step 1 has every
+      `processFeed` cancel the background fetch; here `process_feed` only
+      supersedes when it is not a peek (a peek supersedes nothing, and the
+      source refuses one while a cook or the window runs — `FeedChefSource.busy`),
+      so the auto-refresh poll cannot cut an hour-long backfill short. A
+      refresh or an older page cancels it as the PRD says.
+    - **An experiment's arm does not backfill:** the arms are compared page
+      for page; the reader's recipe cooks alone when it is shown.
+    - **One sentiment judge for the whole fetch**, so the emissions do not
+      re-judge the accumulated posts on every page.
+    - **Empty cap baselines on every emission.** An emission re-cooks the
+      fast path's posts plus everything the window fetched; carrying the
+      fast path's author/server counts would double-count those posts and
+      the diversity / server caps would drop already-visible ones. The
+      emission's own tallies become the session baseline for the next
+      older page. The recipe is deep-copied when the window starts, as
+      every other cook does, so a focus that fades on refresh cannot
+      mutate an emission mid-pipeline.
+    - **No display truncation:** the emission shows everything the kitchen
+      kept (the heat cut, the grouping and the caps bound it); cutting a
+      page's tail would skip those posts for good, against the never-truncate
+      rule (deviation 18).
+    - **The reader keeps their place:** at the top of the list (scroll ≤ 24
+      px) the emission replaces it at once; further down it is held behind
+      the new-posts pill (`%d New Post(s)`), and the pill applies it — the
+      reader asks for the cooked feed instead of being moved under.
+    - **The window facts** (`time_window_hours`, `cache_window_complete`,
+      `cache_window_stopped_reason`, `cache_window_pages_fetched`,
+      `cache_window_oldest_post_timestamp`) go to the decision log's pantry
+      stage and the audit record's `window` of every emission, and the final
+      facts of the session's fetch are kept by the source (`window_facts`).
+      `has_more` after a time or page-cap stop is **True** (those stops are
+      not the end of the timeline); after an empty page it is False. The
+      final cursor and has_more are published on the window's end as well
+      as on every emission, so a dropped emission cannot leave the reader
+      unable to page on. The post-kitchen content of an emission updates
+      the cursor, the person counts and the audit pages like any shown page.
+    - **One second between pages** (`FeedEngine.page_pause`, Catch Up's
+      `FETCH_PAUSE_SECONDS`): a window of up to 100 pages must not hammer
+      the server. The pause is an `Event.wait` on the fetch's cancel event,
+      so a refresh, an older page or `engine.cancel()` ends it at once
+      (`stopped_reason` `cancelled`). Tests set it to 0.
+
+27. **The six-hour post cache (Babble).** A cook is billed per request, so
+    leaving a recipe for Home and coming back must not cook it again.
+    `src/postcache.py` keeps the shown posts in kitchen order and the
+    source's paging, counts, audit and score state in a private,
+    account-scoped file under the user cache directory; a fresh page
+    (pushed from the list or a pinned place rebuilt) starts from it with no
+    API request: a hit loads neither posts nor the follow list (the most
+    expensive part of a cook) until the reader asks for more, since the
+    follow-list preload starts with the first cook, older page or peek
+    (`FeedChefSource.ensure_preload`, once per engine), not with the page.
+    A held peek or window pill is not restored: those are
+    transient, and the next poll or refresh brings them back. The rules:
+    - **Written like Catch Up's snapshots.** The directories are 0700 and
+      the files 0600, written through a unique temporary name and renamed
+      into place (`src/privatefiles.py`, shared with `catchup/store.py`,
+      whose format is unchanged). A Feed Chef module may not import Catch
+      Up's `store`, `fetch` or `pipeline`, so what both need lives in
+      neutral modules: `privatefiles.py` and `backgroundwork.py`
+      (`run_in_thread`).
+    - **Off the main thread.** `src/feedchefcache.py` (`CacheController`,
+      owned by the page like the peek) reads the snapshot on a worker while
+      the page shows its loading page, and a cook that starts meanwhile
+      wins. A save gathers references to the posts and the source's state
+      on the main thread; the worker encodes, writes and prunes. One write
+      is in flight at a time, a request that arrives meanwhile runs when it
+      ends, and a dict changed during encoding is tried once more.
+    - **Never a snapshot of nothing, or of too much.** An empty list, an
+      error page and an A/B arm's page forget the snapshot instead of
+      saving it, and so does a list of more than 1,000 posts (cutting it
+      would break the cursor that pages on from its end). A snapshot that
+      is valid JSON but not a snapshot of this source (a bad score row,
+      a page index that is not a number) is a miss: the file is forgotten
+      and the page cooks.
+    - **Kept in step with the list.** The list is saved a second after any
+      change (a page, a window emission, a stream delete, a merged peek) and
+      at once when the page leaves the screen, which also catches what is
+      not a change of the list (a favourite, a boost, an edit). The age of
+      a restored list is kept by every save, so reopening never makes it
+      look fresher; a list older than the peek interval peeks right away.
+    - **Nothing outlives its reason.** A snapshot expires after six hours
+      and every write prunes the account's older files. A rename keeps it
+      (the fingerprint leaves out the recipe's metadata) and any other
+      edit does not. Deleting a recipe, Clear Audit Logs (the cached lists
+      carry audit records), removing the account and turning Feed Chef off
+      delete it. A closed page cancels its timer and starts no write; a
+      write already in flight is discarded if the cache was cleared
+      meanwhile (a forget moves the generation of what it forgets: all,
+      one account or one recipe. The write checks its own tuple before it
+      makes the folder and after it renames the file, and removes what it
+      wrote when it moved, so another recipe's forget never discards it).
+    - **Current filters, stale blocks.** A restored list drops the posts
+      the reader's filters hide now (`viewer_hides`), but a block or mute
+      made on another client is not known to the cache: it can be up to
+      the six-hour TTL stale on a restored list, until the next cook.
+    - **Leaving a page does not forget a good snapshot.** Nothing is saved
+      or forgotten while a cook or an older page is out, and a page whose
+      posts, counts and flags are as they were at the last write is not
+      written again.
 
 ## Promises and enforcement
 
@@ -366,7 +520,8 @@ Each promise the builder makes is a predicate in `src/feedchef/contract.py`
 (one id each, the name of the recipe field). The stage listed decides; the
 guard runs every predicate again on every returned post
 (`FeedEngine._guard`), drops a violator, logs `contract:<id>:<post id>` in
-the decision log's reliability errors and at warning level, and reports
+the logger's errors (which a failed page's audit record carries) and at
+warning level, and reports
 `FeedResult.guard = {'checked', 'dropped'}`. The oracles in
 `src/test-feedchef-contract.py` are written without the contract module; the
 fuzz runs 240 seeded cases over three pages.
@@ -593,7 +748,7 @@ greps the export for every id, handle and text it recorded).
 **Retention.** The last 20 cooks of each recipe (grouped by `cook_id`, so every
 page and hop of a cook stays together), then a 50 MB cap on the folder, oldest
 cook first and the newest always kept; one busy recipe never evicts another's
-history. `decisionlog.clear_all()` and `clear_recipe(id)` back Clear Audit
+history. `decisionlog.clear()` (all recipes, or one by id) backs Clear Audit
 Logs.
 
 **In the app.** The record is read in two places, both worded by
@@ -621,7 +776,7 @@ also uses, so the command line and the dialogs say the same thing.
   the clipboard, in English, and no post id, handle, name or text. Open Logs
   Folder opens the log folder with `Gtk.FileLauncher` (a portal when
   sandboxed). Clear Audit Logs asks first ("Clear Audit Logs?", Cancel by
-  default) and then calls `decisionlog.clear_all()`, which deletes the
+  default) and then calls `decisionlog.clear()`, which deletes the
   history of every recipe on this machine. With no cook yet the dialog is a
   status page, "No Report Yet".
 
@@ -869,7 +1024,7 @@ on workers.
 | `health.py` | Working Well / Needs Attention with reasons, and the alert (mean score under 0.5 over the last 10 cooks) |
 | `advice.py` | the rule-based, quality-based, analyzer and comparison recommendations, each with a field, current and suggested value, severity, an impact labelled an estimate, and edits that apply to a copy and undo |
 | `recipeedit.py` | the reversible edits (`heat`, `freshness`, `base_sort`, `scope`, `hard.*`, `hashtags_include`) that advice, modes and the optimizer share |
-| `templates.py` | the New Recipe templates, `smart_defaults`, the modes and the "More Posts <-> Better" slider |
+| `templates.py` | the New Recipe templates, the modes and the "More Posts <-> Better" slider |
 | `optimizer.py` | the A/B optimizer's state machine |
 
 ### What the score measures (the honest caveat)
@@ -1133,12 +1288,15 @@ hash.
 
 ## Out of v1
 
-`RequestMode`, federated time window, `LocalPostRepository` in the engine,
+`RequestMode` as a recipe-facing enum, `LocalPostRepository` in the engine,
 `FeedEngineFactory`, `expected_outcome`, BFS degree ≥ 2, dedicated MLT
 fragment, mashdon `sentiment_words.json` (replaced by VADER/LeIA),
 freshness blend 0.4, synonyms and trigram expansion,
-federated 8 h manual QA, PRD-only pantry
-window / `RequestMode` / `expected_outcome`.
+federated 8 h manual QA. The pantry time window arrived in v1.1
+(deviation 26) without `RequestMode` (the reader's requests still mean
+first page, refresh and older page; the engine keys on `max_id` and
+`peek`) and without `LocalPostRepository` (deviation 26 says how each scope
+backfills; deviation 27 is the post cache the recipe page keeps instead).
 
 ## Module boundary
 

@@ -9,22 +9,11 @@ import tempfile
 
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
-failures = 0
-
-
-def check(label, condition):
-    global failures
-    if condition:
-        print('ok - %s' % label)
-    else:
-        failures += 1
-        print('FAIL - %s' % label)
-
-
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
+from src.testkit.feedchefkit import check, failures  # noqa: E402
 from src.feedchef.recipe import (  # noqa: E402
     default_recipe, migrate_recipe, recipe_from_dict, recipe_to_dict,
     validate_for_import, validate_for_save,
@@ -41,8 +30,8 @@ with open(golden_path, encoding='utf-8') as handle:
 
 recipe = recipe_from_dict(golden)
 check('golden has id', bool(recipe.id))
-check('golden pantry has no time_window_hours attr on pantry',
-      not hasattr(recipe.pantry, 'time_window_hours'))
+check('golden pantry without a window reads as no window',
+      recipe.pantry.time_window_hours is None)
 check('golden round-trip keeps name',
       recipe_from_dict(recipe_to_dict(recipe)).meta.name
       == golden['meta']['name'])
@@ -108,7 +97,7 @@ with tempfile.TemporaryDirectory() as tmp:
     storage.save_recipe(fresh)
     loaded = storage.load_recipes()
     check('storage round-trip', len(loaded) == 1 and loaded[0].id == fresh.id)
-    bad = os.path.join(tmp, storemod._safe_name('https://example.com#2')
+    bad = os.path.join(tmp, storemod.privatefiles.safe_name('https://example.com#2')
                        + '.json')
     with open(bad, 'w', encoding='utf-8') as handle:
         handle.write('{not-json')

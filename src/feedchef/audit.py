@@ -10,18 +10,16 @@ closed set below. A record holds every input a cook needs, so a replay
 (``bench/feedchef_audit.py replay``) can reproduce the selection, the order and
 the scores exactly.
 
-Schema 2, stored under the ``audit`` key of a decision log, next to the v1
-``stages``. The visible text of each post is *not* in it: it goes to a private
-sidecar (``<log>.text.json``, mode 0600) that is never exported.
+Schema 2, stored under the ``audit`` key of a decision log. The visible text
+of each post is *not* in it: it goes to a private sidecar
+(``<log>.text.json``, mode 0600) that is never exported.
 """
 
 from __future__ import annotations
 
 import functools
 import hashlib
-import json
 import logging
-import os
 import re
 from datetime import datetime
 from typing import Any
@@ -51,6 +49,7 @@ FIXED_REASONS = frozenset(PANTRY_REASONS + (
     'reach_not_followed', 'viewer_hide', 'heat_cut', 'author_cap',
     'cluster_cap', 'instance_cap'))
 _RANK = {'focus': 0, 'hashtag': 1, 'scope': 2}
+_NO_FOLLOW = {'status': 'none', 'count': 0, 'fingerprint': ''}
 
 
 def is_reason(reason: str) -> bool:
@@ -83,24 +82,14 @@ def _rank_of(label: str) -> int:
     return _RANK[label.partition(':')[0]]
 
 
+def _removed(before, after) -> list[str]:
+    kept = {id(item) for item in after}
+    return [str(item.get('id') or '') for item in before if id(item) not in kept]
+
+
 def sidecar_path(log_path: str) -> str:
     """The text sidecar of a log: ``session_X.json`` -> ``session_X.text.json``."""
     return log_path[:-len('.json')] + '.text.json'
-
-
-def write_private(path: str, payload: Any) -> None:
-    """Write *payload* as JSON readable by this user only (0600), through
-    a temporary file so a reader never sees half of it."""
-    tmp = path + '.tmp'
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, 'w', encoding='utf-8') as handle:
-        os.fchmod(handle.fileno(), 0o600)
-        # dumps, not dump: the one-shot encoder is the C one, several times
-        # faster than the chunked one `dump` uses (the bytes are the same).
-        handle.write(json.dumps(payload, ensure_ascii=False,
-                                separators=(',', ':')))
-        handle.write('\n')
-    os.replace(tmp, path)
 
 
 class PantryTrace:
@@ -204,7 +193,7 @@ class Recorder:
         self.raw: list[dict] = []
         self.merged: list[dict] = []
         self.diet: dict[str, str] = {}
-        self.follow_info = {'status': 'none', 'count': 0, 'fingerprint': ''}
+        self.follow_info = dict(_NO_FOLLOW)
         self.follow_ids: set[str] | None = None
         self.reach_dropped: set[str] = set()
         self.hidden: set[str] = set()
@@ -223,6 +212,9 @@ class Recorder:
         self.counts_out: dict[str, int] = {}
         self.instances_in: dict[str, int] = {}
         self.instances_out: dict[str, int] = {}
+        # The time window's fetch so far (an emission of a windowed
+        # recipe): the facts the fetch reports (feedchef.window).
+        self.window: dict[str, Any] | None = None
         # Revision 3: the freshness floor, the relevance to the focus and
         # the similarity grouping of the page (None: it did not run).
         self.floored: set[str] = set()
@@ -278,13 +270,11 @@ class Recorder:
     def follow_state(self, snapshot, *, error: bool = False,
                      needed: bool = True) -> None:
         if not needed:
-            self.follow_info = {'status': 'none', 'count': 0,
-                                'fingerprint': ''}
+            self.follow_info = dict(_NO_FOLLOW)
             return
         ids = None if snapshot is None else snapshot.following_ids
         if error or ids is None:
-            self.follow_info = {'status': 'error', 'count': 0,
-                                'fingerprint': ''}
+            self.follow_info = {**_NO_FOLLOW, 'status': 'error'}
             return
         self.follow_ids = set(ids)
         digest = hashlib.sha256(
@@ -298,9 +288,7 @@ class Recorder:
                      if d.verdict != 'PASSED'}
 
     def reach_removed(self, before, after) -> None:
-        kept = {id(item) for item in after}
-        self.reach_dropped = {str(item.get('id') or '') for item in before
-                              if id(item) not in kept}
+        self.reach_dropped = set(_removed(before, after))
 
     def viewer_checked(self, hidden, shown) -> None:
         """The viewer's own filter was asked about these posts."""
@@ -368,11 +356,8 @@ class Recorder:
         self.fire_ids = set(info['ids'])
 
     def kitchen_cut(self, reason: str, before, after) -> None:
-        kept = {id(item) for item in after}
-        for item in before:
-            if id(item) not in kept:
-                self.kitchen_removed.setdefault(
-                    str(item.get('id') or ''), reason)
+        for sid in _removed(before, after):
+            self.kitchen_removed.setdefault(sid, reason)
 
     def guard_verdict(self, sid: str, broken) -> None:
         self.guard_broken[sid] = list(broken)

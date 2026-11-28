@@ -20,7 +20,6 @@ class Cancelled(InterruptedError):
     this stops a search sequence: any other ``InterruptedError`` (a search
     callback's own) is a failed search like any other."""
 
-FetchFn = Callable[[], list[dict[str, Any]]]
 SearchFn = Callable[[str], list[dict[str, Any]]]
 
 
@@ -28,6 +27,11 @@ SearchFn = Callable[[str], list[dict[str, Any]]]
 class PantryResult:
     items: list[dict[str, Any]] = field(default_factory=list)
     scope_items: list[dict[str, Any]] = field(default_factory=list)
+    # The raw hashtag and More Like This lists the merge mixed in (the
+    # time window's later emissions cook them again over everything the
+    # window fetched; the fast path hands them on).
+    hashtag_posts: list[dict[str, Any]] = field(default_factory=list)
+    more_like_this: list[dict[str, Any]] = field(default_factory=list)
     scope_oldest_id: str | None = None
     has_more: bool = False
     timed_out: bool = False
@@ -42,31 +46,19 @@ _mlt_cache: dict[str, tuple[float, list[dict[str, Any]],
 _MLT_TTL = 30.0
 
 
-def _filter_excludes(statuses: list[dict], excludes: list[str],
-                     trace=None, bucket: str = '') -> list[dict]:
-    if not excludes:
+def _filter_tags(statuses: list[dict], tags: list[str], include: bool,
+                 trace=None, bucket: str = '') -> list[dict]:
+    """The posts that carry one of *tags* (*include*) or none of them."""
+    if not tags:
         return statuses
+    reason = ('pantry_missing_included_tag' if include
+              else 'pantry_excluded_tag')
     kept = []
     for item in statuses:
-        if any(contract.has_tag(item, tag) for tag in excludes):
-            if trace is not None and item.get('id'):
-                trace.drop(bucket, str(item['id']), 'pantry_excluded_tag')
-        else:
-            kept.append(item)
-    return kept
-
-
-def _filter_includes(statuses: list[dict], includes: list[str],
-                     trace=None, bucket: str = '') -> list[dict]:
-    if not includes:
-        return statuses
-    kept = []
-    for item in statuses:
-        if any(contract.has_tag(item, tag) for tag in includes):
+        if any(contract.has_tag(item, tag) for tag in tags) == include:
             kept.append(item)
         elif trace is not None and item.get('id'):
-            trace.drop(bucket, str(item['id']),
-                       'pantry_missing_included_tag')
+            trace.drop(bucket, str(item['id']), reason)
     return kept
 
 
@@ -121,13 +113,13 @@ def merge_pantry(
     # narrows within the recipe, it does not escape it). A hashtag
     # timeline is the posts of one included tag, so it matches already;
     # the final contract guard asserts it.
-    scope = _filter_includes(
-        _filter_excludes(scope_posts, excludes, origins, 'scope'),
-        includes, origins, 'scope')
-    tags = _filter_excludes(hashtag_posts, excludes, origins, 'hashtag')
-    mlt = _filter_includes(
-        _filter_excludes(more_like_this, excludes, origins, 'focus'),
-        includes, origins, 'focus')
+    scope = _filter_tags(
+        _filter_tags(scope_posts, excludes, False, origins, 'scope'),
+        includes, True, origins, 'scope')
+    tags = _filter_tags(hashtag_posts, excludes, False, origins, 'hashtag')
+    mlt = _filter_tags(
+        _filter_tags(more_like_this, excludes, False, origins, 'focus'),
+        includes, True, origins, 'focus')
     seen = set()
     merged = []
     for name, bucket in (('focus', mlt), ('hashtag', tags),
@@ -173,12 +165,23 @@ def fetch_more_like_this(
     now = time.time() if now is None else now
     cached = _mlt_cache.get(key)
     if cached and now - cached[0] <= _MLT_TTL:
-        if terms is not None:
-            terms.update({sid: list(found) for sid, found in cached[2].items()})
-        if sequences is not None:
-            sequences.update({term: list(found)
-                              for term, found in cached[3].items()})
+        _report_found(terms, sequences, cached[2], cached[3])
         return list(cached[1])
+    collected, found_by, by_term = _search_focus(
+        hashtags, keywords, search, pause)
+    # Drop cache entries older than 60 s.
+    for name in [name for name, (stamp, *_rest) in _mlt_cache.items()
+                 if now - stamp > 60]:
+        del _mlt_cache[name]
+    _mlt_cache[key] = (now, collected, found_by, by_term)
+    _report_found(terms, sequences, found_by, by_term)
+    return collected
+
+
+def _search_focus(hashtags, keywords, search, pause):
+    """The searches of More Like This: (posts, term(s) each was found by,
+    posts by term). A failed search gives nothing at all; ``Cancelled``
+    from *pause* is not a failure and goes on up."""
     collected: list[dict[str, Any]] = []
     found_by: dict[str, list[str]] = {}
     by_term: dict[str, list[dict[str, Any]]] = {}
@@ -199,20 +202,17 @@ def fetch_more_like_this(
         raise
     except Exception as error:
         log.warning('feedchef: MLT search failed: %s', error)
-        collected = []
-        found_by = {}
-        by_term = {}
-    # Drop cache entries older than 60 s.
-    stale = [name for name, (stamp, *_rest) in _mlt_cache.items()
-             if now - stamp > 60]
-    for name in stale:
-        _mlt_cache.pop(name, None)
-    _mlt_cache[key] = (now, collected, found_by, by_term)
+        return [], {}, {}
+    return collected, found_by, by_term
+
+
+def _report_found(terms, sequences, found_by, by_term) -> None:
+    """Fill the audit's out-maps (copies: the cache keeps its own)."""
     if terms is not None:
         terms.update({sid: list(found) for sid, found in found_by.items()})
     if sequences is not None:
-        sequences.update(by_term)
-    return collected
+        sequences.update({term: list(found)
+                          for term, found in by_term.items()})
 
 
 def build_pantry(
@@ -246,6 +246,8 @@ def build_pantry(
     return PantryResult(
         items=merged,
         scope_items=list(scope_posts),
+        hashtag_posts=list(tags),
+        more_like_this=list(mlt),
         scope_oldest_id=scope_cursor(scope_posts),
         has_more=len(scope_posts) >= count,
         fetched_count=len(scope_posts) + len(tags) + len(mlt),

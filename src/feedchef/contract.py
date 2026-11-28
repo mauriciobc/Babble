@@ -16,7 +16,9 @@ A promise reads the post the reader sees: the boosted post for a boost
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass
+from itertools import islice
 from typing import Any, Callable
 
 from .. import quoteline
@@ -92,10 +94,8 @@ def attachments_of(status: dict[str, Any]) -> list[dict]:
 
 def has_tag(status: dict[str, Any], tag: str) -> bool:
     needle = tag.lower()
-    for item in content_of(status).get('tags') or []:
-        if str((item or {}).get('name') or '').lower() == needle:
-            return True
-    return False
+    return any(str((item or {}).get('name') or '').lower() == needle
+               for item in content_of(status).get('tags') or [])
 
 
 def blocked_hit(status: dict[str, Any], words: list[str]) -> str | None:
@@ -284,17 +284,12 @@ def violations(
         follow_ids=None if follow_ids is None else frozenset(follow_ids),
         self_id=str(self_id or ''), sentiment=sentiment,
         native_bluesky=native_bluesky)
-    broken = []
-    for promise in PROMISES:
-        if only is not None and promise.id not in only:
-            continue
-        if not promise.active(recipe):
-            continue
-        if not promise.holds(recipe, status, facts):
-            broken.append(promise.id)
-            if first:
-                break
-    return broken
+    # A generator, so *first* stops checking at the first broken promise.
+    broken = (promise.id for promise in PROMISES
+              if (only is None or promise.id in only)
+              and promise.active(recipe)
+              and not promise.holds(recipe, status, facts))
+    return list(islice(broken, 1)) if first else list(broken)
 
 
 # The promises about the page as a whole. A post that breaks one is dropped
@@ -487,17 +482,16 @@ def list_violations(recipe: FeedRecipe, ordered: list[dict[str, Any]],
     grouping = _grouping(recipe)
     if facts.groups is not None and grouping is not None:
         per = clustermod.max_per_cluster(grouping.max_per_cluster)
-        seen: dict[int, int] = {}
+        seen: Counter[int] = Counter()
         for status in ordered:
             group = facts.groups.get(_sid(status))
             if group is None:
                 continue
-            seen[group] = seen.get(group, 0) + 1
+            seen[group] += 1
             if seen[group] > per:
                 add(status, 'cluster_cap')
-    freshness = [mod for mod in recipe.kitchen.modifiers
-                 if mod.type == 'freshness']
-    if facts.fresh is not None and freshness:
+    if facts.fresh is not None and any(
+            mod.type == 'freshness' for mod in recipe.kitchen.modifiers):
         # The floor is there with trending, and on a page whose scores
         # freshness zeroed (the fallback).
         floor = facts.fresh_fallback or any(
@@ -538,10 +532,7 @@ def heat_violations(recipe: FeedRecipe,
         return []
     mods = [mod for mod in recipe.kitchen.modifiers if mod.type == 'heat']
     found: list[str] = []
-
-    def add(promise):
-        if promise not in found:
-            found.append(promise)
+    add = found.append
 
     if len(rows) != len(mods):
         add('heat_fallback')
@@ -553,4 +544,4 @@ def heat_violations(recipe: FeedRecipe,
         if row['before'] - row['after'] != heatmod.hidden_count(
                 row['used'], row['before']):
             add('heat_count')
-    return found
+    return list(dict.fromkeys(found))

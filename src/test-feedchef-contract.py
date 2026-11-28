@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(srcdir))
 
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
+from src.testkit.feedchefkit import check, failures  # noqa: E402
 from feedchefaudit.fuzz import (  # noqa: E402
     ME, NOW, World, cook, random_recipe,
 )
@@ -48,20 +49,10 @@ CASES = int(os.environ.get('FEEDCHEF_CONTRACT_CASES', '240'))
 # Grouping needs the optional kmedoids package: without it the kitchen says
 # so and removes nothing, and there is no group to check (CI installs it).
 HAVE_KMEDOIDS_MISSING = bool(deps.unavailable_reason('numpy', 'kmedoids'))
-failures = 0
 
 TMP = tempfile.mkdtemp(prefix='feedchef-contract-')
 reachmod.set_root(os.path.join(TMP, 'reach'))
 logmod.set_root(os.path.join(TMP, 'logs'))
-
-
-def check(label, condition):
-    global failures
-    if condition:
-        print('ok - %s' % label)
-    else:
-        failures += 1
-        print('FAIL - %s' % label)
 
 
 # --- the oracles (nothing here calls the contract module) ----------------
@@ -384,7 +375,8 @@ for case in range(CASES):
         for mod in recipe.kitchen.modifiers:
             if mod.type != 'heat' or not mod.percentile_threshold:
                 continue
-            page_ids = list(result.kitchen_meta['ranks'])
+            page_ids = [e['id'] for e in result.logger.record['posts']
+                        if e['score']]
             page_scores = [result.score_map[i] for i in page_ids]
             if not page_scores:
                 continue
@@ -406,7 +398,7 @@ for case in range(CASES):
             # that leaves 5 posts (or Cool); the oracle is written here.
             used = fallback_step(mod.percentile_threshold, n)
             hide = min(math.floor(used * n / 100), n - 1) if used else 0
-            info = result.kitchen_meta['heat']
+            info = result.kitchen_meta['heat_steps'][-1]
             if (info['before'], info['after'], info['used']) \
                     != (n, n - hide, used):
                 fail('heat', seed, 'kept %d of %d at %s, expected %d at %s'
@@ -496,9 +488,9 @@ def shim(**names):
 
 honest = fire_cook()
 check('Fire heat on 40 posts steps down to Hot, leaves 10 and the guard is '
-      'silent (%s)' % honest.kitchen_meta['heat'],
-      honest.kitchen_meta['heat']['requested'] == 90
-      and honest.kitchen_meta['heat']['used'] == 75
+      'silent (%s)' % honest.kitchen_meta['heat_steps'],
+      honest.kitchen_meta['heat_steps'][-1]['requested'] == 90
+      and honest.kitchen_meta['heat_steps'][-1]['used'] == 75
       and len(honest.items) == 10 and not honest.guard['dropped'])
 check('and the page tells the step it asked for and the step it used',
       honest.kitchen_meta['heat_steps'] == [

@@ -26,6 +26,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(srcdir))
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
+from src.testkit.feedchefkit import check, failures  # noqa: E402
 from feedchefaudit import fuzz  # noqa: E402
 from feedchefaudit import langbench  # noqa: E402
 from feedchefaudit import replay as replaymod  # noqa: E402
@@ -37,20 +38,10 @@ from src.feedchef import sentiment  # noqa: E402
 from src.feedchef.engine import FeedEngine  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
 
-failures = 0
 TMP = tempfile.mkdtemp(prefix='feedchef-langguess-')
 reachmod.set_root(os.path.join(TMP, 'reach'))
 logmod.set_root(os.path.join(TMP, 'logs'))
 HAVE = not deps.unavailable_reason('py3langid')
-
-
-def check(label, condition):
-    global failures
-    if condition:
-        print('ok - %s' % label)
-    else:
-        failures += 1
-        print('FAIL - %s' % label)
 
 
 EN = ('I really love this wonderful sunny morning, everything feels great '
@@ -289,7 +280,7 @@ if HAVE:
 
     # --- a guessed post records its guess and replays ------------------------------
 
-    logmod.clear_all()
+    logmod.clear()
     rec = default_recipe('guess')
     rec.kitchen.modifiers = [Modifier(type='sentiment_boost',
                                       sentiment_boost=0.5)]

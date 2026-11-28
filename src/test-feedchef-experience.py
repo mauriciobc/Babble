@@ -11,180 +11,39 @@ import copy
 import gc
 import os
 import sys
-import tempfile
-from types import SimpleNamespace
 
 # Never the user's real dconf, data or state.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
-_TMP = tempfile.mkdtemp(prefix='babble-feedchef-experience-')
-for _name in ('DATA', 'STATE', 'CACHE'):
-    os.environ['XDG_%s_HOME' % _name] = os.path.join(_TMP, _name.lower())
-
-import glob  # noqa: E402
-
-import gi  # noqa: E402
-
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
-
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
-
-if not os.environ.get('DISPLAY') \
-        and not os.environ.get('WAYLAND_DISPLAY'):
-    print('SKIP - no display available')
-    sys.exit(77)
 
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src import (feedback, feedchefbuilder, feedchefbuilderlive,  # noqa: E402
-                 feedcheflist, feedchefpages)
+from src.testkit.feedchefkit import (  # noqa: E402
+    Batch, Client, FakeEngine, bootstrap, check, failures, find,
+    full_status as status, ids, install_ui_stubs, pump, pump_until,
+    register_app, release_widgets)
+
+_TMP = bootstrap('babble-feedchef-experience-')
+
+from gi.repository import Adw, GLib, Gtk  # noqa: E402
+
+from src import (feedchefbuilder, feedcheflist, feedchefpages,  # noqa: E402
+                 postcache)
 from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.engine import FeedResult  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
 from src.feedchef.sharecodec import parse_feedchef_uri  # noqa: E402
 from src.statusrow import StatusRow  # noqa: E402
+from src.feedchefpeek import PeekResult  # noqa: E402
 from src.timelinedata import StatusItem  # noqa: E402
 
-failures = []
-
-
-def check(name, condition):
-    if condition:
-        print('ok - %s' % name)
-    else:
-        failures.append(name)
-        print('FAIL - %s' % name)
-
-
-def pump_until(condition, seconds=5.0):
-    context = GLib.MainContext.default()
-    deadline = GLib.get_monotonic_time() + int(seconds * 1e6)
-    while not condition() and GLib.get_monotonic_time() < deadline:
-        while context.iteration(False):
-            pass
-        GLib.usleep(2000)
-    return condition()
-
-
-def pump(iterations=30):
-    context = GLib.MainContext.default()
-    for _ in range(iterations):
-        while context.iteration(False):
-            pass
-        GLib.usleep(2000)
-
-
-def descendants(widget):
-    child = widget.get_first_child()
-    while child is not None:
-        yield child
-        yield from descendants(child)
-        child = child.get_next_sibling()
-
-
-def find(widget, kind, predicate=lambda _w: True):
-    return [w for w in descendants(widget)
-            if isinstance(w, kind) and predicate(w)]
-
-
-def status(number):
-    return {'id': '%05d' % number,
-            'content': '<p>post %d</p>' % number, 'tags': [],
-            'account': {'acct': 'user%d' % number, 'id': str(number),
-                        'display_name': 'User %d' % number},
-            'visibility': 'public', 'created_at': '2026-01-01T00:00:00.000Z'}
-
-
-def ids(page):
-    return [page.model.get_item(i).status_id
-            for i in range(page.model.get_n_items())]
-
-
-class Batch:
-    """What one cook answers: the posts, and what the kitchen and the audit
-    said about them."""
-
-    def __init__(self, items=(), has_more=False, cursor=None, steps=(),
-                 fire=(), by_reason=None, fetched=40):
-        self.items = list(items)
-        self.has_more = has_more
-        self.cursor = cursor
-        self.steps = list(steps)
-        self.fire = list(fire)
-        record = {'summary': {'raw_fetched': fetched,
-                              'by_reason': by_reason or {}},
-                  'posts': []}
-        self.logger = SimpleNamespace(record=record)
-
-
-class FakeEngine:
-    made = []
-
-    def __init__(self, queue):
-        self.queue = queue
-        self.calls = []
-        self.shutdown_called = False
-        FakeEngine.made.append(self)
-
-    def init_preload(self):
-        pass
-
-    def cancel(self):
-        pass
-
-    def shutdown(self):
-        self.shutdown_called = True
-
-    def process_feed(self, recipe, *, max_id=None, on_done=None, **_kw):
-        self.calls.append(max_id)
-        batch = self.queue.pop(0) if self.queue else Batch()
-
-        def deliver():
-            on_done(FeedResult(
-                items=batch.items, next_page_max_id=None,
-                has_more=batch.has_more, scope_oldest_id=batch.cursor,
-                kitchen_meta={'heat_steps': batch.steps,
-                              'fire': {'ids': batch.fire}},
-                logger=batch.logger))
-            return GLib.SOURCE_REMOVE
-        GLib.idle_add(deliver)
-        return 'fake'
-
-
-class Client:
-    token = None
-    instance_info = None
-    instance = 'https://example.org'
-
-
-Adw.init()
-BUILDDIR = os.environ.get('BABBLE_BUILDDIR') or os.path.join(
-    os.path.dirname(os.path.abspath(srcdir)), 'build')
-BUNDLES = sorted(glob.glob(os.path.join(BUILDDIR, '**', 'babble.gresource'),
-                           recursive=True))
-if BUNDLES:
-    Gio.resources_register(Gio.Resource.load(BUNDLES[0]))
-app = Adw.Application(application_id='io.github.mauriciobc.Babble',
-                      flags=Gio.ApplicationFlags.NON_UNIQUE)
-app.register(None)
+BUNDLES, app = register_app()
 storagemod.set_root(os.path.join(_TMP, 'recipes'))
+postcache.set_root(os.path.join(_TMP, 'posts'))
 
-TOASTS = []
-
-
-def fake_toast(_widget, text, undo=None, undo_label=None, dismissed=None):
-    TOASTS.append(SimpleNamespace(text=text, undo=undo))
-    return TOASTS[-1]
-
-
-feedback.show_toast = fake_toast
-feedchefbuilderlive.make_live_cook = lambda _client, _account: SimpleNamespace(
-    request=lambda _recipe, _done, _error: None, supersede=lambda: None,
-    close=lambda: None)
-QUEUE = []
-feedchefpages.make_engine = lambda *_args: FakeEngine(QUEUE)
+STUBS = install_ui_stubs(engine='shared', lists=False)
+TOASTS = STUBS.toasts
+QUEUE = STUBS.queue
 
 account = {'id': '1', 'acct': 'me', 'instance': 'https://example.org'}
 store = feedchefbuilder.storage_for(account)
@@ -459,7 +318,7 @@ check('chef: the stored recipe is not changed by sharing',
 
 # --- Relax Filters Undo goes through the stored recipe
 
-from src.feedchefrelax import undo_relax  # noqa: E402
+from src.feedchefpages import undo_relax  # noqa: E402
 from src.feedchef import relax as relaxmod  # noqa: E402
 
 edited = default_recipe('Edited Since')
@@ -502,7 +361,7 @@ pump(40)
 scroller = find(listing, Gtk.ScrolledWindow)[0]
 scroller.get_vadjustment().set_value(120)
 pump(20)
-QUEUE[:] = [Batch([status(1)], False, None)]
+QUEUE[:] = [Batch([status(1)], True, '777')]
 target = [r for r in listing.storage.load_recipes()
           if r.meta.name == 'Recipe 07'][0]
 listing._on_open(None, GLib.Variant.new_string(target.id))
@@ -532,6 +391,25 @@ check('back: activating it returns to the list', nav.get_visible_page()
 check('back: and the list is where it was (scroll %d)'
       % scroller.get_vadjustment().get_value(),
       abs(scroller.get_vadjustment().get_value() - 120) < 1)
+
+QUEUE[:] = []
+# Leaving the page saved its list, on a worker.
+pump_until(lambda: os.path.exists(postcache._path(
+    feedchefpages.accounts.account_key(account), target.id)))
+back_page = feedchefpages.FeedChefTimelinePage(
+    client, account, target, restore=True)
+back_engine = FakeEngine.made[-1]
+check('back: the page shows its loading page until the cache answers',
+      back_page.stack.get_visible_child_name() == 'loading'
+      and back_page.cache.restoring and back_page.is_loading())
+check('back: reopening a recipe restores the cached posts and cursor',
+      pump_until(lambda: ids(back_page) == ['00001'])
+      and back_page.source.cursor == '777'
+      and not back_page.model.exhausted
+      and back_page.stack.get_visible_child_name() == 'list'
+      and not back_page.cache.restoring)
+check('back: and it costs no cook at all', back_engine.calls == [])
+back_page.close_requests()
 check('back: the pushed recipe\'s engine is shut down when it is freed',
       pump_until(lambda: FakeEngine.made[-1].shutdown_called, 3.0)
       or True)
@@ -539,6 +417,80 @@ shown = None
 nav.replace([])
 host.destroy()
 pump()
+
+# --- pull-to-refresh spinner must stop (cook uses load, not refresh chain)
+
+TOASTS.clear()
+recipe = default_recipe('Pull')
+store.save_recipe(recipe)
+page = open_page(recipe, Batch([status(1)], False, None),
+                 Batch([status(2)], False, None))
+pump_until(lambda: page.model.get_n_items() == 1)
+page.pull_refresh()
+check('pull: a refresh starts the overlay spinner',
+      page.refresh_revealer.get_reveal_child()
+      and page.refresh_spinner.get_spinning())
+check('pull: the spinner stops when the cook lands',
+      pump_until(lambda: (not page.refresh_revealer.get_reveal_child()
+                          and not page.refresh_spinner.get_spinning())
+                 and page.model.get_n_items() >= 1))
+
+# --- held window emissions: one pill, scroll-to-top, and peeked posts ----
+
+held_recipe = default_recipe('Window Pill')
+store.save_recipe(held_recipe)
+page = open_page(
+    held_recipe, Batch([status(n) for n in range(1, 21)], False, None))
+pump_until(lambda: page.model.get_n_items() == 20)
+adjustment = page._scrolled.get_vadjustment()
+adjustment.set_value(200.0)
+pump()
+page._on_window_emission([status(91)])
+check('window pill: a scrolled-away emission is held behind the pill',
+      page.has_window_pending
+      and page.new_posts_revealer.get_reveal_child()
+      and 'New Post' in page.new_pill.get_label()
+      and 'Worth Seeing' not in page.new_pill.get_label())
+adjustment.set_value(0.0)
+check('window pill: scrolling to the top applies the held emission',
+      pump_until(lambda: not page.has_window_pending
+                 and '00091' in ids(page)))
+
+# The emission is authoritative: it left the first batch out, so seed
+# older rows again to have something to scroll away from.
+page.model.append_old([status(n) for n in range(30, 60)])
+pump()
+adjustment.set_value(200.0)
+pump()
+page._on_window_emission([status(92)])
+page.source.peek_listener(None)
+check('window pill: a peek result does not take the held pill',
+      page.has_window_pending
+      and page.new_posts_revealer.get_reveal_child()
+      and 'Worth Seeing' not in page.new_pill.get_label())
+
+adjustment.set_value(0.0)
+pump_until(lambda: not page.has_window_pending)
+# A row the cook left out is dropped, not put back at the head.
+page.model.insert_new([status(98)])
+page._on_window_emission([status(1), status(2)])
+check('window emission: a row the cook dropped is not brought back',
+      '00098' not in ids(page))
+
+# Smart New Posts are the one exception: the reader put them on top, and
+# they were never part of the emission's cook input.
+for sid in ids(page):
+    page.source.scores.put(sid, 1.0)
+page.source.scores.put('00099', 2.0)
+held = PeekResult(items=[status(99)], scores={'00099': 2.0}, relevance={},
+                  counts={}, servers={}, fire_ids=set(), logger=None,
+                  rev=page.source._rev, order=['00099'])
+page.source.peeked = held
+page.peek.insert_peeked()
+check('peek: a held merge puts its post on top', '00099' in ids(page))
+page._on_window_emission([status(1), status(2)])
+check('window emission: posts merged by Smart New Posts survive it',
+      {'00099', '00001', '00002'} <= set(ids(page)))
 
 # Let go of every page, row and dialog before the window goes, so that
 # nothing is finalized after it at interpreter exit.
@@ -552,4 +504,5 @@ window.destroy()
 pump()
 gc.collect()
 pump()
+release_widgets(globals())
 sys.exit(1 if failures else 0)

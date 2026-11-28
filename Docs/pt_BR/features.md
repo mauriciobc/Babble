@@ -65,6 +65,10 @@ O inventário completo de recursos. O [README](../README.md) traz a versão curt
   um link do Feed Chef pergunta antes de importar a receita para a sua conta.
 - Desative na seção Barra lateral das Preferências: ele deixa de ser carregado e não faz
   nenhuma requisição.
+- As publicações que uma receita já buscou ficam no seu computador por seis
+  horas. Ir para outro lugar e voltar começa por essa lista, sem cozinhar a
+  receita de novo; editar a receita ou deixar as seis horas passarem começa
+  do zero.
 
 ## Escrita
 

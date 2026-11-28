@@ -26,10 +26,10 @@ import logging
 import os
 import threading
 import time
-import urllib.parse
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from .. import privatefiles
 from . import contract
 from .recipe import FeedRecipe, NetworkReachConfig
 
@@ -41,8 +41,7 @@ log = logging.getLogger('babble.feedchef')
 MAX_PAGES = 250
 PAGE_LIMIT = 80
 _root = None
-_locks: dict[str, threading.RLock] = {}
-_guard = threading.Lock()
+_lock = privatefiles.KeyedLocks()
 
 
 class FollowListError(Exception):
@@ -55,29 +54,14 @@ def set_root(path: str | None) -> None:
     _root = path
 
 
-def _lock(key: str) -> threading.RLock:
-    with _guard:
-        lock = _locks.get(key)
-        if lock is None:
-            lock = threading.RLock()
-            _locks[key] = lock
-        return lock
-
-
 def _dir() -> str:
-    if _root is not None:
-        return _root
-    try:
-        from gi.repository import GLib
-        base = GLib.get_user_cache_dir()
-    except Exception:
-        base = os.path.expanduser('~/.cache')
-    return os.path.join(base, 'babble', 'feed-chef-reach')
+    return privatefiles.xdg_dir('cache', 'babble', 'feed-chef-reach',
+                                root=_root)
 
 
 def _path(account_key: str) -> str:
-    name = urllib.parse.quote(account_key or '', safe='') or '_'
-    return os.path.join(_dir(), name + '.json')
+    return os.path.join(_dir(), privatefiles.safe_name(account_key)
+                        + '.json')
 
 
 def needs_follow_list(config: NetworkReachConfig) -> bool:
@@ -122,14 +106,11 @@ class NetworkReachCalculator:
             log.error('feedchef: reach cache read failed: %s', error)
 
     def _save_disk(self, ids: set[str]) -> None:
-        directory = _dir()
-        os.makedirs(directory, mode=0o700, exist_ok=True)
-        path = _path(self.account_key)
-        tmp = path + '.tmp'
-        with open(tmp, 'w', encoding='utf-8') as handle:
-            json.dump({'following_ids': sorted(ids),
-                       'updated_at': time.time()}, handle)
-        os.replace(tmp, path)
+        privatefiles.private_dir(_dir())
+        privatefiles.atomic_write_text(
+            _path(self.account_key),
+            json.dumps({'following_ids': sorted(ids),
+                        'updated_at': time.time()}))
 
     def cache_snapshot(self) -> ReachCache:
         with self._lock:

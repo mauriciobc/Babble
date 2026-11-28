@@ -23,6 +23,7 @@ import logging
 import threading
 from dataclasses import dataclass, field
 from functools import partial
+from itertools import islice
 from typing import Any
 
 import gi
@@ -78,24 +79,26 @@ class SourcePeek:
         self._peek_token = None
         self._peek_serial = 0
         self.peeked = None
+        # The ids the reader has put on top with Smart New Posts: a
+        # window emission may keep those rows, but no other row it left
+        # out (one the cook deliberately dropped) may be brought back.
+        self.merged_peek_ids: set[str] = set()
         # Called with the PeekResult when one is held, None when the held
         # one is gone; set by the page with a weak method.
         self.peek_listener = None
 
-    @property
-    def busy(self):
-        """A cook or a peek is out: another would supersede it."""
-        return self._active is not None or self._peek_token is not None
-
     def cache_page(self, result):
         """Remember the final score of every post a page shows."""
-        relevance = (result.kitchen_meta or {}).get('relevance_scores') or {}
-        for status in result.items:
+        self._remember(
+            result.items, result.score_map,
+            (result.kitchen_meta or {}).get('relevance_scores') or {})
+
+    def _remember(self, items, scores, relevance):
+        for status in items:
             sid = str(status.get('id') or '')
             self.shown.add(sid)
-            if sid in result.score_map:
-                self.scores.put(sid, result.score_map[sid],
-                                relevance.get(sid))
+            if sid in scores:
+                self.scores.put(sid, scores[sid], relevance.get(sid))
 
     def _peek_forget(self, notify=True):
         """Drop what is held and what is out; its log is deleted."""
@@ -130,6 +133,7 @@ class SourcePeek:
         cook is out."""
         if self.busy or not self._cook_id:
             return False
+        self.ensure_preload()
         token = self._peek_token = object()
         self._peek_serial += 1
         # The recipe the page on screen was cooked from (an experiment's
@@ -160,9 +164,7 @@ class SourcePeek:
             # The session moved on, or there is nothing new: what was
             # held is not worth the reader's attention any more either.
             self._discard(result.logger)
-            self._peek_drop()
-            if self.peek_listener is not None:
-                self.peek_listener(None)
+            self._peek_forget()
             return
         self._peek_drop()
         relevance = (result.kitchen_meta or {}).get('relevance_scores') or {}
@@ -196,16 +198,12 @@ class SourcePeek:
         session's now, its scores are cached, its page is a page of the
         cook (outcome 'shown') and its file says so."""
         self.peeked = None
+        self.merged_peek_ids.update(merge.get('inserted') or ())
         self._rev += 1
         self._author_counts = dict(held.counts)
         self._instance_counts = dict(held.servers)
         self.fire_ids.update(held.fire_ids)
-        for status in held.items:
-            sid = str(status.get('id') or '')
-            self.shown.add(sid)
-            if sid in held.scores:
-                self.scores.put(sid, held.scores[sid],
-                                held.relevance.get(sid))
+        self._remember(held.items, held.scores, held.relevance)
         logger = held.logger
         if logger is not None and logger.record is not None \
                 and logger.mark_shown(merge, write=False):
@@ -320,10 +318,7 @@ class PeekController(PageController):
 
     @staticmethod
     def _shown_ids(page):
-        ids = set()
-        for position in range(page.model.get_n_items()):
-            ids |= page.model.get_item(position).ids()
-        return ids
+        return set().union(*(item.ids() for item in page.model))
 
     @guarded
     def visible_scores(self):
@@ -342,8 +337,7 @@ class PeekController(PageController):
                     and bounds.get_y() + bounds.get_height() > 0:
                 seen.extend(run.items)
         if not seen:
-            seen = [page.model.get_item(position) for position in range(
-                min(UNLAID_ROWS, page.model.get_n_items()))]
+            seen = list(islice(page.model, UNLAID_ROWS))
         cache = page.source.scores
         scores = [cache.get(_id_of(item)) for item in seen]
         return [score for score in scores if score is not None]
@@ -355,6 +349,10 @@ class PeekController(PageController):
         standard deviation; otherwise the result waits silently. A peek
         with nothing the list would take is dropped."""
         page = self.owner
+        if getattr(page, 'has_window_pending', False):
+            # A held window emission owns the pill; a peek result must
+            # not reset or relabel it (nor hide its posts).
+            return
         page.set_pill_count(0)
         if held is None:
             page.new_posts_revealer.set_reveal_child(False)
@@ -402,8 +400,7 @@ class PeekController(PageController):
             sid = str(status.get('id') or '')
             if sid in held.scores:
                 cache.put(sid, held.scores[sid], held.relevance.get(sid))
-        current = [model.get_item(i).raw
-                   for i in range(model.get_n_items())]
+        current = [item.raw for item in model]
         proposed = smartmerge.merge_head(recipe, current, fresh, cache)
         before = [str(s.get('id')) for s in current]
         after = [str(s.get('id')) for s in proposed]
@@ -425,3 +422,5 @@ class PeekController(PageController):
         page.source.commit_merge(held, smartmerge.merge_record(
             recipe, inserted=inserted, after=after, statuses=statuses,
             cache=cache))
+        # The merged list is what the reader has now: remember it.
+        page.cache.schedule()

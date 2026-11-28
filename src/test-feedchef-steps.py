@@ -18,7 +18,8 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
-from src.feedchef import deps, heat, kitchen, qrcode, relax  # noqa: E402
+from src.testkit.feedchefkit import check, failures  # noqa: E402
+from src.feedchef import deps, heat, qrcode, relax  # noqa: E402
 from src.feedchef import sharecodec  # noqa: E402
 from src.feedchef.engine import FeedEngine  # noqa: E402
 from src.feedchef.livecook import LiveCook, pantry_key  # noqa: E402
@@ -26,17 +27,6 @@ from src.feedchef.recipe import (Modifier, default_recipe,  # noqa: E402
                                  recipe_from_dict, recipe_to_dict)
 from src.feedchef.sentence import (chef_line, list_subtitle,  # noqa: E402
                                    recipe_sentence)
-
-failures = []
-
-
-def check(name, condition):
-    if condition:
-        print('ok - %s' % name)
-    else:
-        failures.append(name)
-        print('FAIL - %s' % name)
-
 
 # --- the heat steps and their fallback
 
@@ -68,8 +58,6 @@ check('a Custom percent steps to the next lower standard step',
 check('the Hot badge percentile is the kitchen\'s, by linear interpolation',
       heat.percentile([1, 2, 3, 4], 50) == 2.5
       and heat.percentile([5], 90) == 5 and heat.percentile([], 90) == -1.0
-      and kitchen._percentile([3, 1, 2], 90) == heat.percentile(
-          [1, 2, 3], 90)
       and heat.fire_threshold([]) is None
       and heat.fire_threshold(list(range(11))) == 9.0)
 check('the percentile is exact between equal neighbours, and fractional '

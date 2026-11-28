@@ -58,6 +58,7 @@ import hashlib
 import json
 import math
 import random
+import re
 from typing import Any, NamedTuple
 
 from . import quality, recipeedit
@@ -165,17 +166,13 @@ def phase(state: dict[str, Any] | None) -> str:
 def accept(state: dict[str, Any]) -> dict[str, Any]:
     """The reader's permission: a proposal starts running. Any other phase
     is returned as it is (no permission is ever implied)."""
-    if state['phase'] != PROPOSED:
-        return state
-    return {**state, 'phase': RUNNING}
+    return {**state, 'phase': RUNNING} if state['phase'] == PROPOSED else state
 
 
 def decline(state: dict[str, Any]) -> dict[str, Any]:
     """The reader said no: the state is kept (so the same change is not
     proposed again) and nothing ever runs."""
-    if state['phase'] != PROPOSED:
-        return state
-    return {**state, 'phase': DECLINED}
+    return {**state, 'phase': DECLINED} if state['phase'] == PROPOSED else state
 
 
 def done(state: dict[str, Any]) -> int:
@@ -194,11 +191,10 @@ def choose(state: dict[str, Any]) -> str:
     if left <= _deficit(state, 'A') + _deficit(state, 'B'):
         return 'A' if _deficit(state, 'A') >= _deficit(state, 'B') else 'B'
     rng = random.Random('%d:%d' % (state['seed'], done(state)))
-    draws = {}
-    for arm in ('A', 'B'):
-        stats = state['arms'][arm]
-        draws[arm] = rng.betavariate(1 + stats['wins'],
-                                     1 + stats['n'] - stats['wins'])
+    arms = state['arms']
+    draws = {arm: rng.betavariate(1 + arms[arm]['wins'],
+                                  1 + arms[arm]['n'] - arms[arm]['wins'])
+             for arm in 'AB'}
     return 'B' if draws['B'] > draws['A'] else 'A'
 
 
@@ -351,8 +347,8 @@ def _whole(value: Any) -> bool:
 
 
 def _hex(value: Any) -> bool:
-    return isinstance(value, str) and len(value) == 64 and all(
-        c in '0123456789abcdef' for c in value)
+    return isinstance(value, str) and bool(
+        re.fullmatch('[0-9a-f]{64}', value))
 
 
 def validate(state: Any) -> dict[str, Any] | None:

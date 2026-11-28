@@ -105,24 +105,11 @@ def fresh_rows(statuses: list[dict[str, Any]], recipe: FeedRecipe,
     return rows
 
 
-def apply_freshness(score: float, status: dict[str, Any],
-                    mod: Modifier, now: datetime | None = None,
-                    floor: bool = False) -> float:
-    factor = freshness_factor(status, mod, now, floor)
-    return score if factor is None else score * factor
-
-
 def sentiment_factor(sentiment: float, mod: Modifier) -> float | None:
     boost = float(mod.sentiment_boost or 0.0)
     if sentiment > 0 and boost > 0:
         return 1.0 + sentiment * boost
     return None
-
-
-def apply_sentiment_boost(score: float, sentiment: float,
-                          mod: Modifier) -> float:
-    factor = sentiment_factor(sentiment, mod)
-    return score if factor is None else score * factor
 
 
 def local_tag_heat(statuses: list[dict[str, Any]],
@@ -180,17 +167,6 @@ def trending_factor(status: dict[str, Any], tag_heat: dict[str, float],
     if trend_score >= threshold:
         return 1.0 + trend_score
     return None
-
-
-def apply_trending(score: float, status: dict[str, Any],
-                   tag_heat: dict[str, float],
-                   server: ServerTrendContext,
-                   mod: Modifier) -> float:
-    factor = trending_factor(status, tag_heat, server, mod)
-    return score if factor is None else score * factor
-
-
-_percentile = heatmod.percentile
 
 
 def apply_heat(statuses: list[dict[str, Any]], scores: dict[str, float],
@@ -262,18 +238,6 @@ def diversity_pass(statuses: list[dict[str, Any]], mod: Modifier,
             servers[server] = servers.get(server, 0) + 1
         kept.append(status)
     return kept, removed
-
-
-def apply_diversity(statuses: list[dict[str, Any]], mod: Modifier,
-                    counts: dict[str, int] | None = None,
-                    instance_counts: dict[str, int] | None = None
-                    ) -> list[dict[str, Any]]:
-    """Keep the first ``max_per_cluster`` posts of each person (and of
-    each server, when the modifier says so) *in the order given*, so called
-    on a ranked list it keeps the best of each. *counts* and
-    *instance_counts* are what each person and server already have in the
-    cook session (older pages); they are read, never changed."""
-    return diversity_pass(statuses, mod, counts, instance_counts)[0]
 
 
 def tally_authors(statuses: list[dict[str, Any]],
@@ -356,9 +320,7 @@ class _Page:
         self.audit = audit
         self.scores: dict[str, float] = {}
         self.meta: dict[str, Any] = {
-            'inert': [], 'heat': None, 'diversity': None,
-            'heat_steps': [], 'fire': None,
-            'cluster': None, 'unavailable': {},
+            'heat_steps': [], 'fire': None, 'cluster': None,
             # What the final guard checks the page against
             # (contract.ListFacts): each post's freshness
             # factor and whether the floor raised it, the
@@ -397,7 +359,7 @@ def _trending(page, status, sid, mod):
     return 'trend', trending_factor(status, page.tag_heat, page.server, mod)
 
 
-# 'connection' is inert (named in meta, no handler): the type is not here.
+# 'connection' is inert (no handler): the type is not here.
 FACTORS = {'freshness': _freshness, 'sentiment_boost': _sentiment_boost,
            'trending': _trending}
 
@@ -410,13 +372,9 @@ ORDER = ('similarity_cluster', 'heat', 'order', 'diversity')
 
 def _similarity_cluster(page, mods):
     if mods:
+        # Only the first one is applied.
         page.working = _group(page.working, mods[0], page.meta, page.audit,
                               page.words)
-        if len(mods) > 1:
-            # Only the first one is applied; the rest are said, not
-            # silently dropped.
-            page.meta['inert'] = sorted(
-                {*page.meta['inert'], 'similarity_cluster#2'})
 
 
 def _heat_stage(page, mods):
@@ -457,7 +415,6 @@ def _diversity(page, mods):
     audit = page.audit
     for mod in mods:
         ordered = page.ordered
-        before = len(ordered)
         kept, removed = diversity_pass(
             ordered, mod, page.author_counts, page.instance_counts)
         if audit.enabled:
@@ -466,7 +423,6 @@ def _diversity(page, mods):
                     item for item in ordered
                     if removed.get(id(item)) != reason])
         page.ordered = kept
-        page.meta['diversity'] = {'before': before, 'after': len(kept)}
 
 
 STAGES = {'similarity_cluster': _similarity_cluster, 'heat': _heat_stage,
@@ -492,8 +448,6 @@ def _prepare(page):
     page.floor = floor
     page.words = relevancemod.WordCache()
     audit.words(page.words)
-    page.meta['inert'] = sorted({mod.type for mod in recipe.kitchen.modifiers
-                                 if mod.type == 'connection'})
 
 
 def _score_posts(page):
@@ -516,19 +470,11 @@ def _score_posts(page):
 
 
 def _close(page):
-    """The Hot badge, the ranks and the inert modifiers of the page."""
-    meta, audit, ordered = page.meta, page.audit, page.ordered
-    meta['fire'] = _fire(ordered, page.scores)
-    audit.heat_steps(meta['heat_steps'])
-    audit.fire(meta['fire'])
-    # Java DecisionLog: kitchen-filtered posts keep rank -1.
-    ranks: dict[str, int] = {}
-    for status in page.statuses:
-        ranks[str(status.get('id') or '')] = -1
-    for index, item in enumerate(ordered):
-        ranks[str(item.get('id') or '')] = index
-    meta['ranks'] = ranks
-    meta['inert'] = sorted(set(meta['inert']))
+    """The Hot badge of the page."""
+    meta = page.meta
+    meta['fire'] = _fire(page.ordered, page.scores)
+    page.audit.heat_steps(meta['heat_steps'])
+    page.audit.fire(meta['fire'])
 
 
 def score_statuses(
@@ -586,9 +532,6 @@ def _heat(working: list[dict[str, Any]], scores: dict[str, float],
     row = {'requested': requested, 'used': percent, 'before': before,
            'after': len(kept)}
     meta['heat_steps'].append(row)
-    meta['heat'] = {'before': before, 'after': len(kept),
-                    'percentile': mod.percentile_threshold, **{
-                        key: row[key] for key in ('requested', 'used')}}
     return kept
 
 
@@ -619,8 +562,6 @@ def _group(working: list[dict[str, Any]], mod: Modifier,
     if outcome.status == 'ok':
         meta['groups'] = {sid: group[0]
                           for sid, group in outcome.groups.items()}
-    if outcome.status == 'unavailable':
-        meta['unavailable']['similarity_cluster'] = outcome.reason
     if outcome.status != 'ok':
         return working
     if audit.enabled:

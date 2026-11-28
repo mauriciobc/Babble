@@ -5,8 +5,11 @@ import dataclasses
 import datetime
 import functools
 
-from gi.repository import Gio, GLib, GObject
+from gi.repository import Gio, GLib
 
+# Moved to a neutral module (Feed Chef's post cache uses it too); the name
+# stays here for the callers and the tests that patch ``fetch.run_in_thread``.
+from ..backgroundwork import run_in_thread  # noqa: F401
 from ..api import accounts as api_accounts
 from ..api import core as api_core
 from ..api import tags as api_tags
@@ -55,25 +58,6 @@ class RunResult:
     followed_tags: list = dataclasses.field(default_factory=list)
     relationships: dict = dataclasses.field(default_factory=dict)
     trends: dict = dataclasses.field(default_factory=dict)
-def run_in_thread(work, done):
-    """Call ``work()`` on a worker thread and ``done(value, error)`` on the
-    main context with its return value, or ``None`` and the exception.
-    *work* must touch plain data only: no widget, no GSettings."""
-
-    def thread(task, _source, _data, _cancellable):
-        try:
-            outcome = (work(), None)
-        except Exception as failure:  # handed to done()
-            outcome = (None, failure)
-        # Always return, or the task never calls back.
-        task.return_value(GObject.Value(GObject.TYPE_PYOBJECT, outcome))
-
-    def finished(_source, task, _data):
-        _ok, outcome = task.propagate_value()
-        done(*outcome)
-
-    task = Gio.Task.new(None, None, finished, None)
-    task.run_in_thread(thread)
 
 
 class CatchUpRun:

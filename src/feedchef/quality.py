@@ -43,6 +43,8 @@ from __future__ import annotations
 
 import math
 import statistics
+from bisect import bisect_right
+from collections import Counter
 from datetime import datetime, timezone
 from typing import Any
 
@@ -86,13 +88,9 @@ def band_names(words: Words = ENGLISH) -> dict[str, str]:
 
 def state_of(score: float) -> str:
     """'excellent' (0.7 and up), 'good' (0.5), 'moderate' (0.3) or 'poor'."""
-    if score >= 0.7:
-        return 'excellent'
-    if score >= 0.5:
-        return 'good'
-    if score >= 0.3:
-        return 'moderate'
-    return 'poor'
+    return next((name for floor, name in ((0.7, 'excellent'), (0.5, 'good'),
+                                           (0.3, 'moderate'))
+                 if score >= floor), 'poor')
 
 
 # -- one post -----------------------------------------------------------
@@ -198,8 +196,7 @@ def distribution(scores: list[float]) -> dict[str, int]:
     found = dict.fromkeys(BANDS, 0)
     for score in scores:
         share = (score / best) * 100 if best > 0 else 0
-        found[BANDS[0 if share < 25 else 1 if share < 50
-                    else 2 if share < 75 else 3]] += 1
+        found[BANDS[bisect_right((25, 50, 75), share)]] += 1
     return found
 
 
@@ -213,10 +210,8 @@ def aggregate(assessments: list[dict[str, Any]]) -> dict[str, Any]:
                 'quality_distribution': {}, 'bad_counts': 0,
                 'caveat': CAVEAT}
     valid = sum(1 for item in assessments if item['is_valid'])
-    reasons: dict[str, int] = {}
-    for item in assessments:
-        for reason in item['reasons']:
-            reasons[reason] = reasons.get(reason, 0) + 1
+    reasons = dict(Counter(reason for item in assessments
+                           for reason in item['reasons']))
     quality = [item['quality_score'] for item in assessments]
     relevance = [item['relevance_score'] for item in assessments]
     return {
@@ -313,6 +308,16 @@ def assess_pages(records: list[dict[str, Any]]) -> dict[str, Any]:
     return _report(pooled, pages, sizes)
 
 
+def shares(kitchen: dict[str, Any]) -> tuple[int, float, float]:
+    """(posts, % Low, % High or Very High) of a stage's aggregate."""
+    total = kitchen.get('total_toots', 0)
+    band = kitchen.get('quality_distribution') or {}
+    if not total:
+        return total, 0.0, 0.0
+    return (total, band.get('low', 0) / total * 100,
+            (band.get('high', 0) + band.get('very_high', 0)) / total * 100)
+
+
 def cook_summary(records: list[dict[str, Any]]) -> dict[str, Any]:
     """Numbers and flags only, for one cook (its shown pages): the recipe
     score and its state, how many posts it showed, their mean quality, the
@@ -322,9 +327,7 @@ def cook_summary(records: list[dict[str, Any]]) -> dict[str, Any]:
     kitchen = report['kitchen']
     shown = [r for r in records
              if (r.get('outcome') or {}).get('status') in SHOWN]
-    total = kitchen['total_toots']
-    low = (kitchen['quality_distribution'].get('low', 0) / total * 100
-           if total else 0.0)
+    total, low, _high = shares(kitchen)
     return {
         'score': report['recipe_quality_score'], 'state': report['state'],
         'posts': total, 'pages': report['pages'],

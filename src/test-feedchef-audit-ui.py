@@ -10,30 +10,10 @@ that hands out the record the real Recorder made. Exits 77 (skip) without a
 display."""
 
 import os
-import tempfile
+import sys
 
 # Never the user's real dconf, data or state.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
-_TMP = tempfile.mkdtemp(prefix='babble-feedchef-audit-ui-')
-for _name in ('DATA', 'STATE', 'CACHE'):
-    os.environ['XDG_%s_HOME' % _name] = os.path.join(_TMP, _name.lower())
-
-import gc  # noqa: E402
-import random  # noqa: E402
-import sys  # noqa: E402
-from types import SimpleNamespace  # noqa: E402
-
-import gi  # noqa: E402
-
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
-
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
-
-if not os.environ.get('DISPLAY') \
-        and not os.environ.get('WAYLAND_DISPLAY'):
-    print('SKIP - no display available')
-    sys.exit(77)
 
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
@@ -41,65 +21,26 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(srcdir)),
                                 'bench'))
 sys.path.insert(0, srcdir)
 
+from src.testkit.feedchefkit import (  # noqa: E402
+    Batch, Client, FakeEngine, bootstrap, check, finish, find, pump,
+    pump_until)
+
+_TMP = bootstrap('babble-feedchef-audit-ui-')
+
+import gc  # noqa: E402
+import random  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+from gi.repository import Adw, GLib, Gtk  # noqa: E402
+
 from feedchefaudit import fuzz  # noqa: E402
 from src import feedback, feedchefexplain, feedchefpages  # noqa: E402
 from src.feedchef import auditreport, words  # noqa: E402
 from src.feedchef import decisionlog as logmod  # noqa: E402
 from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.engine import FeedResult  # noqa: E402
 from src.feedchef.recipe import default_recipe  # noqa: E402
 from src.statusmenu import StatusMenuButton  # noqa: E402
 from src.timelinedata import StatusItem  # noqa: E402
-
-failures = []
-
-
-def check(name, condition):
-    if condition:
-        print('ok - %s' % name)
-    else:
-        failures.append(name)
-        print('FAIL - %s' % name)
-
-
-def pump(iterations=30):
-    context = GLib.MainContext.default()
-    for _ in range(iterations):
-        while context.iteration(False):
-            pass
-        GLib.usleep(2000)
-
-
-def pump_until(condition, seconds=5.0):
-    context = GLib.MainContext.default()
-    deadline = GLib.get_monotonic_time() + int(seconds * 1e6)
-    while not condition() and GLib.get_monotonic_time() < deadline:
-        while context.iteration(False):
-            pass
-        GLib.usleep(2000)
-    return condition()
-
-
-def freed(ref, attempts=5):
-    for _attempt in range(attempts):
-        gc.collect()
-        pump(3)
-        if ref() is None:
-            return True
-    return ref() is None
-
-
-def descendants(widget):
-    child = widget.get_first_child()
-    while child is not None:
-        yield child
-        yield from descendants(child)
-        child = child.get_next_sibling()
-
-
-def find(widget, kind, predicate=lambda _w: True):
-    return [w for w in descendants(widget)
-            if isinstance(w, kind) and predicate(w)]
 
 
 def rows_of(dialog):
@@ -143,50 +84,24 @@ entry = by_id[shown_id]
 removed = next(e for e in record['posts'] if e['removal'])
 
 
-class FakeEngine:
-    """Answers a cook with one page and the record of it."""
-
-    def __init__(self, record):
-        self.record = record
-
-    def init_preload(self):
-        pass
-
-    def cancel(self):
-        pass
-
-    def shutdown(self):
-        pass
-
-    def process_feed(self, recipe, *, on_done=None, **_kwargs):
-        record = self.record
-        ids = record['outputs']['order'] if record else ['00001']
-
-        def deliver():
-            on_done(FeedResult(
-                items=[{'id': sid, 'content': '<p>x</p>', 'tags': [],
-                        'account': {'acct': 'u%s' % sid, 'id': '1'},
-                        'created_at': '2026-01-01T00:00:00.000Z'}
-                       for sid in ids],
-                next_page_max_id=None, has_more=False,
-                scope_oldest_id=None,
-                logger=SimpleNamespace(record=record)))
-            return GLib.SOURCE_REMOVE
-        GLib.idle_add(deliver)
-        return 'fake'
-
-
-class Client:
-    token = None
-    instance_info = None
-    instance = 'https://example.org'
+def one_page(record):
+    """What a fake cook answers: one page and the record of it."""
+    def answer(_recipe, _max_id):
+        order = record['outputs']['order'] if record else ['00001']
+        return Batch(
+            [{'id': sid, 'content': '<p>x</p>', 'tags': [],
+              'account': {'acct': 'u%s' % sid, 'id': '1'},
+              'created_at': '2026-01-01T00:00:00.000Z'} for sid in order],
+            logger=SimpleNamespace(record=record), meta={})
+    return answer
 
 
 Adw.init()
 storagemod.set_root(os.path.join(_TMP, 'recipes'))
 feedback.show_toast = lambda *_a, **_k: None
 ENGINE = {'record': record}
-feedchefpages.make_engine = lambda *_args: FakeEngine(ENGINE['record'])
+feedchefpages.make_engine = lambda *_args: FakeEngine(
+    answer=one_page(ENGINE['record']))
 
 # The dialogs the page makes are found in the toplevels (nothing else holds
 # them) and are watched with a GObject weak ref, to see them freed.
@@ -586,9 +501,9 @@ check('folder: it opens the audit log folder',
 
 # Clear Audit Logs: asks first; Cancel clears nothing, Clear clears.
 fuzz.cook(fuzz.World(random.Random(1), recipe), recipe, 1, pages=1)
-real_clear = logmod.clear_all
+real_clear = logmod.clear
 CLEARS = []
-logmod.clear_all = lambda: CLEARS.append(1) or real_clear()
+logmod.clear = lambda: CLEARS.append(1) or real_clear()
 
 
 def logs():
@@ -622,7 +537,7 @@ alert = dialog.alert
 alert.emit('response', 'ok')
 alert.force_close()
 pump()
-check('clear: Clear calls clear_all once and the logs are gone',
+check('clear: Clear calls clear once and the logs are gone',
       CLEARS == [1] and not logs())
 statuses = find(dialog, Adw.StatusPage)
 check('clear: the report is swapped for "No Report Yet", no stale counts',
@@ -630,7 +545,7 @@ check('clear: the report is swapped for "No Report Yet", no stale counts',
       and not find(dialog, Adw.ButtonRow)
       and not find(dialog, Adw.PreferencesGroup)
       and dialog.report.pages == 0)
-logmod.clear_all = real_clear
+logmod.clear = real_clear
 
 number = MADE[-1]
 dialog.force_close()
@@ -665,5 +580,4 @@ except Exception:
     sturdy = False
 check('report: a thin record is worded, not an exception', sturdy)
 
-print('%d failure(s)' % len(failures))
-sys.exit(1 if failures else 0)
+finish(summary=True)

@@ -19,7 +19,7 @@ try:
 except (ValueError, ImportError):
     GnomeDesktop = None
 
-from . import feedback  # noqa: E402
+from . import feedback, postcache  # noqa: E402
 from .feedchef import auditreport, decisionlog  # noqa: E402
 from .feedchef.words import Words  # noqa: E402
 from .feedchefqualityview import QualityReport  # noqa: E402
@@ -177,7 +177,10 @@ class KitchenReportDialog(feedback.ToastDialog):
             _('_Clear Logs'), weak_method(self._clear_confirmed))
 
     def _clear_confirmed(self):
-        decisionlog.clear_all()
+        decisionlog.clear()
+        # A cached list carries the audit records of its cook: they are
+        # part of the history the reader just asked to delete.
+        postcache.forget_all()
         # The counts above are gone with the logs: show none.
         self.report = auditreport.cook_report([], WORDS)
         self._show_empty()

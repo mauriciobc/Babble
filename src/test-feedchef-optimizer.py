@@ -22,6 +22,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(srcdir))
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
+from src.testkit.feedchefkit import check, failures  # noqa: E402
 from src.feedchef import advice, focus, optimizer, quality  # noqa: E402
 from src.feedchef import audit as auditmod  # noqa: E402
 from src.feedchef import decisionlog as logmod  # noqa: E402
@@ -31,20 +32,9 @@ from src.feedchef.recipe import Modifier  # noqa: E402
 
 from feedchefaudit import evaluate as evalmod  # noqa: E402
 from feedchefaudit import fuzz  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
+from src.feedchef.engine import CookArgs, FeedEngine  # noqa: E402
 from feedchefaudit.qualitykit import metrics, plain, stored  # noqa: E402
 from feedchefaudit.records import expand, load  # noqa: E402
-
-failures = []
-
-
-def check(name, condition):
-    if condition:
-        print('ok - %s' % name)
-    else:
-        failures.append(name)
-        print('FAIL - %s' % name)
-
 
 TMP = tempfile.mkdtemp(prefix='feedchef-quality-')
 reachmod.set_root(os.path.join(TMP, 'reach'))
@@ -436,7 +426,7 @@ check('10 real cooks of an experiment: the first page of each carries its '
       variant_ok and all(scored) and seen_arms == {'A', 'B'}
       and optimizer.phase(state) == 'kept')
 tally = evalmod.Tally()
-loaded = [load(p) for p in expand([logmod._dir()])]
+loaded = [load(p) for p in expand([logmod.log_dir()])]
 for pages in evalmod.group_cooks([item for item in loaded
                                   if item.record]).values():
     tally.merge(evalmod.evaluate_cook(pages))
@@ -457,17 +447,16 @@ tag = {'id': 'B', 'seed': 3, 'n': 0, 'original': 'a' * 64,
        'proposed': auditmod.recipe_hash(ab_recipe)}
 try:
     peek = engine._process_sync(
-        ab_recipe, max_id=None, count=40, on_stage=None,
-        cancel=threading.Event(), generation='peek', peek=True,
-        variant=tag, cook_id='peekcook', page_index=0)
+        ab_recipe, CookArgs(count=40, peek=True, variant=tag,
+                            cook_id='peekcook'),
+        on_stage=None, cancel=threading.Event())
     shown = engine._process_sync(
-        ab_recipe, max_id=None, count=40, on_stage=None,
-        cancel=threading.Event(), generation='shown', variant=tag,
-        cook_id='shown', page_index=0)
+        ab_recipe, CookArgs(count=40, variant=tag, cook_id='shown'),
+        on_stage=None, cancel=threading.Event())
     deeper = engine._process_sync(
-        ab_recipe, max_id=None, count=40, on_stage=None,
-        cancel=threading.Event(), generation='deeper', variant=tag,
-        cook_id='deeper', page_index=1)
+        ab_recipe, CookArgs(count=40, variant=tag, cook_id='deeper',
+                            page_index=1),
+        on_stage=None, cancel=threading.Event())
 finally:
     engine.shutdown()
 check('a peek and a page past the first record no variant; the first page '

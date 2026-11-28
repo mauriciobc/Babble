@@ -11,7 +11,7 @@ import copy
 import math
 import unicodedata
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
 
@@ -49,7 +49,30 @@ class PantryConfig:
     hashtags_include: list[str] = field(default_factory=list)
     hashtags_exclude: list[str] = field(default_factory=list)
     fetch_strategy: str = 'mix'  # persisted; engine ignores
+    # How far back the first-load backfill reaches, in hours: the fast
+    # path shows the newest page at once and the rest is fetched in the
+    # background (``feedchef.window``). None means no backfill (Moshidon
+    # gates on ``timeWindowHours != null``); 1 to 12 enables it.
+    time_window_hours: int | None = None
     network_reach: NetworkReachConfig = field(default_factory=NetworkReachConfig)
+
+
+def is_whole(value) -> bool:
+    """An ``int`` that is not a ``bool`` (a recipe is imported text)."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def is_number(value) -> bool:
+    """An ``int`` or ``float`` that is not a ``bool``; it may be infinite."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def window_hours(value) -> int | None:
+    """A recipe's ``pantry.time_window_hours`` as the engine reads it: a
+    whole number from 1 to 12, else None. Never raises: a recipe is
+    imported text (PRD §3; out-of-range or not a number means no
+    window)."""
+    return value if is_whole(value) and 1 <= value <= 12 else None
 
 
 @dataclass
@@ -176,19 +199,9 @@ def _reach_from(raw: dict | None) -> NetworkReachConfig:
 
 
 def _modifier_from(raw: dict) -> Modifier:
-    return Modifier(
-        type=str(raw.get('type') or ''),
-        decay_minutes=raw.get('decay_minutes'),
-        bonus_score=raw.get('bonus_score'),
-        percentile_threshold=raw.get('percentile_threshold'),
-        similarity_threshold=raw.get('similarity_threshold'),
-        max_per_cluster=raw.get('max_per_cluster'),
-        cluster_strategy=raw.get('cluster_strategy'),
-        diversity_dimensions=raw.get('diversity_dimensions'),
-        sentiment_boost=raw.get('sentiment_boost'),
-        time_window_hours=raw.get('time_window_hours'),
-        growth_threshold=raw.get('growth_threshold'),
-    )
+    values = {item.name: raw.get(item.name) for item in fields(Modifier)}
+    values['type'] = str(values['type'] or '')
+    return Modifier(**values)
 
 
 def _strength(value) -> float:
@@ -222,6 +235,8 @@ def recipe_from_dict(data: dict[str, Any] | None) -> FeedRecipe:
             hashtags_exclude=normalize_hashtags(
                 pantry_raw.get('hashtags_exclude')),
             fetch_strategy=str(pantry_raw.get('fetch_strategy') or 'mix'),
+            time_window_hours=window_hours(
+                pantry_raw.get('time_window_hours')),
             network_reach=_reach_from(pantry_raw.get('network_reach')),
         ),
         diet=DietConfig(
@@ -281,18 +296,21 @@ def validate_for_save(recipe: FeedRecipe) -> FeedRecipe:
     return recipe
 
 
+def _modifiers(data: dict[str, Any], *types: str):
+    """The modifiers of imported *data* that are objects of one of *types*."""
+    for mod in (data.get('kitchen') or {}).get('modifiers') or ():
+        if isinstance(mod, dict) and mod.get('type') in types:
+            yield mod
+
+
 def _check_caps(data: dict[str, Any]) -> None:
     """Reject a cap that is not a whole number of 1 or more, with a message
     the reader can act on (the engine itself reads such a value as 1)."""
-    for mod in (data.get('kitchen') or {}).get('modifiers') or ():
-        if not isinstance(mod, dict) or mod.get('type') not in (
-                'similarity_cluster', 'diversity'):
-            continue
+    for mod in _modifiers(data, 'similarity_cluster', 'diversity'):
         value = mod.get('max_per_cluster')
         if value is None:
             continue
-        if isinstance(value, bool) or not isinstance(value, int) \
-                or value < 1:
+        if not is_whole(value) or value < 1:
             raise ValueError(
                 'the "%s" modifier needs max_per_cluster to be a whole '
                 'number of 1 or more' % mod['type'])
@@ -300,14 +318,12 @@ def _check_caps(data: dict[str, Any]) -> None:
 
 def _check_percentiles(data: dict[str, Any]) -> None:
     """Reject a heat percent that is not a number from 0 to 100."""
-    for mod in (data.get('kitchen') or {}).get('modifiers') or ():
-        if not isinstance(mod, dict) or mod.get('type') != 'heat':
-            continue
+    for mod in _modifiers(data, 'heat'):
         value = mod.get('percentile_threshold')
         if value is None:
             continue
-        if isinstance(value, bool) or not isinstance(value, (int, float)) \
-                or not math.isfinite(value) or not 0 <= value <= 100:
+        if not is_number(value) or not math.isfinite(value) \
+                or not 0 <= value <= 100:
             raise ValueError('the "heat" modifier needs percentile_threshold '
                              'to be a number from 0 to 100')
 
@@ -319,6 +335,19 @@ def plain_text(value: Any, limit: int = 200) -> str:
     text = ''.join(' ' if char.isspace() else char for char in str(value or '')
                    if char.isspace() or unicodedata.category(char)[0] != 'C')
     return ' '.join(text.split())[:limit]
+
+
+def _check_window(data: dict[str, Any]) -> None:
+    """Reject a time window that is neither absent nor a whole number of
+    1 to 12 hours, with a message the reader can act on (the engine
+    itself reads such a value as no window)."""
+    value = (data.get('pantry') or {}).get('time_window_hours')
+    if value is None:
+        return
+    if not is_whole(value) or not 1 <= value <= 12:
+        raise ValueError(
+            'the pantry time window needs a whole number of hours from '
+            '1 to 12, or none')
 
 
 def validate_for_import(data: dict[str, Any]) -> FeedRecipe:
@@ -340,6 +369,7 @@ def validate_for_import(data: dict[str, Any]) -> FeedRecipe:
 def _import_checked(data: dict[str, Any]) -> FeedRecipe:
     _check_caps(data)
     _check_percentiles(data)
+    _check_window(data)
     recipe = recipe_from_dict(data)
     recipe.meta.author = plain_text(recipe.meta.author)
     recipe.meta.name = plain_text(recipe.meta.name)
@@ -350,12 +380,7 @@ def _import_checked(data: dict[str, Any]) -> FeedRecipe:
     return recipe
 
 
-# Modifiers active without further NLP gap work in v1.
-ACTIVE_MODIFIER_TYPES = frozenset({
-    'freshness', 'heat', 'diversity', 'trending', 'sentiment_boost',
-    'similarity_cluster',
-})
-# Still inert: connection (no synonyms / embeddings). Similarity grouping
+# Inert: connection (no synonyms / embeddings). Similarity grouping
 # and the focus (relevance) sort run since engine revision 3.
 INERT_WITHOUT_GAP = frozenset({
     'connection',

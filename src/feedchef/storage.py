@@ -12,19 +12,17 @@ from __future__ import annotations
 import json
 import logging
 import os
-import threading
 import time
-import urllib.parse
 from typing import Any
 
+from .. import privatefiles
 from .recipe import (
     FeedRecipe, recipe_from_dict, recipe_to_dict, validate_for_save,
 )
 
 log = logging.getLogger('babble.feedchef')
 
-_locks: dict[str, threading.RLock] = {}
-_locks_guard = threading.Lock()
+_account_lock = privatefiles.KeyedLocks()
 _root = None
 
 
@@ -34,39 +32,20 @@ def set_root(path: str | None) -> None:
     _root = path
 
 
-def _account_lock(account_key: str) -> threading.RLock:
-    with _locks_guard:
-        lock = _locks.get(account_key)
-        if lock is None:
-            lock = threading.RLock()
-            _locks[account_key] = lock
-        return lock
-
-
-def _safe_name(account_key: str) -> str:
-    return urllib.parse.quote(account_key or '', safe='') or '_'
-
-
 def _dir() -> str:
-    if _root is not None:
-        return _root
-    try:
-        from gi.repository import GLib
-        base = GLib.get_user_data_dir()
-    except Exception:
-        base = os.path.expanduser('~/.local/share')
-    return os.path.join(base, 'babble', 'feed-chef')
+    return privatefiles.xdg_dir('data', 'babble', 'feed-chef', root=_root)
 
 
 def _path(account_key: str) -> str:
-    return os.path.join(_dir(), _safe_name(account_key) + '.json')
+    return os.path.join(_dir(), privatefiles.safe_name(account_key)
+                        + '.json')
 
 
 def _optimizer_path(account_key: str) -> str:
     """The A/B optimizer's sidecar: apart from the recipes, so a recipe's
     file, its hash and its share link never carry it."""
-    return os.path.join(_dir(), 'optimizer', _safe_name(account_key)
-                        + '.json')
+    return os.path.join(_dir(), 'optimizer',
+                        privatefiles.safe_name(account_key) + '.json')
 
 
 class FeedRecipeStorage:
@@ -167,13 +146,13 @@ class FeedRecipeStorage:
                     return True
             else:
                 states[recipe_id] = state
-            from .audit import write_private
             path = _optimizer_path(self.account_key)
-            os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-            os.chmod(os.path.dirname(path), 0o700)
+            privatefiles.private_dir(os.path.dirname(path))
             # Private from its creation (never a moment at the umask's
             # mode), and replaced atomically.
-            write_private(path, states)
+            privatefiles.atomic_write_text(
+                path, json.dumps(states, ensure_ascii=False,
+                                 separators=(',', ':')) + '\n')
             return True
 
     def _quarantine_corrupt(self) -> None:
@@ -204,13 +183,7 @@ class FeedRecipeStorage:
                   self.account_key, backup)
 
     def _write(self, payload: list[dict[str, Any]]) -> None:
-        directory = _dir()
-        os.makedirs(directory, mode=0o700, exist_ok=True)
-        os.chmod(directory, 0o700)
-        path = _path(self.account_key)
-        tmp = path + '.tmp'
-        with open(tmp, 'w', encoding='utf-8') as handle:
-            json.dump(payload, handle, ensure_ascii=False, indent=2)
-            handle.write('\n')
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
+        privatefiles.private_dir(_dir())
+        privatefiles.atomic_write_text(
+            _path(self.account_key),
+            json.dumps(payload, ensure_ascii=False, indent=2) + '\n')

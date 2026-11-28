@@ -81,10 +81,6 @@ def effective_language(status: dict[str, Any]) -> str | None:
     return langguess.acted(langguess.guess(status))
 
 
-def is_judged(status: dict[str, Any]) -> bool:
-    return pick_engine(effective_language(status)) is not None
-
-
 def score_status(status: dict[str, Any]) -> float | None:
     content = content_of(status)
     spoiler = str(content.get('spoiler_text') or content.get('spoilerText')

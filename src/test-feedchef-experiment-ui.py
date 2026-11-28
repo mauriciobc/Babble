@@ -9,26 +9,20 @@ engine is a fake (see ``feedchefaudit/uikit.py``). Exits 77 (skip) without
 a display."""
 
 import os
-import tempfile
+import sys
 
 # Never the user's real dconf, data or state.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
-_TMP = tempfile.mkdtemp(prefix='babble-feedchef-quality-ui-')
-for _name in ('DATA', 'STATE', 'CACHE'):
-    os.environ['XDG_%s_HOME' % _name] = os.path.join(_TMP, _name.lower())
-
-import sys  # noqa: E402
-
-if not os.environ.get('DISPLAY') \
-        and not os.environ.get('WAYLAND_DISPLAY'):
-    print('SKIP - no display available')
-    sys.exit(77)
 
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(srcdir)),
                                 'bench'))
 sys.path.insert(0, srcdir)
+
+from src.testkit.feedchefkit import bootstrap, finish  # noqa: E402
+
+bootstrap('babble-feedchef-quality-ui-')
 
 from feedchefaudit.uikit import *  # noqa: E402
 
@@ -538,5 +532,4 @@ del TOASTS[:]
 window.set_child(None)
 window.destroy()
 pump()
-print('%d failure(s)' % len(failures))
-sys.exit(1 if failures else 0)
+finish(summary=True)

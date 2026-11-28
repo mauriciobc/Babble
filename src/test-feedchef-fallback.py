@@ -22,6 +22,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(srcdir))
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
+from src.testkit.feedchefkit import check, failures  # noqa: E402
 from src.feedchef import heat  # noqa: E402
 from src.feedchef import quality  # noqa: E402
 from src.feedchef import audit as auditmod  # noqa: E402
@@ -35,17 +36,6 @@ from feedchefaudit import fuzz, qualityreport, selfcases  # noqa: E402
 from feedchefaudit.collect import collect  # noqa: E402
 from feedchefaudit.qualitykit import metrics, plain  # noqa: E402
 from feedchefaudit.records import expand, load  # noqa: E402
-
-failures = []
-
-
-def check(name, condition):
-    if condition:
-        print('ok - %s' % name)
-    else:
-        failures.append(name)
-        print('FAIL - %s' % name)
-
 
 TMP = tempfile.mkdtemp(prefix='feedchef-quality-')
 reachmod.set_root(os.path.join(TMP, 'reach'))
@@ -151,11 +141,9 @@ results = fuzz.cook(fuzz.World(rng, fade), fade, 1, pages=2, now=NOW)
 page = results[0]
 record = page.logger.record
 check('a real page of one-minute fade-out: the fallback is in the kitchen '
-      'meta, the record, the log\'s fallbacks, and every shown post has '
-      'a score above zero',
+      'meta and the record, and every shown post has a score above zero',
       page.kitchen_meta['fresh_fallback'] is True
       and record['fresh_fallback'] is True and len(page.items) > 5
-      and 'fresh_floor_fallback' in page.logger.log.reliability['fallbacks']
       and page.guard['dropped'] == {}
       and all(page.score_map[i['id']] > 0 for i in page.items
               if kitchen.base_score(i) > 0)
@@ -193,7 +181,7 @@ check('a stage that claims the fallback for a recipe that cannot need it '
       'is caught by the guard (recorded in its stats) and fails evaluate',
       bad.guard['dropped'].get('fresh_fallback') == 1
       and bad.logger.record['fresh_fallback'] is True
-      and evalmod.evaluate_record(load(expand([logmod._dir()])[0])
+      and evalmod.evaluate_record(load(expand([logmod.log_dir()])[0])
                                   ).verdict('floor') == 'FAIL')
 
 # --- a claim of the fallback with nothing scored ------------------------------------

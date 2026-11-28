@@ -483,11 +483,13 @@ class TimelineModel(GObject.Object, Gio.ListModel):
             self._store.insert(0, item)
             self._register_seen(item)
         if fresh:
-            newest = max((s['id'] for s in statuses), key=id_key)
-            if self.newest_id is None \
-                    or id_key(newest) > id_key(self.newest_id):
-                self.newest_id = newest
+            self._note_newest(statuses)
         return len(fresh)
+
+    def _note_newest(self, statuses):
+        newest = max((s['id'] for s in statuses), key=id_key)
+        if self.newest_id is None or id_key(newest) > id_key(self.newest_id):
+            self.newest_id = newest
 
     def unseen(self, statuses):
         """The statuses of *statuses* the model would take as new."""
@@ -514,23 +516,24 @@ class TimelineModel(GObject.Object, Gio.ListModel):
         count = min(self._store.get_n_items(), max(0, window - len(added)))
         old = [self._store.get_item(i) for i in range(count)]
         wanted = list(arrange((added + old)[:window]))
-        keys = {id(item): number for number, item in enumerate(old + added)}
-        matcher = difflib.SequenceMatcher(
-            None, [keys[id(item)] for item in old],
-            [keys[id(item)] for item in wanted], autojunk=False)
-        # One splice for each run of rows that differ, last first so the
-        # positions of the earlier ones stay true.
-        for tag, i1, i2, j1, j2 in reversed(matcher.get_opcodes()):
-            if tag != 'equal':
-                self._store.splice(i1, i2 - i1, wanted[j1:j2])
+        self._splice_to(old, wanted)
         for item in added:
             self._register_seen(item)
         if fresh:
-            newest = max((s['id'] for s in fresh), key=id_key)
-            if self.newest_id is None \
-                    or id_key(newest) > id_key(self.newest_id):
-                self.newest_id = newest
+            self._note_newest(fresh)
         return added
+
+    def _splice_to(self, old, wanted):
+        """Turn the rows *old* (the first rows of the store) into *wanted*
+        with one splice for each run of rows that differ, last first so the
+        positions of the earlier ones stay true."""
+        keys = {id(item): number for number, item in enumerate(old + wanted)}
+        matcher = difflib.SequenceMatcher(
+            None, [keys[id(item)] for item in old],
+            [keys[id(item)] for item in wanted], autojunk=False)
+        for tag, i1, i2, j1, j2 in reversed(matcher.get_opcodes()):
+            if tag != 'equal':
+                self._store.splice(i1, i2 - i1, wanted[j1:j2])
 
     def append_old(self, statuses):
         """Append older statuses. Returns False when there is nothing
@@ -637,6 +640,44 @@ class TimelineModel(GObject.Object, Gio.ListModel):
         self.oldest_id = min(ids, key=id_key) if ids else None
         self.exhausted = False
         return True
+
+    def replace_ordered(self, statuses):
+        """Put *statuses* in the list in that order without emptying it
+        first. Every status that was already a row keeps the same
+        StatusItem (and its widget); only the spans that differ are
+        spliced. Feed Chef's window emissions use this so the list does
+        not blink between cooks."""
+        if not statuses:
+            self.clear()
+            self.exhausted = True
+            return 0
+        old = list(self._store)
+        by_id = {item.status_id: item for item in old}
+        built = self._statuses_to_items(statuses)
+        wanted = []
+        used = set()
+        for item in built:
+            sid = item.status_id
+            prev = by_id.get(sid)
+            if prev is not None and type(prev) is type(item) \
+                    and sid not in used:
+                wanted.append(prev)
+            else:
+                wanted.append(item)
+            used.add(sid)
+        self._splice_to(old, wanted)
+        self._seen.clear()
+        self._boosted_reblog_ids.clear()
+        for item in wanted:
+            self._register_seen(item)
+            if not isinstance(item, BoostCarouselItem):
+                self._remember_boost_dedupe(item.raw)
+        ids = [sid for sid in (
+            id_str(status.get('id')) for status in statuses) if sid]
+        self.oldest_id = min(ids, key=id_key) if ids else None
+        self.newest_id = max(ids, key=id_key) if ids else None
+        self.exhausted = False
+        return len(wanted)
 
     def clear(self):
         """Drop every post and forget the cursors: the model reads as new,

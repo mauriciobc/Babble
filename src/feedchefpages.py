@@ -2,6 +2,7 @@
 """Feed Chef list and timeline UI (Adwaita)."""
 
 import copy
+from functools import partial
 
 import gi
 
@@ -17,15 +18,17 @@ from .feedchef import relax  # noqa: E402
 from .feedchef.focus import decay_focus  # noqa: E402
 from .feedchef.sentence import chef_line, list_subtitle  # noqa: E402
 from .feedchefbridge import make_engine  # noqa: E402
+from .feedchefcache import CacheController  # noqa: E402
 from .feedchefbuilder import (FeedChefBuilderDialog,  # noqa: E402
                               storage_for)
 from .feedchefexperiment import ExperimentController  # noqa: E402
 from .feedcheffocus import FocusController  # noqa: E402
 from .feedchefmodifiers import heat_label  # noqa: E402
 from .feedchefpeek import PeekController  # noqa: E402
-from .feedchefrelax import undo_relax  # noqa: E402
-from .feedchefpreview import FeedChefPreviewDialog  # noqa: E402
+from .feedchefpreview import (CloseWhenFeedChefOff,  # noqa: E402
+                              FeedChefPreviewDialog)
 from .feedchefsource import FeedChefSource  # noqa: E402
+from .feedchefwindowctl import WindowController  # noqa: E402
 from .i18n import gettext as _  # noqa: E402
 from .pages import PagedPosts  # noqa: E402
 from .rowdecor import Decoration  # noqa: E402
@@ -72,6 +75,30 @@ def recipe_stored(widget, account, recipe, skip=None):
             host.refresh()
 
 
+def undo_relax(ref, anchor, storage, account, before, rule):
+    """Turn the rule that Relax Filters switched off back on, in the recipe
+    as it is stored now (anything else edited since stays), and cook it again
+    if its page (weak reference *ref*) is still there. A recipe that was
+    deleted meanwhile stays deleted and the reader is told; the page being
+    gone is no reason to do nothing else. *anchor* is a widget to toast on."""
+    current = storage.get_recipe_by_id(before.id)
+    if current is None:
+        feedback.show_toast(anchor, feedchefexplain.WORDS.gettext(
+            'The recipe no longer exists, so nothing was restored'))
+        return
+    relax.restore(current, before, rule)
+    try:
+        storage.save_recipe(current)
+    except Exception as error:
+        feedback.report_error(anchor, feedchefexplain.WORDS.gettext(
+            'Could not save the recipe'), error)
+        return
+    page = ref()
+    if page is not None and not page._scope.closed:
+        page.use_recipe(current)
+    recipe_stored(anchor, account, current, skip=page)
+
+
 def open_recipe(widget, client, account, recipe):
     """Push a recipe's timeline onto the window's navigation stack (so it
     has the back button); its navigation page, or None without a window. It
@@ -80,13 +107,13 @@ def open_recipe(widget, client, account, recipe):
     window = pagenav.window_of(widget)
     if window is None or getattr(window, 'navigation_view', None) is None:
         return None
-    page = FeedChefTimelinePage(client, account, recipe)
+    page = FeedChefTimelinePage(client, account, recipe, restore=True)
     page.watch_feed_chef_key()
     return pagenav.push_page(widget, recipe.meta.name, page,
                              tag='recipe-open:%s' % recipe.id)
 
 
-class FeedChefTimelinePage(TimelinePage):
+class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
     """A recipe's timeline: a TimelinePage over a FeedChefSource.
 
     The cook's order is the kitchen's, so the list is never sorted by id
@@ -101,12 +128,14 @@ class FeedChefTimelinePage(TimelinePage):
     ``switch_to``)."""
 
     __gtype_name__ = 'BabbleFeedChefTimelinePage'
+    cache = experiment = engine = window_ctl = None
 
-    def __init__(self, client, account, recipe):
+    def __init__(self, client, account, recipe, restore=False):
         engine = make_engine(client, accounts.account_key(account),
                              str(account.get('id') or ''), recipe)
-        engine.init_preload()
         source = FeedChefSource(engine, recipe)
+        if not restore:
+            source.ensure_preload()
         # No boost carousel: grouping boosts would reorder the kitchen's
         # list.
         super().__init__(client, source=source, boosts_carousel=False,
@@ -116,6 +145,7 @@ class FeedChefTimelinePage(TimelinePage):
         self.engine = engine
         self.storage = storage_for(account)
         source.stage_listener = weak_method(self._on_stage)
+        source.window_listener = weak_method(self._on_window_emission)
 
         # Packed at the end of the header by pagenav.make_nav_page.
         self.edit_button = icon_button('document-edit-symbolic',
@@ -146,7 +176,15 @@ class FeedChefTimelinePage(TimelinePage):
         self.set_child(column)
         self.focus_ctl.update_ui()
         self.peek = PeekController(self)
-        self.ensure_loaded()
+        self.window_ctl = WindowController(self)
+        # The post cache: a page opened with ``restore`` shows what the
+        # reader last saw (read on a worker), and every page saves its
+        # list while it is shown.
+        self.cache = CacheController(self)
+        if restore:
+            self.cache.restore()
+        else:
+            self.ensure_loaded()
 
     def _finish(self, result):
         """The error page names a follow list that could not be loaded:
@@ -155,6 +193,7 @@ class FeedChefTimelinePage(TimelinePage):
         try:
             statuses = TimelinePage._finish(self, result)
         except GLib.Error:
+            self.cache.forget()
             self.error_page.set_title(
                 _('Could Not Check Who You Follow')
                 if self.source.error_kind == 'follow-list'
@@ -191,14 +230,8 @@ class FeedChefTimelinePage(TimelinePage):
         return (Decoration('fire', _('Popular'), icon,
                            _('Popular, among the most engaging posts')),)
 
-    def watch_feed_chef_key(self):
-        """For a page pushed above the list (not a place the sidebar drops
-        itself): when Feed Chef is turned off it stops its work and leaves
-        the stack."""
-        connect_weak(app_settings(), 'changed::feed-chef-enabled',
-                     self._on_feed_chef_key)
-
     def _on_feed_chef_key(self, settings, key):
+        """Feed Chef turned off: stop the work and leave the stack."""
         if settings.get_boolean(key):
             return
         self.close_requests()
@@ -215,26 +248,25 @@ class FeedChefTimelinePage(TimelinePage):
         sidebar drops (Feed Chef turned off); a page held by a reference
         cycle would otherwise keep them until the next collection."""
         TimelinePage.close_requests(self)
-        self._close_quality()
-        self.set_auto_refresh_interval(0)
-        engine = getattr(self, 'engine', None)
-        if engine is not None:
-            self.source.close()
-            engine.shutdown()
+        self._stop_work()
 
     def do_dispose(self):
+        self._stop_work()
+        TimelinePage.do_dispose(self)
+
+    def _stop_work(self):
         self.set_auto_refresh_interval(0)
-        self._close_quality()
-        engine = getattr(self, 'engine', None)
-        if engine is not None:
+        for part in (self.cache, self.experiment):
+            if part is not None:
+                part.close()
+        if self.engine is not None:
             # The scope first: it cancels the request this page is waiting
             # on, which the page's callback drops without a word. Closing
             # the source first would answer it, and a page being disposed
             # would show that as an error.
             self._close_paging_scope()
             self.source.close()
-            engine.shutdown()
-        TimelinePage.do_dispose(self)
+            self.engine.shutdown()
 
     # What the controllers ask of the page, and the hooks the toolkit calls
 
@@ -246,7 +278,8 @@ class FeedChefTimelinePage(TimelinePage):
     def is_loading(self):
         """Whether a page of the list is on its way, first or older."""
         return bool(self.model.loading or self._loading_older
-                    or self._older_pending)
+                    or self._older_pending
+                    or (self.cache is not None and self.cache.restoring))
 
     @property
     def polling(self):
@@ -261,18 +294,28 @@ class FeedChefTimelinePage(TimelinePage):
     def set_pill_count(self, count):
         self._pill_count = count
 
-    def _close_quality(self):
-        experiment = getattr(self, 'experiment', None)
-        if experiment is not None:
-            experiment.close()
-
     def _on_auto_refresh(self):
         self.peek.on_auto_refresh()
 
     def _show_new_pill(self, count):
         self.peek.show_new_pill(count)
 
+    # The time window's emissions are the window controller's
+
+    @property
+    def has_window_pending(self):
+        return self.window_ctl.pending is not None
+
+    def _on_window_emission(self, items):
+        self.window_ctl.on_emission(items)
+
+    def on_scroll_position(self, adjustment):
+        if adjustment.get_value() <= 0.0:
+            self.window_ctl.apply_pending()
+        TimelinePage.on_scroll_position(self, adjustment)
+
     def _on_new_pill_clicked(self, button):
+        self.window_ctl.apply_pending()
         self.peek.insert_peeked()
         TimelinePage._on_new_pill_clicked(self, button)
 
@@ -330,21 +373,37 @@ class FeedChefTimelinePage(TimelinePage):
         else:
             self.empty_edit.add_css_class('suggested-action')
         if paused:
-            self.empty_page.set_title(_('No Matching Posts Yet'))
-            self.empty_page.set_description(
-                _('Older posts may still match this recipe'))
+            title, text = (_('No Matching Posts Yet'),
+                           _('Older posts may still match this recipe'))
         elif rule is None and relax.source_is_empty(records):
-            self.empty_page.set_title(_('No Matching Posts'))
-            self.empty_page.set_description(
-                _('The source has no posts yet'))
+            title, text = (_('No Matching Posts'),
+                           _('The source has no posts yet'))
         else:
-            self.empty_page.set_title(_('No Matching Posts'))
-            self.empty_page.set_description(
-                _('Try fewer filters or a wider scope'))
+            title, text = (_('No Matching Posts'),
+                           _('Try fewer filters or a wider scope'))
+        self.empty_page.set_title(title)
+        self.empty_page.set_description(text)
+
+    def on_page_loaded(self, client, result):
+        """A cook lands through ``load()``, not the refresh chain, so the
+        pull spinner would otherwise spin forever (ReadingPosition only
+        stops it in ``_chain_ended``)."""
+        TimelinePage.on_page_loaded(self, client, result)
+        if not self.model.loading:
+            self._pull_done()
 
     def _finish_page_loaded(self, statuses, ticket=None, raw_oldest=None):
-        TimelinePage._finish_page_loaded(self, statuses, ticket, raw_oldest)
-        self._sync_empty()
+        try:
+            TimelinePage._finish_page_loaded(
+                self, statuses, ticket, raw_oldest)
+            self._sync_empty()
+            self.cache.schedule()
+        finally:
+            self._pull_done()
+
+    def _loading_released(self):
+        TimelinePage._loading_released(self)
+        self._pull_done()
 
     def _finish_older_loaded(self, statuses, ticket=None, before=0,
                              raw_oldest=None):
@@ -354,6 +413,7 @@ class FeedChefTimelinePage(TimelinePage):
             # An empty batch after several hops is a pause, not the end:
             # the next scroll to the bottom continues.
             self.model.exhausted = False
+        self.cache.schedule()
 
     def _on_load_older(self, _button):
         """Cook on from the scope cursor when nothing is on screen yet
@@ -401,9 +461,11 @@ class FeedChefTimelinePage(TimelinePage):
         """Cook again: the list is replaced, in kitchen order."""
         if self._scope.closed:
             return
+        self.cache.cooking()
         self.model.loading = False
         self._older_pending = False
         self._loading_older = False
+        self.window_ctl.pending = None
         self._release_bottom()
         self.model.clear()
         self._reset_stage_hint()
@@ -449,15 +511,11 @@ class FeedChefTimelinePage(TimelinePage):
         relax.apply(after, rule)
         if not self.switch_to(after):
             return
-        ref = self.weak_ref()
-        anchor = pagenav.window_of(self) or self
-        storage, account = self.storage, self.account
-
-        def undo():
-            undo_relax(ref, anchor, storage, account, before, rule)
-
-        feedback.show_toast(self, relax.done(rule, feedchefexplain.WORDS),
-                            undo=undo)
+        feedback.show_toast(
+            self, relax.done(rule, feedchefexplain.WORDS),
+            undo=partial(undo_relax, self.weak_ref(),
+                         pagenav.window_of(self) or self, self.storage,
+                         self.account, before, rule))
 
     def switch_to(self, recipe):
         """Store *recipe* and cook it; False (and the reader told) when it
@@ -503,8 +561,8 @@ class FeedChefTimelinePage(TimelinePage):
         self.engine = make_engine(
             self.client, accounts.account_key(self.account),
             str(self.account.get('id') or ''), self.recipe)
-        self.engine.init_preload()
         self.source.engine = self.engine
+        self.source.ensure_preload()
         self.source.recipe = self.recipe
         old.shutdown()
         self.focus_ctl.update_ui()
@@ -527,15 +585,13 @@ def present_import(parent, account, recipe):
         body = _('This replaces your recipe “%s”.') % existing.meta.name
         action, label = 'replace', _('_Replace')
         appearance = Adw.ResponseAppearance.DESTRUCTIVE
-        if chef:
-            body = '%s\n%s' % (body, chef)
     else:
         heading = _('Import Recipe?')
         body = _('Import “%s” into this account?') % recipe.meta.name
         action, label = 'import', _('_Import')
         appearance = Adw.ResponseAppearance.SUGGESTED
-        if chef:
-            body = '%s\n%s' % (body, chef)
+    if chef:
+        body = '%s\n%s' % (body, chef)
 
     dialog = Adw.AlertDialog(heading=heading, body=body)
     dialog.add_response('cancel', _('_Cancel'))

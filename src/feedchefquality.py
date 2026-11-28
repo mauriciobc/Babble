@@ -116,10 +116,6 @@ class Worker:
             if job.deliver is not None and not job.cancelled:
                 GLib.idle_add(job._finish, result)
 
-    def idle(self):
-        """Whether nothing is queued (tests)."""
-        return self._queue.empty()
-
 
 _worker = None
 

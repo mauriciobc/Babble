@@ -9,7 +9,6 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable
 
@@ -17,8 +16,9 @@ from . import kitchen as kitchenmod
 from . import network_reach as reachmod
 from . import pantry as pantrymod
 from . import stages
-from .decisionlog import FeedDecisionLogger
+from . import window as windowmod
 from .recipe import FeedRecipe
+from .stages import CookArgs, FeedResult
 from .stages import ScopeFetchError  # noqa: F401  (the page imports it here)
 
 log = logging.getLogger('babble.feedchef')
@@ -26,27 +26,6 @@ log = logging.getLogger('babble.feedchef')
 StageCallback = Callable[[str, list[dict[str, Any]]], None]
 DoneCallback = Callable[['FeedResult'], None]
 ErrorCallback = Callable[[BaseException], None]
-
-
-@dataclass
-class FeedResult:
-    items: list[dict[str, Any]]
-    next_page_max_id: str | None
-    has_more: bool
-    score_map: dict[str, float] = field(default_factory=dict)
-    scope_oldest_id: str | None = None
-    kitchen_meta: dict[str, Any] = field(default_factory=dict)
-    logger: FeedDecisionLogger | None = None
-    # The final contract guard: posts checked, and dropped by promise id
-    # (always empty unless a stage has a bug).
-    guard: dict[str, Any] = field(
-        default_factory=lambda: {'checked': 0, 'dropped': {}})
-    # Posts per person in the cook session after this page, for the next
-    # one (see ``author_counts`` of ``process_feed``).
-    author_counts: dict[str, int] = field(default_factory=dict)
-    # The same for servers ("Limit Posts per Person" with the instance
-    # dimension).
-    instance_counts: dict[str, int] = field(default_factory=dict)
 
 
 class FeedEngine:
@@ -63,6 +42,12 @@ class FeedEngine:
     # attribute so a test or a replay can turn it off), to stay under the
     # servers' rate limit for search.
     search_stagger_ms = 450
+    # The budget of one page of the time window (PRD FR-5.2). An
+    # attribute so a test can lower it.
+    window_page_timeout = 30.0
+    # The pause between the pages of the time window, in seconds: Catch
+    # Up's FETCH_PAUSE_SECONDS. An attribute so a test can turn it off.
+    page_pause = 1.0
 
     def __init__(
         self,
@@ -105,9 +90,15 @@ class FeedEngine:
             max_workers=1, thread_name_prefix='feedchef-trends')
         self._reach_executor = ThreadPoolExecutor(
             max_workers=1, thread_name_prefix='feedchef-reach')
+        self.window_executor = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix='feedchef-window')
         self._current = None
         self._preload_future = None
         self._cancel = threading.Event()
+        # The background fetch of the recipe's time window: the one
+        # fetcher running now. A new one replaces it, and every
+        # ``cancel()`` stops it.
+        self._window: windowmod.WindowFetcher | None = None
         self._trend_cache: tuple[float, kitchenmod.ServerTrendContext] | None = None
         self.reach = reachmod.NetworkReachCalculator(
             account_key, self_account_id)
@@ -152,12 +143,21 @@ class FeedEngine:
         current = self._current
         if current is not None:
             current.cancel()
+        window = self._window
+        if window is not None:
+            window.cancel.set()
+
+    def cancel_window(self) -> None:
+        """Stop the background fetch of the time window, if one runs."""
+        window, self._window = self._window, None
+        if window is not None:
+            window.cancel.set()
 
     def shutdown(self) -> None:
         self.cancel()
-        self._executor.shutdown(wait=False, cancel_futures=True)
-        self.trends_executor.shutdown(wait=False, cancel_futures=True)
-        self._reach_executor.shutdown(wait=False, cancel_futures=True)
+        for executor in (self._executor, self.trends_executor,
+                         self._reach_executor, self.window_executor):
+            executor.shutdown(wait=False, cancel_futures=True)
 
     def process_feed(
         self,
@@ -184,8 +184,14 @@ class FeedEngine:
         Smart New Posts looks at (audit outcome 'peek', never shown by
         itself); *exclude* are the ids already on screen, dropped from the
         sources before anything else so they use no one's slot of the
-        cap."""
-        self.cancel()
+        cap.
+
+        A peek does not supersede anything: it is a poll of what the page
+        shows, not a reader's request, and it must not cut the time
+        window's background fetch short (it never runs while a cook or a
+        window fetch is out — the source refuses one)."""
+        if not peek:
+            self.cancel()
         # The cook works on a copy taken now: the caller may change its
         # recipe (a focus that fades on refresh) while the cook runs, and
         # the page and its audit record must say what was cooked.
@@ -193,16 +199,16 @@ class FeedEngine:
         self._cancel = threading.Event()
         cancel = self._cancel
         generation = uuid.uuid4().hex
+        args = CookArgs(
+            max_id=max_id, count=count, author_counts=author_counts,
+            hide=hide, cook_id=cook_id, page_index=page_index, hop=hop,
+            instance_counts=instance_counts, peek=peek, exclude=exclude,
+            variant=variant)
 
         def run():
             try:
                 result = self._process_sync(
-                    recipe, max_id=max_id, count=count,
-                    on_stage=on_stage, cancel=cancel, generation=generation,
-                    author_counts=author_counts, hide=hide,
-                    cook_id=cook_id, page_index=page_index, hop=hop,
-                    instance_counts=instance_counts, peek=peek,
-                    exclude=exclude, variant=variant)
+                    recipe, args, on_stage=on_stage, cancel=cancel)
                 if cancel.is_set():
                     # Its page is never shown: the record, already
                     # written, says so. A peek nobody saw leaves no log.
@@ -239,13 +245,13 @@ class FeedEngine:
         instance_counts: dict[str, int] | None = None,
         variant: dict[str, Any] | None = None,
     ) -> FeedResult:
-        recipe = copy.deepcopy(recipe)
         return self._process_sync(
-            recipe, max_id=max_id, count=count,
-            on_stage=None, cancel=threading.Event(), generation='sync',
-            author_counts=author_counts, hide=hide,
-            cook_id=cook_id, page_index=page_index, hop=hop,
-            instance_counts=instance_counts, variant=variant)
+            copy.deepcopy(recipe),
+            CookArgs(max_id=max_id, count=count, author_counts=author_counts,
+                     hide=hide, cook_id=cook_id, page_index=page_index,
+                     hop=hop, instance_counts=instance_counts,
+                     variant=variant),
+            on_stage=None, cancel=threading.Event())
 
     def run_background(self, work: Callable[[], None]) -> None:
         """Run *work* on the engine worker, after the cook it may be
@@ -288,21 +294,10 @@ class FeedEngine:
     def _process_sync(
         self,
         recipe: FeedRecipe,
+        args: CookArgs,
         *,
-        max_id: str | None,
-        count: int,
         on_stage: StageCallback | None,
         cancel: threading.Event,
-        generation: str,
-        author_counts: dict[str, int] | None = None,
-        hide: Callable[[dict[str, Any]], bool] | None = None,
-        cook_id: str | None = None,
-        page_index: int = 0,
-        hop: int = 0,
-        instance_counts: dict[str, int] | None = None,
-        peek: bool = False,
-        exclude: frozenset[str] | set[str] | None = None,
-        variant: dict[str, Any] | None = None,
     ) -> FeedResult:
         """One page. *peek* and *exclude* are those of ``process_feed``.
         *instance_counts* is the same as *author_counts* for
@@ -323,43 +318,80 @@ class FeedEngine:
         A scope that failed or timed out raises (the page offers Try
         Again): an empty page with no more to come would end the paging
         while older posts exist."""
-        ctx = stages.begin(
-            self, recipe, max_id=max_id, count=count, on_stage=on_stage,
-            cancel=cancel, author_counts=author_counts, hide=hide,
-            cook_id=cook_id, page_index=page_index, hop=hop,
-            instance_counts=instance_counts, peek=peek, exclude=exclude,
-            variant=variant)
+        ctx = stages.begin(self, recipe, args, on_stage=on_stage,
+                           cancel=cancel)
         trends = stages.start_trends(ctx)
         pantry = stages.gather(ctx)
         judge, native = stages.ready(ctx)
-        after_diet, decisions, diet_started = stages.diet(
-            ctx, pantry, judge, native)
-        after_reach, reach_stats = stages.reach(ctx, after_diet)
-        after_reach = stages.viewer_hide(ctx, after_reach)
-        stages.diet_report(ctx, pantry, after_reach, reach_stats, decisions,
-                           diet_started)
-        ordered, score_map, kitchen_meta, kitchen_started = stages.kitchen(
-            ctx, after_reach, judge, trends)
-        ordered, guard_stats = stages.guard(
-            ctx, pantry, ordered, score_map, kitchen_meta, judge, native)
-        stages.kitchen_report(ctx, after_reach, ordered, kitchen_meta,
-                              kitchen_started)
-        counts, instances = stages.caps(ctx, ordered)
-        stages.finish(ctx, pantry, ordered, score_map, counts, instances)
         # next_page_max_id mirrors Java FeedResult (oldest merged); UI should
         # prefer scope_oldest_id (Babble deviation).
-        return FeedResult(
-            items=ordered,
+        return stages.cook(
+            ctx, pantry, judge, native, trends,
             next_page_max_id=pantrymod.oldest_id(pantry.items),
-            has_more=pantry.has_more,
-            score_map=score_map,
             scope_oldest_id=pantry.scope_oldest_id,
-            kitchen_meta=kitchen_meta,
-            logger=ctx.logger,
-            guard=guard_stats,
-            author_counts=counts,
-            instance_counts=instances,
+            scope_items=list(pantry.scope_items),
+            hashtag_posts=list(pantry.hashtag_posts),
+            more_like_this=list(pantry.more_like_this),
         )
+
+    def start_window(self, recipe: FeedRecipe, *, cursor: str | None,
+                     count: int, cook_id: str, page_index: int,
+                     scope_items: list[dict[str, Any]],
+                     hashtag_posts: list[dict[str, Any]],
+                     more_like_this: list[dict[str, Any]],
+                     has_more: bool = False,
+                     hide: Callable[[dict[str, Any]], bool] | None,
+                     on_page: Callable[[FeedResult, int], None],
+                     on_error: Callable[[Exception], None],
+                     on_done: Callable[[windowmod.WindowFacts, bool],
+                                       None]) -> str | None:
+        """Fetch further scope pages in the background (PRD §5.4.1):
+        each followed by an emission cook over everything fetched so
+        far, delivered through *on_page*. Runs on its own executor; a
+        new fetch replaces the one before, and every ``cancel()`` (so
+        every new reader cook) stops the running one. Returns a
+        generation, or None when the recipe has no time window, the
+        scope has no cursor to continue from, or there is no way to
+        fetch the scope.
+
+        Matches Moshidon ``FeedEngineImpl``: the background full-window
+        path runs only when ``pantry.time_window_hours`` is set (1–12).
+
+        The recipe is copied now, as ``process_feed`` does: a focus that
+        fades on refresh must not mutate an emission mid-pipeline.
+        Cap baselines start empty inside each emission (the emission
+        re-cooks the fast path's posts; carrying those counts would
+        double-count them).
+        The fast path's paging is carried in via *has_more*, so a first
+        page that fails cannot end paging for the reader.
+        """
+        hours = recipe.pantry.time_window_hours
+        if self.fetch_scope is None or not hours or not cursor:
+            return None
+        self.cancel_window()
+        cancel = threading.Event()
+        fetcher = windowmod.WindowFetcher(
+            self, copy.deepcopy(recipe), cancel)
+        fetcher.has_more = bool(has_more)
+        fetcher.scope_posts = list(scope_items or [])
+        fetcher.hashtag_posts = list(hashtag_posts or [])
+        fetcher.more_like_this = list(more_like_this or [])
+        self._window = fetcher
+        generation = uuid.uuid4().hex
+
+        def run():
+            try:
+                fetcher.run(
+                    CookArgs(max_id=cursor, count=count, cook_id=cook_id,
+                             page_index=page_index, hide=hide,
+                             author_counts={}, instance_counts={}),
+                    on_page=on_page, on_error=on_error, on_done=on_done)
+            finally:
+                if self._window is fetcher:
+                    self._window = None
+
+        self.window_executor.submit(run)
+        return generation
 
     def stagger(self, cancel: threading.Event) -> Callable[[], None]:
         """The pause between two searches of More Like This: it ends the

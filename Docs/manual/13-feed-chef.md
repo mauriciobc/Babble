@@ -9,7 +9,7 @@
 
 A **recipe** has three parts:
 
-1. **Pantry** — where posts come from: `Home`, `Local`, `Federated`, or one of your lists, with hashtags to include or exclude.
+1. **Pantry** — where posts come from: `Home`, `Local`, `Federated`, or one of your lists, with hashtags to include or exclude, and a **first-load window** (`First Load Window`) of 1 to 12 hours.
 2. **Diet** — what a post must pass: blocked words, media rules, alt text, sensitivity, tone, a minimum length, or only people you follow.
 3. **Kitchen** — how matching posts are ordered and balanced: engagement, freshness, trending topics, a limit per person or server, and grouping of similar posts.
 
@@ -40,6 +40,7 @@ Open a recipe from the Feed Chef list, or from its pinned place in the sidebar.
 - Posts among the most engaging can show a `Popular` badge.
 - A **heat level** (`Heat Level`: `Cool`, `Warm`, `Hot`, `Fire`) hides a share of the quieter posts so the feed stays sharper.
 - New posts that score well can wait behind a pill instead of jumping the page.
+- With a **first-load window** set in the recipe's pantry, opening the timeline reaches back over the window: the newest posts show at once, and older ones arrive in the background as they are cooked, in the recipe's order. If you have scrolled down, the cooked feed waits behind the new-posts pill until you ask for it.
 - `_Why This Post?` on a post opens `Why This Post?` and explains why it was kept or removed for this cook.
 - `Kitchen Report` summarizes recent cooks for that recipe.
 - `More _Like This` on a post focuses the timeline on its hashtags and words (`Showing more like %s`).

@@ -61,6 +61,10 @@ The full feature inventory. The [README](../README.md) has the short version.
   Feed Chef link asks before it imports the recipe into your account.
 - Turn it off in the Sidebar section of Preferences: it is then not loaded at all, and
   makes no requests.
+- Posts a recipe has already fetched stay on your computer for six hours.
+  Going to another place and back starts from that list instead of cooking
+  the recipe again; editing the recipe or waiting out the six hours starts
+  fresh.
 
 ## Writing
 

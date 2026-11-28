@@ -68,6 +68,10 @@ class LiveSummary(PageController):
             title=_('Counting posts…'), use_markup=False, activatable=False)
         self.count_spinner = Gtk.Spinner(valign=Gtk.Align.CENTER)
         set_accessible_label(self.count_spinner, _('Updating the count'))
+        # The spinner shows only while it spins.
+        self.count_spinner.bind_property(
+            'spinning', self.count_spinner, 'visible',
+            GObject.BindingFlags.SYNC_CREATE)
         self.count_row.add_suffix(self.count_spinner)
         self.count_retry = icon_button('view-refresh-symbolic',
                                        _('Count Again'))
@@ -91,10 +95,13 @@ class LiveSummary(PageController):
         self.stop()
         GObject.Object.do_dispose(self)
 
-    def stop(self, *_args):
+    def _cancel_timer(self):
         if self._timer:
             GLib.source_remove(self._timer)
             self._timer = 0
+
+    def stop(self, *_args):
+        self._cancel_timer()
         live, self._live = self._live, None
         if live is not None:
             live.close()
@@ -116,8 +123,7 @@ class LiveSummary(PageController):
             self._count_idle(_('Choose a list to count posts'))
             return
         self._count_stale()
-        if self._timer:
-            GLib.source_remove(self._timer)
+        self._cancel_timer()
         # A weak callback: a pending timer never keeps the builder (or this
         # controller) alive, so closing the builder frees it at once.
         ref = self.weak_ref()
@@ -129,9 +135,7 @@ class LiveSummary(PageController):
         self._timer = GLib.timeout_add(0 if first else DEBOUNCE_MS, fire)
 
     def _stop_pending(self):
-        if self._timer:
-            GLib.source_remove(self._timer)
-            self._timer = 0
+        self._cancel_timer()
         if self._live is not None:
             # The answer of the last request is not wanted any more.
             self._live.supersede()
@@ -149,61 +153,55 @@ class LiveSummary(PageController):
 
     # The count row
 
+    def _show_count(self, title, subtitle, *, busy=False, retry=False,
+                    dim=False):
+        """The count row in one of its states (a *title* of None keeps the
+        one shown); the spinner shows while it spins."""
+        row = self.count_row
+        (row.add_css_class if dim else row.remove_css_class)('dimmed')
+        if title is not None:
+            row.set_title(title)
+        row.set_subtitle(subtitle)
+        self.count_spinner.set_spinning(busy)
+        self.count_retry.set_visible(retry)
+
     def _count_stale(self):
-        self.count_row.add_css_class('dimmed')
-        self.count_row.set_subtitle(_('Updating…'))
-        self.count_spinner.set_spinning(True)
-        self.count_spinner.set_visible(True)
-        self.count_retry.set_visible(False)
-        if self._shown_count is None:
-            self.count_row.set_title(_('Counting posts…'))
+        self._show_count(
+            _('Counting posts…') if self._shown_count is None else None,
+            _('Updating…'), busy=True, dim=True)
 
     def _count_idle(self, text):
         self.owner.preview_row.set_subtitle('')
-        self.count_row.remove_css_class('dimmed')
-        self.count_row.set_title(text)
-        self.count_row.set_subtitle('')
-        self.count_spinner.set_spinning(False)
-        self.count_spinner.set_visible(False)
-        self.count_retry.set_visible(False)
+        self._show_count(text, '')
         self._shown_count = None
 
     @guarded
     def _on_count(self, count):
         self._shown_count = count
-        self.count_row.remove_css_class('dimmed')
         title = ngettext('%d post matches', '%d posts match',
                          count.matching) % count.matching
         changed = title != self.count_row.get_title()
-        self.count_row.set_title(title)
         self.owner.preview_row.set_subtitle(ngettext(
             # Translators: under Preview Recipe; how many of the recent
             # posts the recipe keeps.
             '%(matching)d of %(fetched)d posts matches',
             '%(matching)d of %(fetched)d posts match', count.matching) % {
                 'matching': count.matching, 'fetched': count.fetched})
-        if changed:
-            feedback.announce(self.count_row, title)
-        self.count_row.set_subtitle(ngettext(
+        self._show_count(title, ngettext(
             # Translators: %d is how many recent posts were looked at.
             'Out of the latest %d post', 'Out of the latest %d posts',
             count.fetched) % count.fetched)
-        self.count_spinner.set_spinning(False)
-        self.count_spinner.set_visible(False)
-        self.count_retry.set_visible(False)
+        if changed:
+            feedback.announce(self.count_row, title)
 
     @guarded
     def _on_count_error(self, _error):
         """Fail soft: the form works, the row says it could not count."""
         self._shown_count = None
         self.owner.preview_row.set_subtitle('')
-        self.count_row.remove_css_class('dimmed')
-        self.count_row.set_title(_('Could not count posts'))
-        self.count_row.set_subtitle(
-            _('The recipe can still be saved or previewed'))
-        self.count_spinner.set_spinning(False)
-        self.count_spinner.set_visible(False)
-        self.count_retry.set_visible(True)
+        self._show_count(_('Could not count posts'),
+                         _('The recipe can still be saved or previewed'),
+                         retry=True)
 
     def _on_count_retry(self, _button):
         self.changed(first=True)

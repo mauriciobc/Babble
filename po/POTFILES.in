@@ -54,7 +54,6 @@ src/feedchef/templates.py
 src/feedchefbuilder.py
 src/feedchefbuilderlive.py
 src/feedchefmodifiers.py
-src/feedchefrelax.py
 src/feedchefshare.py
 src/feedchefexperiment.py
 src/feedchefexplain.py
