@@ -36,6 +36,7 @@ from gi.repository import Adw  # noqa: E402
 from . import appsettings, feedback, sysstate  # noqa: E402
 from .feedchefcontroller import PageController, guarded  # noqa: E402
 from .feedchefwindowctl import TOP_SLACK  # noqa: E402
+from .feedchef import kitchen as kitchenmod  # noqa: E402
 from .feedchef import smartmerge  # noqa: E402
 from .feedchef.smartmerge import (PEEK_INTERVAL_S,  # noqa: E402
                                   PEEK_PAGE_BASE, ScoreCache)
@@ -114,6 +115,19 @@ class SourcePeek:
             self.shown.add(sid)
             if sid in scores:
                 self.scores.put(sid, scores[sid], relevance.get(sid))
+
+    def recount(self, rows):
+        """After the rows on screen changed under the cook session (a time
+        window emission kept a post the cook left out), the session counts
+        are those of the rows: what "Limit Posts per Person" caps the next
+        page against. Only a recipe that caps has counts to keep."""
+        capped = [mod for mod in self.session_recipe.kitchen.modifiers
+                  if mod.type == 'diversity']
+        if not capped:
+            return
+        self._author_counts = kitchenmod.tally_authors(rows)
+        if any(kitchenmod.diversity_dimensions(mod)[1] for mod in capped):
+            self._instance_counts = kitchenmod.tally_instances(rows)
 
     def _peek_forget(self, notify=True):
         """Drop what is held and what is out; its log is deleted."""

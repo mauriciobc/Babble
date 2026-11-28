@@ -486,11 +486,69 @@ check('window pill: a peek result does not take the held pill',
 
 adjustment.set_value(0.0)
 pump_until(lambda: not page.has_window_pending)
-# A row the cook left out is dropped, not put back at the head.
+# A seen row is never removed by an emission: the one the cook now leaves
+# out stays where it was (right after the row above it), and an unseen
+# post goes in at its emitted rank.
 page.model.insert_new([status(98)])
+before_items = {page.model.get_item(i).status_id: page.model.get_item(i)
+                for i in range(page.model.get_n_items())}
 page._on_window_emission([status(1), status(2)])
-check('window emission: a row the cook dropped is not brought back',
-      '00098' not in ids(page))
+check('window emission: a row the cook left out stays, nothing is removed',
+      '00098' in ids(page) and set(before_items) <= set(ids(page)))
+check('window emission: every row that stayed is the same StatusItem',
+      all(page.model.get_item(ids(page).index(sid)) is item
+          for sid, item in before_items.items()))
+ranked = [status(n) for n in (3, 91)]
+page._on_window_emission([status(1), status(777), status(2), *ranked])
+order = ids(page)
+check('window emission: an unseen post goes in at its emitted rank '
+      '(between the posts it was ranked between)',
+      order.index('00001') < order.index('00777') < order.index('00002'))
+check('window emission: no post is doubled', len(order) == len(set(order)))
+
+# The pure rule, and the session counts the rows on screen leave.
+from src.feedchefsource import FeedChefSource  # noqa: E402
+from src.feedchefwindowctl import ordered_with_seen  # noqa: E402
+from src.testkit.feedchefkit import FakeEngine  # noqa: E402
+
+
+def order_of(rows, emitted):
+    return [s['id'] for s in ordered_with_seen(
+        [{'id': r} for r in rows], [{'id': e} for e in emitted])]
+
+
+check('rule: the emitted order, a seen row kept after the row above it',
+      order_of(['a', 'o', 'b'], ['b', 'a', 'x']) == ['b', 'a', 'o', 'x'])
+check('rule: rows above every emitted one stay at the top',
+      order_of(['o', 'p', 'a'], ['a', 'x']) == ['o', 'p', 'a', 'x'])
+check('rule: a chain of omitted rows follows the same row, in order',
+      order_of(['a', 'o', 'p', 'b'], ['a', 'b']) == ['a', 'o', 'p', 'b'])
+check('rule: nothing doubled when the emission repeats a post',
+      order_of(['a'], ['a', 'a', 'b']) == ['a', 'b'])
+check('rule: an emitted boost is the post it boosts',
+      [s['id'] for s in ordered_with_seen(
+          [{'id': 'r1', 'reblog': {'id': 'p'}}],
+          [{'id': 'w2', 'reblog': {'id': 'p'}}, {'id': 'q'}])]
+      == ['w2', 'q'])
+capped = default_recipe('Capped')
+capped.kitchen.modifiers = [Modifier(
+    type='diversity', max_per_cluster=1,
+    diversity_dimensions=['author', 'instance'])]
+counted = FeedChefSource(FakeEngine(), capped)
+counted.recount([
+    {'id': '1', 'account': {'id': 'u1', 'acct': 'u1@one.example'}},
+    {'id': '2', 'account': {'id': 'u1', 'acct': 'u1@one.example'}},
+    {'id': '3', 'account': {'id': 'u2', 'acct': 'u2@two.example'}}])
+check('recount: the session counts are those of the rows on screen',
+      counted._author_counts == {'u1': 2, 'u2': 1}
+      and counted._instance_counts == {'one.example': 2, 'two.example': 1})
+plain_recipe = default_recipe('Plain')
+plain_recipe.kitchen.modifiers = []
+uncapped = FeedChefSource(FakeEngine(), plain_recipe)
+uncapped._author_counts = {'keep': 1}
+uncapped.recount([{'id': '1', 'account': {'id': 'u1'}}])
+check('recount: a recipe that caps nobody keeps its counts as they were',
+      uncapped._author_counts == {'keep': 1})
 
 # Smart New Posts are the one exception: the reader put them on top, and
 # they were never part of the emission's cook input.

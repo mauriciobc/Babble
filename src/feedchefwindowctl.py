@@ -9,11 +9,42 @@ it is held behind the new-posts pill, so the reader keeps their place until
 they ask for it.
 """
 
+from .feedchef.textutil import content_of
 from .feedchefcontroller import PageController, guarded
 from .timelinepage import TimelinePage
 
 # How far from the top the reader still counts as at the top.
 TOP_SLACK = 24
+
+
+def _key(status):
+    """The post a row shows (a boost counts as the boosted post)."""
+    return str(content_of(status).get('id') or status.get('id') or '')
+
+
+def ordered_with_seen(rows, emitted):
+    """The posts of *emitted* in their order, with every post of *rows*
+    (the list on screen, as statuses) kept: one that *emitted* leaves out
+    follows the row above it (the nearest row that *emitted* has, or the
+    top of the list when none is above it). A post of *emitted* that is
+    on screen takes its emitted rank, one that is new goes in at its
+    emitted rank. Nothing is dropped and nothing doubled."""
+    wanted = {}
+    for status in emitted:
+        wanted.setdefault(_key(status), status)
+    after: dict[str | None, list] = {}
+    anchor = None
+    for row in rows:
+        key = _key(row)
+        if key in wanted:
+            anchor = key
+        else:
+            after.setdefault(anchor, []).append(row)
+    merged = list(after.get(None, ()))
+    for key, status in wanted.items():
+        merged.append(status)
+        merged.extend(after.get(key, ()))
+    return merged
 
 
 class WindowController(PageController):
@@ -46,24 +77,20 @@ class WindowController(PageController):
 
     @guarded
     def apply(self, items):
-        """Put the emission in the list in the kitchen's order, keeping
-        every StatusItem that is still there so the rows do not unbind
-        between cooks (a clear + refill blinks the timeline)."""
+        """Put the emission in the list: the posts it ranks in its order,
+        and the posts the reader has already seen where they were. No row
+        is ever removed by it, only added or moved (a seen post that the
+        cook now leaves out may still be what the reader is looking at);
+        every StatusItem still there is kept so the rows do not unbind
+        between cooks (a clear + refill blinks the timeline). A seen post
+        the emission leaves out stays right after the row above it; a post
+        not seen yet goes in at its emitted rank. The counts of the cook
+        session are then those of the rows on screen."""
         page = self.owner
         self.pending = None
-        # Only rows the reader merged with Smart New Posts may survive an
-        # emission that does not contain them: any other row it left out
-        # was dropped by the cook and must not come back at the head.
-        wanted_ids = {str(status.get('id') or '') for status in items}
-        merged_ids = getattr(page.source, 'merged_peek_ids', ())
-        extra = []
-        for item in page.model:
-            ids = {str(value) for value in item.ids()}
-            if not (ids & wanted_ids) and ids & merged_ids:
-                extra.append(item.raw)
-        if extra:
-            items = list(extra) + list(items)
-        page.model.replace_ordered(items)
+        page.model.replace_ordered(ordered_with_seen(
+            [item.raw for item in page.model], items))
+        page.source.recount([item.raw for item in page.model])
         if page.stack.get_visible_child_name() in ('empty', 'loading'):
             page.stack.set_visible_child_name('list')
         page._sync_empty()
