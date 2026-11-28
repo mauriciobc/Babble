@@ -196,6 +196,11 @@ class CacheController(PageController):
         self._last_signature = None
         self._save_missed()
 
+    def refreshed(self):
+        """A refresh merged new posts into the list: it is as fresh as
+        a cook now, not as old as the snapshot it was restored from."""
+        self._saved_at = None
+
     @staticmethod
     def _signature(page):
         """What a save would write that can change without the list

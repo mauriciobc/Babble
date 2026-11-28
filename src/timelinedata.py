@@ -24,6 +24,12 @@ from .timelinebase import (status_filter, GROUP_BOOSTS_MIN_PAGE,
 from .entities import lift
 
 
+# What GET /statuses?id[]= refreshes in a row already on screen: the counts
+# and the reader's own flags (see ``StatusItem.update_counts``).
+COUNT_FIELDS = ('favourites_count', 'reblogs_count', 'replies_count',
+                'favourited', 'reblogged', 'bookmarked')
+
+
 class StatusItem(GObject.Object):
     """One row's data: a status, transparent to boosts."""
 
@@ -61,6 +67,19 @@ class StatusItem(GObject.Object):
         self._set_data(data)
         self.translation = None
         self.emit('changed')
+
+    def update_counts(self, fresh):
+        """Take the counts and flags of *fresh* (a dict of ``COUNT_FIELDS``
+        keys, the post shown). Emits ``changed`` only when one differs, and
+        keeps the view state and a translation: the text did not change."""
+        changed = False
+        for name, value in fresh.items():
+            if name in COUNT_FIELDS and self.status.get(name) != value:
+                self.status[name] = value
+                changed = True
+        if changed:
+            self.emit('changed')
+        return changed
 
     # What the model asks of any row, a plain post, a boost or the boosts
     # carousel (BoostCarouselItem overrides each), so it takes one path.

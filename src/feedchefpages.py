@@ -201,11 +201,11 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
             raise
         self.error_page.set_title(_('Could Not Load This Recipe'))
         self.focus_ctl.update_ui()
-        self._say_heat_fallback()
+        self.say_heat_fallback()
         self.experiment.after_cook()
         return statuses
 
-    def _say_heat_fallback(self):
+    def say_heat_fallback(self):
         """A page that had too few posts for the heat level steps down to a
         cooler one, and says which, once per cook session."""
         found = self.source.heat_fallback()

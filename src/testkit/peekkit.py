@@ -85,15 +85,22 @@ class PeekEngine:
     def process_feed(self, recipe, *, max_id=None, count=80, on_stage=None,
                      on_done=None, on_error=None, author_counts=None,
                      hide=None, cook_id=None, page_index=0, hop=0,
-                     instance_counts=None, peek=False, exclude=None):
+                     instance_counts=None, peek=False, exclude=None,
+                     variant=None, head=None, fetch_counts=False):
         if peek:
             self.peeks.append({
                 'author_counts': dict(author_counts or {}),
                 'exclude': set(exclude or ()), 'cook_id': cook_id,
                 'page_index': page_index, 'thread': None,
-                'main': threading.current_thread()})
+                'main': threading.current_thread(), 'head': head,
+                'fetch_counts': fetch_counts})
             entry = self.peeks[-1]
-            items, scores, counts = self.peek_queue.pop(0)
+            items, scores, counts, *more = self.peek_queue.pop(0)
+            # What the real engine adds for a peek with a head (``rescored``,
+            # ``fresh_counts``) and the scope's overlap with the screen: a
+            # test gives them in a fourth element; the overlap defaults to
+            # one post (no gap).
+            extra = dict({'overlap': 1}, **(more[0] if more else {}))
             logger = FakeLogger([s['id'] for s in items])
             self.loggers.append(logger)
 
@@ -102,7 +109,7 @@ class PeekEngine:
                 GLib.idle_add(lambda: on_done(FeedResult(
                     items=items, next_page_max_id=None, has_more=True,
                     score_map=scores, author_counts=counts,
-                    kitchen_meta={}, logger=logger)) and False)
+                    kitchen_meta={}, logger=logger, **extra)) and False)
             threading.Thread(target=work).start()
             return 'peek'
         self.calls.append((max_id, dict(author_counts or {})))

@@ -378,6 +378,10 @@ patched = rescoring.with_counts(
 check('fetch counts: a boost patches the boosted post, on a copy',
       patched['reblog']['favourites_count'] == 77
       and boost['reblog']['favourites_count'] == 1)
+from src.timelinedata import COUNT_FIELDS  # noqa: E402
+
+check('counts: the fields a row takes are the fields the engine fetches',
+      COUNT_FIELDS == rescoring.COUNT_KEYS)
 stopped = threading.Event()
 stopped.set()
 check('fetch counts: a set cancel returns at once with nothing',

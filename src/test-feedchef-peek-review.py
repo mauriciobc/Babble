@@ -328,6 +328,80 @@ evalmod._note_unmarked_peeks(plain_tally, [
 check('audit: a peek nobody built on is not noted',
       not plain_tally.notes)
 
+# --- a merge on one rescoring pass: counts, order, Popular, record -------
+
+page, engine, view = make_page()
+source = page.source
+rows_before = [page.model.get_item(i) for i in range(6)]
+changes = []
+for row in rows_before:
+    row.connect('changed', lambda r: changes.append(r.status_id))
+# The clock and the counts moved the order of the top: post 6 now leads, and
+# post 3 was liked a lot; the new post 100 lands between.
+fresh_scores = {'00001': 0.1, '00002': 0.2, '00003': 0.3, '00004': 0.4,
+                '00005': 0.5, '00006': 0.9, '00100': 0.45}
+engine.peek_queue = [([status(100)], {'00100': 0.05}, {'user100': 1}, {
+    'rescored': (fresh_scores, None, ['00006']),
+    'fresh_counts': {'00003': {'favourites_count': 42,
+                               'reblogs_count': 0}}})]
+page._on_auto_refresh()
+pump_until(lambda: source.peeked is not None)
+check('rescore merge: the timer peek passes the head of the list, no '
+      'counts fetch', engine.peeks[-1]['head'] is not None
+      and len(engine.peeks[-1]['head']) == 6
+      and engine.peeks[-1]['fetch_counts'] is False)
+rows_before[2].translation = {'content': '<p>traduzido</p>'}
+check('rescore merge: the merge is made', page.peek.insert_peeked()
+      == 'merged')
+order = [page.model.get_item(i).status_id for i in range(7)]
+check('rescore merge: the head is ordered by the rescored values (%s)'
+      % order, order == ['00006', '00005', '00100', '00004', '00003',
+                         '00002', '00001'])
+check('rescore merge: every row that was there is the same StatusItem',
+      all(page.model.get_item(order.index(r.status_id)) is r
+          for r in rows_before))
+check('rescore merge: the counts on screen were updated in place',
+      rows_before[2].status['favourites_count'] == 42
+      and changes.count('00003') == 1)
+check('rescore merge: a translation survives a counts update',
+      rows_before[2].translation == {'content': '<p>traduzido</p>'})
+check('rescore merge: the Popular badge follows the rescoring, and only '
+      'the row whose badge flipped is told', source.fire_ids == {'00006'}
+      and changes.count('00006') == 1 and '00005' not in changes)
+check('rescore merge: the cache holds the fresh score of every head post',
+      all(source.scores.get(sid) == value
+          for sid, value in fresh_scores.items()))
+check('rescore merge: the merge is a shown page of the cook',
+      engine.loggers[-1].record['outcome']['status'] == 'shown')
+check('item: update_counts emits only on a difference',
+      (lambda item: (item.update_counts({'favourites_count': 42}),
+                     changes.append('x'))[0] is False)(rows_before[2])
+      and changes.count('00003') == 1)
+
+# A post on screen the rescoring never saw (the list changed under the
+# peek): the merge is refused and the caller asked to try again.
+page, engine, view = make_page()
+source = page.source
+engine.peek_queue = [([status(101)], {'00101': 0.3}, {'user101': 1}, {
+    'rescored': ({'00001': 0.1, '00101': 0.3}, None, [])})]
+page._on_auto_refresh()
+pump_until(lambda: source.peeked is not None)
+check('rescore merge: a post on screen with no rescored score refuses the '
+      'merge and asks again', page.peek.insert_peeked() == 'retry'
+      and source.peeked is None and page.model.get_n_items() == 6)
+
+# A peek made with no head (an engine of the older kind) still merges on
+# the cache.
+page, engine, view = make_page()
+source = page.source
+engine.peek_queue = [([status(102)], {'00102': 5.0}, {'user102': 1})]
+page._on_auto_refresh()
+pump_until(lambda: source.peeked is not None)
+check('rescore merge: without a rescoring the cache of the cook is used',
+      source.peeked.rescored is None
+      and page.peek.insert_peeked() == 'merged'
+      and page.model.get_item(0).status_id == '00102')
+
 print()
 print('%d failure(s)' % len(failures) if failures else 'all passed')
 sys.exit(1 if failures else 0)
