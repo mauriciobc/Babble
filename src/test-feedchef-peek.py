@@ -165,6 +165,79 @@ check('merge record: a post twice in the window fails',
       'merge_duplicate' in smartmerge.record_violations(
           doubled, ['00100', '00101']))
 
+# --- rescore: one pass over the posts, no cuts ----------------------------
+
+from datetime import datetime, timezone  # noqa: E402
+
+_NOW = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+
+
+def _rpost(sid, fav, minutes, tags=(), author=None, text='plain note'):
+    return {'id': sid, 'created_at': (_NOW - timedelta(
+        minutes=minutes)).isoformat(), 'content': '<p>%s</p>' % text,
+        'spoiler_text': '', 'sensitive': False, 'language': 'en',
+        'favourites_count': fav, 'reblogs_count': 0, 'replies_count': 0,
+        'account': {'id': author or sid}, 'tags': [
+            {'name': t} for t in tags], 'media_attachments': []}
+
+
+_rr = default_recipe('Rescore')
+_rr.kitchen.modifiers = [
+    Modifier(type='freshness', decay_minutes=120),
+    Modifier(type='heat', percentile_threshold=50),
+    Modifier(type='diversity', max_per_cluster=1,
+             diversity_dimensions=['author'])]
+_rposts = [_rpost('a', 10, 10, author='x'), _rpost('b', 10, 20, author='x'),
+           _rpost('c', 2, 5), _rpost('d', 1, 5)]
+_scores, _rel, _fire = kitchenmod.rescore(_rposts, _rr, now=_NOW)
+check('rescore: no cut (heat, cap): every post has a score',
+      {p['id'] for p in _rposts} <= set(_scores) and _rel is None)
+_ordered, _kept_scores, _meta = kitchenmod.score_statuses(
+    _rposts, _rr, now=_NOW)
+check('rescore: scores equal a cook\'s over the same posts',
+      all(_scores[sid] == _kept_scores[sid] for sid in _kept_scores)
+      and len(_ordered) < len(_rposts))
+_two = [_rpost('p', 14, 60), _rpost('q', 6, 0)]
+_early, _, _ = kitchenmod.rescore(_two, _rr, now=_NOW)
+_later, _, _ = kitchenmod.rescore(
+    _two, _rr, now=_NOW + timedelta(minutes=40))
+check('rescore: two posts swap order as the clock advances',
+      _early['p'] > _early['q'] and _later['p'] < _later['q'])
+_tagged = [_rpost('t1', 1, 5, tags=['wow'], author='u1'),
+           _rpost('t2', 1, 5, tags=['wow'], author='u2')]
+_heat_rec = default_recipe('Heat')
+_heat_rec.kitchen.modifiers = [Modifier(type='trending',
+                                        growth_threshold=0.3)]
+_alone, _, _ = kitchenmod.rescore(_tagged[:1], _heat_rec, now=_NOW)
+_union, _, _ = kitchenmod.rescore(_tagged, _heat_rec, now=_NOW)
+check('rescore: tag heat is computed over the union of the posts',
+      _union['t1'] > _alone['t1'])
+_stale = [_rpost('s%d' % n, 3, 600) for n in range(3)]
+_fall = default_recipe('Fall')
+_fall.kitchen.modifiers = [Modifier(type='freshness', decay_minutes=60)]
+_fs, _, _ = kitchenmod.rescore(_stale, _fall, now=_NOW)
+check('rescore: a page freshness zeroed uses the floor of 0.2',
+      all(v > 0 for v in _fs.values()))
+_foc = default_recipe('Focus')
+_foc.kitchen.modifiers = []
+_fposts = [_rpost('f1', 1, 5, text='weather forecast'),
+           _rpost('f2', 1, 5, text='cats')]
+_, _foc_none, _ = kitchenmod.rescore(_fposts, _foc, now=_NOW)
+check('rescore: no focus gives no relevance', _foc_none is None)
+_foc.kitchen.active_focus_keywords = ['weather']
+_foc.kitchen.active_focus_weights = [1.0]
+_, _foc_rel, _ = kitchenmod.rescore(_fposts, _foc, now=_NOW)
+check('rescore: a focus gives each post its relevance',
+      _foc_rel is not None and _foc_rel['f1'] > _foc_rel['f2'])
+_foc.kitchen.active_focus_keywords = None
+_, _foc_gone, _ = kitchenmod.rescore(_fposts, _foc, now=_NOW)
+check('rescore: a focus that faded away gives relevance None',
+      _foc_gone is None)
+_hot = [_rpost('h%d' % n, n * 5, 10) for n in range(1, 12)]
+_, _, _fids = kitchenmod.rescore(_hot, default_recipe('Hot'), now=_NOW)
+check('rescore: the fire ids are judged over the whole set',
+      _fids and set(_fids) <= {p['id'] for p in _hot})
+
 # --- the audit: a real engine peeks, the record says so ------------------
 
 
