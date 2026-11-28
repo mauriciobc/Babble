@@ -45,28 +45,36 @@ def counts_of(status: dict[str, Any]) -> dict[str, Any]:
     return {key: status[key] for key in COUNT_KEYS if key in status}
 
 
-def fetch_counts(fetch: Callable[[list[str]], list[dict[str, Any]]],
+def fetch_counts(fetch: Callable[[list[str], threading.Event],
+                                 list[dict[str, Any]]],
                  ids: list[str], cancel: threading.Event,
                  budget: float = FETCH_BUDGET) -> dict[str, dict[str, Any]]:
     """The counts of each post of *ids*, by id, in chunks of ``CHUNK``,
-    fetched together on a pool of this run. A chunk that fails, or does not
-    answer in time, is left out (its posts keep the counts they had), and
-    so is an id the server hid. Bounded and cancellable: it returns at once
-    with what it has when *cancel* is set."""
+    fetched together on a pool of this run: ``fetch(chunk, stop)``, where
+    *stop* is set when the run is over (done, cancelled, or out of budget)
+    so a request still out is cancelled with it. A chunk that fails, or does
+    not answer in time, is left out (its posts keep the counts they had),
+    and so is an id the server hid. Bounded and cancellable: it returns at
+    once with what it has when *cancel* is set."""
     chunks = [ids[at:at + CHUNK] for at in range(0, len(ids), CHUNK)]
     if not chunks:
         return {}
+    stop = threading.Event()
     pool = ThreadPoolExecutor(max_workers=min(3, len(chunks)),
                               thread_name_prefix='feedchef-counts')
-    futures = [pool.submit(fetch, chunk) for chunk in chunks]
+    futures = [pool.submit(fetch, chunk, stop) for chunk in chunks]
     pool.shutdown(wait=False)
     deadline = time.monotonic() + budget
     pending = set(futures)
-    while pending and not cancel.is_set():
-        left = deadline - time.monotonic()
-        if left <= 0:
-            break
-        _done, pending = wait(pending, timeout=min(0.1, left))
+    try:
+        while pending and not cancel.is_set():
+            left = deadline - time.monotonic()
+            if left <= 0:
+                break
+            _done, pending = wait(pending, timeout=min(0.1, left))
+    finally:
+        # Whatever is still out is of no use now: its request goes.
+        stop.set()
     found: dict[str, dict[str, Any]] = {}
     for future in futures:
         if future in pending or future.cancelled():
@@ -149,7 +157,13 @@ def rescore_head(engine, recipe, result: FeedResult,
             server = engine.trends_executor.submit(
                 engine.server_trends, recipe).result(5)
         except Exception:
-            server = kitchenmod.EMPTY_TRENDS
+            server = None
+        if server is None or server is kitchenmod.EMPTY_TRENDS:
+            # Trending scores read the server's trends: without them the
+            # head would be scored on another scale than the cook that
+            # put it on screen. The merge uses the peek's own scores.
+            log.debug('feedchef: rescore skipped, trends unavailable')
+            return
     result.rescored = kitchenmod.rescore(
         posts, recipe, server=server,
         sentiment_by_id=engine.sentiments.of(recipe, posts),

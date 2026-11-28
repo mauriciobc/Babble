@@ -447,6 +447,20 @@ check('decay: a weight under 0.1 goes, with none left the focus clears and '
       and not page.focus_ctl.banner.get_revealed()
       and store.get_recipe_by_id(recipe.id).kitchen.active_focus_keywords
       is None)
+# A refresh that cooks (an experiment is running) ends the cook in flight
+# before the focus it cooks changes.
+kit.focus_decay = 0.5
+kit.active_focus_keywords = ['tea']
+page.experiment.running = lambda: True
+stopped = engine.cancelled
+engine.queue = [([status(5)], False, None)]
+page.refresh()
+check('decay: a refresh that cooks cancels the cook in flight before the '
+      'focus changes', engine.cancelled > stopped
+      and kit.active_focus_weights == [0.5])
+pump_until(lambda: ids(page) == ['00005'])
+del page.experiment.running
+kit.active_focus_weights = None
 kit.focus_decay = 1.0
 kit.active_focus_keywords = ['coffee']
 engine.queue = [([status(3)], False, None)]

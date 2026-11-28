@@ -131,12 +131,26 @@ class RefreshController(PageController):
 
     @guarded
     def retry(self):
-        """The list changed under the refresh: ask again, once."""
-        if self.retried or self.owner._scope.closed \
-                or not self.start():
+        """The list changed under the refresh: ask again, once. A refresh
+        the list changed under twice says it could not be done, rather
+        than ending without a word."""
+        page = self.owner
+        if self.retried or page._scope.closed or not self.start():
             self.ended()
+            if self.manual and not page._scope.closed:
+                feedback.show_toast(page, _('Could not refresh this recipe'))
             return
         self.retried = True
+
+    @guarded
+    def after_pill(self, result):
+        """The reader took the posts a refresh held behind the pill (see
+        ``PeekController.insert_peeked`` for the answers): when the list
+        changed under them, the refresh is asked again."""
+        if result == 'retry':
+            self.retried = False
+            self.manual = True
+            self.retry()
 
     @guarded
     def gap(self):
@@ -153,6 +167,13 @@ class RefreshController(PageController):
         page = self.owner
         if kind == 'held':
             self.on_result(value)
+            return
+        if kind == 'dropped' and value == 'superseded':
+            # An older page took the engine, which dropped the peek: the
+            # refresh waits for that page, and goes on when it lands.
+            if self.pending:
+                self.pending = False
+                self.queued = bool(self.manual or self.queued)
             return
         if kind == 'dropped' and value == 'stale':
             self.retry()
@@ -172,7 +193,7 @@ class RefreshController(PageController):
         A rerank that brings nothing new is applied only at the top."""
         page = self.owner
         source = page.source
-        if held.overlap == 0 and page.model.get_n_items():
+        if held.gap and page.model.get_n_items():
             source.refuse_peek()
             self.gap()
             return

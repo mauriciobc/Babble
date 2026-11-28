@@ -68,12 +68,17 @@ class PeekEngine:
         self.cancelled = 0
         # An error the next peek answers with instead of a page.
         self.peek_error = None
+        # How many times the page told the engine to stop a peek.
+        self.peek_cancels = 0
         self.pool = ThreadPoolExecutor(
             max_workers=1, thread_name_prefix='fake-engine')
         PeekEngine.made.append(self)
 
     def init_preload(self):
         pass
+
+    def cancel_peek(self):
+        self.peek_cancels += 1
 
     def cancel(self):
         self.cancelled += 1
@@ -105,8 +110,9 @@ class PeekEngine:
             # What the real engine adds for a peek with a head (``rescored``,
             # ``fresh_counts``) and the scope's overlap with the screen: a
             # test gives them in a fourth element; the overlap defaults to
-            # one post (no gap).
-            extra = dict({'overlap': 1}, **(more[0] if more else {}))
+            # one post and there is no gap.
+            extra = dict({'overlap': 1, 'gap': False},
+                         **(more[0] if more else {}))
             logger = FakeLogger([s['id'] for s in items])
             self.loggers.append(logger)
 

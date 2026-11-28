@@ -321,8 +321,9 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
 
     def _on_new_pill_clicked(self, button):
         self.window_ctl.apply_pending()
-        self.peek.insert_peeked()
+        result = self.peek.insert_peeked()
         TimelinePage._on_new_pill_clicked(self, button)
+        self.refresh_ctl.after_pill(result)
 
     # The empty page
 

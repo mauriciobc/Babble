@@ -396,10 +396,30 @@ for label, version in around(caps.MULTIPLE_STATUSES_API_VERSION) \
     client = RecordingClient(version)
     engine = feedchefbridge.make_engine(
         client, 'example.social#1', '1', default_recipe('Gate'))
-    check('a recipe engine %s the counts fetcher on a server %s the gate'
-          % ('gets' if want else 'does not get', label),
-          (engine.fetch_statuses is not None) == want, version)
+    check('the counts are %s on a server %s the gate'
+          % ('asked' if want else 'not asked', label),
+          feedchefbridge.counts_supported(client) == want, version)
+    check('a recipe engine always has the counts fetcher (the gate is '
+          'read when it is called)', engine.fetch_statuses is not None)
+    if not want:
+        check('and called on a server %s the gate it sends nothing and '
+              'answers none' % label,
+              engine.fetch_statuses(['1']) == []
+              and not client.sent('GET', '/statuses'), client.requests)
     engine.shutdown()
+# The instance document arrives after the page was built: the gate is read
+# when the counts are wanted, not when the engine was made.
+client = RecordingClient(UNKNOWN)
+engine = feedchefbridge.make_engine(
+    client, 'example.social#1', '1', default_recipe('Late'))
+check('before the instance document the counts are not asked',
+      not feedchefbridge.counts_supported(client))
+client.instance_info = {'api_versions': {
+    'mastodon': caps.MULTIPLE_STATUSES_API_VERSION}}
+check('after it they are, on the engine made before',
+      feedchefbridge.counts_supported(client)
+      and engine.fetch_statuses is not None)
+engine.shutdown()
 
 if failures:
     print('%d checks failed' % len(failures))

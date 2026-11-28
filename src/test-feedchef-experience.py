@@ -500,6 +500,9 @@ check('window emission: every row that stayed is the same StatusItem',
           for sid, item in before_items.items()))
 ranked = [status(n) for n in (3, 91)]
 page._on_window_emission([status(1), status(777), status(2), *ranked])
+check('window emission: the session counts are those of the rows on '
+      'screen (the row the cook left out is counted)',
+      page.source._author_counts.get('98') == 1)
 order = ids(page)
 check('window emission: an unseen post goes in at its emitted rank '
       '(between the posts it was ranked between)',

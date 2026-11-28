@@ -987,6 +987,14 @@ test('feedchef peek', python,
   env: fatal_test_env,
   timeout: 90,
 )
+# No display needed. The rescoring of a refresh in place: kitchen.rescore (no
+# cuts), the engine's step over a peek's head, fresh counts in chunks, the gap,
+# trends that fail and a peek told to stop.
+test('feedchef rescore', python,
+  args: [files('test-feedchef-rescore.py')],
+  env: fatal_test_env,
+  timeout: 60,
+)
 # Needs a display (headless mutter at 1280x1024). The review round of Smart New
 # Posts: the score cache never evicts the list, scoreless windows, covered
 # pages, the setting, boost grouping, the head-only diff and the peek's logs.

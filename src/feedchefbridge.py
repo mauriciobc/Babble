@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import threading
 
-from gi.repository import GLib
+from gi.repository import Gio, GLib
 
 from . import appsettings
 from .capabilities import MULTIPLE_STATUSES_API_VERSION
@@ -20,12 +20,14 @@ from .feedchef.engine import FeedEngine
 from .feedchef.kitchen import ServerTrendContext
 
 
-def _wait(start, finish, client, timeout=60):
+def _wait(start, finish, client, timeout=60, stop=None, cancellable=None):
     """Run a Gio.Task start/finish pair and wait.
 
     On the main thread, pump the default context (tests / sync callers).
     On a worker, schedule the start with ``idle_add`` and wait on an Event
-    so the UI thread alone iterates the default MainContext.
+    so the UI thread alone iterates the default MainContext. *stop* (an
+    Event, worker only): when it is set, or the wait times out, the request
+    is cancelled through *cancellable* instead of lingering.
     """
     box = {'done': False, 'value': None, 'error': None}
     done = threading.Event()
@@ -57,7 +59,17 @@ def _wait(start, finish, client, timeout=60):
             GLib.source_remove(guard)
     else:
         GLib.idle_add(kickoff)
-        if not done.wait(timeout):
+        if stop is None:
+            finished = done.wait(timeout)
+        else:
+            waited = 0.0
+            while not (finished := done.wait(0.1)):
+                waited += 0.1
+                if stop.is_set() or waited >= timeout:
+                    break
+        if not finished:
+            if cancellable is not None:
+                cancellable.cancel()
             raise TimeoutError('feedchef API wait timed out')
     if not box['done']:
         raise TimeoutError('feedchef API wait timed out')
@@ -73,10 +85,16 @@ def _params(max_id, count):
     return params
 
 
-def _call(fn, finish, client, *args, **kwargs):
-    """``_wait`` for the api accessor *fn*, with its arguments after the client."""
+def _call(fn, finish, client, *args, stop=None, **kwargs):
+    """``_wait`` for the api accessor *fn*, with its arguments after the
+    client. With *stop* (an Event) the request carries a Gio.Cancellable
+    that the event, or the timeout, cancels."""
+    cancellable = Gio.Cancellable() if stop is not None else None
+    if cancellable is not None:
+        kwargs['cancellable'] = cancellable
     return _wait(lambda c, callback=None: fn(c, *args, callback=callback,
-                                             **kwargs), finish, client)
+                                             **kwargs), finish, client,
+                 stop=stop, cancellable=cancellable)
 
 
 def _as_list(data):
@@ -97,6 +115,14 @@ def fetch_scope_for(client, scope, list_id, max_id, count):
         data = _call(api_timelines.home_async, api_timelines.home_finish,
                      client, params=params)
     return _as_list(data)
+
+
+def counts_supported(client) -> bool:
+    """Whether the server answers ``GET /statuses?id[]=`` (asked when the
+    counts are wanted, not when the engine is built: the instance document
+    may arrive after the page)."""
+    return client.is_supported(MULTIPLE_STATUSES_API_VERSION,
+                               when_unknown=False)
 
 
 def app_version() -> str:
@@ -166,10 +192,12 @@ def make_engine(client, account_key, account_id, recipe,
         return _call(api_accounts.following_async, finish, client,
                      account_id, params=params)
 
-    def fetch_statuses(ids):
+    def fetch_statuses(ids, stop=None):
+        if not counts_supported(client):
+            return []
         return _as_list(_call(
             api_statuses.multiple_async, api_statuses.multiple_finish,
-            client, list(ids)))
+            client, list(ids), stop=stop))
 
     engine = FeedEngine(
         account_key=account_key,
@@ -183,11 +211,9 @@ def make_engine(client, account_key, account_id, recipe,
         native_bluesky=lambda: appsettings.settings().get_boolean(
             'bluesky-native'),
         app_version=app_version(),
-        # The counts of the posts on screen, for a refresh in place: only
-        # from a server that has GET /statuses?id[]= (a server that says
-        # nothing is not asked).
-        fetch_statuses=(fetch_statuses if client.is_supported(
-            MULTIPLE_STATUSES_API_VERSION, when_unknown=False) else None),
+        # The counts of the posts on screen, for a refresh in place; it
+        # asks the server's version when it is called (none: no counts).
+        fetch_statuses=fetch_statuses,
     )
     engine.audit = audit
     # A view with no audit leaves no decision log either.

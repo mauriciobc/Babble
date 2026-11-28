@@ -315,7 +315,7 @@ class FeedChefSource(SourcePeek):
         self.error_kind = None
         # A peek in flight is cancelled by this cook (one engine, one
         # worker); a refresh also ends the session the held one belongs to.
-        self._peek_token = None
+        self._peek_superseded()
         if not older:
             self._peek_forget()
         # A new cook supersedes the window fetch: its emissions never

@@ -449,6 +449,8 @@ check('refresh: the merge ranked the new post with the ones on screen',
 check('refresh: the spinner stops when the merge lands',
       not page.refresh_revealer.get_reveal_child()
       and not page.refresh_spinner.get_spinning())
+check('refresh: at the top the merge leaves the scroll at the top',
+      page._scrolled.get_vadjustment().get_value() == 0.0)
 check('refresh: never a clear, never the loading page',
       seen['removed'] == 0 and 'loading' not in seen['stack']
       and page.stack.get_visible_child_name() == 'list')
@@ -537,12 +539,15 @@ def stale_twice(*args, **kwargs):
 
 
 engine.process_feed = stale_twice
+toasts.clear()
 page.refresh()
 pump_until(lambda: not page.refresh_ctl.pending)
 pump(10)
 check('refresh: and not a third time (the spinner ends)',
       len(engine.peeks) == 2 and page.model.get_n_items() == 6
       and not page.refresh_spinner.get_spinning())
+check('refresh: a refresh the list changed under twice says it could not '
+      'be done', toasts == ['Could not refresh this recipe'])
 
 # It supersedes a timer peek in flight.
 page, engine, view = fresh_page()
@@ -555,6 +560,8 @@ pump_until(lambda: not page.refresh_ctl.pending)
 pump(10)
 ids_now = [page.model.get_item(i).status_id
            for i in range(page.model.get_n_items())]
+check('refresh: the engine is told to stop the peek it supersedes',
+      engine.peek_cancels == 1)
 check('refresh: it supersedes a timer peek in flight (that one is '
       'discarded, this one merged)', len(engine.peeks) == 2
       and '00101' in ids_now and '00100' not in ids_now
@@ -575,7 +582,7 @@ check('refresh: a failure with posts on screen is a toast, the list stays',
 # Cook afresh: the gap, a running experiment.
 page, engine, view = fresh_page()
 engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}, {
-    'overlap': 0})]
+    'gap': True})]
 engine.queue = [([status(200)], False, None, {'00200': 0.5},
                  {'user200': 1})]
 calls = len(engine.calls)
@@ -619,6 +626,145 @@ pump_until(lambda: engine.peeks and not page.refresh_ctl.pending)
 check('refresh: and runs when it lands', len(engine.peeks) == 1
       and '00400' in [page.model.get_item(i).status_id
                       for i in range(page.model.get_n_items())])
+
+# --- the fix round: states that must never stay set ---------------------
+
+
+def ids_of(page):
+    return [page.model.get_item(i).status_id
+            for i in range(page.model.get_n_items())]
+
+
+# An older page starts while a refresh is out: the refresh is not lost, it
+# runs when that page lands.
+page, engine, view = fresh_page()
+source = page.source
+source._has_more = True
+page.model.exhausted = False
+engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}),
+                     ([status(101)], {'00101': 0.5}, {'user101': 1})]
+engine.queue = [([status(50)], False, '00050', {'00050': 0.1},
+                 {'user50': 1})]
+page.pull_refresh()
+page.load_older()
+pump_until(lambda: not page.refresh_ctl.pending
+           and page.refresh_ctl.queued is None and '00101' in ids_of(page)
+           and '00050' in ids_of(page))
+pump(10)
+check('E1: an older page that starts while a refresh is out does not leave '
+      'it pending', not page.refresh_ctl.pending
+      and not page.refresh_spinner.get_spinning())
+check('E1: the refresh runs once that page has landed',
+      len(engine.peeks) == 2 and '00101' in ids_of(page)
+      and '00050' in ids_of(page))
+engine.peek_queue = [([status(102)], {'00102': 0.5}, {'user102': 1})]
+page.refresh()
+pump_until(lambda: '00102' in ids_of(page))
+check('E1: and later refreshes still work', '00102' in ids_of(page))
+
+# A refresh asked for while the cache restore is out runs when it ends.
+page, engine, view = fresh_page()
+page.cache._restore_generation = page.cache._generation
+engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1})]
+page.refresh()
+check('I1: a refresh asked for during a restore waits',
+      page.refresh_ctl.queued is True and not engine.peeks)
+page.cache._on_restored(None, None)
+pump_until(lambda: '00100' in ids_of(page))
+check('I1: the end of the restore runs it', '00100' in ids_of(page)
+      and not page.refresh_ctl.pending)
+
+# An empty page one, or one the recipe cut, is not a gap: the list stays.
+page, engine, view = fresh_page()
+engine.peek_queue = [([], {}, dict(page.source._author_counts))]
+calls = len(engine.calls)
+page.refresh()
+pump_until(lambda: not page.refresh_ctl.pending)
+check('I4: an empty page one rebuilds nothing (no gap)',
+      len(engine.calls) == calls and page.model.get_n_items() == 6
+      and page.stack.get_visible_child_name() == 'list')
+
+# A timer tick leaves a held refresh alone.
+page, engine, view = fresh_page(20)
+source = page.source
+adjustment = page._scrolled.get_vadjustment()
+adjustment.set_value(200.0)
+pump()
+engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}),
+                     ([status(101)], {'00101': 0.5}, {'user101': 1})]
+page.refresh()
+pump_until(lambda: not page.refresh_ctl.pending)
+page._on_auto_refresh()
+pump(10)
+check('E2: a timer tick does not replace a held refresh',
+      len(engine.peeks) == 1 and source.peeked is not None
+      and source.peeked.manual and source.peeked.order == ['00100'])
+
+# The pill honours what the merge says: the list changed under the held
+# peek, so the refresh is asked again.
+page, engine, view = fresh_page(20)
+source = page.source
+adjustment = page._scrolled.get_vadjustment()
+adjustment.set_value(200.0)
+pump()
+engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}, {
+    'rescored': ({'00100': 0.5}, None, [])}),
+    ([status(101)], {'00101': 0.5}, {'user101': 1})]
+page.refresh()
+pump_until(lambda: not page.refresh_ctl.pending)
+page._on_new_pill_clicked(None)
+pump_until(lambda: '00101' in ids_of(page))
+check('N2: a pill click on a merge that must be asked again asks again',
+      len(engine.peeks) == 2 and '00101' in ids_of(page)
+      and not page.new_posts_revealer.get_reveal_child()
+      and not page.refresh_ctl.pending)
+
+# A merge that is refused changes nothing on screen.
+page, engine, view = fresh_page()
+source = page.source
+rows = [page.model.get_item(i) for i in range(6)]
+changed = []
+for row in rows:
+    row.connect('changed', lambda r: changed.append(r.status_id))
+likes = [row.status.get('favourites_count') for row in rows]
+fire_before, scores_before = set(source.fire_ids), source.scores.entries()
+# The new post has no score in the rescoring, which the check refuses.
+engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}, {
+    'rescored': ({'00001': 0.9, '00002': 0.8, '00003': 0.7, '00004': 0.6,
+                  '00005': 0.2, '00006': 0.1}, None, ['00001']),
+    'fresh_counts': {'00004': {'favourites_count': 9}}})]
+page.refresh()
+pump_until(lambda: not page.refresh_ctl.pending)
+check('N7: a refused merge changes nothing: counts, badges, cache, rows',
+      ids_of(page) == ['00001', '00002', '00003', '00004', '00005',
+                       '00006']
+      and [row.status.get('favourites_count') for row in rows] == likes
+      and source.fire_ids == fire_before and changed == []
+      and source.scores.entries() == scores_before
+      and '00100' not in source.scores)
+
+# The Popular badge flips through the real rescoring: the fire ids are what
+# kitchen.rescore says of the posts on screen and the new one.
+page, engine, view = fresh_page(12)
+source = page.source
+rows = [page.model.get_item(i) for i in range(12)]
+for number, row in enumerate(rows):
+    # The post at the bottom turned out the most liked; the rest are flat.
+    row.status['favourites_count'] = 500 if number == 11 else 1
+newcomer = dict(status(100), favourites_count=1)
+raws = [row.raw for row in rows]
+real = kitchenmod.rescore([*raws, newcomer], page.recipe)
+check('badge: the rescoring itself names the most engaging post',
+      real[2] and '00012' in real[2])
+flips = []
+rows[11].connect('changed', lambda r: flips.append(r.status_id))
+engine.peek_queue = [([newcomer], {'00100': 0.1}, {'user100': 1}, {
+    'rescored': real})]
+page.refresh()
+pump_until(lambda: not page.refresh_ctl.pending)
+check('badge: the page took the fire ids of that rescoring, and the row '
+      'that flipped was told', source.fire_ids == set(real[2])
+      and flips == ['00012'])
 
 print()
 print('%d failure(s)' % len(failures) if failures else 'all passed')

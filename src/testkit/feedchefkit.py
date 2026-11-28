@@ -188,16 +188,18 @@ class Batch:
     """What one cook answers: the posts, and what the kitchen and the audit
     said about them. *logger* and *meta* replace the ones made from the
     rest. For a refresh (a peek with a head) *rescored* (scores, relevance,
-    fire ids), *fresh_counts* and *overlap* (default 1: the page reaches
-    back to a post on screen) say what the engine's rescoring found; the
+    fire ids), *fresh_counts*, *overlap* (default 1) and *gap* (default False: page
+    one reaches back to the list on screen) say what the engine's rescoring found; the
     default ranks every new post above the head."""
 
     def __init__(self, items=(), has_more=False, cursor=None, steps=(),
                  fire=(), by_reason=None, fetched=40, *, logger=None,
-                 meta=None, rescored=None, fresh_counts=None, overlap=1):
+                 meta=None, rescored=None, fresh_counts=None, overlap=1,
+                 gap=False):
         self.rescored = rescored
         self.fresh_counts = dict(fresh_counts or {})
         self.overlap = overlap
+        self.gap = gap
         self.items = list(items)
         self.has_more = has_more
         self.cursor = cursor
@@ -268,7 +270,7 @@ class FakeEngine:
             entry = SimpleNamespace(
                 items=entry[0], has_more=entry[1], cursor=entry[2],
                 meta={}, logger=None, rescored=None, fresh_counts={},
-                overlap=1)
+                overlap=1, gap=False)
         if fail:
             on_done = _kwargs['on_error']
             entry = RuntimeError('boom')
@@ -300,6 +302,7 @@ def _peek_fields(entry, head, kwargs):
     scores = {str(post['id']): 1000.0 - number
               for number, post in enumerate(entry.items)}
     fields = {'score_map': scores, 'overlap': getattr(entry, 'overlap', 1),
+              'gap': getattr(entry, 'gap', False),
               'author_counts': dict(kwargs.get('author_counts') or {}),
               'instance_counts': dict(kwargs.get('instance_counts') or {})}
     if head is not None:

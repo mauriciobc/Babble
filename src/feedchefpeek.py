@@ -72,6 +72,7 @@ class PeekResult:
     rescored: Any = None
     fresh_counts: dict = field(default_factory=dict)
     overlap: int = 0
+    gap: bool = False
     manual: bool = False
     fallback: Any = None
 
@@ -100,6 +101,8 @@ class SourcePeek:
         # when a manual peek (a refresh in place) ends with nothing held;
         # set by the page with a weak method.
         self.refresh_listener = None
+        # Whether the peek in flight is a refresh the reader asked for.
+        self._peek_manual = False
 
     def cache_page(self, result):
         """Remember the final score of every post a page shows."""
@@ -187,7 +190,14 @@ class SourcePeek:
         if not self.can_peek(manual):
             return False
         self.ensure_preload()
+        if self._peek_token is not None:
+            # A peek is still out (the timer's, which this one supersedes):
+            # its worker is told to stop, not left busy with it.
+            stop = getattr(self.engine, 'cancel_peek', None)
+            if stop is not None:
+                stop()
         token = self._peek_token = object()
+        self._peek_manual = manual
         self._peek_serial += 1
         extra = {} if head is None else {
             'head': list(head), 'fetch_counts': bool(manual)}
@@ -202,6 +212,16 @@ class SourcePeek:
             peek=True, exclude=frozenset(shown_ids), **extra)
         return True
 
+    def _peek_superseded(self):
+        """A cook or an older page took the engine: a peek in flight is
+        gone (the engine drops it), and a refresh the reader asked for is
+        told so, since nobody else will."""
+        manual, self._peek_manual = self._peek_manual, False
+        out = self._peek_token is not None
+        self._peek_token = None
+        if out and manual:
+            self._refresh_event('dropped', 'superseded')
+
     def _refresh_event(self, kind, value):
         if self.refresh_listener is not None:
             self.refresh_listener(kind, value)
@@ -209,6 +229,7 @@ class SourcePeek:
     def _on_peek_error(self, token, manual, error):
         if token is self._peek_token:
             self._peek_token = None
+            self._peek_manual = False
             _log.debug('feedchef: a peek failed: %s', error)
             if manual:
                 self._refresh_event('error', error)
@@ -218,6 +239,7 @@ class SourcePeek:
             self._discard(result.logger)
             return
         self._peek_token = None
+        self._peek_manual = False
         rerank = manual and result.rescored is not None
         if rev != self._rev or not (result.items or rerank):
             # The session moved on, or there is nothing new: what was
@@ -240,7 +262,8 @@ class SourcePeek:
             order=[str(s.get('id') or '') for s in result.items],
             rescored=getattr(result, 'rescored', None),
             fresh_counts=dict(getattr(result, 'fresh_counts', None) or {}),
-            overlap=int(getattr(result, 'overlap', 0) or 0), manual=manual,
+            overlap=int(getattr(result, 'overlap', 0) or 0),
+            gap=bool(getattr(result, 'gap', False)), manual=manual,
             fallback=_fallback_of(meta))
         if manual:
             self._refresh_event('held', self.peeked)
@@ -398,7 +421,9 @@ class PeekController(PageController):
         page = self.owner
         client = getattr(page, 'client', None)
         enabled = appsettings.settings().get_boolean('feed-chef-enabled')
+        held = page.source.peeked
         if page.scope_closed or not enabled or page.is_loading() \
+                or (held is not None and held.manual) \
                 or paused_by(page) \
                 or (client is not None and client.rate_limited()):
             return
@@ -490,8 +515,10 @@ class PeekController(PageController):
         ``RERANK_WINDOW_SIZE`` posts again by the scores of one rescoring
         pass (the posts on screen and the new ones together, on counts
         fetched afresh when the server gave them), announcing only the
-        spans that changed. A merge that breaks a promise of the list, or
-        whose window has a post with no score, is refused. 'merged',
+        spans that changed. The merge is worked out and checked first, on
+        a trial cache: one that breaks a promise of the list, or whose
+        window has a post with no score, is refused and nothing on screen
+        changes (not the counts, the cache or the badges either). 'merged',
         'refused', or 'retry' when a post on screen was not part of the
         rescoring (the list changed under the peek): ask again."""
         page = self.owner
@@ -506,35 +533,31 @@ class PeekController(PageController):
         current = [item.raw for item in rows]
         head = rows[:smartmerge.RERANK_WINDOW_SIZE]
         rescored = held.rescored
-        if rescored is not None:
-            scores, relevance, fire = rescored
-            if any(str(item.raw.get('id')) not in scores for item in head):
-                _log.warning('feedchef: merge refused (a post on screen '
-                             'was not rescored)')
-                source.refuse_peek()
-                return 'retry'
-            self._apply_rescored(page, held, head, fresh, scores,
-                                 relevance, fire)
-        else:
-            for status in fresh:
-                sid = str(status.get('id') or '')
-                if sid in held.scores:
-                    cache.put(sid, held.scores[sid],
-                              held.relevance.get(sid))
-        proposed = smartmerge.merge_head(recipe, current, fresh, cache)
+        trial = self._trial_cache(held, head, fresh, cache)
+        if trial is None:
+            _log.warning('feedchef: merge refused (a post on screen '
+                         'was not rescored)')
+            source.refuse_peek()
+            return 'retry'
+        proposed = smartmerge.merge_head(recipe, current, fresh, trial)
         before = [str(s.get('id')) for s in current]
         after = [str(s.get('id')) for s in proposed]
         inserted = [str(s.get('id')) for s in fresh]
         statuses = {str(s.get('id')): s for s in [*current, *fresh]}
         broken = smartmerge.merge_violations(
             recipe, before=before, inserted=inserted, after=after,
-            peek_order=held.order, statuses=statuses, cache=cache)
+            peek_order=held.order, statuses=statuses, cache=trial)
         rerank_only = not fresh and held.manual and rescored is not None
         if not (fresh or rerank_only) or broken or not model.plain(fresh):
             _log.warning('feedchef: merge refused (%s)',
                          ', '.join(broken) or 'nothing new, or grouped')
             source.refuse_peek()
             return 'refused'
+        # Sound: now the page takes what the rescoring said.
+        for sid, score, relevance in trial.entries():
+            cache.put(sid, score, relevance)
+        if rescored is not None:
+            self._apply_rescored(page, held, head, rescored[2])
         rank = {sid: i for i, sid in enumerate(after)}
         model.merge_head(
             fresh, lambda items: sorted(
@@ -549,7 +572,7 @@ class PeekController(PageController):
         else:
             source.commit_merge(held, smartmerge.merge_record(
                 recipe, inserted=inserted, after=after, statuses=statuses,
-                cache=cache))
+                cache=trial))
         if held.manual:
             page.cache.refreshed()
         # The merged list is what the reader has now: remember it.
@@ -558,24 +581,45 @@ class PeekController(PageController):
         return 'merged'
 
     @staticmethod
-    def _apply_rescored(page, held, head, fresh, scores, relevance, fire):
-        """What one rescoring pass says, taken into the page before the
-        merge: the counts on screen (in place, no row rebuilt), the cache
-        of scores (the order the merge and its check read), and the
-        Popular badges of the posts it ranked."""
+    def _trial_cache(held, head, fresh, cache):
+        """The scores the merge will be ordered and checked by, on a cache
+        of their own (the page's is touched only once the merge is sound):
+        the rescored value of each post on screen and each new post, or the
+        cache's and the peek's own when there was no rescoring. None when a
+        post on screen was not part of the rescoring."""
+        wanted = [str(item.raw.get('id')) for item in head]
+        wanted += [str(status.get('id') or '') for status in fresh]
+        trial = smartmerge.ScoreCache(size=len(wanted) + 1)
+        if held.rescored is None:
+            for sid in wanted[:len(head)]:
+                score = cache.get(sid)
+                if score is not None:
+                    trial.put(sid, score, cache.relevance(sid))
+            for sid in wanted[len(head):]:
+                if sid in held.scores:
+                    trial.put(sid, held.scores[sid],
+                              held.relevance.get(sid))
+            return trial
+        scores, relevance, _fire = held.rescored
+        if any(sid not in scores for sid in wanted[:len(head)]):
+            return None
+        for sid in wanted:
+            if sid in scores:
+                trial.put(sid, scores[sid], (relevance or {}).get(sid))
+        return trial
+
+    @staticmethod
+    def _apply_rescored(page, held, head, fire):
+        """What one rescoring pass says besides the scores, taken into the
+        page once the merge is sound: the counts on screen (in place, no
+        row rebuilt) and the Popular badges of the head."""
         source = page.source
         for item in head:
             counts = held.fresh_counts.get(item.status_id)
             update = getattr(item, 'update_counts', None)
             if counts and update is not None:
                 update(counts)
-        wanted = [str(item.raw.get('id')) for item in head]
-        wanted += [str(status.get('id') or '') for status in fresh]
-        for sid in wanted:
-            if sid in scores:
-                source.scores.put(
-                    sid, scores[sid], (relevance or {}).get(sid))
-        head_ids = set(wanted[:len(head)])
+        head_ids = {str(item.raw.get('id')) for item in head}
         before = source.fire_ids & head_ids
         source.fire_ids = (source.fire_ids - head_ids) | set(fire)
         for item in head:

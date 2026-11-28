@@ -129,6 +129,7 @@ class CacheController(PageController):
         self._restore_generation = None
         if page.scope_closed or page._load_started:
             self._save_missed()
+            page.refresh_ctl.load_ended()
             return
         if error is not None:
             _log.debug('feedchef: cache read failed: %s', error)
@@ -146,6 +147,7 @@ class CacheController(PageController):
                 postcache.forget(*self._key(page)[:2])
             page.ensure_loaded()
             return
+        page.refresh_ctl.load_ended()
         age = time.time() - self._saved_at
         if age > PEEK_INTERVAL_S:
             # The list is older than a peek interval: look for new posts

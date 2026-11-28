@@ -103,6 +103,9 @@ class FeedEngine:
         self._current = None
         self._preload_future = None
         self._cancel = threading.Event()
+        # The cancel of the peek last started (a peek is not ``_cancel``'s
+        # business: it never supersedes a cook, a cook supersedes it).
+        self._peek_cancel = None
         # The background fetch of the recipe's time window: the one
         # fetcher running now. A new one replaces it, and every
         # ``cancel()`` stops it.
@@ -154,6 +157,14 @@ class FeedEngine:
         window = self._window
         if window is not None:
             window.cancel.set()
+
+    def cancel_peek(self) -> None:
+        """Stop the peek last started, if it still runs: a refresh the
+        reader asked for supersedes a timer's peek, and the worker must not
+        stay busy with one nobody will read."""
+        event = self._peek_cancel
+        if event is not None:
+            event.set()
 
     def cancel_window(self) -> None:
         """Stop the background fetch of the time window, if one runs."""
@@ -213,6 +224,8 @@ class FeedEngine:
         recipe = copy.deepcopy(recipe)
         self._cancel = threading.Event()
         cancel = self._cancel
+        if peek:
+            self._peek_cancel = cancel
         generation = uuid.uuid4().hex
         args = CookArgs(
             max_id=max_id, count=count, author_counts=author_counts,
@@ -350,7 +363,7 @@ class FeedEngine:
             scope_items=list(pantry.scope_items),
             hashtag_posts=list(pantry.hashtag_posts),
             more_like_this=list(pantry.more_like_this),
-            overlap=pantry.overlap,
+            overlap=pantry.overlap, gap=pantry.gap,
         )
 
     def start_window(self, recipe: FeedRecipe, *, cursor: str | None,
