@@ -39,7 +39,7 @@ sys.path.insert(0, srcdir)
 from src import (feedback, feedchefbuilder, feedchefbuilderlive,  # noqa: E402
                  feedcheflist, feedchefpages, feedchefpreview,
                  navigation)
-from src.feedchef import icons  # noqa: E402
+from src.feedchef import cluster, icons  # noqa: E402
 from src.feedchef import storage as storagemod  # noqa: E402
 from src.feedchef.engine import FeedResult  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
@@ -437,8 +437,8 @@ check('builder: the server switch is written, and a grouping is added with '
       and mods['similarity_cluster'].cluster_strategy == 'centroid')
 check('builder: an imported "centroid_then_score" is shown as the third '
       'choice',
-      feedchefbuilder.STRATEGIES.index(
-          feedchefbuilder.strategy_of('centroid_then_score')) == 2)
+      cluster.STRATEGIES.index(
+          cluster.strategy_of('centroid_then_score')) == 2)
 # Without the packages grouping needs, the row says so and cannot be set.
 from src.feedchef import deps  # noqa: E402
 real = (deps._modules.get('kmedoids', 'unset'),

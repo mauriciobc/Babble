@@ -49,22 +49,21 @@ class FocusController(PageController):
         if not tags and not keywords:
             feedback.show_toast(page, _('Nothing to focus on in this post'))
             return
-        kitchen = page.recipe.kitchen
+        self._set(tags, keywords)
+        feedback.show_toast(page, _('Focus set from this post'))
+
+    def _set(self, tags, keywords):
+        """Store the focus (none when both are empty) and cook again."""
+        kitchen = self.owner.recipe.kitchen
         kitchen.active_focus_hashtags = tags or None
         kitchen.active_focus_keywords = keywords or None
         kitchen.active_focus_weights = None
         kitchen.active_focus_strength = 1.0
         self._save()
-        feedback.show_toast(page, _('Focus set from this post'))
 
     @guarded
     def clear(self, *_args):
-        kitchen = self.owner.recipe.kitchen
-        kitchen.active_focus_hashtags = None
-        kitchen.active_focus_keywords = None
-        kitchen.active_focus_weights = None
-        kitchen.active_focus_strength = 1.0
-        self._save()
+        self._set(None, None)
 
     @guarded
     def _save(self):

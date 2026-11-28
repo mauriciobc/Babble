@@ -125,16 +125,15 @@ class Modes(PageController):
         controls."""
         self.syncing = True
         try:
-            heat = recipeedit.current(target, 'heat')
-            editor = self.editor('heat')
-            editor.row.set_enable_expansion(heat is not None)
-            if heat is not None:
-                editor.spin.set_value(heat)
-            minutes = recipeedit.current(target, 'freshness')
-            editor = self.editor('freshness')
-            editor.row.set_enable_expansion(minutes is not None)
-            if minutes is not None:
-                editor.spin.set_value(max(1, min(48, round(minutes / 60))))
+            for kind in ('heat', 'freshness'):
+                value = recipeedit.current(target, kind)
+                editor = self.editor(kind)
+                editor.row.set_enable_expansion(value is not None)
+                if value is not None:
+                    # Freshness is in minutes, its row in hours.
+                    editor.spin.set_value(
+                        value if kind == 'heat'
+                        else max(1, min(48, round(value / 60))))
             if not templates.focused(target):
                 self.owner.order.set_selected(
                     1 if target.kitchen.base_sort == 'chronological' else 0)

@@ -143,23 +143,20 @@ class Extra:
 
     def __init__(self, widget, read, write):
         self.widget = widget
+        # The property that holds its value (the builder watches it too).
+        self.prop = 'active' if isinstance(widget, Adw.SwitchRow) \
+            else 'selected'
         self._read = read
         self._write = write
         self.initial = self.value()
 
     def value(self):
-        if isinstance(self.widget, Adw.SwitchRow):
-            return self.widget.get_active()
-        return self.widget.get_selected()
+        return self.widget.get_property(self.prop)
 
     def load(self, mod):
         if mod is None:
             return
-        value = self._read(mod)
-        if isinstance(self.widget, Adw.SwitchRow):
-            self.widget.set_active(value)
-        else:
-            self.widget.set_selected(value)
+        self.widget.set_property(self.prop, self._read(mod))
         self.initial = self.value()
 
     def changed(self):
@@ -277,12 +274,6 @@ class ModifierEditor:
 
 
 def modifier_editors():
-    def fresh_write(mod, value):
-        mod.decay_minutes = int(round(value)) * 60
-
-    def heat_write(mod, value):
-        mod.percentile_threshold = heatmod.whole(value)
-
     def diversity_write(mod, value):
         mod.max_per_cluster = int(round(value))
         if not mod.diversity_dimensions:
@@ -297,20 +288,8 @@ def modifier_editors():
         mod.diversity_dimensions = dimensions + ['instance'] if on \
             else dimensions
 
-    def group_write(mod, value):
-        mod.max_per_cluster = int(round(value))
-
     def strategy_read(mod):
         return STRATEGIES.index(strategy_of(mod.cluster_strategy))
-
-    def strategy_write(mod, index):
-        mod.cluster_strategy = STRATEGIES[index]
-
-    def trending_write(mod, value):
-        mod.growth_threshold = round(value / 100.0, 2)
-
-    def sentiment_write(mod, value):
-        mod.sentiment_boost = round(value / 100.0, 2)
 
     def clamp(value, low, high):
         return max(low, min(high, value))
@@ -345,13 +324,15 @@ def modifier_editors():
             spin_row(_('Fade-Out Time'),
                   _('In hours; older posts score zero'), 6, 1, 48, 1),
             lambda m: clamp(round((m.decay_minutes or 360) / 60), 1, 48),
-            fresh_write, hours),
+            lambda m, v: setattr(m, 'decay_minutes', int(round(v)) * 60),
+            hours),
         ModifierEditor(
             'heat', _('Hide the Least Engaging'),
             _('Hides the least engaging posts'),
             HeatStepsRow(),
             lambda m: heatmod.clean(m.percentile_threshold),
-            heat_write, heat_label),
+            lambda m, v: setattr(m, 'percentile_threshold', heatmod.whole(v)),
+            heat_label),
         ModifierEditor(
             'diversity', _('Limit Posts per Person'),
             _('Keeps one voice from filling the feed'),
@@ -370,7 +351,8 @@ def modifier_editors():
                   30, 10, 100, 10),
             lambda m: clamp(round((m.growth_threshold or 0.3) * 100),
                             10, 100),
-            trending_write, percent),
+            lambda m, v: setattr(m, 'growth_threshold', round(v / 100.0, 2)),
+            percent),
         ModifierEditor(
             'sentiment_boost', _('Favor Positive Posts'),
             _('English and Portuguese posts that read as positive rank '
@@ -378,7 +360,8 @@ def modifier_editors():
             spin_row(_('Strength'), _('In percent'), 50, 10, 100, 10),
             lambda m: clamp(round(float(m.sentiment_boost or 0.5) * 100),
                             10, 100),
-            sentiment_write, percent),
+            lambda m, v: setattr(m, 'sentiment_boost', round(v / 100.0, 2)),
+            percent),
         ModifierEditor(
             'similarity_cluster', _('Group Similar Posts'),
             # Translators: %(groups)d is the most groups a page is split into
@@ -389,6 +372,9 @@ def modifier_editors():
             spin_row(_('Posts per Group'), _('How many posts of each group '
                                           'stay'), 3, 1, 10, 1),
             lambda m: clamp(m.max_per_cluster or 1, 1, 10),
-            group_write, per_group,
-            [Extra(strategy, strategy_read, strategy_write)]),
+            lambda m, v: setattr(m, 'max_per_cluster', int(round(v))),
+            per_group,
+            [Extra(strategy, strategy_read,
+                   lambda m, i: setattr(m, 'cluster_strategy',
+                                        STRATEGIES[i]))]),
     ]

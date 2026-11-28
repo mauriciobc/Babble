@@ -335,6 +335,17 @@ dialog.force_close()
 check('summary: closing the builder closes the worker',
       pump_until(lambda: live.closed))
 
+# An int list id (imported or hand-edited) stays itself until a list is chosen.
+listed = default_recipe()
+listed.pantry.scope = 'list'
+listed.pantry.list_id = 5
+del LISTS[:]
+dialog = open_builder(listed, is_new=False)
+check('lists: collecting before the lists arrive keeps the recipe\'s own '
+      'list id', LISTS and dialog.current_recipe().pantry.list_id == 5)
+dialog.force_close()
+pump()
+
 # --- the share dialog
 
 if deps.unavailable_reason('segno'):

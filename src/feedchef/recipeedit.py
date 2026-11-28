@@ -47,14 +47,15 @@ class Applied(NamedTuple):
     undo: tuple[Edit, ...]
 
 
-_MODIFIER_FIELDS = {'heat': 'heat', 'freshness': 'freshness'}
+# The fields that are a modifier of the same name.
+_MODIFIER_FIELDS = frozenset(('heat', 'freshness'))
 
 
 def valid_field(field: Any) -> bool:
     """Whether *field* names a field of a recipe edit."""
     return isinstance(field, str) and (
-        field in ('heat', 'freshness', 'base_sort', 'scope',
-                  'hashtags_include')
+        field in _MODIFIER_FIELDS or field in ('base_sort', 'scope',
+                                               'hashtags_include')
         or (field.startswith('hard.') and field[5:] in HARD))
 
 
@@ -87,7 +88,7 @@ def _mod_dict(mod: Modifier) -> dict[str, Any]:
 def current(recipe: FeedRecipe, field: str) -> Any:
     """The value of *field* now (None for a modifier the recipe lacks)."""
     if field in _MODIFIER_FIELDS:
-        index = _find(recipe, _MODIFIER_FIELDS[field])
+        index = _find(recipe, field)
         if index < 0:
             return None
         mod = recipe.kitchen.modifiers[index]
@@ -106,9 +107,8 @@ def current(recipe: FeedRecipe, field: str) -> Any:
 
 
 def _put_modifier(recipe: FeedRecipe, field: str, value: Any) -> None:
-    kind = _MODIFIER_FIELDS[field]
     mods = recipe.kitchen.modifiers
-    index = _find(recipe, kind)
+    index = _find(recipe, field)
     if isinstance(value, dict):
         # An undo: the modifier as it was, where it was.
         if index >= 0:
@@ -121,7 +121,7 @@ def _put_modifier(recipe: FeedRecipe, field: str, value: Any) -> None:
             del mods[index]
         return
     if index < 0:
-        mods.append(Modifier(type=kind))
+        mods.append(Modifier(type=field))
         index = len(mods) - 1
     if field == 'heat':
         mods[index].percentile_threshold = heatmod.whole(heatmod.clean(value))
@@ -151,7 +151,7 @@ def put(recipe: FeedRecipe, field: str, value: Any) -> None:
 
 def _before(recipe: FeedRecipe, field: str) -> Any:
     if field in _MODIFIER_FIELDS:
-        index = _find(recipe, _MODIFIER_FIELDS[field])
+        index = _find(recipe, field)
         return {'index': index, 'mod': None if index < 0 else _mod_dict(
             recipe.kitchen.modifiers[index])}
     return current(recipe, field)

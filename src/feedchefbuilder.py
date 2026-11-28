@@ -2,7 +2,6 @@
 """Feed Chef recipe builder: an Adw.Dialog that edits a copy of a recipe."""
 
 import copy
-import logging
 
 import gi
 
@@ -15,7 +14,6 @@ from . import accounts, pages  # noqa: E402
 from .api import lists as api_lists  # noqa: E402
 from .feedback import ToastDialog  # noqa: E402
 from .feedchef import deps  # noqa: E402
-from .feedchef.cluster import STRATEGIES, strategy_of  # noqa: E402,F401
 from .feedchef.icons import ICONS, icon_name  # noqa: E402
 from .feedchef.storage import FeedRecipeStorage  # noqa: E402
 from .feedchefbuilderlive import LiveSummary  # noqa: E402
@@ -28,8 +26,6 @@ from .feedchefshare import FeedChefShareDialog  # noqa: E402
 from .i18n import gettext as _  # noqa: E402
 from .uihelpers import set_accessible_label  # noqa: E402
 from .weakconnect import connect_weak  # noqa: E402
-
-log = logging.getLogger('babble.feedchef')
 
 SCOPES = ('home', 'local', 'federated', 'list')
 ORDERS = ('score', 'chronological')
@@ -89,10 +85,8 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         self.account = account
         self.storage = storage_for(account)
         self.recipe = copy.deepcopy(recipe)
-        self.saved = False
         self._lists = None
         self._lists_loading = False
-        self._list_ids = []
         self._initial_list_id = (str(recipe.pantry.list_id)
                                  if recipe.pantry.list_id else None)
         # The "Discard Changes?" alert while it is on screen.
@@ -249,26 +243,26 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         # several words would be split into words by re-reading it).
         self._blocklist_text = self.blocklist.get_text()
         group.add(self.blocklist)
-        self.media = Adw.SwitchRow(title=_('Only Posts With Media'))
-        self.media.set_active(hard.must_have_media)
-        group.add(self.media)
-        self.alt = Adw.SwitchRow(
-            title=_('Require Alt Text on Media'),
-            subtitle=_('Posts without media still show'))
-        self.alt.set_active(hard.must_have_alt_text)
-        group.add(self.alt)
-        self.sensitive = Adw.SwitchRow(
-            title=_('Hide Posts Marked Sensitive'),
-            subtitle=_('Hides posts flagged as sensitive, often those with '
-                       'a content warning'))
-        self.sensitive.set_active(hard.no_sensitive_media)
-        group.add(self.sensitive)
-        self.positive = Adw.SwitchRow(
-            title=_('Only Positive Posts'),
-            subtitle=_('Hides English and Portuguese posts that read as '
-                       'negative'))
-        self.positive.set_active(hard.positive_only)
-        group.add(self.positive)
+        # The hard filters: (row, the field of the recipe it sets).
+        self._hard_rows = []
+        for attr, field, title, subtitle in (
+                ('media', 'must_have_media',
+                 _('Only Posts With Media'), None),
+                ('alt', 'must_have_alt_text',
+                 _('Require Alt Text on Media'),
+                 _('Posts without media still show')),
+                ('sensitive', 'no_sensitive_media',
+                 _('Hide Posts Marked Sensitive'),
+                 _('Hides posts flagged as sensitive, often those with '
+                   'a content warning')),
+                ('positive', 'positive_only', _('Only Positive Posts'),
+                 _('Hides English and Portuguese posts that read as '
+                   'negative'))):
+            row = Adw.SwitchRow(title=title, subtitle=subtitle)
+            row.set_active(getattr(hard, field))
+            group.add(row)
+            setattr(self, attr, row)
+            self._hard_rows.append((row, field))
         self.min_length = _spin(
             _('Minimum Length'),
             _('In characters of text, links counted in full; 0 turns '
@@ -295,7 +289,6 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         for editor in self.editors:
             if missing and editor.kind == 'similarity_cluster':
                 editor.block(missing)
-        for editor in self.editors:
             editor.load(recipe)
             group.add(editor.row)
         unsupported = _unsupported_names(recipe)
@@ -363,14 +356,13 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
 
     def _show_lists(self):
         lists = self._lists or []
-        self._list_ids = [str(item['id']) for item in lists]
+        # An empty combo row reads as broken: say why there is nothing to
+        # pick, and that Save waits for a list.
         self.list_row.set_model(Gtk.StringList.new(
-            [str(item.get('title') or '') for item in lists]))
+            [str(item.get('title') or '') for item in lists]
+            or [_('No lists')]))
         self.list_row.set_sensitive(bool(lists))
         if not lists:
-            # An empty combo row reads as broken: say why there is nothing
-            # to pick, and that Save waits for a list.
-            self.list_row.set_model(Gtk.StringList.new([_('No lists')]))
             self.list_row.set_subtitle(_('Create a list first'))
             self.list_row.set_selected(0)
             return
@@ -378,9 +370,9 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         # A combo row always shows an item once it has some, so a recipe
         # without a list (or whose list is gone) shows the first one: what
         # the reader sees is what Save stores.
-        current = self._initial_list_id
-        if current is not None and current in self._list_ids:
-            self.list_row.set_selected(self._list_ids.index(current))
+        ids = [str(item['id']) for item in lists]
+        if self._initial_list_id in ids:
+            self.list_row.set_selected(ids.index(self._initial_list_id))
 
     def _selected_list_id(self):
         """The list the recipe would use, or None. Until the account's
@@ -389,10 +381,10 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         if self._lists is None:
             return self._initial_list_id
         selected = self.list_row.get_selected()
-        if selected == Gtk.INVALID_LIST_POSITION \
-                or selected >= len(self._list_ids):
+        if selected >= len(self._lists):
+            # Nothing chosen (Gtk.INVALID_LIST_POSITION is past the end).
             return None
-        return self._list_ids[selected]
+        return str(self._lists[selected]['id'])
 
     # Unsaved changes
 
@@ -405,42 +397,36 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
             _words(self.exclude.get_text(), True),
             self.reach.get_active(), self.window.get_value(),
             _words(self.blocklist.get_text()),
-            self.media.get_active(), self.alt.get_active(),
-            self.sensitive.get_active(), self.positive.get_active(),
+            *(row.get_active() for row, _field in self._hard_rows),
             self.min_length.get_value(), self._icon,
             self.order.get_selected(),
             tuple(editor.state() for editor in self.editors))
 
     def _watch(self):
-        for row in (self.name_row, self.include, self.exclude,
-                    self.blocklist):
-            connect_weak(row, 'changed', self._on_edited)
-        for row in (self.reach, self.media, self.alt, self.sensitive,
-                    self.positive):
-            connect_weak(row, 'notify::active', self._on_edited)
-        spins = [self.min_length, self.window] + [e.spin for e in self.editors]
-        for row in spins:
-            connect_weak(row, 'notify::value', self._on_edited)
-        for row in (self.list_row, self.order):
-            connect_weak(row, 'notify::selected', self._on_edited)
-        for editor in self.editors:
-            connect_weak(editor.row, 'notify::enable-expansion',
-                         self._on_edited)
-            for extra in editor.extras:
-                connect_weak(extra.widget, 'notify::active'
-                             if isinstance(extra.widget, Adw.SwitchRow)
-                             else 'notify::selected', self._on_edited)
-        for row in spins[1:]:
-            connect_weak(row, 'notify::value', self._sync_subtitles)
-        for editor in self.editors:
-            connect_weak(editor.row, 'notify::enable-expansion',
-                         self._sync_subtitles)
+        extras = [x for editor in self.editors for x in editor.extras]
+        for widgets, signal in (
+                ((self.name_row, self.include, self.exclude, self.blocklist),
+                 'changed'),
+                ([self.reach]
+                 + [row for row, _field in self._hard_rows]
+                 + [x.widget for x in extras if x.prop == 'active'],
+                 'notify::active'),
+                ([self.list_row, self.order]
+                 + [x.widget for x in extras if x.prop == 'selected'],
+                 'notify::selected'),
+                ([self.min_length, self.window]
+                 + [e.spin for e in self.editors], 'notify::value'),
+                ([e.row for e in self.editors], 'notify::enable-expansion')):
+            for widget in widgets:
+                connect_weak(widget, signal, self._on_edited)
 
-    def _sync_subtitles(self, *_args):
+    def _sync_subtitles(self):
         for editor in self.editors:
             editor.sync_subtitle()
 
     def _on_edited(self, *_args):
+        # Before the early return: the subtitles follow a list load too.
+        self._sync_subtitles()
         if self._syncing:
             return
         self._sync_save()
@@ -508,10 +494,10 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         recipe.meta.icon = self._icon
         pantry = recipe.pantry
         pantry.scope = self._selected_scope()
-        selected = self.list_row.get_selected()
-        if pantry.scope == 'list' and selected != Gtk.INVALID_LIST_POSITION \
-                and selected < len(self._list_ids):
-            pantry.list_id = self._list_ids[selected]
+        # Only a list chosen from the loaded ones replaces the recipe's own.
+        list_id = self._lists is not None and self._selected_list_id()
+        if pantry.scope == 'list' and list_id:
+            pantry.list_id = list_id
         pantry.hashtags_include = _words(self.include.get_text(), True)
         pantry.hashtags_exclude = _words(self.exclude.get_text(), True)
         window = int(self.window.get_value())
@@ -524,10 +510,8 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         if self.blocklist.get_text() != self._blocklist_text:
             recipe.diet.keyword_blocklist = _words(self.blocklist.get_text())
         hard = recipe.diet.hard_filters
-        hard.must_have_media = self.media.get_active()
-        hard.must_have_alt_text = self.alt.get_active()
-        hard.no_sensitive_media = self.sensitive.get_active()
-        hard.positive_only = self.positive.get_active()
+        for row, field in self._hard_rows:
+            setattr(hard, field, row.get_active())
         hard.min_content_length = int(self.min_length.get_value())
         recipe.kitchen.base_sort = ORDERS[self.order.get_selected()]
         for editor in self.editors:
@@ -541,7 +525,6 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         except Exception as error:
             self.error(_('Could not save the recipe'), error)
             return
-        self.saved = True
         self.emit('saved')
         self.force_close()
 
