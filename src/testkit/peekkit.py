@@ -66,6 +66,8 @@ class PeekEngine:
         self.peek_queue = []
         self.loggers = []
         self.cancelled = 0
+        # An error the next peek answers with instead of a page.
+        self.peek_error = None
         self.pool = ThreadPoolExecutor(
             max_workers=1, thread_name_prefix='fake-engine')
         PeekEngine.made.append(self)
@@ -95,6 +97,10 @@ class PeekEngine:
                 'main': threading.current_thread(), 'head': head,
                 'fetch_counts': fetch_counts})
             entry = self.peeks[-1]
+            if self.peek_error is not None:
+                error, self.peek_error = self.peek_error, None
+                GLib.idle_add(lambda: on_error(error) and False)
+                return 'peek'
             items, scores, counts, *more = self.peek_queue.pop(0)
             # What the real engine adds for a peek with a head (``rescored``,
             # ``fresh_counts``) and the scope's overlap with the screen: a

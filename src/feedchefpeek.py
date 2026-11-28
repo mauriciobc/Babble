@@ -148,6 +148,20 @@ class SourcePeek:
         arm, not necessarily the reader's), and never a variant tag."""
         return getattr(self, '_session_recipe', None) or self.recipe
 
+    @property
+    def has_session(self):
+        """Whether a cook of this session shows (a refresh can merge into
+        it, a peek has something to look at)."""
+        return bool(self._cook_id)
+
+    def can_peek(self, manual=False):
+        """Whether a peek would start now: a cook of this session shows
+        (there is something to peek at) and nothing supersedable is out
+        (see ``peek``)."""
+        if not self.has_session:
+            return False
+        return self._active is None if manual else not self.busy
+
     def peek(self, shown_ids, *, head=None, manual=False):
         """Cook page one again on the engine worker, leaving out
         *shown_ids*, and rescore *head* (the raw posts on screen that a
@@ -158,9 +172,7 @@ class SourcePeek:
         fresh counts of *head*, supersedes a timer peek in flight, and,
         since a peek never cancels the time window, does not wait for it.
         It is refused only while a cook or an older page is out."""
-        if not self._cook_id:
-            return False
-        if (self._active is not None) if manual else self.busy:
+        if not self.can_peek(manual):
             return False
         self.ensure_preload()
         token = self._peek_token = object()

@@ -84,15 +84,30 @@ page.load_older()
 pump_until(lambda: page.model.get_n_items() == 6)
 check('heat: an older page that steps down again does not say so again',
       len(TOASTS) == count)
-page.refresh()
-check('heat: a refresh is a new cook session, which says it again',
+page.cook()
+check('heat: a cook is a new cook session, which says it again',
       pump_until(lambda: len(TOASTS) == count + 1)
       and TOASTS[-1].text == 'Too few posts for Fire. Showing every post.')
 steady = len(TOASTS)
-page.refresh()
+page.cook()
 pump_until(lambda: ids(page) == ['00009', '00008'])
 check('heat: a page that kept its step says nothing',
       len(TOASTS) == steady)
+# A refresh merges a peek whose page stepped down: said once per cook
+# session, like a page of the cook.
+QUEUE[:] = [Batch([status(10)], False, None, steps=[
+    {'requested': 90, 'used': 0, 'before': 3, 'after': 3}]),
+    Batch([status(11)], False, None, steps=[
+        {'requested': 90, 'used': 0, 'before': 3, 'after': 3}])]
+page.refresh()
+pump_until(lambda: '00010' in ids(page))
+check('heat: a refresh whose page stepped down says so, once',
+      len(TOASTS) == steady + 1 and TOASTS[-1].text
+      == 'Too few posts for Fire. Showing every post.')
+page.refresh()
+pump_until(lambda: '00011' in ids(page))
+check('heat: and not a second time in the same cook session',
+      len(TOASTS) == steady + 1)
 custom = default_recipe('Custom')
 custom.kitchen.modifiers = [Modifier(type='heat', percentile_threshold=62)]
 TOASTS.clear()
@@ -430,7 +445,7 @@ page.pull_refresh()
 check('pull: a refresh starts the overlay spinner',
       page.refresh_revealer.get_reveal_child()
       and page.refresh_spinner.get_spinning())
-check('pull: the spinner stops when the cook lands',
+check('pull: the spinner stops when the merge lands',
       pump_until(lambda: (not page.refresh_revealer.get_reveal_child()
                           and not page.refresh_spinner.get_spinning())
                  and page.model.get_n_items() >= 1))

@@ -402,6 +402,224 @@ check('rescore merge: without a rescoring the cache of the cook is used',
       and page.peek.insert_peeked() == 'merged'
       and page.model.get_item(0).status_id == '00102')
 
+# --- a refresh in place: the list stays, the merge is ranked --------------
+
+toasts = []
+feedback.show_toast = lambda _w, text, **_k: toasts.append(text)
+
+
+def fresh_page(first_posts=6):
+    page, engine, view = make_page(first_posts)
+    page.source._cursor = '00001'
+    return page, engine, view
+
+
+def watch(page):
+    """What a refresh must never do: remove a row, show another page of
+    the stack."""
+    seen = {'removed': 0, 'stack': []}
+    page.model.connect('items-changed', lambda _m, _p, removed, _a: seen
+                       .__setitem__('removed', seen['removed'] + removed))
+    page.stack.connect('notify::visible-child-name', lambda stack, _p: seen[
+        'stack'].append(stack.get_visible_child_name()))
+    return seen
+
+
+page, engine, view = fresh_page()
+source = page.source
+seen = watch(page)
+rows = [page.model.get_item(i) for i in range(6)]
+cook_id, cursor, counts = (source._cook_id, source.cursor,
+                           dict(source._author_counts))
+new_counts = dict(counts, user100=1)
+engine.peek_queue = [([status(100)], {'00100': 0.5}, new_counts, {
+    'rescored': ({'00001': 0.9, '00002': 0.8, '00003': 0.7, '00004': 0.6,
+                  '00005': 0.2, '00006': 0.1, '00100': 0.5}, None,
+                 ['00001']),
+    'fresh_counts': {'00004': {'favourites_count': 9}}})]
+page.pull_refresh()
+check('refresh: the pull spinner stays while the merge is out',
+      page.refresh_revealer.get_reveal_child()
+      and page.refresh_spinner.get_spinning() and page._refresh_pending
+      and not page.model.loading)
+pump_until(lambda: not page._refresh_pending)
+check('refresh: the merge ranked the new post with the ones on screen',
+      [page.model.get_item(i).status_id for i in range(7)]
+      == ['00001', '00002', '00003', '00004', '00100', '00005', '00006'])
+check('refresh: the spinner stops when the merge lands',
+      not page.refresh_revealer.get_reveal_child()
+      and not page.refresh_spinner.get_spinning())
+check('refresh: never a clear, never the loading page',
+      seen['removed'] == 0 and 'loading' not in seen['stack']
+      and page.stack.get_visible_child_name() == 'list')
+final = {page.model.get_item(i).status_id: page.model.get_item(i)
+         for i in range(7)}
+check('refresh: every row that was there is the same StatusItem',
+      all(final[r.status_id] is r for r in rows))
+check('refresh: the cursor and the cook are the session\'s, the counts '
+      'continue it', source.cursor == cursor and source._cook_id == cook_id
+      and source._author_counts == new_counts)
+check('refresh: the head was asked with fresh counts, the peek is manual',
+      engine.peeks[-1]['fetch_counts'] is True
+      and len(engine.peeks[-1]['head']) == 6)
+check('refresh: the counts on screen are the fresh ones',
+      rows[3].status['favourites_count'] == 9)
+check('refresh: the Popular badge follows the rescoring',
+      source.fire_ids == {'00001'})
+check('refresh: the merge is a page of the cook with its record',
+      source.cook_audits()[-1]['outcome']['status'] == 'shown')
+
+# Scrolled down: held behind the pill, the reader keeps their place.
+page, engine, view = fresh_page(20)
+source = page.source
+adjustment = page._scrolled.get_vadjustment()
+adjustment.set_value(200.0)
+pump()
+engine.peek_queue = [([status(100), status(101)], {'00100': 0.5,
+                                                   '00101': 0.4},
+                      {'user100': 1, 'user101': 1})]
+page.refresh()
+pump_until(lambda: not page._refresh_pending)
+check('refresh: scrolled down, the new posts wait behind the pill, '
+      'counting every one', page.model.get_n_items() == 20
+      and page.new_posts_revealer.get_reveal_child()
+      and page.new_pill.get_label() == '2 New Posts'
+      and abs(adjustment.get_value() - 200.0) < 1)
+check('refresh: the held peek is the merge the pill takes',
+      source.peeked is not None and source.peeked.manual)
+page._on_new_pill_clicked(None)
+check('refresh: the pill puts them in', page.model.get_n_items() == 22)
+
+# A rerank that brings nothing new, at the top: same rows, new order.
+page, engine, view = fresh_page()
+source = page.source
+rows = [page.model.get_item(i) for i in range(6)]
+audits = len(source.cook_audits())
+engine.peek_queue = [([], {}, dict(source._author_counts), {
+    'rescored': ({'00001': 0.1, '00002': 0.2, '00003': 0.3, '00004': 0.4,
+                  '00005': 0.5, '00006': 0.9}, None, [])})]
+page.refresh()
+pump_until(lambda: not page._refresh_pending)
+check('refresh: nothing new, the top is ranked again by the fresh scores',
+      [page.model.get_item(i).status_id for i in range(6)]
+      == ['00006', '00005', '00004', '00003', '00002', '00001']
+      and all(r in [page.model.get_item(i) for i in range(6)]
+              for r in rows))
+check('refresh: a rerank leaves no audit record of a merge, and the '
+      'peek page is discarded', len(source.cook_audits()) == audits
+      and engine.loggers[-1].log
+      and ('discard', 'fake-engine_0') in engine.loggers[-1].log)
+
+# The list changed under the peek: asked again once, and only once.
+page, engine, view = fresh_page()
+source = page.source
+engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}),
+                     ([status(101)], {'00101': 0.5}, {'user101': 1})]
+page.refresh()
+source._rev += 1
+pump_until(lambda: not page._refresh_pending)
+check('refresh: a session that moved under the peek asks again, once',
+      len(engine.peeks) == 2 and '00101' in [
+          page.model.get_item(i).status_id
+          for i in range(page.model.get_n_items())])
+page, engine, view = fresh_page()
+source = page.source
+engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}),
+                     ([status(101)], {'00101': 0.5}, {'user101': 1})]
+original = engine.process_feed
+
+
+def stale_twice(*args, **kwargs):
+    out = original(*args, **kwargs)
+    # The session moves under each of the two peeks, after they started.
+    source._rev += 1
+    return out
+
+
+engine.process_feed = stale_twice
+page.refresh()
+pump_until(lambda: not page._refresh_pending)
+pump(10)
+check('refresh: and not a third time (the spinner ends)',
+      len(engine.peeks) == 2 and page.model.get_n_items() == 6
+      and not page.refresh_spinner.get_spinning())
+
+# It supersedes a timer peek in flight.
+page, engine, view = fresh_page()
+source = page.source
+engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}),
+                     ([status(101)], {'00101': 0.5}, {'user101': 1})]
+page._on_auto_refresh()
+page.refresh()
+pump_until(lambda: not page._refresh_pending)
+pump(10)
+ids_now = [page.model.get_item(i).status_id
+           for i in range(page.model.get_n_items())]
+check('refresh: it supersedes a timer peek in flight (that one is '
+      'discarded, this one merged)', len(engine.peeks) == 2
+      and '00101' in ids_now and '00100' not in ids_now
+      and ('discard', 'fake-engine_0') in engine.loggers[0].log)
+
+# A failure with posts on screen is a toast, not the error page.
+page, engine, view = fresh_page()
+engine.peek_error = RuntimeError('network down')
+toasts.clear()
+page.pull_refresh()
+pump_until(lambda: not page._refresh_pending)
+check('refresh: a failure with posts on screen is a toast, the list stays',
+      toasts == ['Could not refresh this recipe']
+      and page.stack.get_visible_child_name() == 'list'
+      and page.model.get_n_items() == 6
+      and not page.refresh_spinner.get_spinning())
+
+# Cook afresh: the gap, a running experiment.
+page, engine, view = fresh_page()
+engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}, {
+    'overlap': 0})]
+engine.queue = [([status(200)], False, None, {'00200': 0.5},
+                 {'user200': 1})]
+calls = len(engine.calls)
+page.refresh()
+pump_until(lambda: [page.model.get_item(i).status_id
+                    for i in range(page.model.get_n_items())] == ['00200'])
+check('refresh: page one that reaches no post on screen is a gap, and the '
+      'list is cooked again', len(engine.calls) == calls + 1
+      and page.model.get_n_items() == 1)
+page, engine, view = fresh_page()
+page.experiment.running = lambda: True
+engine.queue = [([status(300)], False, None, {'00300': 0.5},
+                 {'user300': 1})]
+calls = len(engine.calls)
+page.refresh()
+pump_until(lambda: page.model.get_n_items() == 1)
+check('refresh: with an experiment running each refresh is a cook (a '
+      'trial)', len(engine.calls) == calls + 1 and not engine.peeks)
+
+# Rate limited: a toast, no work.
+page, engine, view = fresh_page()
+client.rate_limited = lambda: True
+toasts.clear()
+page.pull_refresh()
+check('refresh: rate limited, it says so and does nothing',
+      toasts == ['Try again later'] and not engine.peeks
+      and not page.refresh_spinner.get_spinning()
+      and len(engine.calls) == 1)
+del client.rate_limited
+
+# A load is out: one refresh when it lands.
+page, engine, view = fresh_page()
+page._loading_older = True
+engine.peek_queue = [([status(400)], {'00400': 0.5}, {'user400': 1})]
+page.refresh()
+check('refresh: while an older page is out it waits (queued, no peek)',
+      not engine.peeks and page._refresh_queued is True)
+page._loading_older = False
+page._load_ended()
+pump_until(lambda: engine.peeks and not page._refresh_pending)
+check('refresh: and runs when it lands', len(engine.peeks) == 1
+      and '00400' in [page.model.get_item(i).status_id
+                      for i in range(page.model.get_n_items())])
+
 print()
 print('%d failure(s)' % len(failures) if failures else 'all passed')
 sys.exit(1 if failures else 0)

@@ -283,7 +283,8 @@ fetch(source, {})
 fetch(source, {'max_id': 'x'})
 fetch(source, {})
 first, older, refresh = engine.calls
-check('an older page goes on with its cook, a refresh starts another',
+check('an older page goes on with its cook, a new first-page cook starts '
+      'another',
       first['cook_id'] == older['cook_id'] != refresh['cook_id']
       and (first['page_index'], older['page_index'],
            refresh['page_index']) == (0, 1, 0)
@@ -292,7 +293,7 @@ found = source.audit_for('p3')
 check('audit_for finds a post of the shown page, last_audit is its page',
       found is not None and found[0]['id'] == 'p3'
       and source.last_audit is found[1])
-check('a refresh forgets the pages of the cook it replaced',
+check('a new first-page cook forgets the pages of the cook it replaced',
       source.audit_for('p1') is None and source.audit_for('zzz') is None)
 check('the hide filter takes the one clock reading of the page',
       viewer_hides.takes_now is True)

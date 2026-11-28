@@ -405,13 +405,19 @@ check('banner: Clear hides it and clears the focus',
 check('banner: Clear cooks again',
       pump_until(lambda: ids(page) == ['00002']))
 
-# Refresh, as the window's reload action does it.
+# Refresh, as the window's reload action does it: the list stays and the
+# new posts are merged into it (a peek), nothing is cooked again.
 engine.queue = [([status(8), status(7)], False, None)]
 count = len(engine.calls)
 page.refresh()
-check('refresh: the engine is asked again and the list is replaced',
-      pump_until(lambda: ids(page) == ['00008', '00007'])
-      and len(engine.calls) == count + 1)
+check('refresh: the new posts are merged in place, ranked on top',
+      pump_until(lambda: ids(page) == ['00008', '00007', '00002'])
+      and len(engine.calls) == count and len(engine.peeks) == 1
+      and page.stack.get_visible_child_name() == 'list')
+check('refresh: the peek was asked with the posts on screen as its head',
+      [p['id'] for p in engine.peeks[0]['head']] == ['00002']
+      and engine.peeks[0]['fetch_counts'] is True
+      and engine.peeks[0]['exclude'] == {'00002'})
 
 # A reader's refresh fades the focus (focus_decay); setting the focus and
 # the recipe's own changes do not.
@@ -421,19 +427,20 @@ kit.active_focus_hashtags = ['python']
 kit.focus_decay = 0.5
 page.focus_ctl.update_ui()
 engine.queue = [([status(3)], False, None)]
-count = len(engine.calls)
+count = len(engine.peeks)
 stopped = engine.cancelled
 page.refresh()
-check('decay: the cook in flight is cancelled before the focus changes',
-      engine.cancelled > stopped)
+check('decay: a refresh in place cancels nothing',
+      engine.cancelled == stopped)
 check('decay: a refresh multiplies the focus weights and stores the recipe',
       kit.active_focus_weights == [0.5, 0.5]
       and store.get_recipe_by_id(recipe.id).kitchen.active_focus_weights
-      == [0.5, 0.5] and pump_until(lambda: len(engine.calls) == count + 1))
+      == [0.5, 0.5] and pump_until(lambda: len(engine.peeks) == count + 1))
+pump_until(lambda: not page._refresh_pending)
 for _step in range(3):
     engine.queue = [([status(3)], False, None)]
     page.refresh()
-    pump()
+    pump_until(lambda: not page._refresh_pending)
 check('decay: a weight under 0.1 goes, with none left the focus clears and '
       'the banner follows',
       kit.active_focus_keywords is None and kit.active_focus_hashtags is None
@@ -450,9 +457,18 @@ check('decay: the default of 1.0 changes nothing',
 kit.active_focus_keywords = None
 pump()
 
-# Errors show the error page; an empty cook shows the empty page.
+# A refresh that fails with posts on screen is a toast, not the error page;
+# a cook that fails shows the error page; an empty cook, the empty page.
+toasts_before = len(STUBS.toasts)
 engine.fail = True
 page.refresh()
+check('error: a failed refresh with posts shown is a toast, the list stays',
+      pump_until(lambda: len(STUBS.toasts) > toasts_before)
+      and STUBS.toasts[-1].text == 'Could not refresh this recipe'
+      and page.stack.get_visible_child_name() == 'list'
+      and page.model.get_n_items() > 0)
+engine.fail = True
+page.cook()
 check('error: a failed cook shows the error page',
       pump_until(lambda: page.stack.get_visible_child_name() == 'error'))
 engine.queue = [([], False, None)]

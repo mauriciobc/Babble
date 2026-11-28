@@ -57,6 +57,13 @@ The full feature inventory. The [README](../README.md) has the short version.
   improve a recipe. The audit logs stay on your computer, and you can clear
   them.
 - *More Like This* on a post focuses the timeline on its hashtags and words.
+- Refreshing a recipe keeps the list where it is. The new posts are fetched in
+  the background and put among the first fifty in the recipe's order, ranked
+  together with the posts on screen on fresh scores and counts. At the top
+  they go in at once; scrolled down they wait behind the pill and your place
+  stays. The recipe is cooked again only when you change it, when there is
+  nothing on screen yet, or when the newest page has no post in common with
+  your list.
 - Pin a recipe to the sidebar, and share it as a link or a QR code; opening a
   Feed Chef link asks before it imports the recipe into your account.
 - Turn it off in the Sidebar section of Preferences: it is then not loaded at all, and

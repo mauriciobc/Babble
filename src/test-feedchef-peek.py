@@ -675,12 +675,12 @@ check('stale: an older page makes the held peek stale, so it is dropped',
 check('stale: the cache holds only what was shown',
       '00050' not in source.scores)
 
-# A refresh forgets the whole session.
+# A cook (a recipe change, not a refresh) forgets the whole session.
 engine.queue = [([status(60)], False, None, {'00060': 0.5},
                  {'user60': 1})]
-page.refresh()
+page.cook()
 pump_until(lambda: ids(page) == ['00060'])
-check('refresh: a new cook session starts the cache again',
+check('cook: a new cook session starts the cache again',
       source.scores.ids() == ['00060'])
 
 # --- a dropped page is freed and its timer is gone ----------------------

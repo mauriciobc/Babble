@@ -2,6 +2,7 @@
 """Feed Chef list and timeline UI (Adwaita)."""
 
 import copy
+import logging
 from functools import partial
 
 import gi
@@ -35,6 +36,8 @@ from .rowdecor import Decoration  # noqa: E402
 from .timelinepage import TimelinePage  # noqa: E402
 from .uihelpers import icon_button  # noqa: E402
 from .weakconnect import connect_weak, weak_method  # noqa: E402
+
+_log = logging.getLogger('babble.feedchef')
 
 ICON = 'babble-feed-chef-symbolic'
 PINNED_KEY = 'favorite-feedchef-ids'
@@ -116,8 +119,9 @@ def open_recipe(widget, client, account, recipe):
 class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
     """A recipe's timeline: a TimelinePage over a FeedChefSource.
 
-    The cook's order is the kitchen's, so the list is never sorted by id
-    and a refresh cooks again instead of inserting newer posts on top.
+    The cook's order is the kitchen's, so the list is never sorted by id.
+    A refresh merges newer posts in place, ranked with the ones on screen
+    on one fresh rescoring; a recipe change cooks again.
 
     What it keeps for itself: the cook, the empty page and the recipe. The
     peek (``peek``), the quality layer and experiments (``experiment``)
@@ -129,6 +133,13 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
 
     __gtype_name__ = 'BabbleFeedChefTimelinePage'
     cache = experiment = engine = window_ctl = None
+    # A refresh in place: out (the pull spinner stays), one asked for while
+    # a load was out (None, or the reader's own: True), and asked again once
+    # because the list changed under it.
+    _refresh_pending = False
+    _refresh_manual = True
+    _refresh_queued = None
+    _refresh_retried = False
 
     def __init__(self, client, account, recipe, restore=False):
         engine = make_engine(client, accounts.account_key(account),
@@ -146,6 +157,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         self.storage = storage_for(account)
         source.stage_listener = weak_method(self._on_stage)
         source.window_listener = weak_method(self._on_window_emission)
+        source.refresh_listener = weak_method(self._on_refresh_event)
 
         # Packed at the end of the header by pagenav.make_nav_page.
         self.edit_button = icon_button('document-edit-symbolic',
@@ -400,10 +412,12 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
             self.cache.schedule()
         finally:
             self._pull_done()
+            self._load_ended()
 
     def _loading_released(self):
         TimelinePage._loading_released(self)
         self._pull_done()
+        self._load_ended()
 
     def _finish_older_loaded(self, statuses, ticket=None, before=0,
                              raw_oldest=None):
@@ -414,6 +428,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
             # the next scroll to the bottom continues.
             self.model.exhausted = False
         self.cache.schedule()
+        self._load_ended()
 
     def _on_load_older(self, _button):
         """Cook on from the scope cursor when nothing is on screen yet
@@ -429,13 +444,47 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
 
     # Cooking
 
-    def refresh(self):
-        """The reader's refresh (the pull, the window's reload): a focus
-        fades one step (see ``feedchef.focus``) and the recipe is saved
-        with it, then the page is cooked again."""
-        if self._scope.closed:
+    def refresh(self, *, manual=True):
+        """The reader's refresh (the pull, the window's reload). The list
+        stays: a peek fetches page one, and the new posts are merged into
+        the first rows, ranked with them on one fresh rescoring (see
+        ``feedchefpeek``); at the top at once, further down behind the pill.
+        A focus fades one step (see ``feedchef.focus``) and the recipe is
+        saved with it, once the refresh is going ahead. The page is cooked
+        again only when there is nothing to merge into (an empty list, the
+        error page), an experiment is running (each refresh is a trial), or
+        page one does not reach back to a post on screen. A refresh the
+        window starts itself passes ``manual=False`` and only logs a
+        failure."""
+        if self._scope.closed or self._refresh_pending:
             return
-        if self._fading():
+        if self.client.rate_limited():
+            self._refresh_ended()
+            if manual:
+                feedback.show_toast(self, _('Try again later'))
+            return
+        if self._must_cook():
+            self._fade_focus(close=True)
+            self.cook()
+            return
+        if self.is_loading() or not self.source.can_peek(manual=True):
+            # A cook or an older page is out: one refresh when it lands.
+            self._refresh_queued = bool(manual or self._refresh_queued)
+            return
+        self._refresh_manual = manual
+        self._refresh_retried = False
+        self._fade_focus(close=False)
+        self._start_refresh()
+
+    def _must_cook(self):
+        """Whether a refresh has nothing to merge into."""
+        return (self.model.get_n_items() == 0
+                or self.stack.get_visible_child_name() == 'error'
+                or not self.source.has_session
+                or self.experiment.running())
+
+    def _fade_focus(self, close):
+        if close and self._fading():
             # The cook in flight is over before the focus it cooks changes
             # (the engine also works on a copy of the recipe).
             self._scope.begin()
@@ -447,7 +496,74 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
                 feedback.report_error(
                     self, _('Could not save the recipe'), error)
             self.focus_ctl.update_ui()
+
+    def _start_refresh(self):
+        """Peek at page one with the head of the list; the answer comes to
+        ``PeekController.on_peek_result`` or ``_on_refresh_event``."""
+        self._refresh_pending = self.source.peek(
+            self.peek._shown_ids(self), head=self.peek.head_of(self),
+            manual=True)
+        return self._refresh_pending
+
+    def _refresh_ended(self):
+        self._refresh_pending = False
+        self._pull_done()
+
+    def refresh_settled(self):
+        """The refresh has its answer (merged, held behind the pill, or
+        nothing to merge): the pull spinner may go."""
+        self._refresh_ended()
+
+    def refresh_retry(self):
+        """The list changed under the refresh: ask again, once."""
+        if self._refresh_retried or self._scope.closed \
+                or not self._start_refresh():
+            self._refresh_ended()
+            return
+        self._refresh_retried = True
+
+    def refresh_gap(self):
+        """Page one holds no post that is on screen, so posts between may
+        be missing: cook again, the one case a refresh still rebuilds."""
+        self._refresh_pending = False
         self.cook()
+
+    def _on_refresh_event(self, kind, value):
+        """A refresh ended with nothing held: it failed, or the list moved
+        under it."""
+        if kind == 'dropped' and value == 'stale':
+            self.refresh_retry()
+            return
+        self._refresh_ended()
+        if kind == 'error':
+            _log.info('feedchef: refresh failed: %s', value)
+            if self._refresh_manual:
+                feedback.show_toast(self, _('Could not refresh this recipe'))
+
+    def pull_refresh(self):
+        """A pull at the top: refresh, with the spinner until the merge
+        has its answer (the list is not loading meanwhile)."""
+        if self.model.loading or self._load_started is False \
+                or self._refresh_pending:
+            return
+        self.refresh_spinner.start()
+        self.refresh_revealer.set_reveal_child(True)
+        self.refresh()
+        if not (self.model.loading or self._refresh_pending
+                or self._refresh_queued is not None):
+            self._pull_done()
+
+    def _run_queued_refresh(self):
+        queued, self._refresh_queued = self._refresh_queued, None
+        if queued is not None and not self._scope.closed:
+            self.refresh(manual=queued)
+        return GLib.SOURCE_REMOVE
+
+    def _load_ended(self):
+        """A cook or an older page landed: run the refresh asked for
+        meanwhile, once the page is idle."""
+        if self._refresh_queued is not None:
+            GLib.idle_add(weak_method(self._run_queued_refresh))
 
     def _fading(self):
         """Whether a refresh now would fade the focus."""
@@ -465,6 +581,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         self.model.loading = False
         self._older_pending = False
         self._loading_older = False
+        self._refresh_pending = False
         self.window_ctl.pending = None
         self._release_bottom()
         self.model.clear()
