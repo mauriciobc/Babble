@@ -5,6 +5,7 @@ audit record under ``audit`` (see ``audit``)."""
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
 import os
 import re
@@ -14,7 +15,8 @@ from collections import defaultdict
 from functools import partial
 from typing import Any
 
-from .audit import NULL, redact, sidecar_path, write_private
+from .. import privatefiles
+from .audit import NULL, redact, sidecar_path
 
 log = logging.getLogger('babble.feedchef')
 
@@ -44,10 +46,19 @@ def _sanitize_recipe_id(recipe_id: str) -> str:
     return cleaned[:80] or 'unknown'
 
 
+def _write_json(path: str, payload: Any) -> None:
+    """Write *payload* as JSON readable by this user only (0600), through
+    a temporary file so a reader never sees half of it."""
+    # dumps, not dump: the one-shot encoder is the C one, several times
+    # faster than the chunked one `dump` uses (the bytes are the same).
+    privatefiles.atomic_write_text(path, json.dumps(
+        payload, ensure_ascii=False, separators=(',', ':')) + '\n')
+
+
 def _write(path: str, payload: Any) -> bool:
-    """``write_private`` that only warns: the log observes the cook."""
+    """``_write_json`` that only warns: the log observes the cook."""
     try:
-        write_private(path, payload)
+        _write_json(path, payload)
     except OSError as error:
         log.warning('feedchef: could not mark the log: %s', error)
         return False
@@ -113,8 +124,8 @@ class FeedDecisionLogger:
             payload['audit'] = record
             # Floats go out as repr: json writes them so, and they come
             # back bit for bit. The visible text goes to a private sidecar.
-            write_private(sidecar_path(path), self.audit.sidecar)
-        write_private(path, payload)
+            _write_json(sidecar_path(path), self.audit.sidecar)
+        _write_json(path, payload)
         if record is not None:
             self._payload, self._path = payload, path
         prune(directory)
@@ -186,8 +197,8 @@ MAX_COOKS = 20
 MAX_BYTES = 50 * 1024 * 1024
 # A log, its text sidecar, or the temporary file of either mid-write.
 _NAME = re.compile(r'^session_(\d+)[_](.+?)(?:__c([0-9a-f]+)_[0-9a-f]{6})?'
-                   r'(\.text)?\.json(\.tmp)?$')
-_PAGE = re.compile(r'(\.text)?\.json(\.tmp)?$')
+                   r'(\.text)?\.json(\.(?:[0-9a-f]{32}\.)?tmp)?$')
+_PAGE = re.compile(r'(\.text)?\.json(\.(?:[0-9a-f]{32}\.)?tmp)?$')
 
 
 def _cooks(directory: str) -> list[dict[str, Any]]:

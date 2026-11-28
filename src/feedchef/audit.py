@@ -19,9 +19,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
-import json
 import logging
-import os
 import re
 from datetime import datetime
 from typing import Any
@@ -92,21 +90,6 @@ def _removed(before, after) -> list[str]:
 def sidecar_path(log_path: str) -> str:
     """The text sidecar of a log: ``session_X.json`` -> ``session_X.text.json``."""
     return log_path[:-len('.json')] + '.text.json'
-
-
-def write_private(path: str, payload: Any) -> None:
-    """Write *payload* as JSON readable by this user only (0600), through
-    a temporary file so a reader never sees half of it."""
-    tmp = path + '.tmp'
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, 'w', encoding='utf-8') as handle:
-        os.fchmod(handle.fileno(), 0o600)
-        # dumps, not dump: the one-shot encoder is the C one, several times
-        # faster than the chunked one `dump` uses (the bytes are the same).
-        handle.write(json.dumps(payload, ensure_ascii=False,
-                                separators=(',', ':')))
-        handle.write('\n')
-    os.replace(tmp, path)
 
 
 class PantryTrace:

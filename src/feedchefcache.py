@@ -88,6 +88,8 @@ class CacheController(PageController):
         self._quiet = False
         connect_weak(page.model, 'items-changed', self._on_items_changed)
         connect_weak(page, 'unmap', self.flush)
+        # A window fetch that ends changes the paging with no new post.
+        page.source.window_end_listener = weak_method(self.schedule)
 
     @property
     def restoring(self):
@@ -208,7 +210,8 @@ class CacheController(PageController):
                  for name in ('id', 'favourited', 'reblogged', 'bookmarked',
                               'edited_at', 'favourites_count',
                               'reblogs_count', 'replies_count'))))
-        return (page.source.cursor, tuple(rows))
+        source = page.source
+        return (source.cursor, source.has_more, source.stalled, tuple(rows))
 
     def _on_items_changed(self, *_args):
         if not self._quiet:

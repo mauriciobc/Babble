@@ -164,6 +164,9 @@ class FeedChefSource(SourcePeek):
         # whether it is out, and the listener the page sets (with a weak
         # method) for each emission it cooks.
         self.window_listener = None
+        # Called when a window fetch ends (done or failed): its final paging
+        # is state a save has to write (the post cache's ``schedule``).
+        self.window_end_listener = None
         self._window_token = None
         self._window_running = False
         # The final facts of the last window fetch that ran for this
@@ -264,6 +267,11 @@ class FeedChefSource(SourcePeek):
     def cursor(self):
         """The scope's own cursor: where the next older cook starts."""
         return self._cursor
+
+    @property
+    def has_more(self):
+        """Whether the scope has older posts below the cursor."""
+        return bool(self._has_more)
 
     @property
     def busy(self):
@@ -478,6 +486,11 @@ class FeedChefSource(SourcePeek):
         # says why it stopped.
         self._window_running = False
         _log.debug('feedchef: the time window fetch failed: %s', error)
+        self._window_ended()
+
+    def _window_ended(self):
+        if self.window_end_listener is not None:
+            self.window_end_listener()
 
     def _on_window_done(self, token, facts, _cancelled):
         if token is not self._window_token:
@@ -491,6 +504,7 @@ class FeedChefSource(SourcePeek):
         if facts.cursor:
             self._cursor = facts.cursor
         self._has_more = bool(facts.has_more and self._cursor)
+        self._window_ended()
 
     def _keep_audit(self, cook, result):
         """Remember the record of the page about to be shown; a refresh

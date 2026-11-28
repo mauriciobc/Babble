@@ -104,6 +104,7 @@ install_data(
   'feedchefqualityview.py',
   'feedchefshare.py',
   'feedchefsource.py',
+  'feedchefwindowctl.py',
   'quoteline.py',
   'filterrules.py',
   'filters.py',

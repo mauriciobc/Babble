@@ -28,6 +28,7 @@ from .feedchefpeek import PeekController  # noqa: E402
 from .feedchefpreview import (CloseWhenFeedChefOff,  # noqa: E402
                               FeedChefPreviewDialog)
 from .feedchefsource import FeedChefSource  # noqa: E402
+from .feedchefwindowctl import WindowController  # noqa: E402
 from .i18n import gettext as _  # noqa: E402
 from .pages import PagedPosts  # noqa: E402
 from .rowdecor import Decoration  # noqa: E402
@@ -127,7 +128,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
     ``switch_to``)."""
 
     __gtype_name__ = 'BabbleFeedChefTimelinePage'
-    cache = experiment = engine = None
+    cache = experiment = engine = window_ctl = None
 
     def __init__(self, client, account, recipe, restore=False):
         engine = make_engine(client, accounts.account_key(account),
@@ -175,9 +176,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         self.set_child(column)
         self.focus_ctl.update_ui()
         self.peek = PeekController(self)
-        # The latest emission of the time window the reader has not taken
-        # yet (they were scrolled down when it landed).
-        self._window_pending = None
+        self.window_ctl = WindowController(self)
         # The post cache: a page opened with ``restore`` shows what the
         # reader last saw (read on a worker), and every page saves its
         # list while it is shown.
@@ -301,74 +300,24 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
     def _show_new_pill(self, count):
         self.peek.show_new_pill(count)
 
+    # The time window's emissions are the window controller's
+
     @property
     def has_window_pending(self):
-        return self._window_pending is not None
+        return self.window_ctl.pending is not None
 
-    def show_window_pill(self, count):
-        # The pill of a held window emission counts emitted posts, not
-        # peek posts worth seeing: reset the shared count and use the
-        # base label/announcement.
-        self._pill_count = 0
-        TimelinePage._show_new_pill(self, count)
+    def _on_window_emission(self, items):
+        self.window_ctl.on_emission(items)
 
     def on_scroll_position(self, adjustment):
-        if adjustment.get_value() <= 0.0 and self._window_pending is not None:
-            self._apply_pending_window()
+        if adjustment.get_value() <= 0.0:
+            self.window_ctl.apply_pending()
         TimelinePage.on_scroll_position(self, adjustment)
 
     def _on_new_pill_clicked(self, button):
-        self._apply_pending_window()
+        self.window_ctl.apply_pending()
         self.peek.insert_peeked()
         TimelinePage._on_new_pill_clicked(self, button)
-
-    # The time window
-
-    def _on_window_emission(self, items):
-        """The recipe's time window fetched another page and cooked the
-        list again over everything fetched so far (PRD §5.4.1). At the
-        top of the list it lands at once; further down it is held behind
-        the new-posts pill, so the reader keeps their place until they
-        ask for it."""
-        if not items or self._scope.closed:
-            return
-        if self._scrolled.get_vadjustment().get_value() > 24:
-            self._window_pending = list(items)
-            unseen = len(self.model.unseen(items))
-            if unseen:
-                self.show_window_pill(unseen)
-            return
-        self._apply_window_emission(items)
-
-    def _apply_window_emission(self, items):
-        """Put the emission in the list in the kitchen's order, keeping
-        every StatusItem that is still there so the rows do not unbind
-        between cooks (a clear + refill blinks the timeline)."""
-        self._window_pending = None
-        # Only rows the reader merged with Smart New Posts may survive an
-        # emission that does not contain them: any other row it left out
-        # was dropped by the cook and must not come back at the head.
-        wanted_ids = {str(status.get('id') or '') for status in items}
-        merged_ids = getattr(self.source, 'merged_peek_ids', ())
-        extra = []
-        for item in self.model:
-            ids = {str(value) for value in item.ids()}
-            if not (ids & wanted_ids) and ids & merged_ids:
-                extra.append(item.raw)
-        if extra:
-            items = list(extra) + list(items)
-        self.model.replace_ordered(items)
-        if self.stack.get_visible_child_name() in ('empty', 'loading'):
-            self.stack.set_visible_child_name('list')
-        self._sync_empty()
-        self.cache.schedule()
-
-    def _apply_pending_window(self):
-        """The emission the reader asked for with the pill, if one is
-        held."""
-        held, self._window_pending = self._window_pending, None
-        if held is not None:
-            self._apply_window_emission(held)
 
     # The empty page
 
@@ -516,7 +465,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         self.model.loading = False
         self._older_pending = False
         self._loading_older = False
-        self._window_pending = None
+        self.window_ctl.pending = None
         self._release_bottom()
         self.model.clear()
         self._reset_stage_hint()

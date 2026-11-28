@@ -254,32 +254,10 @@ class WindowFetcher:
         pantry = stages.preset_pantry(
             ctx, self.scope_posts, hashtag_posts=self.hashtag_posts,
             more_like_this=self.more_like_this, has_more=self.has_more)
-        after_diet = stages.diet(ctx, pantry, judge, native)
-        after_reach = stages.viewer_hide(
-            ctx, stages.reach(ctx, after_diet))
-        stages.notify(ctx, 'DIET', after_reach)
-        ordered, score_map, kitchen_meta = stages.kitchen(
-            ctx, after_reach, judge, trends)
-        ordered, guard_stats = stages.guard(
-            ctx, pantry, ordered, score_map, kitchen_meta, judge, native)
-        stages.notify(ctx, 'KITCHEN', ordered)
-        counts, instances = stages.caps(ctx, ordered)
-        stages.finish(ctx, pantry, ordered, score_map, counts, instances)
-        # Imported here, not at the top: the engine imports this module.
-        from .engine import FeedResult
-        result = FeedResult(
-            items=ordered,
-            next_page_max_id=None,
-            has_more=pantry.has_more,
-            score_map=score_map,
+        result = stages.cook(
+            ctx, pantry, judge, native, trends, next_page_max_id=None,
             # The running page cursor, not the pantry's min over the
             # whole accumulated set (same under snowflake ids; the next
             # max_id must be the last page's).
-            scope_oldest_id=args.max_id,
-            kitchen_meta=kitchen_meta,
-            logger=ctx.logger,
-            guard=guard_stats,
-            author_counts=counts,
-            instance_counts=instances,
-        )
+            scope_oldest_id=args.max_id)
         engine.ui_idle(lambda: on_page(result, args.page_index))

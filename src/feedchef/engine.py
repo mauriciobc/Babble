@@ -9,7 +9,6 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable
 
@@ -18,9 +17,8 @@ from . import network_reach as reachmod
 from . import pantry as pantrymod
 from . import stages
 from . import window as windowmod
-from .decisionlog import FeedDecisionLogger
 from .recipe import FeedRecipe
-from .stages import CookArgs
+from .stages import CookArgs, FeedResult
 from .stages import ScopeFetchError  # noqa: F401  (the page imports it here)
 
 log = logging.getLogger('babble.feedchef')
@@ -28,34 +26,6 @@ log = logging.getLogger('babble.feedchef')
 StageCallback = Callable[[str, list[dict[str, Any]]], None]
 DoneCallback = Callable[['FeedResult'], None]
 ErrorCallback = Callable[[BaseException], None]
-
-
-@dataclass
-class FeedResult:
-    items: list[dict[str, Any]]
-    next_page_max_id: str | None
-    has_more: bool
-    score_map: dict[str, float] = field(default_factory=dict)
-    scope_oldest_id: str | None = None
-    kitchen_meta: dict[str, Any] = field(default_factory=dict)
-    logger: FeedDecisionLogger | None = None
-    # The final contract guard: posts checked, and dropped by promise id
-    # (always empty unless a stage has a bug).
-    guard: dict[str, Any] = field(
-        default_factory=lambda: {'checked': 0, 'dropped': {}})
-    # Posts per person in the cook session after this page, for the next
-    # one (see ``author_counts`` of ``process_feed``).
-    author_counts: dict[str, int] = field(default_factory=dict)
-    # The same for servers ("Limit Posts per Person" with the instance
-    # dimension).
-    instance_counts: dict[str, int] = field(default_factory=dict)
-    # The raw source lists of this page (the scope's own posts, and the
-    # hashtag and More Like This ones mixed in): the time window's
-    # background fetch starts from them, so its emissions cook them
-    # again with everything the window fetched.
-    scope_items: list[dict[str, Any]] = field(default_factory=list)
-    hashtag_posts: list[dict[str, Any]] = field(default_factory=list)
-    more_like_this: list[dict[str, Any]] = field(default_factory=list)
 
 
 class FeedEngine:
@@ -353,30 +323,12 @@ class FeedEngine:
         trends = stages.start_trends(ctx)
         pantry = stages.gather(ctx)
         judge, native = stages.ready(ctx)
-        after_diet = stages.diet(ctx, pantry, judge, native)
-        after_reach = stages.viewer_hide(
-            ctx, stages.reach(ctx, after_diet))
-        stages.notify(ctx, 'DIET', after_reach)
-        ordered, score_map, kitchen_meta = stages.kitchen(
-            ctx, after_reach, judge, trends)
-        ordered, guard_stats = stages.guard(
-            ctx, pantry, ordered, score_map, kitchen_meta, judge, native)
-        stages.notify(ctx, 'KITCHEN', ordered)
-        counts, instances = stages.caps(ctx, ordered)
-        stages.finish(ctx, pantry, ordered, score_map, counts, instances)
         # next_page_max_id mirrors Java FeedResult (oldest merged); UI should
         # prefer scope_oldest_id (Babble deviation).
-        return FeedResult(
-            items=ordered,
+        return stages.cook(
+            ctx, pantry, judge, native, trends,
             next_page_max_id=pantrymod.oldest_id(pantry.items),
-            has_more=pantry.has_more,
-            score_map=score_map,
             scope_oldest_id=pantry.scope_oldest_id,
-            kitchen_meta=kitchen_meta,
-            logger=ctx.logger,
-            guard=guard_stats,
-            author_counts=counts,
-            instance_counts=instances,
             scope_items=list(pantry.scope_items),
             hashtag_posts=list(pantry.hashtag_posts),
             more_like_this=list(pantry.more_like_this),

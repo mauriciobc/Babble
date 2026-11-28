@@ -532,7 +532,9 @@ root = fresh_logs('tmpfiles')
 os.makedirs(root, exist_ok=True)
 for name in ('session_1_k0__cdead_abcdef.text.json.tmp',
              'session_1_k0__cdead_abcdef.json.tmp',
-             'session_2_k1.json.tmp'):
+             'session_2_k1.json.tmp',
+             'session_1_k0__cdead_abcdef.json.%s.tmp' % ('ab12' * 8),
+             'session_1_k0__cdead_abcdef.text.json.%s.tmp' % ('cd34' * 8)):
     with open(os.path.join(root, name), 'w', encoding='utf-8') as handle:
         handle.write('{"p0":{"text":"SECRET"}}')
 persist('k0', 'dead')

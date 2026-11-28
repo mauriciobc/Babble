@@ -428,6 +428,26 @@ check('close: a page with a write in flight is freed',
       ref() is None)
 check('close: and the write still lands', pump_until(lambda: cached(busy)))
 
+# A time window that ends with nothing new still changes the paging.
+ended = default_recipe('Ended')
+store.save_recipe(ended)
+page = open_page(ended, Batch([status(2), status(1)], True, '00001'))
+pump_until(lambda: page.model.get_n_items() == 2)
+page.cache.flush()
+pump_until(lambda: cached(ended) and not page.cache._writing)
+check('window end: the snapshot first says there is more',
+      snapshot_of(ended)['source']['has_more'] is True)
+token = page.source._window_token = object()
+page.source._window_running = True
+page.source._on_window_done(
+    token, SimpleNamespace(cursor='00001', has_more=False), False)
+check('window end: a window that ends asks for a save',
+      page.cache._debounce != 0)
+page.cache.flush()
+pump_until(lambda: not page.cache._writing)
+check('window end: the snapshot then says there is no more',
+      snapshot_of(ended)['source']['has_more'] is False)
+
 window.set_content(None)
 FakeEngine.made.clear()
 window.destroy()

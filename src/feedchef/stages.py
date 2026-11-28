@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Callable
 
@@ -463,6 +463,56 @@ def finish(ctx: CookContext, pantry, ordered, score_map, counts,
     if cancel.is_set():
         audit.cancelled()
     logger.persist()
+
+
+@dataclass
+class FeedResult:
+    items: list[dict[str, Any]]
+    next_page_max_id: str | None
+    has_more: bool
+    score_map: dict[str, float] = field(default_factory=dict)
+    scope_oldest_id: str | None = None
+    kitchen_meta: dict[str, Any] = field(default_factory=dict)
+    logger: FeedDecisionLogger | None = None
+    # The final contract guard: posts checked, and dropped by promise id
+    # (always empty unless a stage has a bug).
+    guard: dict[str, Any] = field(
+        default_factory=lambda: {'checked': 0, 'dropped': {}})
+    # Posts per person in the cook session after this page, for the next
+    # one (see ``author_counts`` of ``process_feed``).
+    author_counts: dict[str, int] = field(default_factory=dict)
+    # The same for servers ("Limit Posts per Person" with the instance
+    # dimension).
+    instance_counts: dict[str, int] = field(default_factory=dict)
+    # The raw source lists of this page (the scope's own posts, and the
+    # hashtag and More Like This ones mixed in): the time window's
+    # background fetch starts from them, so its emissions cook them
+    # again with everything the window fetched.
+    scope_items: list[dict[str, Any]] = field(default_factory=list)
+    hashtag_posts: list[dict[str, Any]] = field(default_factory=list)
+    more_like_this: list[dict[str, Any]] = field(default_factory=list)
+
+
+def cook(ctx: CookContext, pantry, judge, native, trends,
+         **fields) -> FeedResult:
+    """The stages from the diet to the decision log, the same for a page
+    and for a window emission; each caller does its own head (what it
+    gathers) and names the fields of the result that are its own
+    (*fields*: the cursors and the raw source lists)."""
+    after_diet = diet(ctx, pantry, judge, native)
+    after_reach = viewer_hide(ctx, reach(ctx, after_diet))
+    notify(ctx, 'DIET', after_reach)
+    ordered, score_map, kitchen_meta = kitchen(
+        ctx, after_reach, judge, trends)
+    ordered, guard_stats = guard(
+        ctx, pantry, ordered, score_map, kitchen_meta, judge, native)
+    notify(ctx, 'KITCHEN', ordered)
+    counts, instances = caps(ctx, ordered)
+    finish(ctx, pantry, ordered, score_map, counts, instances)
+    return FeedResult(
+        items=ordered, has_more=pantry.has_more, score_map=score_map,
+        kitchen_meta=kitchen_meta, logger=ctx.logger, guard=guard_stats,
+        author_counts=counts, instance_counts=instances, **fields)
 
 
 def check_promises(engine, recipe: FeedRecipe, ordered: list[dict[str, Any]],
