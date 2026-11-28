@@ -2,6 +2,7 @@
 """Feed Chef list and timeline UI (Adwaita)."""
 
 import copy
+import logging
 
 import gi
 
@@ -17,6 +18,7 @@ from .feedchef import relax  # noqa: E402
 from .feedchef.focus import decay_focus  # noqa: E402
 from .feedchef.sentence import chef_line, list_subtitle  # noqa: E402
 from .feedchefbridge import make_engine  # noqa: E402
+from .feedchefcache import CacheController  # noqa: E402
 from .feedchefbuilder import (FeedChefBuilderDialog,  # noqa: E402
                               storage_for)
 from .feedchefexperiment import ExperimentController  # noqa: E402
@@ -37,6 +39,8 @@ ICON = 'babble-feed-chef-symbolic'
 PINNED_KEY = 'favorite-feedchef-ids'
 # The symbolic icons the Hot badge tries, in order; none: text only.
 FIRE_ICONS = ('fire-symbolic', 'flame-symbolic', 'babble-trending-symbolic')
+
+_log = logging.getLogger('babble.feedchef')
 
 
 def _pin_entry(account, recipe_id):
@@ -80,7 +84,7 @@ def open_recipe(widget, client, account, recipe):
     window = pagenav.window_of(widget)
     if window is None or getattr(window, 'navigation_view', None) is None:
         return None
-    page = FeedChefTimelinePage(client, account, recipe)
+    page = FeedChefTimelinePage(client, account, recipe, restore=True)
     page.watch_feed_chef_key()
     return pagenav.push_page(widget, recipe.meta.name, page,
                              tag='recipe-open:%s' % recipe.id)
@@ -102,11 +106,12 @@ class FeedChefTimelinePage(TimelinePage):
 
     __gtype_name__ = 'BabbleFeedChefTimelinePage'
 
-    def __init__(self, client, account, recipe):
+    def __init__(self, client, account, recipe, restore=False):
         engine = make_engine(client, accounts.account_key(account),
                              str(account.get('id') or ''), recipe)
-        engine.init_preload()
         source = FeedChefSource(engine, recipe)
+        if not restore:
+            source.ensure_preload()
         # No boost carousel: grouping boosts would reorder the kitchen's
         # list.
         super().__init__(client, source=source, boosts_carousel=False,
@@ -116,6 +121,7 @@ class FeedChefTimelinePage(TimelinePage):
         self.engine = engine
         self.storage = storage_for(account)
         source.stage_listener = weak_method(self._on_stage)
+        source.window_listener = weak_method(self._on_window_emission)
 
         # Packed at the end of the header by pagenav.make_nav_page.
         self.edit_button = icon_button('document-edit-symbolic',
@@ -146,7 +152,17 @@ class FeedChefTimelinePage(TimelinePage):
         self.set_child(column)
         self.focus_ctl.update_ui()
         self.peek = PeekController(self)
-        self.ensure_loaded()
+        # The latest emission of the time window the reader has not taken
+        # yet (they were scrolled down when it landed).
+        self._window_pending = None
+        # The post cache: a page opened with ``restore`` shows what the
+        # reader last saw (read on a worker), and every page saves its
+        # list while it is shown.
+        self.cache = CacheController(self)
+        if restore:
+            self.cache.restore()
+        else:
+            self.ensure_loaded()
 
     def _finish(self, result):
         """The error page names a follow list that could not be loaded:
@@ -155,6 +171,7 @@ class FeedChefTimelinePage(TimelinePage):
         try:
             statuses = TimelinePage._finish(self, result)
         except GLib.Error:
+            self.cache.forget()
             self.error_page.set_title(
                 _('Could Not Check Who You Follow')
                 if self.source.error_kind == 'follow-list'
@@ -215,6 +232,7 @@ class FeedChefTimelinePage(TimelinePage):
         sidebar drops (Feed Chef turned off); a page held by a reference
         cycle would otherwise keep them until the next collection."""
         TimelinePage.close_requests(self)
+        self._close_cache()
         self._close_quality()
         self.set_auto_refresh_interval(0)
         engine = getattr(self, 'engine', None)
@@ -224,6 +242,7 @@ class FeedChefTimelinePage(TimelinePage):
 
     def do_dispose(self):
         self.set_auto_refresh_interval(0)
+        self._close_cache()
         self._close_quality()
         engine = getattr(self, 'engine', None)
         if engine is not None:
@@ -245,8 +264,10 @@ class FeedChefTimelinePage(TimelinePage):
 
     def is_loading(self):
         """Whether a page of the list is on its way, first or older."""
+        cache = getattr(self, 'cache', None)
         return bool(self.model.loading or self._loading_older
-                    or self._older_pending)
+                    or self._older_pending
+                    or (cache is not None and cache.restoring))
 
     @property
     def polling(self):
@@ -261,6 +282,11 @@ class FeedChefTimelinePage(TimelinePage):
     def set_pill_count(self, count):
         self._pill_count = count
 
+    def _close_cache(self):
+        cache = getattr(self, 'cache', None)
+        if cache is not None:
+            cache.close()
+
     def _close_quality(self):
         experiment = getattr(self, 'experiment', None)
         if experiment is not None:
@@ -272,9 +298,75 @@ class FeedChefTimelinePage(TimelinePage):
     def _show_new_pill(self, count):
         self.peek.show_new_pill(count)
 
+    @property
+    def has_window_pending(self):
+        return self._window_pending is not None
+
+    def show_window_pill(self, count):
+        # The pill of a held window emission counts emitted posts, not
+        # peek posts worth seeing: reset the shared count and use the
+        # base label/announcement.
+        self._pill_count = 0
+        TimelinePage._show_new_pill(self, count)
+
+    def on_scroll_position(self, adjustment):
+        if adjustment.get_value() <= 0.0 and self._window_pending is not None:
+            self._apply_pending_window()
+        TimelinePage.on_scroll_position(self, adjustment)
+
     def _on_new_pill_clicked(self, button):
+        self._apply_pending_window()
         self.peek.insert_peeked()
         TimelinePage._on_new_pill_clicked(self, button)
+
+    # The time window
+
+    def _on_window_emission(self, items):
+        """The recipe's time window fetched another page and cooked the
+        list again over everything fetched so far (PRD §5.4.1). At the
+        top of the list it lands at once; further down it is held behind
+        the new-posts pill, so the reader keeps their place until they
+        ask for it."""
+        if not items or self._scope.closed:
+            return
+        if self._scrolled.get_vadjustment().get_value() > 24:
+            self._window_pending = list(items)
+            unseen = len(self.model.unseen(items))
+            if unseen:
+                self.show_window_pill(unseen)
+            return
+        self._apply_window_emission(items)
+
+    def _apply_window_emission(self, items):
+        """Put the emission in the list in the kitchen's order, keeping
+        every StatusItem that is still there so the rows do not unbind
+        between cooks (a clear + refill blinks the timeline)."""
+        self._window_pending = None
+        # Only rows the reader merged with Smart New Posts may survive an
+        # emission that does not contain them: any other row it left out
+        # was dropped by the cook and must not come back at the head.
+        wanted_ids = {str(status.get('id') or '') for status in items}
+        merged_ids = getattr(self.source, 'merged_peek_ids', ())
+        extra = []
+        for index in range(self.model.get_n_items()):
+            item = self.model.get_item(index)
+            ids = {str(value) for value in item.ids()}
+            if not (ids & wanted_ids) and ids & merged_ids:
+                extra.append(item.raw)
+        if extra:
+            items = list(extra) + list(items)
+        self.model.replace_ordered(items)
+        if self.stack.get_visible_child_name() in ('empty', 'loading'):
+            self.stack.set_visible_child_name('list')
+        self._sync_empty()
+        self.cache.schedule()
+
+    def _apply_pending_window(self):
+        """The emission the reader asked for with the pill, if one is
+        held."""
+        held, self._window_pending = self._window_pending, None
+        if held is not None:
+            self._apply_window_emission(held)
 
     # The empty page
 
@@ -342,9 +434,26 @@ class FeedChefTimelinePage(TimelinePage):
             self.empty_page.set_description(
                 _('Try fewer filters or a wider scope'))
 
+    def on_page_loaded(self, client, result):
+        """A cook lands through ``load()``, not the refresh chain, so the
+        pull spinner would otherwise spin forever (ReadingPosition only
+        stops it in ``_chain_ended``)."""
+        TimelinePage.on_page_loaded(self, client, result)
+        if not self.model.loading:
+            self._pull_done()
+
     def _finish_page_loaded(self, statuses, ticket=None, raw_oldest=None):
-        TimelinePage._finish_page_loaded(self, statuses, ticket, raw_oldest)
-        self._sync_empty()
+        try:
+            TimelinePage._finish_page_loaded(
+                self, statuses, ticket, raw_oldest)
+            self._sync_empty()
+            self.cache.schedule()
+        finally:
+            self._pull_done()
+
+    def _loading_released(self):
+        TimelinePage._loading_released(self)
+        self._pull_done()
 
     def _finish_older_loaded(self, statuses, ticket=None, before=0,
                              raw_oldest=None):
@@ -354,6 +463,7 @@ class FeedChefTimelinePage(TimelinePage):
             # An empty batch after several hops is a pause, not the end:
             # the next scroll to the bottom continues.
             self.model.exhausted = False
+        self.cache.schedule()
 
     def _on_load_older(self, _button):
         """Cook on from the scope cursor when nothing is on screen yet
@@ -401,9 +511,11 @@ class FeedChefTimelinePage(TimelinePage):
         """Cook again: the list is replaced, in kitchen order."""
         if self._scope.closed:
             return
+        self.cache.cooking()
         self.model.loading = False
         self._older_pending = False
         self._loading_older = False
+        self._window_pending = None
         self._release_bottom()
         self.model.clear()
         self._reset_stage_hint()
@@ -503,8 +615,8 @@ class FeedChefTimelinePage(TimelinePage):
         self.engine = make_engine(
             self.client, accounts.account_key(self.account),
             str(self.account.get('id') or ''), self.recipe)
-        self.engine.init_preload()
         self.source.engine = self.engine
+        self.source.ensure_preload()
         self.source.recipe = self.recipe
         old.shutdown()
         self.focus_ctl.update_ui()

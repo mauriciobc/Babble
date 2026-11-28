@@ -223,6 +223,9 @@ class Recorder:
         self.counts_out: dict[str, int] = {}
         self.instances_in: dict[str, int] = {}
         self.instances_out: dict[str, int] = {}
+        # The time window's fetch so far (an emission of a windowed
+        # recipe): the facts the fetch reports (feedchef.window).
+        self.window: dict[str, Any] | None = None
         # Revision 3: the freshness floor, the relevance to the focus and
         # the similarity grouping of the page (None: it did not run).
         self.floored: set[str] = set()

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .i18n import gettext as _
-from . import pagenav
+from . import pagenav, postcache
 from .appsettings import settings as app_settings
 
 
@@ -57,7 +57,10 @@ _FEED_CHEF_CACHES = ('feedchefquality', 'feedchefexperiment')
 def forget_feed_chef_session():
     """Drop what Feed Chef cached for the session, when it is turned off:
     a reader who turns it on again starts clean. Only the modules already
-    loaded are asked, so turning it off imports nothing."""
+    loaded are asked, so turning it off imports nothing. The cached
+    lists of the recipe pages go too: they are posts the reader may no
+    longer expect to find on this computer."""
+    postcache.forget_all()
     package = __name__.rpartition('.')[0]
     for name in _FEED_CHEF_CACHES:
         module = sys.modules.get('%s.%s' % (package, name))
@@ -395,7 +398,8 @@ class Navigation:
             recipe = storage.get_recipe_by_id(tag[7:])
             if recipe is None:
                 return None
-            return FeedChefTimelinePage(client, account, recipe)
+            return FeedChefTimelinePage(client, account, recipe,
+                                        restore=True)
         if tag == 'search':
             from .search import SearchPage
             return SearchPage(client)

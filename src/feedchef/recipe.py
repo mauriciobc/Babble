@@ -49,7 +49,22 @@ class PantryConfig:
     hashtags_include: list[str] = field(default_factory=list)
     hashtags_exclude: list[str] = field(default_factory=list)
     fetch_strategy: str = 'mix'  # persisted; engine ignores
+    # How far back the first-load backfill reaches, in hours: the fast
+    # path shows the newest page at once and the rest is fetched in the
+    # background (``feedchef.window``). None means no backfill (Moshidon
+    # gates on ``timeWindowHours != null``); 1 to 12 enables it.
+    time_window_hours: int | None = None
     network_reach: NetworkReachConfig = field(default_factory=NetworkReachConfig)
+
+
+def window_hours(value) -> int | None:
+    """A recipe's ``pantry.time_window_hours`` as the engine reads it: a
+    whole number from 1 to 12, else None. Never raises: a recipe is
+    imported text (PRD §3; out-of-range or not a number means no
+    window)."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value if 1 <= value <= 12 else None
 
 
 @dataclass
@@ -222,6 +237,8 @@ def recipe_from_dict(data: dict[str, Any] | None) -> FeedRecipe:
             hashtags_exclude=normalize_hashtags(
                 pantry_raw.get('hashtags_exclude')),
             fetch_strategy=str(pantry_raw.get('fetch_strategy') or 'mix'),
+            time_window_hours=window_hours(
+                pantry_raw.get('time_window_hours')),
             network_reach=_reach_from(pantry_raw.get('network_reach')),
         ),
         diet=DietConfig(
@@ -321,6 +338,20 @@ def plain_text(value: Any, limit: int = 200) -> str:
     return ' '.join(text.split())[:limit]
 
 
+def _check_window(data: dict[str, Any]) -> None:
+    """Reject a time window that is neither absent nor a whole number of
+    1 to 12 hours, with a message the reader can act on (the engine
+    itself reads such a value as no window)."""
+    value = (data.get('pantry') or {}).get('time_window_hours')
+    if value is None:
+        return
+    if isinstance(value, bool) or not isinstance(value, int) \
+            or not 1 <= value <= 12:
+        raise ValueError(
+            'the pantry time window needs a whole number of hours from '
+            '1 to 12, or none')
+
+
 def validate_for_import(data: dict[str, Any]) -> FeedRecipe:
     """Import activity: meta required; empty id → new UUID."""
     if not isinstance(data, dict) or data.get('meta') is None:
@@ -340,6 +371,7 @@ def validate_for_import(data: dict[str, Any]) -> FeedRecipe:
 def _import_checked(data: dict[str, Any]) -> FeedRecipe:
     _check_caps(data)
     _check_percentiles(data)
+    _check_window(data)
     recipe = recipe_from_dict(data)
     recipe.meta.author = plain_text(recipe.meta.author)
     recipe.meta.name = plain_text(recipe.meta.name)

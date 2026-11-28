@@ -282,6 +282,7 @@ def build_record(rec) -> tuple[dict, dict[str, dict]]:
         'params': {'count': rec.count,
                    'author_counts_in': rec.counts_in,
                    'instance_counts_in': rec.instances_in},
+        'window': rec.window,
         'sources': rec.sources,
         'outcome': _outcome(rec, failed),
         'summary': {

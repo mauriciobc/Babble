@@ -9,7 +9,7 @@ O `Feed Chef` é uma timeline que você mesmo desenha. Onde o `Catch Up` olha pa
 
 Uma **receita** tem três partes:
 
-1. **Pantry** (despensa) — de onde vêm as publicações: `Home`, `Local`, `Federated`, ou uma das suas listas, com hashtags para incluir ou excluir.
+1. **Pantry** (despensa) — de onde vêm as publicações: `Home`, `Local`, `Federated`, ou uma das suas listas, com hashtags para incluir ou excluir, e uma **janela da primeira carga** (`First Load Window`) de 1 a 12 horas.
 2. **Diet** (dieta) — o que uma publicação precisa passar: palavras bloqueadas, regras de mídia, texto alternativo, sensibilidade, tom, um tamanho mínimo, ou só quem você segue.
 3. **Kitchen** (cozinha) — como as publicações que passam são ordenadas e equilibradas: engajamento, atualidade, assuntos em alta, um limite por pessoa ou servidor, e agrupamento de publicações semelhantes.
 
@@ -40,6 +40,7 @@ Abra uma receita na lista do Feed Chef, ou no lugar fixado na barra lateral.
 - Publicações entre as mais engajadas podem mostrar o selo `Popular`.
 - Um **nível de calor** (`Heat Level`: `Cool`, `Warm`, `Hot`, `Fire`) esconde uma parte das publicações mais quietas para o feed ficar mais afiado.
 - Publicações novas que pontuam bem podem esperar atrás de uma pílula em vez de pular a página.
+- Com uma **janela da primeira carga** definida na despensa da receita, abrir a timeline volta ao longo da janela: as publicações mais recentes aparecem na hora, e as mais antigas chegam em segundo plano conforme são preparadas, na ordem da receita. Se você já rolou a página, o feed preparado espera atrás da pílula de publicações novas até você pedir.
 - `_Why This Post?` em uma publicação abre `Why This Post?` e explica por que ela foi mantida ou removida naquele preparo.
 - `Kitchen Report` resume os preparos recentes daquela receita.
 - `More _Like This` em uma publicação foca a timeline nas hashtags e palavras dela (`Showing more like %s`).

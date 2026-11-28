@@ -227,6 +227,12 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         self.reach.set_active(pantry.network_reach.enabled)
         self._reach_initial = self.reach.get_active()
         group.add(self.reach)
+        self.window = _spin(
+            _('First Load Window'),
+            _('Hours the first load reaches back, cooking older posts '
+              'in the background; 0 turns that off'),
+            float(pantry.time_window_hours or 0), 0, 12, 1)
+        group.add(self.window)
         page.add(group)
 
     def _build_diet_group(self, page, recipe):
@@ -397,7 +403,8 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
             self._selected_list_id(),
             _words(self.include.get_text(), True),
             _words(self.exclude.get_text(), True),
-            self.reach.get_active(), _words(self.blocklist.get_text()),
+            self.reach.get_active(), self.window.get_value(),
+            _words(self.blocklist.get_text()),
             self.media.get_active(), self.alt.get_active(),
             self.sensitive.get_active(), self.positive.get_active(),
             self.min_length.get_value(), self._icon,
@@ -411,7 +418,7 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         for row in (self.reach, self.media, self.alt, self.sensitive,
                     self.positive):
             connect_weak(row, 'notify::active', self._on_edited)
-        spins = [self.min_length] + [e.spin for e in self.editors]
+        spins = [self.min_length, self.window] + [e.spin for e in self.editors]
         for row in spins:
             connect_weak(row, 'notify::value', self._on_edited)
         for row in (self.list_row, self.order):
@@ -507,6 +514,8 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
             pantry.list_id = self._list_ids[selected]
         pantry.hashtags_include = _words(self.include.get_text(), True)
         pantry.hashtags_exclude = _words(self.exclude.get_text(), True)
+        window = int(self.window.get_value())
+        pantry.time_window_hours = window if 1 <= window <= 12 else None
         reach = self.reach.get_active()
         if reach != self._reach_initial:
             pantry.network_reach.enabled = reach

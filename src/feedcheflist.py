@@ -14,7 +14,7 @@ gi.require_version('Adw', '1')
 
 from gi.repository import Adw, Gio, GLib, GObject, Gtk  # noqa: E402
 
-from . import feedback, pagenav  # noqa: E402
+from . import accounts, feedback, pagenav, postcache  # noqa: E402
 from . import feedchefexplain  # noqa: E402
 from . import scrollkeep  # noqa: E402
 from .appsettings import settings as app_settings  # noqa: E402
@@ -241,6 +241,7 @@ class FeedChefListPage(Adw.Bin):
 
         def commit():
             storage.delete_recipe(recipe_id)
+            postcache.forget(accounts.account_key(account), recipe_id)
             settings = app_settings()
             entry = _pin_entry(account, recipe_id)
             settings.set_strv(PINNED_KEY, [

@@ -78,6 +78,10 @@ class SourcePeek:
         self._peek_token = None
         self._peek_serial = 0
         self.peeked = None
+        # The ids the reader has put on top with Smart New Posts: a
+        # window emission may keep those rows, but no other row it left
+        # out (one the cook deliberately dropped) may be brought back.
+        self.merged_peek_ids: set[str] = set()
         # Called with the PeekResult when one is held, None when the held
         # one is gone; set by the page with a weak method.
         self.peek_listener = None
@@ -130,6 +134,7 @@ class SourcePeek:
         cook is out."""
         if self.busy or not self._cook_id:
             return False
+        self.ensure_preload()
         token = self._peek_token = object()
         self._peek_serial += 1
         # The recipe the page on screen was cooked from (an experiment's
@@ -196,6 +201,7 @@ class SourcePeek:
         session's now, its scores are cached, its page is a page of the
         cook (outcome 'shown') and its file says so."""
         self.peeked = None
+        self.merged_peek_ids.update(merge.get('inserted') or ())
         self._rev += 1
         self._author_counts = dict(held.counts)
         self._instance_counts = dict(held.servers)
@@ -355,6 +361,10 @@ class PeekController(PageController):
         standard deviation; otherwise the result waits silently. A peek
         with nothing the list would take is dropped."""
         page = self.owner
+        if getattr(page, 'has_window_pending', False):
+            # A held window emission owns the pill; a peek result must
+            # not reset or relabel it (nor hide its posts).
+            return
         page.set_pill_count(0)
         if held is None:
             page.new_posts_revealer.set_reveal_child(False)
@@ -425,3 +435,5 @@ class PeekController(PageController):
         page.source.commit_merge(held, smartmerge.merge_record(
             recipe, inserted=inserted, after=after, statuses=statuses,
             cache=cache))
+        # The merged list is what the reader has now: remember it.
+        page.cache.schedule()

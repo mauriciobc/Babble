@@ -41,8 +41,8 @@ with open(golden_path, encoding='utf-8') as handle:
 
 recipe = recipe_from_dict(golden)
 check('golden has id', bool(recipe.id))
-check('golden pantry has no time_window_hours attr on pantry',
-      not hasattr(recipe.pantry, 'time_window_hours'))
+check('golden pantry without a window reads as no window',
+      recipe.pantry.time_window_hours is None)
 check('golden round-trip keeps name',
       recipe_from_dict(recipe_to_dict(recipe)).meta.name
       == golden['meta']['name'])

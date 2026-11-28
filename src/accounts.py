@@ -30,6 +30,7 @@ from .i18n import gettext as _  # noqa: E402
 from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
 
 from .catchup import store as catchupstore  # noqa: E402
+from .postcache import forget_account as forget_cached_posts  # noqa: E402
 from .weakconnect import connect_weak  # noqa: E402
 
 _SHORTCODE = re.compile(r':[A-Za-z0-9_]{2,}:')
@@ -179,6 +180,7 @@ def forget_account(settings, account_id, instance=None):
     for account in stored:
         if matches(account):
             catchupstore.delete_account(account_key(account))
+            forget_cached_posts(account_key(account))
     # A bare id in active-account predates the pairing; compare on the
     # id alone when that is all it carries.
     active_instance, active_id = _split_key(

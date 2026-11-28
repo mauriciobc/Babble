@@ -127,6 +127,39 @@ model.replace_status({'id': '3', 'content': 'again',
                       'created_at': '2026-01-01T00:00:00.000Z'})
 check('replace_status keeps per-post view state',
       model.get_item(0).ui.get('expanded') is True)
+# replace_ordered: same StatusItem for an id that stays (no blink).
+_kept = model.get_item(0)
+_changes = []
+model.connect('items-changed',
+              lambda _m, pos, rem, add: _changes.append((pos, rem, add)))
+model.replace_ordered([
+    {'id': '3', 'content': 'again', 'account': {'acct': 'c'},
+     'created_at': '2026-01-01T00:00:00.000Z'},
+    {'id': '4', 'content': 'd', 'account': {'acct': 'd'},
+     'created_at': '2026-01-01T00:00:00.000Z'},
+    {'id': '1', 'content': 'a', 'account': {'acct': 'a'},
+     'created_at': '2026-01-01T00:00:00.000Z'}])
+check('replace_ordered keeps the StatusItem of a surviving id',
+      model.get_item(0) is _kept and model.get_n_items() == 3
+      and model.get_item(1).status_id == '4'
+      and model.oldest_id == '1')
+check('replace_ordered does not empty the store first',
+      not any(pos == 0 and add == 0 and rem >= 2
+              for pos, rem, add in _changes))
+
+# replace_ordered rebuilds the seen ids AND the boost-dedupe map. A boost
+# already on screen must still dedupe a later page's boost of that post.
+_dedupe = TimelineModel()
+_dedupe.group_boosts_enabled = False
+_dedupe.append_old([_boost(50, 900)])
+_kept_boost = _dedupe.get_item(0)
+_dedupe.replace_ordered([_post(70), _boost(51, 900), _boost(50, 900)])
+check('replace_ordered keeps boost dedupe state and reuses the kept row',
+      _dedupe.get_n_items() == 3
+      and _dedupe.get_item(1) is _kept_boost
+      and sum(1 for i in range(_dedupe.get_n_items())
+              if _dedupe.get_item(i).status_id == '00900') == 2
+      and _dedupe.insert_new([_boost(52, 900)]) == 0)
 check('replace_status ignores an unknown id',
       model.replace_status({'id': '999'}) is False)
 check('replace_status needs an id', model.replace_status({}) is False)

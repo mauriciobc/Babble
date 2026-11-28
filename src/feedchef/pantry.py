@@ -28,6 +28,11 @@ SearchFn = Callable[[str], list[dict[str, Any]]]
 class PantryResult:
     items: list[dict[str, Any]] = field(default_factory=list)
     scope_items: list[dict[str, Any]] = field(default_factory=list)
+    # The raw hashtag and More Like This lists the merge mixed in (the
+    # time window's later emissions cook them again over everything the
+    # window fetched; the fast path hands them on).
+    hashtag_posts: list[dict[str, Any]] = field(default_factory=list)
+    more_like_this: list[dict[str, Any]] = field(default_factory=list)
     scope_oldest_id: str | None = None
     has_more: bool = False
     timed_out: bool = False
@@ -246,6 +251,8 @@ def build_pantry(
     return PantryResult(
         items=merged,
         scope_items=list(scope_posts),
+        hashtag_posts=list(tags),
+        more_like_this=list(mlt),
         scope_oldest_id=scope_cursor(scope_posts),
         has_more=len(scope_posts) >= count,
         fetched_count=len(scope_posts) + len(tags) + len(mlt),

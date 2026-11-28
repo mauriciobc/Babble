@@ -22,10 +22,12 @@ holding the GIL for one multi-megabyte ``json.loads``.
 import json
 import os
 import shutil
-import urllib.parse
 import uuid
 
 from gi.repository import GLib
+
+from .. import privatefiles
+from ..privatefiles import POSTS_OPEN as _POSTS_OPEN
 
 VERSION = 1
 KEEP = 3
@@ -35,10 +37,6 @@ KEEP = 3
 META_KEYS = ('version', 'id', 'account', 'start_at', 'end_at', 'period',
              'stopped', 'count', 'oldest_at')
 
-_POSTS_OPEN = ', "posts": [\n'
-# No trailing comma: the writer only adds ", " when something follows the
-# posts, so a snapshot with no other keys still ends in a valid "]}".
-_POSTS_CLOSE = '\n]'
 _META_PEEK = 8192
 
 _root = None
@@ -58,7 +56,7 @@ def cache_root():
 def safe_name(account_key):
     """*account_key* as one file name: percent-encoded, so two keys never
     collide and nothing in it can climb out of the directory."""
-    return urllib.parse.quote(account_key or '', safe='') or '_'
+    return privatefiles.safe_name(account_key)
 
 
 def account_dir(account_key):
@@ -79,20 +77,8 @@ def _dump(snapshot):
     meta = {key: snapshot.get(key) for key in META_KEYS if key in snapshot}
     rest = {key: value for key, value in snapshot.items()
             if key not in meta and key != 'posts'}
-    # Both halves drop their braces, and the tail is only appended when
-    # there is one, so the file is always valid JSON.
-    head = json.dumps(meta)[1:-1].rstrip(', ')
-    tail = json.dumps(rest)[1:-1].rstrip(', ')
-    lines = ',\n'.join(json.dumps(post) for post in snapshot.get('posts', ()))
-    return ('{' + head + _POSTS_OPEN + lines + _POSTS_CLOSE
-            + (', ' + tail if tail else '') + '}')
-
-
-def _private_dir(path):
-    os.makedirs(path, mode=0o700, exist_ok=True)
-    # makedirs leaves an existing directory alone, and applies the umask
-    # to a new one.
-    os.chmod(path, 0o700)
+    return privatefiles.dump_posts_layout(meta, rest,
+                                          snapshot.get('posts', ()))
 
 
 def write_snapshot(snapshot):
@@ -100,31 +86,10 @@ def write_snapshot(snapshot):
     return its path. Raises OSError."""
     root = cache_root()
     directory = account_dir(snapshot['account'])
-    os.makedirs(root, mode=0o700, exist_ok=True)
-    _private_dir(root)
-    _private_dir(directory)
+    privatefiles.private_dir(directory, root)
     path = snapshot_path(snapshot['account'], snapshot['id'])
-    temporary = '%s.%s.tmp' % (path, uuid.uuid4().hex)
-    text = _dump(snapshot)
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
-            handle.write(text)
-        os.replace(temporary, path)
-    except BaseException:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
+    privatefiles.atomic_write_text(path, _dump(snapshot))
     return path
-
-
-def _split(text):
-    head, found, rest = text.partition(_POSTS_OPEN)
-    if not found:
-        raise ValueError('not a Catch Up snapshot')
-    return head, rest
 
 
 def read_meta(path):
@@ -146,22 +111,7 @@ def read_snapshot(path):
     """The whole snapshot at *path*. Raises OSError or ValueError."""
     with open(path, encoding='utf-8') as handle:
         text = handle.read()
-    try:
-        head, rest = _split(text)
-        body, found, tail = rest.rpartition(_POSTS_CLOSE)
-        if not found:
-            raise ValueError('truncated')
-        snapshot = json.loads(head + '}')
-        # Snapshots written before the marker lost its trailing comma
-        # still carry ", " here; a JSON member starts with '"', so
-        # stripping it cannot eat anything of the value.
-        snapshot.update(json.loads('{' + tail.lstrip(', ') + '}'))
-        # One post at a time: other threads run between the calls.
-        snapshot['posts'] = ([json.loads(line.rstrip(','))
-                              for line in body.split('\n')]
-                             if body else [])
-    except ValueError:
-        snapshot = json.loads(text)
+    snapshot = privatefiles.read_posts_layout(text)
     if not isinstance(snapshot, dict) \
             or not isinstance(snapshot.get('posts'), list) \
             or snapshot.get('version') != VERSION:

@@ -239,16 +239,41 @@ def _fetched_posts(ctx: CookContext, pending, scope_future, tag_futures):
     return scope_posts, hashtag_posts
 
 
+def _pantry_ready(ctx: CookContext, pantry, timed_out: bool,
+                  report=True) -> pantrymod.PantryResult:
+    """The audit calls and the decision log of a pantry that is built
+    (``gather``'s tail; the time window's preset pantry shares it)."""
+    engine = ctx.engine
+    audit = ctx.audit
+    logger = ctx.logger
+    audit.fetched(pantry.more_like_this, pantry.hashtag_posts,
+                  pantry.scope_items)
+    audit.pantry(pantry.items)
+    audit.counts(ctx.author_counts, ctx.instance_counts)
+    pantry.timed_out = timed_out
+    if report:
+        logger.set_pantry(
+            fetched_count=pantry.fetched_count,
+            deduplicated_count=pantry.deduplicated_count,
+            hashtag_filtered_count=pantry.deduplicated_count,
+            duration_ms=int((time.time() - ctx.started) * 1000),
+            pantry_timed_out=timed_out,
+            pantry_has_more=pantry.has_more,
+        )
+    on_stage = ctx.on_stage
+    if on_stage:
+        items = list(pantry.items)
+        engine.ui_idle(lambda: on_stage('PANTRY', items))
+    return pantry
+
+
 def gather(ctx: CookContext) -> pantrymod.PantryResult:
     """Fetch the scope, the hashtags and More Like This, and merge them
     into the pantry."""
-    engine = ctx.engine
     recipe = ctx.recipe
     max_id = ctx.max_id
     count = ctx.count
-    on_stage = ctx.on_stage
     audit = ctx.audit
-    logger = ctx.logger
     if ctx.cancel.is_set():
         raise InterruptedError('cancelled')
     tags, scope_future, tag_futures = _start_fetches(ctx)
@@ -266,36 +291,45 @@ def gather(ctx: CookContext) -> pantrymod.PantryResult:
         count=count,
         origins=audit.trace,
     )
-    audit.fetched(mlt_posts, hashtag_posts, scope_posts)
-    audit.pantry(pantry.items)
-    audit.counts(ctx.author_counts, ctx.instance_counts)
-    pantry.timed_out = timed_out
-    logger.set_pantry(
-        fetched_count=pantry.fetched_count,
-        deduplicated_count=pantry.deduplicated_count,
-        hashtag_filtered_count=pantry.deduplicated_count,
-        duration_ms=int((time.time() - ctx.started) * 1000),
-        pantry_timed_out=timed_out,
-        pantry_has_more=pantry.has_more,
+    return _pantry_ready(ctx, pantry, timed_out)
+
+
+def preset_pantry(ctx: CookContext, scope_posts, hashtag_posts=(),
+                  more_like_this=(), *, has_more=None,
+                  timed_out=False) -> pantrymod.PantryResult:
+    """The pantry of a cook over posts that were fetched earlier (the
+    time window's emissions cook everything its pages fetched so far,
+    plus the fast path's hashtags and More Like This). *has_more* is the
+    window's own: whether the last scope page it fetched was full."""
+    if ctx.cancel.is_set():
+        raise InterruptedError('cancelled')
+    pantry = pantrymod.build_pantry(
+        ctx.recipe,
+        scope_posts=scope_posts,
+        hashtag_posts=list(hashtag_posts),
+        more_like_this=list(more_like_this),
+        max_id=None,
+        count=ctx.count,
+        origins=ctx.audit.trace,
     )
-    if on_stage:
-        items = list(pantry.items)
-        engine.ui_idle(lambda: on_stage('PANTRY', items))
-    return pantry
+    if has_more is not None:
+        pantry.has_more = bool(has_more)
+    return _pantry_ready(ctx, pantry, timed_out, report=False)
 
 
-def ready(ctx: CookContext):
+def ready(ctx: CookContext, judge=None):
     """The sentiment judge and the clock of the page, then the follow
     list when the recipe's network reach needs it (fail closed: wait for
     the list, or fail the cook). Returns the judge and whether Bluesky is
-    read natively."""
+    read natively. *judge*: one carried over the time window's emissions,
+    which cook the same posts again and again (a post is judged once)."""
     engine = ctx.engine
     recipe = ctx.recipe
     now = ctx.now
     cancel = ctx.cancel
     audit = ctx.audit
     logger = ctx.logger
-    judge = _Judge()
+    judge = judge if judge is not None else _Judge()
     native = bool(engine.native_bluesky())
     audit.clock(now, native)
     if reachmod.needs_follow_list(recipe.pantry.network_reach):

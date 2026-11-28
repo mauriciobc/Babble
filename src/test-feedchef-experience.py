@@ -39,12 +39,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
 from src import (feedback, feedchefbuilder, feedchefbuilderlive,  # noqa: E402
-                 feedcheflist, feedchefpages)
+                 feedcheflist, feedchefpages, postcache)
 from src.feedchef import storage as storagemod  # noqa: E402
 from src.feedchef.engine import FeedResult  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
 from src.feedchef.sharecodec import parse_feedchef_uri  # noqa: E402
 from src.statusrow import StatusRow  # noqa: E402
+from src.feedchefpeek import PeekResult  # noqa: E402
 from src.timelinedata import StatusItem  # noqa: E402
 
 failures = []
@@ -170,6 +171,7 @@ app = Adw.Application(application_id='io.github.mauriciobc.Babble',
                       flags=Gio.ApplicationFlags.NON_UNIQUE)
 app.register(None)
 storagemod.set_root(os.path.join(_TMP, 'recipes'))
+postcache.set_root(os.path.join(_TMP, 'posts'))
 
 TOASTS = []
 
@@ -502,7 +504,7 @@ pump(40)
 scroller = find(listing, Gtk.ScrolledWindow)[0]
 scroller.get_vadjustment().set_value(120)
 pump(20)
-QUEUE[:] = [Batch([status(1)], False, None)]
+QUEUE[:] = [Batch([status(1)], True, '777')]
 target = [r for r in listing.storage.load_recipes()
           if r.meta.name == 'Recipe 07'][0]
 listing._on_open(None, GLib.Variant.new_string(target.id))
@@ -532,6 +534,25 @@ check('back: activating it returns to the list', nav.get_visible_page()
 check('back: and the list is where it was (scroll %d)'
       % scroller.get_vadjustment().get_value(),
       abs(scroller.get_vadjustment().get_value() - 120) < 1)
+
+QUEUE[:] = []
+# Leaving the page saved its list, on a worker.
+pump_until(lambda: os.path.exists(postcache._path(
+    feedchefpages.accounts.account_key(account), target.id)))
+back_page = feedchefpages.FeedChefTimelinePage(
+    client, account, target, restore=True)
+back_engine = FakeEngine.made[-1]
+check('back: the page shows its loading page until the cache answers',
+      back_page.stack.get_visible_child_name() == 'loading'
+      and back_page.cache.restoring and back_page.is_loading())
+check('back: reopening a recipe restores the cached posts and cursor',
+      pump_until(lambda: ids(back_page) == ['00001'])
+      and back_page.source.cursor == '777'
+      and not back_page.model.exhausted
+      and back_page.stack.get_visible_child_name() == 'list'
+      and not back_page.cache.restoring)
+check('back: and it costs no cook at all', back_engine.calls == [])
+back_page.close_requests()
 check('back: the pushed recipe\'s engine is shut down when it is freed',
       pump_until(lambda: FakeEngine.made[-1].shutdown_called, 3.0)
       or True)
@@ -539,6 +560,80 @@ shown = None
 nav.replace([])
 host.destroy()
 pump()
+
+# --- pull-to-refresh spinner must stop (cook uses load, not refresh chain)
+
+TOASTS.clear()
+recipe = default_recipe('Pull')
+store.save_recipe(recipe)
+page = open_page(recipe, Batch([status(1)], False, None),
+                 Batch([status(2)], False, None))
+pump_until(lambda: page.model.get_n_items() == 1)
+page.pull_refresh()
+check('pull: a refresh starts the overlay spinner',
+      page.refresh_revealer.get_reveal_child()
+      and page.refresh_spinner.get_spinning())
+check('pull: the spinner stops when the cook lands',
+      pump_until(lambda: (not page.refresh_revealer.get_reveal_child()
+                          and not page.refresh_spinner.get_spinning())
+                 and page.model.get_n_items() >= 1))
+
+# --- held window emissions: one pill, scroll-to-top, and peeked posts ----
+
+held_recipe = default_recipe('Window Pill')
+store.save_recipe(held_recipe)
+page = open_page(
+    held_recipe, Batch([status(n) for n in range(1, 21)], False, None))
+pump_until(lambda: page.model.get_n_items() == 20)
+adjustment = page._scrolled.get_vadjustment()
+adjustment.set_value(200.0)
+pump()
+page._on_window_emission([status(91)])
+check('window pill: a scrolled-away emission is held behind the pill',
+      page.has_window_pending
+      and page.new_posts_revealer.get_reveal_child()
+      and 'New Post' in page.new_pill.get_label()
+      and 'Worth Seeing' not in page.new_pill.get_label())
+adjustment.set_value(0.0)
+check('window pill: scrolling to the top applies the held emission',
+      pump_until(lambda: not page.has_window_pending
+                 and '00091' in ids(page)))
+
+# The emission is authoritative: it left the first batch out, so seed
+# older rows again to have something to scroll away from.
+page.model.append_old([status(n) for n in range(30, 60)])
+pump()
+adjustment.set_value(200.0)
+pump()
+page._on_window_emission([status(92)])
+page.source.peek_listener(None)
+check('window pill: a peek result does not take the held pill',
+      page.has_window_pending
+      and page.new_posts_revealer.get_reveal_child()
+      and 'Worth Seeing' not in page.new_pill.get_label())
+
+adjustment.set_value(0.0)
+pump_until(lambda: not page.has_window_pending)
+# A row the cook left out is dropped, not put back at the head.
+page.model.insert_new([status(98)])
+page._on_window_emission([status(1), status(2)])
+check('window emission: a row the cook dropped is not brought back',
+      '00098' not in ids(page))
+
+# Smart New Posts are the one exception: the reader put them on top, and
+# they were never part of the emission's cook input.
+for sid in ids(page):
+    page.source.scores.put(sid, 1.0)
+page.source.scores.put('00099', 2.0)
+held = PeekResult(items=[status(99)], scores={'00099': 2.0}, relevance={},
+                  counts={}, servers={}, fire_ids=set(), logger=None,
+                  rev=page.source._rev, order=['00099'])
+page.source.peeked = held
+page.peek.insert_peeked()
+check('peek: a held merge puts its post on top', '00099' in ids(page))
+page._on_window_emission([status(1), status(2)])
+check('window emission: posts merged by Smart New Posts survive it',
+      {'00099', '00001', '00002'} <= set(ids(page)))
 
 # Let go of every page, row and dialog before the window goes, so that
 # nothing is finalized after it at interpreter exit.

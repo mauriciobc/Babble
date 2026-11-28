@@ -81,6 +81,22 @@ class ScoreCache:
         self._scores.move_to_end(sid)
         return self._scores[sid]
 
+    def entries(self):
+        """``[(id, score, relevance)]`` in LRU order, for a cache snapshot."""
+        return [(sid, score, self._relevance.get(sid))
+                for sid, score in self._scores.items()]
+
+    def restore(self, entries):
+        """Take back the entries written by :meth:`entries`."""
+        # Checked whole before anything changes: a damaged row leaves the
+        # cache as it was, and raises.
+        rows = [(str(row[0]), float(row[1]), row[2])
+                for row in entries or ()
+                if isinstance(row, (list, tuple)) and len(row) == 3]
+        self.clear()
+        for sid, score, relevance in rows:
+            self.put(sid, score, relevance)
+
     def relevance(self, sid: str) -> float | None:
         return self._relevance.get(sid)
 

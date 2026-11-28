@@ -53,6 +53,7 @@ install_data(
   'adminreports.py',
   'accounts.py',
   'appsettings.py',
+  'backgroundwork.py',
   'admin.py',
   'affinity.py',
   'announcements.py',
@@ -85,6 +86,7 @@ install_data(
   'collectionpage.py',
   'feedback.py',
   'feedchefbridge.py',
+  'feedchefcache.py',
   'feedchefbuilder.py',
   'feedchefbuilderlive.py',
   'feedchefcontroller.py',
@@ -152,6 +154,8 @@ install_data(
   'pluginsupport.py',
   'pollbox.py',
   'portals.py',
+  'postcache.py',
+  'privatefiles.py',
   'preferences.py',
   'profile.py',
   'profiledialogs.py',
@@ -274,6 +278,7 @@ install_data(
   'feedchef/storage.py',
   'feedchef/templates.py',
   'feedchef/textutil.py',
+  'feedchef/window.py',
   'feedchef/words.py',
   install_dir: moduledir / 'feedchef',
 )
@@ -942,6 +947,16 @@ test('feedchef regressions', python,
   env: test_env,
   timeout: 120,
 )
+# Needs no display: the time window's backfill (PRD §5.4.1) — the page
+# cap, the stop conditions in the PRD's order (empty page, cutoff, cap,
+# timeout, error), the emissions cooked over everything fetched, the
+# carry of the fast path's hashtags and More Like This, cancellation by
+# a new cook, the recipe field's reading, and the source's token guard.
+test('feedchef window', python,
+  args: [files('test-feedchef-window.py')],
+  env: test_env,
+  timeout: 120,
+)
 test('feedchef deeplink', python,
   args: [files('test-feedchef-deeplink.py')],
   env: test_env,
@@ -990,6 +1005,13 @@ test('feedchef builder', python,
   args: [files('test-feedchef-builder.py')],
   env: fatal_test_env,
   timeout: 90,
+)
+# Needs a display: the First Load Window spin row (kept out of the builder
+# scenario so that file stays under the 800-line rule).
+test('feedchef window ui', python,
+  args: [files('test-feedchef-window-ui.py')],
+  env: fatal_test_env,
+  timeout: 60,
 )
 # Needs no display: the heat steps and their fallback, the Hot badge's
 # percentile, the recipe in one sentence, the chef a share fills in, Relax
@@ -1046,6 +1068,24 @@ test('feedchef experience', python,
   args: [files('test-feedchef-experience.py')],
   env: fatal_test_env,
   timeout: 90,
+)
+# Needs a display (headless mutter at 1280x1024); the engine is a fake. The
+# recipe page's post cache: the restore off the main thread, a damaged
+# snapshot that falls back to a cook, what is never saved or is forgotten
+# (empty, an A/B arm, a stream delete, Clear Audit Logs, a recipe delete) and
+# the timer and write that must not outlive the page.
+test('feedchef cache', python,
+  args: [files('test-feedchef-cache.py')],
+  env: fatal_test_env,
+  timeout: 90,
+)
+# Needs no display: the private post cache's expiry, recipe identity and
+# account-scoped cleanup. The back-navigation restore is covered by the
+# pushed-page case of 'feedchef experience'.
+test('post cache', python,
+  args: [files('test-postcache.py')],
+  env: test_env,
+  timeout: 60,
 )
 # Needs a display (headless mutter at 1280x1024); the engine is a fake, the
 # records are the real Recorder's. The Kitchen Report's Quality section, Apply

@@ -10,6 +10,7 @@ source therefore ignores TimelinePage's cursor and keeps its own.
 """
 
 import datetime
+import logging
 import uuid
 from functools import partial
 
@@ -18,8 +19,11 @@ from gi.repository import Gio, GLib, GObject
 from . import filterrules
 from .feedchef.engine import ScopeFetchError
 from .feedchef.network_reach import FollowListError
+from .feedchef.smartmerge import ScoreCache
 from .feedchefpeek import SourcePeek
 from .i18n import gettext as _
+
+_log = logging.getLogger('babble.feedchef')
 
 # Posts asked of the engine for one page.
 COOK_COUNT = 40
@@ -103,8 +107,22 @@ class FeedChefSource(SourcePeek):
     peek_hide = staticmethod(viewer_hides)
     audit_keep = AUDIT_PAGES
 
+    def ensure_preload(self):
+        """Start loading the follow list, once for each engine. A page
+        restored from the cache starts none (the follow list is the most
+        expensive part of a cook): it is started by the first cook, older
+        page or peek the page asks of the source."""
+        engine = self.engine
+        if self._preloaded is engine:
+            return
+        self._preloaded = engine
+        start = getattr(engine, 'init_preload', None)
+        if start is not None:
+            start()
+
     def __init__(self, engine, recipe):
         self.engine = engine
+        self._preloaded = None
         self.recipe = recipe
         # Called with the stage name as the engine finishes a stage; set by
         # the page with a weak method, so the source never holds the page.
@@ -134,6 +152,9 @@ class FeedChefSource(SourcePeek):
         self.fire_ids = set()
         self._heat_fallback = None
         self._heat_said = False
+        # An A/B arm's page is not the reader's recipe: never cache it as
+        # the recipe's own list.
+        self._last_variant = None
         # The A/B optimizer's two hooks, set by the page with weak
         # methods: ``planner()`` is asked what a refresh cooks (an
         # ``optimizer.Plan``, or None for the recipe as it is) and
@@ -143,7 +164,79 @@ class FeedChefSource(SourcePeek):
         self.planner = None
         self.variant_listener = None
         self._session_recipe = None
+        # The time window's background fetch (``feedchef.window``), started
+        # after the session's first page: the generation it runs under,
+        # whether it is out, and the listener the page sets (with a weak
+        # method) for each emission it cooks.
+        self.window_listener = None
+        self._window_token = None
+        self._window_running = False
+        # The final facts of the last window fetch that ran for this
+        # session (tests and diagnostics; the Kitchen Report reads the
+        # per-record ``window`` field of the audit instead).
+        self.window_facts = None
         self._peek_init()
+
+    def snapshot_state(self):
+        """The cook session a restored list has to continue from."""
+        return {
+            'cursor': self._cursor,
+            'has_more': bool(self._has_more),
+            'stalled': bool(self.stalled),
+            'author_counts': dict(self._author_counts),
+            'instance_counts': dict(self._instance_counts),
+            'cook_id': self._cook_id,
+            'page_index': self._page_index,
+            'fire_ids': sorted(str(sid) for sid in self.fire_ids),
+            'audits': self._audits[-self.audit_keep:],
+            'last_audit': self.last_audit,
+            'scores': [[sid, score, relevance]
+                       for sid, score, relevance in self.scores.entries()],
+            'shown': sorted(self.shown),
+            'merged_peek_ids': sorted(self.merged_peek_ids),
+        }
+
+    @property
+    def cacheable(self):
+        """Whether the list shown is the recipe's own cook: false after an
+        A/B arm's page, which is not the reader's recipe."""
+        return not self._last_variant
+
+    def restore_state(self, state):
+        """Take the list's paging and explanation state from a cache hit.
+        No request is started here: the page fills the model itself.
+        Everything is read and checked before anything is set, so a
+        damaged snapshot raises and leaves the source as it was."""
+        state = state if isinstance(state, dict) else {}
+        cursor = state.get('cursor')
+        author_counts = dict(state.get('author_counts') or {})
+        instance_counts = dict(state.get('instance_counts') or {})
+        page_index = int(state.get('page_index') or 0)
+        fire_ids = set(state.get('fire_ids') or ())
+        audits = list(state.get('audits') or ())
+        shown = set(state.get('shown') or ())
+        merged = set(state.get('merged_peek_ids') or ())
+        scores = ScoreCache(keep=shown.__contains__)
+        scores.restore(state.get('scores'))
+        self._cursor = cursor
+        self._has_more = bool(state.get('has_more'))
+        self.stalled = bool(state.get('stalled'))
+        self._author_counts = author_counts
+        self._instance_counts = instance_counts
+        self._cook_id = str(state.get('cook_id') or '')
+        self._page_index = page_index
+        self.fire_ids = fire_ids
+        self._audits = audits
+        self.last_audit = state.get('last_audit')
+        self.shown = shown
+        self.scores = scores
+        self.merged_peek_ids = merged
+        self._session_recipe = self.recipe
+        self.error_kind = None
+        self._heat_fallback = None
+        # A restored page has already had its one heat explanation.
+        self._heat_said = True
+        self._rev += 1
 
     def audit_for(self, status_id):
         """The audit entry of a post of the shown pages, with the page's
@@ -177,6 +270,13 @@ class FeedChefSource(SourcePeek):
         """The scope's own cursor: where the next older cook starts."""
         return self._cursor
 
+    @property
+    def busy(self):
+        """A cook, a peek or a window fetch is out: another would
+        supersede it."""
+        return (self._active is not None or self._peek_token is not None
+                or self._window_running)
+
     def fetch(self, params, callback, cancellable=None):
         task = Gio.Task.new(None, cancellable, callback, None)
         older = 'max_id' in params
@@ -186,6 +286,7 @@ class FeedChefSource(SourcePeek):
         if older and not (self._has_more and self._cursor):
             task.return_value(_batch([]))
             return
+        self.ensure_preload()
         if older:
             recipe, tag = self._session_recipe or self.recipe, None
         else:
@@ -217,6 +318,13 @@ class FeedChefSource(SourcePeek):
         self._peek_token = None
         if not older:
             self._peek_forget()
+        # A new cook supersedes the window fetch: its emissions never
+        # land (the engine stops it; the token here drops a late one).
+        # Clear running too: a variant-arm cook (or any cook that does
+        # not start a new window) would otherwise leave busy True
+        # forever, and peeks would be refused for the rest of the page.
+        self._window_token = None
+        self._window_running = False
         self._start(cook, self._cursor if older else None, 0)
 
     def finish(self, result):
@@ -240,6 +348,10 @@ class FeedChefSource(SourcePeek):
         self._peek_drop()
         # Whatever cooks next is another cook: not the old one's recipe.
         self._session_recipe = None
+        # The window fetch dies with the engine's cancel below; its
+        # emissions must not land on a closed page.
+        self._window_token = None
+        self._window_running = False
         cook, self._active = self._active, None
         self.engine.cancel()
         if cook is not None and not cook.done:
@@ -300,6 +412,8 @@ class FeedChefSource(SourcePeek):
         self._author_counts = cook.counts
         self._instance_counts = cook.servers
         self._keep_audit(cook, result)
+        if not cook.older:
+            self._maybe_start_window(cook, result)
         if cook.tag and not cook.older and self.variant_listener is not None:
             self.variant_listener(cook.tag,
                                   getattr(result.logger, 'record', None))
@@ -308,12 +422,94 @@ class FeedChefSource(SourcePeek):
         self._active = None
         cook.task.return_value(_batch(list(result.items)))
 
+    # The time window
+
+    def _maybe_start_window(self, cook, result):
+        """Start the time-window backfill after the session's first page
+        (Moshidon ``INITIAL_FAST`` + ``timeWindowHours != null``): the
+        fast path showed the newest page of the scope, and further pages
+        are fetched and cooked as emissions (``feedchef.window``). No
+        window on the recipe means no backfill — older posts come from
+        scroll pagination. An experiment's arm does not backfill: its
+        arms are compared page for page."""
+        recipe = cook.recipe
+        if (cook.tag is not None
+                or not recipe.pantry.time_window_hours
+                or self._cursor is None):
+            return
+        has_more = bool(result.has_more and self._cursor)
+        # Token before submit: a sync ui_idle (tests) or a fast first
+        # page must not land before the guard is armed, or every
+        # emission is dropped and has_more stays the fast path's
+        # (False when that page was short) — the reader then cannot
+        # page on below the window.
+        token = object()
+        cell = {'token': token}
+        self._window_token = token
+        self._window_running = True
+        generation = self.engine.start_window(
+            recipe, cursor=self._cursor, count=COOK_COUNT,
+            cook_id=cook.cook_id, page_index=cook.page_index,
+            scope_items=list(getattr(result, 'scope_items', None) or []),
+            hashtag_posts=list(getattr(result, 'hashtag_posts', None)
+                               or []),
+            more_like_this=list(getattr(result, 'more_like_this', None)
+                                or []),
+            has_more=has_more,
+            hide=viewer_hides,
+            on_page=partial(self._on_window_page, cell),
+            on_error=partial(self._on_window_error, cell),
+            on_done=partial(self._on_window_done, cell))
+        if generation is None:
+            if self._window_token is token:
+                self._window_token = None
+                self._window_running = False
+            return
+
+    def _on_window_page(self, cell, result, page_index):
+        if cell.get('token') is not self._window_token:
+            return
+        self._cursor = result.scope_oldest_id
+        self._has_more = bool(result.has_more and result.scope_oldest_id)
+        self._author_counts = dict(result.author_counts or {})
+        self._instance_counts = dict(
+            getattr(result, 'instance_counts', None) or {})
+        self._page_index = page_index
+        self._absorb_result(result)
+        # The list grows in the kitchen's order: not a pause.
+        self.stalled = False
+        listener = self.window_listener
+        if listener is not None:
+            listener(list(result.items))
+
+    def _on_window_error(self, cell, error):
+        if cell.get('token') is not self._window_token:
+            return
+        # NFR-2: the window degrades silently. The posts it fetched are
+        # what the reader has; the decision log of the last emission
+        # says why it stopped.
+        self._window_running = False
+        _log.debug('feedchef: the time window fetch failed: %s', error)
+
+    def _on_window_done(self, cell, facts, _cancelled):
+        if cell.get('token') is not self._window_token:
+            return
+        self._window_running = False
+        self.window_facts = facts
+        # Always apply the fetch's final paging, even when a race or a
+        # cancel dropped the last emission: hit_cutoff / max_pages leave
+        # older posts below the window, and a short fast path alone
+        # would have left has_more False.
+        if facts.cursor:
+            self._cursor = facts.cursor
+        self._has_more = bool(facts.has_more and self._cursor)
+
     def _keep_audit(self, cook, result):
         """Remember the record of the page about to be shown; a refresh
         forgets the pages of the cook it replaces."""
         self._cook_id = cook.cook_id
+        self._last_variant = cook.tag
         self._page_index = cook.page_index
-        record = getattr(result.logger, 'record', None)
         if not cook.older:
             self._session_recipe = cook.recipe
             self._audits = []
@@ -322,11 +518,15 @@ class FeedChefSource(SourcePeek):
             self.scores.clear()
             self.shown.clear()
             self._peek_serial = 0
-        # The counts moved: a peek made against the old ones is stale.
-        self._rev += 1
-        self._peek_drop()
-        if self.peek_listener is not None:
-            self.peek_listener(None)
+            self.merged_peek_ids.clear()
+            self.window_facts = None
+        self._absorb_result(result)
+
+    def _absorb_result(self, result):
+        """The shown-page bookkeeping a cook page and a window emission
+        share: the caches of scores and shown posts, the Hot badges, the
+        heat step the page fell back to, the audit record, and the peek
+        held against the counts the page replaced."""
         self.cache_page(result)
         self.fire_ids.update(
             (result.kitchen_meta.get('fire') or {}).get('ids') or ())
@@ -334,9 +534,15 @@ class FeedChefSource(SourcePeek):
             ((row['requested'], row['used'])
              for row in result.kitchen_meta.get('heat_steps') or ()
              if row['used'] != row['requested']), None)
+        record = getattr(result.logger, 'record', None)
         if record is not None:
             self.last_audit = record
             self._audits = (self._audits + [record])[-AUDIT_PAGES:]
+        # The counts moved: a peek made against the old ones is stale.
+        self._rev += 1
+        self._peek_drop()
+        if self.peek_listener is not None:
+            self.peek_listener(None)
 
     def _on_error(self, cook, error):
         if cook.done or cook is not self._active:

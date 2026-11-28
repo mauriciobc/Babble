@@ -638,6 +638,52 @@ class TimelineModel(GObject.Object, Gio.ListModel):
         self.exhausted = False
         return True
 
+    def replace_ordered(self, statuses):
+        """Put *statuses* in the list in that order without emptying it
+        first. Every status that was already a row keeps the same
+        StatusItem (and its widget); only the spans that differ are
+        spliced. Feed Chef's window emissions use this so the list does
+        not blink between cooks."""
+        if not statuses:
+            self.clear()
+            self.exhausted = True
+            return 0
+        old = [self._store.get_item(i)
+               for i in range(self._store.get_n_items())]
+        by_id = {item.status_id: item for item in old}
+        built = self._statuses_to_items(statuses)
+        wanted = []
+        used = set()
+        for item in built:
+            sid = item.status_id
+            prev = by_id.get(sid)
+            if prev is not None and type(prev) is type(item) \
+                    and sid not in used:
+                wanted.append(prev)
+            else:
+                wanted.append(item)
+            used.add(sid)
+        pool = list(dict.fromkeys(old + wanted))
+        keys = {id(item): number for number, item in enumerate(pool)}
+        matcher = difflib.SequenceMatcher(
+            None, [keys[id(item)] for item in old],
+            [keys[id(item)] for item in wanted], autojunk=False)
+        for tag, i1, i2, j1, j2 in reversed(matcher.get_opcodes()):
+            if tag != 'equal':
+                self._store.splice(i1, i2 - i1, wanted[j1:j2])
+        self._seen.clear()
+        self._boosted_reblog_ids.clear()
+        for item in wanted:
+            self._register_seen(item)
+            if not isinstance(item, BoostCarouselItem):
+                self._remember_boost_dedupe(item.raw)
+        ids = [sid for sid in (
+            id_str(status.get('id')) for status in statuses) if sid]
+        self.oldest_id = min(ids, key=id_key) if ids else None
+        self.newest_id = max(ids, key=id_key) if ids else None
+        self.exhausted = False
+        return len(wanted)
+
     def clear(self):
         """Drop every post and forget the cursors: the model reads as new,
         for a timeline that is cooked again rather than refreshed."""
