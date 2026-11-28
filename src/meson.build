@@ -102,7 +102,6 @@ install_data(
   'feedchefpreview.py',
   'feedchefquality.py',
   'feedchefqualityview.py',
-  'feedchefrelax.py',
   'feedchefshare.py',
   'feedchefsource.py',
   'quoteline.py',

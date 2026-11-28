@@ -483,11 +483,13 @@ class TimelineModel(GObject.Object, Gio.ListModel):
             self._store.insert(0, item)
             self._register_seen(item)
         if fresh:
-            newest = max((s['id'] for s in statuses), key=id_key)
-            if self.newest_id is None \
-                    or id_key(newest) > id_key(self.newest_id):
-                self.newest_id = newest
+            self._note_newest(statuses)
         return len(fresh)
+
+    def _note_newest(self, statuses):
+        newest = max((s['id'] for s in statuses), key=id_key)
+        if self.newest_id is None or id_key(newest) > id_key(self.newest_id):
+            self.newest_id = newest
 
     def unseen(self, statuses):
         """The statuses of *statuses* the model would take as new."""
@@ -514,23 +516,24 @@ class TimelineModel(GObject.Object, Gio.ListModel):
         count = min(self._store.get_n_items(), max(0, window - len(added)))
         old = [self._store.get_item(i) for i in range(count)]
         wanted = list(arrange((added + old)[:window]))
-        keys = {id(item): number for number, item in enumerate(old + added)}
-        matcher = difflib.SequenceMatcher(
-            None, [keys[id(item)] for item in old],
-            [keys[id(item)] for item in wanted], autojunk=False)
-        # One splice for each run of rows that differ, last first so the
-        # positions of the earlier ones stay true.
-        for tag, i1, i2, j1, j2 in reversed(matcher.get_opcodes()):
-            if tag != 'equal':
-                self._store.splice(i1, i2 - i1, wanted[j1:j2])
+        self._splice_to(old, wanted)
         for item in added:
             self._register_seen(item)
         if fresh:
-            newest = max((s['id'] for s in fresh), key=id_key)
-            if self.newest_id is None \
-                    or id_key(newest) > id_key(self.newest_id):
-                self.newest_id = newest
+            self._note_newest(fresh)
         return added
+
+    def _splice_to(self, old, wanted):
+        """Turn the rows *old* (the first rows of the store) into *wanted*
+        with one splice for each run of rows that differ, last first so the
+        positions of the earlier ones stay true."""
+        keys = {id(item): number for number, item in enumerate(old + wanted)}
+        matcher = difflib.SequenceMatcher(
+            None, [keys[id(item)] for item in old],
+            [keys[id(item)] for item in wanted], autojunk=False)
+        for tag, i1, i2, j1, j2 in reversed(matcher.get_opcodes()):
+            if tag != 'equal':
+                self._store.splice(i1, i2 - i1, wanted[j1:j2])
 
     def append_old(self, statuses):
         """Append older statuses. Returns False when there is nothing
@@ -648,8 +651,7 @@ class TimelineModel(GObject.Object, Gio.ListModel):
             self.clear()
             self.exhausted = True
             return 0
-        old = [self._store.get_item(i)
-               for i in range(self._store.get_n_items())]
+        old = list(self._store)
         by_id = {item.status_id: item for item in old}
         built = self._statuses_to_items(statuses)
         wanted = []
@@ -663,14 +665,7 @@ class TimelineModel(GObject.Object, Gio.ListModel):
             else:
                 wanted.append(item)
             used.add(sid)
-        pool = list(dict.fromkeys(old + wanted))
-        keys = {id(item): number for number, item in enumerate(pool)}
-        matcher = difflib.SequenceMatcher(
-            None, [keys[id(item)] for item in old],
-            [keys[id(item)] for item in wanted], autojunk=False)
-        for tag, i1, i2, j1, j2 in reversed(matcher.get_opcodes()):
-            if tag != 'equal':
-                self._store.splice(i1, i2 - i1, wanted[j1:j2])
+        self._splice_to(old, wanted)
         self._seen.clear()
         self._boosted_reblog_ids.clear()
         for item in wanted:

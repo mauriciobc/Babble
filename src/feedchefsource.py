@@ -12,6 +12,7 @@ source therefore ignores TimelinePage's cursor and keeps its own.
 import datetime
 import logging
 import uuid
+from dataclasses import dataclass, field
 from functools import partial
 
 from gi.repository import Gio, GLib, GObject
@@ -60,34 +61,28 @@ def _batch(items):
     return GObject.Value(GObject.TYPE_PYOBJECT, items)
 
 
+@dataclass(slots=True, eq=False)
 class _Cook:
-    """One ``fetch()``: its task, and whether it is still open."""
+    """One ``fetch()``: its task, and whether it is still open.
 
-    __slots__ = ('task', 'cancellable', 'handler', 'done', 'older',
-                 'counts', 'servers', 'cook_id', 'page_index', 'recipe',
-                 'tag')
+    ``counts`` are the person counts the next hop of this cook starts from
+    (the session's, or none for a refresh), ``servers`` the same for the
+    servers of the posts (the 'instance' dimension of "Limit Posts per
+    Person"). ``cook_id`` is the session this page belongs to (a refresh
+    starts a new one), ``recipe`` what it cooks (the reader's, or an
+    experiment's arm) and ``tag`` the variant tag the audit records."""
 
-    def __init__(self, task, cancellable, older, counts, cook_id='',
-                 page_index=0, servers=None, recipe=None, tag=None):
-        # What this cook cooks (the reader's recipe, or the arm of an
-        # experiment) and the variant tag the audit records, or None.
-        self.recipe = recipe
-        self.tag = tag
-        # The cook session this page belongs to: a refresh starts a new
-        # one, an older page goes on with the session's.
-        self.cook_id = cook_id
-        self.page_index = page_index
-        self.task = task
-        self.cancellable = cancellable
-        self.handler = 0
-        self.done = False
-        self.older = older
-        # The person counts the next hop of this cook starts from: the
-        # session's, or none for a refresh.
-        self.counts = counts
-        # The same for the servers of the posts (the 'instance' dimension
-        # of "Limit Posts per Person").
-        self.servers = servers if servers is not None else {}
+    task: object
+    cancellable: object
+    older: bool
+    counts: dict
+    cook_id: str = ''
+    page_index: int = 0
+    servers: dict = field(default_factory=dict)
+    recipe: object = None
+    tag: object = None
+    handler: int = 0
+    done: bool = False
 
 
 class FeedChefSource(SourcePeek):
@@ -306,10 +301,7 @@ class FeedChefSource(SourcePeek):
         # answered now: a Gio.Task left unanswered is never finished.
         previous, self._active = self._active, cook
         if previous is not None and not previous.done:
-            self._settle(previous)
-            previous.task.return_error(GLib.Error(
-                'Cancelled', 'g-io-error-quark',
-                int(Gio.IOErrorEnum.CANCELLED)))
+            self._abort(previous)
         if cancellable is not None:
             cook.handler = cancellable.connect(partial(self._cancelled, cook))
         self.error_kind = None
@@ -355,10 +347,12 @@ class FeedChefSource(SourcePeek):
         cook, self._active = self._active, None
         self.engine.cancel()
         if cook is not None and not cook.done:
-            self._settle(cook)
-            cook.task.return_error(GLib.Error(
-                'Cancelled', 'g-io-error-quark',
-                int(Gio.IOErrorEnum.CANCELLED)))
+            self._abort(cook)
+
+    def _abort(self, cook):
+        self._settle(cook)
+        cook.task.return_error(GLib.Error(
+            'Cancelled', 'g-io-error-quark', int(Gio.IOErrorEnum.CANCELLED)))
 
     def _start(self, cook, max_id, hops):
         self.engine.process_feed(
@@ -443,31 +437,25 @@ class FeedChefSource(SourcePeek):
         # emission is dropped and has_more stays the fast path's
         # (False when that page was short) — the reader then cannot
         # page on below the window.
-        token = object()
-        cell = {'token': token}
-        self._window_token = token
+        token = self._window_token = object()
         self._window_running = True
         generation = self.engine.start_window(
             recipe, cursor=self._cursor, count=COOK_COUNT,
             cook_id=cook.cook_id, page_index=cook.page_index,
-            scope_items=list(getattr(result, 'scope_items', None) or []),
-            hashtag_posts=list(getattr(result, 'hashtag_posts', None)
-                               or []),
-            more_like_this=list(getattr(result, 'more_like_this', None)
-                                or []),
             has_more=has_more,
             hide=viewer_hides,
-            on_page=partial(self._on_window_page, cell),
-            on_error=partial(self._on_window_error, cell),
-            on_done=partial(self._on_window_done, cell))
-        if generation is None:
-            if self._window_token is token:
-                self._window_token = None
-                self._window_running = False
-            return
+            on_page=partial(self._on_window_page, token),
+            on_error=partial(self._on_window_error, token),
+            on_done=partial(self._on_window_done, token),
+            **{name: list(getattr(result, name, None) or [])
+               for name in ('scope_items', 'hashtag_posts',
+                            'more_like_this')})
+        if generation is None and self._window_token is token:
+            self._window_token = None
+            self._window_running = False
 
-    def _on_window_page(self, cell, result, page_index):
-        if cell.get('token') is not self._window_token:
+    def _on_window_page(self, token, result, page_index):
+        if token is not self._window_token:
             return
         self._cursor = result.scope_oldest_id
         self._has_more = bool(result.has_more and result.scope_oldest_id)
@@ -482,8 +470,8 @@ class FeedChefSource(SourcePeek):
         if listener is not None:
             listener(list(result.items))
 
-    def _on_window_error(self, cell, error):
-        if cell.get('token') is not self._window_token:
+    def _on_window_error(self, token, error):
+        if token is not self._window_token:
             return
         # NFR-2: the window degrades silently. The posts it fetched are
         # what the reader has; the decision log of the last emission
@@ -491,8 +479,8 @@ class FeedChefSource(SourcePeek):
         self._window_running = False
         _log.debug('feedchef: the time window fetch failed: %s', error)
 
-    def _on_window_done(self, cell, facts, _cancelled):
-        if cell.get('token') is not self._window_token:
+    def _on_window_done(self, token, facts, _cancelled):
+        if token is not self._window_token:
             return
         self._window_running = False
         self.window_facts = facts

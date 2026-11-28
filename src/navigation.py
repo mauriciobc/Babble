@@ -390,15 +390,11 @@ class Navigation:
             from .feedcheflist import FeedChefListPage
             return FeedChefListPage(client, self.host.account())
         if tag.startswith('recipe:'):
-            from .feedchef.storage import FeedRecipeStorage
             from .feedchefpages import FeedChefTimelinePage
-            from . import accounts as accountsmod
-            account = self.host.account()
-            storage = FeedRecipeStorage(accountsmod.account_key(account))
-            recipe = storage.get_recipe_by_id(tag[7:])
+            recipe = self._recipe(tag)
             if recipe is None:
                 return None
-            return FeedChefTimelinePage(client, account, recipe,
+            return FeedChefTimelinePage(client, self.host.account(), recipe,
                                         restore=True)
         if tag == 'search':
             from .search import SearchPage

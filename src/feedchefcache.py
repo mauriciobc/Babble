@@ -49,17 +49,18 @@ def _write_job(key, posts, state, saved_at, epoch):
     account, recipe_id, fingerprint = key
     if postcache.epoch(account, recipe_id) != epoch:
         return None
-    for attempt in (1, 2):
-        try:
-            return postcache.save(
-                account, recipe_id, fingerprint,
-                {'posts': posts, 'source': state}, saved_at=saved_at,
-                epoch=epoch)
-        except (RuntimeError, ValueError) as error:
-            _log.debug('feedchef: cache encode failed (try %d): %s',
-                       attempt, error)
-            if attempt == 2:
-                raise
+    write = partial(postcache.save, account, recipe_id, fingerprint,
+                    {'posts': posts, 'source': state}, saved_at=saved_at,
+                    epoch=epoch)
+    try:
+        return write()
+    except (RuntimeError, ValueError) as error:
+        _log.debug('feedchef: cache encode failed (try 1): %s', error)
+    try:
+        return write()
+    except (RuntimeError, ValueError) as error:
+        _log.debug('feedchef: cache encode failed (try 2): %s', error)
+        raise
 
 
 class CacheController(PageController):
@@ -199,8 +200,8 @@ class CacheController(PageController):
         changing (a favourite, a boost, an edit, the counts), so a page
         nobody touched is not written again when it is left."""
         rows = []
-        for index in range(page.model.get_n_items()):
-            raw = getattr(page.model.get_item(index), 'raw', None) or {}
+        for item in page.model:
+            raw = getattr(item, 'raw', None) or {}
             inner = raw.get('reblog') or raw
             rows.append(tuple(
                 (source.get(name) for source in (raw, inner)
@@ -258,18 +259,13 @@ class CacheController(PageController):
             return
         key = self._key(page)
         source = page.source
-        if not source.cacheable \
-                or page.stack.get_visible_child_name() == 'error':
-            self._last_signature = None
-            postcache.forget(*key[:2])
-            return
         posts = []
-        for index in range(page.model.get_n_items()):
-            item = page.model.get_item(index)
-            if isinstance(item, BoostCarouselItem):
-                posts.extend(item.wrappers)
-            else:
-                posts.append(item.raw)
+        if source.cacheable and page.stack.get_visible_child_name() != 'error':
+            for item in page.model:
+                if isinstance(item, BoostCarouselItem):
+                    posts.extend(item.wrappers)
+                else:
+                    posts.append(item.raw)
         if not posts or len(posts) > postcache.MAX_POSTS:
             self._last_signature = None
             postcache.forget(*key[:2])

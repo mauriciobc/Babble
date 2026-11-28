@@ -461,7 +461,7 @@ check('chef: the stored recipe is not changed by sharing',
 
 # --- Relax Filters Undo goes through the stored recipe
 
-from src.feedchefrelax import undo_relax  # noqa: E402
+from src.feedchefpages import undo_relax  # noqa: E402
 from src.feedchef import relax as relaxmod  # noqa: E402
 
 edited = default_recipe('Edited Since')

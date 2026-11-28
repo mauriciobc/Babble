@@ -254,7 +254,7 @@ TOASTS[-1].dismissed()
 check('delete: the toast going away deletes the recipe',
       store.get_recipe_by_id(other.id) is None
       and len(store.load_recipes()) == rows_before - 1
-      and len(list_page._rows) == rows_before - 1)
+      and len(list_page._row_by_id) == rows_before - 1)
 store.save_recipe(other)
 list_page.reload()
 
@@ -728,7 +728,7 @@ check('import: replacing stores the recipe and says so',
       store.get_recipe_by_id(incoming.id).meta.name == 'From a Link'
       and TOASTS[-1].text == 'Recipe imported')
 check('import: the open recipe list reloads',
-      any(r.get_title() == 'From a Link' for r in list_page._rows))
+      any(r.get_title() == 'From a Link' for r in list_page._row_by_id.values()))
 check('import: a built timeline of it cooks the new recipe, its title '
       'follows, and the pinned sidebar entry is rebuilt',
       page.recipe.meta.name == 'From a Link'

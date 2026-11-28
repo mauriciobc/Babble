@@ -7,6 +7,8 @@ opens them. The health badges of its rows are ``feedchefquality.ListHealth``
 (a controller the list owns).
 """
 
+from functools import partial
+
 import gi
 
 gi.require_version('Gtk', '4.0')
@@ -29,7 +31,7 @@ from .feedchefquality import ListHealth  # noqa: E402
 from .i18n import gettext as _  # noqa: E402
 from .timelinebase import COLUMN_WIDTH  # noqa: E402
 from .uihelpers import set_accessible_label  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from .weakconnect import connect_weak, weak_method  # noqa: E402
 
 
 class FeedChefListPage(Adw.Bin):
@@ -46,7 +48,6 @@ class FeedChefListPage(Adw.Bin):
         self.client = client
         self.account = account
         self.storage = storage_for(account)
-        self._rows = []
         self._row_by_id = {}
         self.health = ListHealth(self)
 
@@ -111,9 +112,8 @@ class FeedChefListPage(Adw.Bin):
         self.insert_action_group('recipe', group)
 
     def reload(self):
-        for row in self._rows:
+        for row in self._row_by_id.values():
             self.group.remove(row)
-        self._rows = []
         self._row_by_id = {}
         self.health.reset()
         recipes = self.storage.load_recipes()
@@ -123,7 +123,6 @@ class FeedChefListPage(Adw.Bin):
             row = self._make_row(
                 recipe, _pin_entry(self.account, recipe.id) in pinned)
             self.group.add(row)
-            self._rows.append(row)
             self._row_by_id[recipe.id] = row
         self.health.refresh_health(feedchefexplain.WORDS, self._row_by_id)
 
@@ -232,12 +231,11 @@ class FeedChefListPage(Adw.Bin):
         """Take the row out of view at once and delete the recipe only
         when the Undo toast goes away, so a slip costs nothing."""
         recipe_id = parameter.get_string()
-        row = self._row_by_id.get(recipe_id)
-        if row is None:
+        if recipe_id not in self._row_by_id:
             return
         anchor = pagenav.window_of(self) or self
-        page = self.weak_ref()
         storage, account = self.storage, self.account
+        reload = weak_method(self.reload)
 
         def commit():
             storage.delete_recipe(recipe_id)
@@ -247,22 +245,16 @@ class FeedChefListPage(Adw.Bin):
             settings.set_strv(PINNED_KEY, [
                 item for item in settings.get_strv(PINNED_KEY)
                 if item != entry])
-            listing = page()
-            if listing is not None:
-                listing.reload()
-
-        def restore():
-            listing = page()
-            if listing is not None:
-                listing._show_row(recipe_id, True)
+            reload()
 
         self._show_row(recipe_id, False)
-        feedback.deferred_action(anchor, _('Recipe deleted'),
-                                 commit, restore)
+        feedback.deferred_action(
+            anchor, _('Recipe deleted'), commit,
+            partial(weak_method(self._show_row), recipe_id, True))
 
     def _show_row(self, recipe_id, visible):
         row = self._row_by_id.get(recipe_id)
         if row is not None:
             row.set_visible(visible)
-        shown = any(r.get_visible() for r in self._rows)
+        shown = any(r.get_visible() for r in self._row_by_id.values())
         self.stack.set_visible_child_name('list' if shown else 'empty')
