@@ -15,6 +15,7 @@ from typing import Any, Callable
 from . import kitchen as kitchenmod
 from . import network_reach as reachmod
 from . import pantry as pantrymod
+from . import rescoring
 from . import stages
 from . import window as windowmod
 from .recipe import FeedRecipe
@@ -63,6 +64,8 @@ class FeedEngine:
         ui_idle: Callable[[Callable[[], None]], None] | None = None,
         native_bluesky: Callable[[], bool] | None = None,
         app_version: str = 'dev',
+        fetch_statuses: Callable[[list[str]],
+                                 list[dict[str, Any]]] | None = None,
     ):
         self.account_key = account_key
         # The audit: every page writes a schema-2 record (audit.py) beside
@@ -83,6 +86,11 @@ class FeedEngine:
         self.search_statuses = search_statuses
         self.fetch_trends = fetch_trends
         self.fetch_following_page = fetch_following_page
+        # GET /statuses?id[]= (20 ids at most): the fresh counts of the
+        # posts on screen for a refresh in place; None when the server
+        # cannot answer it (the counts are then left as they are).
+        self.fetch_statuses = fetch_statuses
+        self.sentiments = rescoring.Sentiments()
         self.ui_idle = ui_idle or (lambda cb: cb())
         self._executor = ThreadPoolExecutor(
             max_workers=1, thread_name_prefix='feedchef-engine')
@@ -177,8 +185,15 @@ class FeedEngine:
         peek: bool = False,
         exclude: frozenset[str] | set[str] | None = None,
         variant: dict[str, Any] | None = None,
+        head: list[dict[str, Any]] | None = None,
+        fetch_counts: bool = False,
     ):
-        """Cook one page on the engine worker. *variant* is what the A/B
+        """Cook one page on the engine worker. *head* (a peek only): the
+        raw posts on screen that a merge may reorder; once the page is
+        cooked the engine rescores them together with the new posts in one
+        pass (``kitchen.rescore``, no cut) and returns it in
+        ``FeedResult.rescored``, on fresh counts when *fetch_counts* is
+        set and the engine can fetch them. *variant* is what the A/B
         optimizer says of this cook (see ``optimizer.cook_tag``): recorded,
         never read. *peek* makes it the page
         Smart New Posts looks at (audit outcome 'peek', never shown by
@@ -209,6 +224,9 @@ class FeedEngine:
             try:
                 result = self._process_sync(
                     recipe, args, on_stage=on_stage, cancel=cancel)
+                if peek and head is not None and not cancel.is_set():
+                    rescoring.rescore_head(
+                        self, recipe, result, head, fetch_counts, cancel)
                 if cancel.is_set():
                     # Its page is never shown: the record, already
                     # written, says so. A peek nobody saw leaves no log.
@@ -332,6 +350,7 @@ class FeedEngine:
             scope_items=list(pantry.scope_items),
             hashtag_posts=list(pantry.hashtag_posts),
             more_like_this=list(pantry.more_like_this),
+            overlap=pantry.overlap,
         )
 
     def start_window(self, recipe: FeedRecipe, *, cursor: str | None,

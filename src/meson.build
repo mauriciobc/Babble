@@ -270,6 +270,7 @@ install_data(
   'feedchef/recipeedit.py',
   'feedchef/relax.py',
   'feedchef/relevance.py',
+  'feedchef/rescoring.py',
   'feedchef/sentence.py',
   'feedchef/sentiment.py',
   'feedchef/sharecodec.py',

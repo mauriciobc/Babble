@@ -385,6 +385,22 @@ check('an edit leaves out create-only fields',
       not ({'visibility', 'in_reply_to_id', 'quoted_status_id',
             'scheduled_at'} & set(body)), body)
 
+# -- 9. Feed Chef's counts: GET /statuses?id[]= is 4.3.0 --------------
+from src import feedchefbridge  # noqa: E402
+from src.feedchef.recipe import default_recipe  # noqa: E402
+
+for label, version in around(caps.MULTIPLE_STATUSES_API_VERSION) \
+        + [('unknown', UNKNOWN)]:
+    want = version is not UNKNOWN \
+        and version >= caps.MULTIPLE_STATUSES_API_VERSION
+    client = RecordingClient(version)
+    engine = feedchefbridge.make_engine(
+        client, 'example.social#1', '1', default_recipe('Gate'))
+    check('a recipe engine %s the counts fetcher on a server %s the gate'
+          % ('gets' if want else 'does not get', label),
+          (engine.fetch_statuses is not None) == want, version)
+    engine.shutdown()
+
 if failures:
     print('%d checks failed' % len(failures))
     sys.exit(1)

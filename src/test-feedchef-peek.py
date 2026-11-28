@@ -305,6 +305,84 @@ check('engine: the cap holds across the merged list (a1 had its one post)',
 check('engine: the peek starts from the session counts',
       record['params']['author_counts_in'] == first.author_counts
       and record['page_index'] == 1001 and record['cook_id'] == 'cx')
+
+# --- the engine rescores the head of a peek in one pass ------------------
+
+from src.feedchef import rescoring  # noqa: E402
+
+asked = []
+
+
+def fetch_statuses(ids):
+    asked.append(list(ids))
+    if len(asked) == 2 and len(ids) < 20:
+        raise RuntimeError('chunk 2 failed')
+    return [dict(post('x', 'z'), id=sid, favourites_count=500,
+                 favourited=True) for sid in ids if sid != 'gone']
+
+
+def peek_with(head, fetch_counts, fetcher=fetch_statuses, scope=None):
+    twin = FeedEngine(
+        account_key='h#1', self_account_id='me',
+        fetch_scope=lambda max_id, count: list(scope or world['scope']),
+        fetch_statuses=fetcher)
+    twin.audit = False
+    twin.persist_log = False
+    twin.clock = lambda: fuzz.NOW
+    box = {}
+    flag = threading.Event()
+    twin.process_feed(
+        cap_recipe, count=40, author_counts=first.author_counts,
+        on_done=lambda r: (box.update(result=r), flag.set()),
+        on_error=lambda e: (box.update(error=e), flag.set()),
+        peek=True, exclude=frozenset(shown), head=head,
+        fetch_counts=fetch_counts)
+    flag.wait(10)
+    return box
+
+
+head_posts = [dict(p) for p in first.items]
+got = peek_with(head_posts, True)['result']
+check('engine: a peek with a head carries one rescoring pass',
+      got.rescored is not None and set(got.rescored[0]) >= {
+          'p1', 'p2', 'p3', 'p5'})
+check('engine: the head\'s counts were fetched and carried',
+      set(got.fresh_counts) == {'p1', 'p2', 'p3'}
+      and got.fresh_counts['p1']['favourites_count'] == 500
+      and asked == [['p1', 'p2', 'p3']])
+check('engine: the rescoring used the fresh counts (p1 now outranks p5)',
+      got.rescored[0]['p1'] > got.rescored[0]['p5'])
+check('engine: the head the caller passed was never changed',
+      head_posts[0]['favourites_count'] == first.items[0][
+          'favourites_count'])
+check('engine: the overlap is what the scope shared with the screen',
+      got.overlap == 2)
+plain = peek_with(head_posts, False)['result']
+check('engine: no counts fetch when not asked, still rescored',
+      plain.fresh_counts == {} and plain.rescored is not None
+      and len(asked) == 1)
+failed = peek_with(head_posts, True)['result']
+check('engine: a counts chunk that fails leaves the old counts',
+      failed.fresh_counts == {} and failed.rescored is not None)
+check('engine: no head, no rescoring',
+      peek_with(None, True)['result'].rescored is None)
+many = [dict(post('m%d' % n, 'u%d' % n)) for n in range(45)]
+asked.clear()
+rescoring.fetch_counts(lambda ids: asked.append(list(ids)) or [], [
+    p['id'] for p in many], threading.Event())
+check('fetch counts: ids go in chunks of 20',
+      sorted(len(a) for a in asked) == [5, 20, 20])
+boost = {'id': 'w1', 'reblog': post('b1', 'z', 1), 'account': {'id': 'q'}}
+patched = rescoring.with_counts(
+    [boost], {'b1': {'favourites_count': 77}})[0]
+check('fetch counts: a boost patches the boosted post, on a copy',
+      patched['reblog']['favourites_count'] == 77
+      and boost['reblog']['favourites_count'] == 1)
+stopped = threading.Event()
+stopped.set()
+check('fetch counts: a set cancel returns at once with nothing',
+      rescoring.fetch_counts(lambda ids: [], ['a'], stopped) == {})
+
 pages = [load(path) for path in expand([root])]
 peek_log = next(p for p in pages
                 if p.record['outcome']['status'] == 'peek')

@@ -8,9 +8,11 @@ import threading
 from gi.repository import GLib
 
 from . import appsettings
+from .capabilities import MULTIPLE_STATUSES_API_VERSION
 from .api import accounts as api_accounts
 from .api import core as api_core
 from .api import search as api_search
+from .api import statuses as api_statuses
 from .api import tags as api_tags
 from .api import timelines as api_timelines
 from .api import trends as api_trends
@@ -164,6 +166,11 @@ def make_engine(client, account_key, account_id, recipe,
         return _call(api_accounts.following_async, finish, client,
                      account_id, params=params)
 
+    def fetch_statuses(ids):
+        return _as_list(_call(
+            api_statuses.multiple_async, api_statuses.multiple_finish,
+            client, list(ids)))
+
     engine = FeedEngine(
         account_key=account_key,
         self_account_id=account_id,
@@ -176,6 +183,11 @@ def make_engine(client, account_key, account_id, recipe,
         native_bluesky=lambda: appsettings.settings().get_boolean(
             'bluesky-native'),
         app_version=app_version(),
+        # The counts of the posts on screen, for a refresh in place: only
+        # from a server that has GET /statuses?id[]= (a server that says
+        # nothing is not asked).
+        fetch_statuses=(fetch_statuses if client.is_supported(
+            MULTIPLE_STATUSES_API_VERSION, when_unknown=False) else None),
     )
     engine.audit = audit
     # A view with no audit leaves no decision log either.

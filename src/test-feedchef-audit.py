@@ -440,11 +440,17 @@ check('and passes evaluate', evalmod.evaluate_record(page).ok()
 # 6. a preview leaves no audit record.
 from src import feedchefbridge  # noqa: E402
 
+class _OldServer:
+    def is_supported(self, _version, when_unknown=False):
+        return when_unknown
+
+
 check('make_engine(audit=False) makes an engine with no audit, True is '
       'the default',
-      feedchefbridge.make_engine(None, 'i#1', '1', recipe, audit=False
-                                 ).audit is False
-      and feedchefbridge.make_engine(None, 'i#1', '1', recipe).audit is True)
+      feedchefbridge.make_engine(_OldServer(), 'i#1', '1', recipe,
+                                 audit=False).audit is False
+      and feedchefbridge.make_engine(
+          _OldServer(), 'i#1', '1', recipe).audit is True)
 with open(os.path.join(os.path.dirname(srcdir), 'src',
                        'feedchefpreview.py'), encoding='utf-8') as handle:
     calls = [node for node in ast.walk(ast.parse(handle.read()))

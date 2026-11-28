@@ -214,6 +214,7 @@ for the endpoint (blank when they name none).
 | GET | `/scheduled_statuses` | `read:statuses` | 2.7.0 |  | [docs](https://docs.joinmastodon.org/methods/scheduled_statuses/#get) |
 | DELETE | `/scheduled_statuses/%s` | `write:statuses` | 2.7.0 |  | [docs](https://docs.joinmastodon.org/methods/scheduled_statuses/#cancel) |
 | PUT | `/scheduled_statuses/%s` | `write:statuses` | 2.7.0 |  | [docs](https://docs.joinmastodon.org/methods/scheduled_statuses/#update) |
+| GET | `/statuses` | none | 4.3.0 |  | [docs](https://docs.joinmastodon.org/methods/statuses/#index) |
 | POST | `/statuses` | `write:statuses` |  |  | [docs](https://docs.joinmastodon.org/methods/statuses/#create) |
 | DELETE | `/statuses/%s` | `write:statuses` |  |  | [docs](https://docs.joinmastodon.org/methods/statuses/#delete) |
 | GET | `/statuses/%s` | none |  |  | [docs](https://docs.joinmastodon.org/methods/statuses/#get) |
