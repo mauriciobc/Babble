@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 from . import kitchen as kitchenmod
 from . import relevance as relevancemod
-from .recipe import FeedRecipe
+from .recipe import FeedRecipe, is_number, is_whole
 
 # Java AlgorithmicTimelineFragment.SCORE_CACHE_SIZE / RERANK_WINDOW_SIZE.
 SCORE_CACHE_SIZE = 100
@@ -35,9 +35,8 @@ PEEK_PAGE_BASE = 1000
 # cannot be judged; merge_shape (record only): the order, the window, the
 # keys or the size of a recorded merge cannot be what the recipe made;
 # merge_empty (record only): a shown peek that inserted nothing.
-MERGE_IDS = ('merge_duplicate', 'merge_foreign', 'merge_members',
-             'merge_window', 'merge_tail', 'merge_order', 'merge_unscored',
-             'merge_shape', 'merge_empty')
+# The others: merge_duplicate, merge_foreign, merge_members, merge_window,
+# merge_tail and merge_order.
 
 
 class ScoreCache:
@@ -147,9 +146,12 @@ def order_kind(recipe: FeedRecipe, statuses: list[dict[str, Any]],
     if relevancemod.focus_keywords(recipe.kitchen) and statuses and all(
             cache.relevance(_sid(s)) is not None for s in statuses):
         return 'relevance'
-    if recipe.kitchen.base_sort == 'chronological':
-        return 'chronological'
-    return 'score'
+    return _base_order(recipe)
+
+
+def _base_order(recipe: FeedRecipe) -> str:
+    return ('chronological' if recipe.kitchen.base_sort == 'chronological'
+            else 'score')
 
 
 def order_window(recipe: FeedRecipe, statuses: list[dict[str, Any]],
@@ -183,14 +185,11 @@ def merge_violations(recipe: FeedRecipe, *, before: list[str],
                      cache: ScoreCache,
                      window: int = RERANK_WINDOW_SIZE) -> list[str]:
     """The promises of the merged list that are broken (see
-    ``MERGE_IDS``); empty when the merge is sound. *before* and *after*
-    are the ids of the list in order, *inserted* those put on top,
+    the merge promises above); empty when the merge is sound. *before* and
+    *after* are the ids of the list in order, *inserted* those put on top,
     *peek_order* the ids the recorded peek page selected."""
     found: list[str] = []
-
-    def add(promise):
-        if promise not in found:
-            found.append(promise)
+    add = found.append
 
     if len(set(after)) != len(after) or len(set(inserted)) != len(inserted) \
             or set(inserted) & set(before):
@@ -212,7 +211,7 @@ def merge_violations(recipe: FeedRecipe, *, before: list[str],
             recipe, [statuses[sid] for sid in head], cache)]
         if head != expected:
             add('merge_order')
-    return found
+    return list(dict.fromkeys(found))
 
 
 def merge_record(recipe: FeedRecipe, *, inserted: list[str],
@@ -225,12 +224,9 @@ def merge_record(recipe: FeedRecipe, *, inserted: list[str],
     head = after[:window]
     kind = order_kind(recipe, [statuses[sid] for sid in head if sid in
                                statuses], cache)
-    if kind == 'relevance':
-        keys = [cache.relevance(sid) for sid in head]
-    elif kind == 'score':
-        keys = [cache.get(sid, 0.0) for sid in head]
-    else:
-        keys = []
+    lookup = {'relevance': cache.relevance,
+              'score': lambda sid: cache.get(sid, 0.0)}.get(kind)
+    keys = [lookup(sid) for sid in head] if lookup else []
     return {'window': window, 'size': len(after),
             'inserted': list(inserted), 'head': head, 'order': kind,
             'keys': keys}
@@ -239,9 +235,7 @@ def merge_record(recipe: FeedRecipe, *, inserted: list[str],
 def allowed_orders(recipe: FeedRecipe) -> set[str]:
     """The orders a merge of this recipe's window can have been made by:
     the recipe's base order, and the relevance too with a focus."""
-    base = ('chronological' if recipe.kitchen.base_sort == 'chronological'
-            else 'score')
-    found = {base}
+    found = {_base_order(recipe)}
     if relevancemod.focus_keywords(recipe.kitchen):
         found.add('relevance')
     return found
@@ -257,10 +251,7 @@ def record_violations(merge: Any, order: list[str],
     number must not rise, and a window is exactly the first
     ``RERANK_WINDOW_SIZE`` posts of a list of the recorded size."""
     found: list[str] = []
-
-    def add(promise):
-        if promise not in found:
-            found.append(promise)
+    add = found.append
 
     if not isinstance(merge, dict):
         return ['merge_shape']
@@ -280,8 +271,7 @@ def record_violations(merge: Any, order: list[str],
         add('merge_foreign')
     if window != RERANK_WINDOW_SIZE or isinstance(window, bool):
         add('merge_shape')
-    if not isinstance(size, int) or isinstance(size, bool) \
-            or size < len(set(inserted)) \
+    if not is_whole(size) or size < len(set(inserted)) \
             or len(head) != min(RERANK_WINDOW_SIZE, size):
         add('merge_shape')
     elif size <= RERANK_WINDOW_SIZE and not set(inserted) <= set(head):
@@ -290,8 +280,7 @@ def record_violations(merge: Any, order: list[str],
     if kind not in ('score', 'relevance', 'chronological') or (
             recipe is not None and kind not in allowed_orders(recipe)):
         add('merge_shape')
-    numbers = [k for k in keys if isinstance(k, (int, float))
-               and not isinstance(k, bool) and math.isfinite(k)]
+    numbers = [k for k in keys if is_number(k) and math.isfinite(k)]
     if kind in ('score', 'relevance'):
         if len(numbers) != len(keys) or len(keys) != len(head):
             add('merge_shape')
@@ -300,4 +289,4 @@ def record_violations(merge: Any, order: list[str],
             add('merge_order')
     elif keys:
         add('merge_shape')
-    return found
+    return list(dict.fromkeys(found))

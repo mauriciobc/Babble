@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(srcdir))
 from src.feedchef.diet import pass_diet  # noqa: E402
 from src.feedchef.engine import FeedEngine  # noqa: E402
 from src.feedchef.kitchen import (  # noqa: E402
-    apply_diversity, apply_freshness, apply_heat, base_score, score_statuses,
+    apply_heat, base_score, diversity_pass, freshness_factor, score_statuses,
 )
 from src.feedchef.network_reach import (  # noqa: E402
     NetworkReachCalculator, apply_network_reach,
@@ -124,7 +124,7 @@ old = status('old', fav=10,
              created=(datetime.now(timezone.utc) - timedelta(hours=2)
                       ).isoformat())
 check('freshness zeros after decay',
-      apply_freshness(10.0, old, fresh_mod) == 0.0)
+      freshness_factor(old, fresh_mod) == 0.0)
 
 items = [status('a'), status('b'), status('c')]
 heat_mod = Modifier(type='heat', percentile_threshold=50)
@@ -140,7 +140,7 @@ div = Modifier(type='diversity', max_per_cluster=1,
 same = [status('1', author='x', fav=1), status('2', author='x', fav=99),
         status('3', author='y', fav=50)]
 # Pre-sort arrival: first of each author kept
-kept = apply_diversity(same, div)
+kept = diversity_pass(same, div)[0]
 check('diversity keeps first author only',
       [item['id'] for item in kept] == ['1', '3'])
 

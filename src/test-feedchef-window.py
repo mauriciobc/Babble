@@ -258,11 +258,11 @@ _emit = windowmod.WindowFetcher._emit
 _emit_cursors = []
 
 
-def _failing_emit(self, **kwargs):
-    _emit_cursors.append(kwargs['cursor_in'])
+def _failing_emit(self, args, **kwargs):
+    _emit_cursors.append(args.max_id)
     if self.facts.pages_fetched >= 2:
         raise RuntimeError('emission broke')
-    return _emit(self, **kwargs)
+    return _emit(self, args, **kwargs)
 
 
 windowmod.WindowFetcher._emit = _failing_emit

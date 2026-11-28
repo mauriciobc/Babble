@@ -59,6 +59,24 @@ class _Judge:
         return self._memo[key]
 
 
+@dataclass(frozen=True)
+class CookArgs:
+    """The arguments of one cook that name the page (those of
+    ``FeedEngine.process_feed``, which says what each one is)."""
+
+    max_id: str | None = None
+    count: int = 80
+    author_counts: dict[str, int] | None = None
+    hide: Callable[[dict[str, Any]], bool] | None = None
+    cook_id: str | None = None
+    page_index: int = 0
+    hop: int = 0
+    instance_counts: dict[str, int] | None = None
+    peek: bool = False
+    exclude: frozenset[str] | set[str] | None = None
+    variant: dict[str, Any] | None = None
+
+
 @dataclass
 class CookContext:
     """What every stage of one page reads: the recipe and the arguments of
@@ -68,46 +86,37 @@ class CookContext:
 
     engine: Any
     recipe: FeedRecipe
+    args: CookArgs
     now: datetime
     started: float
-    max_id: str | None
-    count: int
     cancel: Any
     on_stage: Callable[[str, list[dict[str, Any]]], None] | None
-    author_counts: dict[str, int] | None
-    instance_counts: dict[str, int] | None
-    hide: Callable[..., bool] | None
-    exclude: Any
     audit: Any
     logger: FeedDecisionLogger
 
 
-def begin(engine, recipe, *, max_id, count, on_stage, cancel, author_counts,
-          hide, cook_id, page_index, hop, instance_counts, peek, exclude,
-          variant) -> CookContext:
+def begin(engine, recipe, args: CookArgs, *, on_stage, cancel) -> CookContext:
     """The recorder and the decision log of the page, and its context."""
     audit = (Recorder(
         recipe, account_key=engine.account_key,
-        self_id=engine.self_account_id, cook_id=cook_id or '',
-        page_index=page_index, hop=hop, cursor_in=max_id, count=count,
-        app_version=engine.app_version,
+        self_id=engine.self_account_id, cook_id=args.cook_id or '',
+        page_index=args.page_index, hop=args.hop, cursor_in=args.max_id,
+        count=args.count, app_version=engine.app_version,
         # Only the first page of a refresh is a trial of the A/B
         # optimizer: a peek, and a page loaded further down, are not.
-        variant=None if peek or page_index else variant)
+        variant=None if args.peek or args.page_index else args.variant)
         if engine.audit else NULL)
-    logger = FeedDecisionLogger(recipe.id, audit, cook_id)
+    logger = FeedDecisionLogger(recipe.id, audit, args.cook_id)
     logger.persistent = engine.persist_log
     if audit.enabled:
         audit.identity['cook_id'] = logger.cook_id
-        if peek:
+        if args.peek:
             audit.peeked()
     now = engine.clock()
     started = time.time()
     return CookContext(
-        engine=engine, recipe=recipe, now=now, started=started,
-        max_id=max_id, count=count, cancel=cancel, on_stage=on_stage,
-        author_counts=author_counts, instance_counts=instance_counts,
-        hide=hide, exclude=exclude, audit=audit, logger=logger)
+        engine=engine, recipe=recipe, args=args, now=now, started=started,
+        cancel=cancel, on_stage=on_stage, audit=audit, logger=logger)
 
 
 def start_trends(ctx: CookContext):
@@ -115,12 +124,8 @@ def start_trends(ctx: CookContext):
     deadlock); the future, or None when the recipe has no trending
     modifier."""
     engine = ctx.engine
-    recipe = ctx.recipe
-    trends_future = None
-    if any(mod.type == 'trending' for mod in recipe.kitchen.modifiers):
-        trends_future = engine.trends_executor.submit(
-            engine.server_trends, recipe)
-    return trends_future
+    return (engine.trends_executor.submit(engine.server_trends, ctx.recipe)
+            if kitchenmod.has_trending(ctx.recipe) else None)
 
 
 def _not_shown(posts, shown_ids):
@@ -137,16 +142,17 @@ def _not_shown(posts, shown_ids):
 def _start_fetches(ctx: CookContext):
     """The scope and the hashtags, fetched on a pool of this run."""
     engine = ctx.engine
+    args = ctx.args
     tags = []
-    if ctx.max_id is None and engine.fetch_hashtag is not None:
+    if args.max_id is None and engine.fetch_hashtag is not None:
         tags = list(ctx.recipe.pantry.hashtags_include[:3])
     # One pool per run: a fetch that outlives its deadline cannot be
     # cancelled, and must not hold a worker a later run needs. Its
     # thread ends on its own (the bridge bounds every fetch).
     pool = ThreadPoolExecutor(
         max_workers=1 + len(tags), thread_name_prefix='feedchef-pantry')
-    scope_future = pool.submit(engine.fetch_scope, ctx.max_id, ctx.count)
-    tag_futures = [(tag, pool.submit(engine.fetch_hashtag, tag, ctx.count))
+    scope_future = pool.submit(engine.fetch_scope, args.max_id, args.count)
+    tag_futures = [(tag, pool.submit(engine.fetch_hashtag, tag, args.count))
                    for tag in tags]
     pool.shutdown(wait=False)
     return tags, scope_future, tag_futures
@@ -160,7 +166,7 @@ def _more_like_this(ctx: CookContext, scope_future, tag_futures):
     engine = ctx.engine
     audit = ctx.audit
     mlt_posts: list[dict[str, Any]] = []
-    if ctx.max_id is None and engine.search_statuses is not None:
+    if ctx.args.max_id is None and engine.search_statuses is not None:
         try:
             mlt_posts = pantrymod.fetch_more_like_this(
                 ctx.recipe, engine.search_statuses,
@@ -168,7 +174,7 @@ def _more_like_this(ctx: CookContext, scope_future, tag_futures):
                 sequences=(audit.trace.focus_seq if audit.enabled
                            else None),
                 pause=engine.stagger(ctx.cancel))
-            mlt_posts = _not_shown(mlt_posts, ctx.exclude or ())
+            mlt_posts = _not_shown(mlt_posts, ctx.args.exclude or ())
         except pantrymod.Cancelled:
             scope_future.cancel()
             for _tag, future in tag_futures:
@@ -215,7 +221,7 @@ def _fetched_posts(ctx: CookContext, pending, scope_future, tag_futures):
     out raises; a hashtag that did is only recorded)."""
     logger = ctx.logger
     audit = ctx.audit
-    shown_ids = ctx.exclude or ()
+    shown_ids = ctx.args.exclude or ()
     hashtag_posts: list[dict[str, Any]] = []
     if scope_future in pending:
         logger.add_error('scope: timed out')
@@ -249,7 +255,7 @@ def _pantry_ready(ctx: CookContext, pantry, timed_out: bool,
     audit.fetched(pantry.more_like_this, pantry.hashtag_posts,
                   pantry.scope_items)
     audit.pantry(pantry.items)
-    audit.counts(ctx.author_counts, ctx.instance_counts)
+    audit.counts(ctx.args.author_counts, ctx.args.instance_counts)
     pantry.timed_out = timed_out
     if report:
         logger.set_pantry(
@@ -271,8 +277,7 @@ def gather(ctx: CookContext) -> pantrymod.PantryResult:
     """Fetch the scope, the hashtags and More Like This, and merge them
     into the pantry."""
     recipe = ctx.recipe
-    max_id = ctx.max_id
-    count = ctx.count
+    args = ctx.args
     audit = ctx.audit
     if ctx.cancel.is_set():
         raise InterruptedError('cancelled')
@@ -287,8 +292,8 @@ def gather(ctx: CookContext) -> pantrymod.PantryResult:
         scope_posts=scope_posts,
         hashtag_posts=hashtag_posts,
         more_like_this=mlt_posts,
-        max_id=max_id,
-        count=count,
+        max_id=args.max_id,
+        count=args.count,
         origins=audit.trace,
     )
     return _pantry_ready(ctx, pantry, timed_out)
@@ -309,7 +314,7 @@ def preset_pantry(ctx: CookContext, scope_posts, hashtag_posts=(),
         hashtag_posts=list(hashtag_posts),
         more_like_this=list(more_like_this),
         max_id=None,
-        count=ctx.count,
+        count=ctx.args.count,
         origins=ctx.audit.trace,
     )
     if has_more is not None:
@@ -378,7 +383,7 @@ def reach(ctx: CookContext, after_diet):
 def viewer_hide(ctx: CookContext, after_reach):
     """Drop the posts the viewer's own filters hide, before the kitchen."""
     now = ctx.now
-    hide = ctx.hide
+    hide = ctx.args.hide
     audit = ctx.audit
     hidden: list[str] = []
     if hide is not None:
@@ -421,8 +426,7 @@ def kitchen(ctx: CookContext, after_reach, judge, trends_future):
     started."""
     recipe = ctx.recipe
     now = ctx.now
-    author_counts = ctx.author_counts
-    instance_counts = ctx.instance_counts
+    args = ctx.args
     audit = ctx.audit
     server = kitchenmod.EMPTY_TRENDS
     if trends_future is not None:
@@ -443,8 +447,8 @@ def kitchen(ctx: CookContext, after_reach, judge, trends_future):
     kitchen_started = time.time()
     ordered, score_map, kitchen_meta = kitchenmod.score_statuses(
         after_reach, recipe, server=server,
-        sentiment_by_id=sentiment_by_id, author_counts=author_counts,
-        instance_counts=instance_counts, now=now, audit=audit)
+        sentiment_by_id=sentiment_by_id, author_counts=args.author_counts,
+        instance_counts=args.instance_counts, now=now, audit=audit)
     return ordered, score_map, kitchen_meta, kitchen_started
 
 
@@ -455,7 +459,6 @@ def guard(ctx: CookContext, pantry, ordered, score_map, kitchen_meta,
     engine = ctx.engine
     recipe = ctx.recipe
     now = ctx.now
-    instance_counts = ctx.instance_counts
     audit = ctx.audit
     logger = ctx.logger
     ordered, guard_stats = check_promises(
@@ -464,7 +467,7 @@ def guard(ctx: CookContext, pantry, ordered, score_map, kitchen_meta,
             relevance=kitchen_meta.get('relevance_scores'),
             groups=kitchen_meta.get('groups'),
             fresh=kitchen_meta.get('fresh'),
-            instance_counts=instance_counts, now=now,
+            instance_counts=ctx.args.instance_counts, now=now,
             heat=kitchen_meta.get('heat_steps'), scores=score_map,
             fire=kitchen_meta.get('fire'),
             fresh_fallback=bool(kitchen_meta.get('fresh_fallback'))))
@@ -506,8 +509,8 @@ def caps(ctx: CookContext, ordered):
     """Posts per person and per server in the cook session after this
     page (the counts the next page starts from)."""
     recipe = ctx.recipe
-    author_counts = ctx.author_counts
-    instance_counts = ctx.instance_counts
+    author_counts = ctx.args.author_counts
+    instance_counts = ctx.args.instance_counts
     capped = [mod for mod in recipe.kitchen.modifiers
               if mod.type == 'diversity']
     counts = (kitchenmod.tally_authors(ordered, author_counts)

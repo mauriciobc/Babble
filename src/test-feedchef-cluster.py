@@ -325,21 +325,21 @@ check('both dimensions apply: the person first, then the server, each '
 only = Modifier(type='diversity', max_per_cluster=1,
                 diversity_dimensions=['instance'])
 check('the instance dimension alone does not cap people',
-      ids(kitchenmod.apply_diversity(same_person, only)) == ['q1', 'q2'])
+      ids(kitchenmod.diversity_pass(same_person, only)[0]) == ['q1', 'q2'])
 check('no dimensions, or only the author, is what it was: the person (Java)',
-      ids(kitchenmod.apply_diversity(
-          same_person, Modifier(type='diversity', max_per_cluster=1))) ==
+      ids(kitchenmod.diversity_pass(
+          same_person, Modifier(type='diversity', max_per_cluster=1))[0]) ==
       ['q1', 'q3']
-      and ids(kitchenmod.apply_diversity(
+      and ids(kitchenmod.diversity_pass(
           same_person, Modifier(type='diversity', max_per_cluster=1,
-                                diversity_dimensions=['author']))) ==
+                                diversity_dimensions=['author']))[0]) ==
       ['q1', 'q3'])
 nohost = [{**post('n1', 'x'), 'account': {'id': 'x'}},
           {**post('n2', 'x'), 'account': {'id': 'y'}}]
 check('a post whose account has no server is never capped by it (Java)',
-      len(kitchenmod.apply_diversity(
+      len(kitchenmod.diversity_pass(
           nohost, Modifier(type='diversity', max_per_cluster=1,
-                           diversity_dimensions=['instance']))) == 2)
+                           diversity_dimensions=['instance']))[0]) == 2)
 check('tally_instances counts the servers of a page on top of the session',
       kitchenmod.tally_instances(mixed[:3], {'one.example': 2})
       == {'one.example': 4, 'two.example': 1})

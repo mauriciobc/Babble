@@ -31,7 +31,7 @@ from src.feedchef.recipe import Modifier  # noqa: E402
 
 from feedchefaudit import evaluate as evalmod  # noqa: E402
 from feedchefaudit import fuzz  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
+from src.feedchef.engine import CookArgs, FeedEngine  # noqa: E402
 from feedchefaudit.qualitykit import metrics, plain, stored  # noqa: E402
 from feedchefaudit.records import expand, load  # noqa: E402
 
@@ -457,17 +457,16 @@ tag = {'id': 'B', 'seed': 3, 'n': 0, 'original': 'a' * 64,
        'proposed': auditmod.recipe_hash(ab_recipe)}
 try:
     peek = engine._process_sync(
-        ab_recipe, max_id=None, count=40, on_stage=None,
-        cancel=threading.Event(), generation='peek', peek=True,
-        variant=tag, cook_id='peekcook', page_index=0)
+        ab_recipe, CookArgs(count=40, peek=True, variant=tag,
+                            cook_id='peekcook'),
+        on_stage=None, cancel=threading.Event())
     shown = engine._process_sync(
-        ab_recipe, max_id=None, count=40, on_stage=None,
-        cancel=threading.Event(), generation='shown', variant=tag,
-        cook_id='shown', page_index=0)
+        ab_recipe, CookArgs(count=40, variant=tag, cook_id='shown'),
+        on_stage=None, cancel=threading.Event())
     deeper = engine._process_sync(
-        ab_recipe, max_id=None, count=40, on_stage=None,
-        cancel=threading.Event(), generation='deeper', variant=tag,
-        cook_id='deeper', page_index=1)
+        ab_recipe, CookArgs(count=40, variant=tag, cook_id='deeper',
+                            page_index=1),
+        on_stage=None, cancel=threading.Event())
 finally:
     engine.shutdown()
 check('a peek and a page past the first record no variant; the first page '

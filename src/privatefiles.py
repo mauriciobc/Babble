@@ -18,8 +18,9 @@ multi-megabyte ``json.loads``.
 
 import json
 import os
+import secrets
+import threading
 import urllib.parse
-import uuid
 
 POSTS_OPEN = ', "posts": [\n'
 # No trailing comma: the writer only adds ", " when something follows the
@@ -31,6 +32,36 @@ def safe_name(key):
     """*key* as one file name: percent-encoded, so two keys never collide
     and nothing in it can climb out of the directory."""
     return urllib.parse.quote(key or '', safe='') or '_'
+
+
+def xdg_dir(kind, *parts, root=None):
+    """*root* when given (a test's), else *parts* under the user's ``'data'``
+    or ``'cache'`` directory (GLib's, or the default when GLib is absent)."""
+    if root is not None:
+        return root
+    try:
+        from gi.repository import GLib
+        base = (GLib.get_user_data_dir() if kind == 'data'
+                else GLib.get_user_cache_dir())
+    except Exception:
+        base = os.path.expanduser('~/.local/share' if kind == 'data'
+                                  else '~/.cache')
+    return os.path.join(base, *parts)
+
+
+class KeyedLocks:
+    """One re-entrant lock per key, made on first use."""
+
+    def __init__(self):
+        self._locks = {}
+        self._guard = threading.Lock()
+
+    def __call__(self, key):
+        with self._guard:
+            lock = self._locks.get(key)
+            if lock is None:
+                lock = self._locks[key] = threading.RLock()
+            return lock
 
 
 def private_dir(path, root=None):
@@ -48,7 +79,7 @@ def atomic_write_text(path, text):
     """Write *text* to *path* through a unique ``0600`` temporary file in
     the same directory and ``os.replace`` it into place. The temporary
     goes away on any failure. Raises OSError."""
-    temporary = '%s.%s.tmp' % (path, uuid.uuid4().hex)
+    temporary = '%s.%s.tmp' % (path, secrets.token_hex(16))
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as handle:

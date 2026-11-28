@@ -24,7 +24,7 @@ import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeout
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
@@ -106,28 +106,28 @@ class WindowFetcher:
         self.hashtag_posts: list[dict[str, Any]] = []
         self.more_like_this: list[dict[str, Any]] = []
 
-    def run(self, *, cursor: str | None, count: int, cook_id: str,
-            page_index: int, hide: Callable[..., bool],
+    def run(self, args: stages.CookArgs, *,
             on_page: Callable[[Any, int], None], on_error: Callable[[Exception],
                                                                None],
             on_done: Callable[[WindowFacts, bool], None]) -> None:
-        """Fetch the window, cooking an emission after every page.
-        Runs on the engine's window worker; never raises."""
+        """Fetch the window, cooking an emission after every page. *args*
+        are the fast path's page: ``max_id`` is the cursor to go on from
+        and the cap counts start empty. Runs on the engine's window worker;
+        never raises."""
         try:
-            self._run(cursor=cursor, count=count, cook_id=cook_id,
-                      page_index=page_index, hide=hide,
-                      on_page=on_page, on_error=on_error, on_done=on_done)
+            self._run(args, on_page=on_page, on_error=on_error,
+                      on_done=on_done)
         except Exception as error:
             log.exception('feedchef: the time window fetch failed')
             self.facts.stopped_reason = 'error'
             if self.facts.cursor is None:
-                self._publish_paging(cursor)
+                self._publish_paging(args.max_id)
             self.engine.ui_idle(lambda err=error: on_error(err))
             self.engine.ui_idle(lambda: on_done(self.facts,
                                                 self.cancel.is_set()))
 
-    def _run(self, *, cursor, count, cook_id, page_index, hide,
-             on_page, on_error, on_done) -> None:
+    def _run(self, args, *, on_page, on_error, on_done) -> None:
+        cursor, count = args.max_id, args.count
         engine = self.engine
         cancel = self.cancel
         hours = self.recipe.pantry.time_window_hours or 0
@@ -183,9 +183,10 @@ class WindowFetcher:
                 self.facts.stopped_reason = 'max_pages'
                 self.has_more = True
             try:
-                self._emit(count=count, cook_id=cook_id, cursor_in=cursor,
-                           page_index=page_index + self.facts.pages_fetched,
-                           judge=judge, hide=hide, on_page=on_page)
+                self._emit(replace(
+                    args, max_id=cursor,
+                    page_index=args.page_index + self.facts.pages_fetched),
+                    judge=judge, on_page=on_page)
             except InterruptedError:
                 if not cancel.is_set():
                     raise
@@ -238,8 +239,7 @@ class WindowFetcher:
         finally:
             pool.shutdown(wait=False)
 
-    def _emit(self, *, count, cook_id, cursor_in, page_index, judge,
-              hide, on_page) -> None:
+    def _emit(self, args, *, judge, on_page) -> None:
         """One emission: the whole pipeline over everything fetched.
 
         Cap baselines start empty. The emission re-cooks the fast path's
@@ -247,13 +247,8 @@ class WindowFetcher:
         path's author/server counts would double-count those posts and
         the diversity cap would drop already-visible ones."""
         engine = self.engine
-        ctx = stages.begin(
-            engine, self.recipe, max_id=cursor_in, count=count,
-            on_stage=None, cancel=self.cancel,
-            author_counts={}, hide=hide, cook_id=cook_id,
-            page_index=page_index, hop=0,
-            instance_counts={}, peek=False,
-            exclude=None, variant=None)
+        ctx = stages.begin(engine, self.recipe, args, on_stage=None,
+                           cancel=self.cancel)
         if ctx.audit.enabled:
             ctx.audit.window = dict(self.facts.as_dict())
         judge, native = stages.ready(ctx, judge)
@@ -298,11 +293,11 @@ class WindowFetcher:
             # The running page cursor, not the pantry's min over the
             # whole accumulated set (same under snowflake ids; the next
             # max_id must be the last page's).
-            scope_oldest_id=cursor_in,
+            scope_oldest_id=args.max_id,
             kitchen_meta=kitchen_meta,
             logger=ctx.logger,
             guard=guard_stats,
             author_counts=counts,
             instance_counts=instances,
         )
-        engine.ui_idle(lambda: on_page(result, page_index))
+        engine.ui_idle(lambda: on_page(result, args.page_index))

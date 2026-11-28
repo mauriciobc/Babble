@@ -20,6 +20,7 @@ from . import stages
 from . import window as windowmod
 from .decisionlog import FeedDecisionLogger
 from .recipe import FeedRecipe
+from .stages import CookArgs
 from .stages import ScopeFetchError  # noqa: F401  (the page imports it here)
 
 log = logging.getLogger('babble.feedchef')
@@ -184,10 +185,9 @@ class FeedEngine:
 
     def shutdown(self) -> None:
         self.cancel()
-        self._executor.shutdown(wait=False, cancel_futures=True)
-        self.trends_executor.shutdown(wait=False, cancel_futures=True)
-        self._reach_executor.shutdown(wait=False, cancel_futures=True)
-        self.window_executor.shutdown(wait=False, cancel_futures=True)
+        for executor in (self._executor, self.trends_executor,
+                         self._reach_executor, self.window_executor):
+            executor.shutdown(wait=False, cancel_futures=True)
 
     def process_feed(
         self,
@@ -229,16 +229,16 @@ class FeedEngine:
         self._cancel = threading.Event()
         cancel = self._cancel
         generation = uuid.uuid4().hex
+        args = CookArgs(
+            max_id=max_id, count=count, author_counts=author_counts,
+            hide=hide, cook_id=cook_id, page_index=page_index, hop=hop,
+            instance_counts=instance_counts, peek=peek, exclude=exclude,
+            variant=variant)
 
         def run():
             try:
                 result = self._process_sync(
-                    recipe, max_id=max_id, count=count,
-                    on_stage=on_stage, cancel=cancel, generation=generation,
-                    author_counts=author_counts, hide=hide,
-                    cook_id=cook_id, page_index=page_index, hop=hop,
-                    instance_counts=instance_counts, peek=peek,
-                    exclude=exclude, variant=variant)
+                    recipe, args, on_stage=on_stage, cancel=cancel)
                 if cancel.is_set():
                     # Its page is never shown: the record, already
                     # written, says so. A peek nobody saw leaves no log.
@@ -275,13 +275,13 @@ class FeedEngine:
         instance_counts: dict[str, int] | None = None,
         variant: dict[str, Any] | None = None,
     ) -> FeedResult:
-        recipe = copy.deepcopy(recipe)
         return self._process_sync(
-            recipe, max_id=max_id, count=count,
-            on_stage=None, cancel=threading.Event(), generation='sync',
-            author_counts=author_counts, hide=hide,
-            cook_id=cook_id, page_index=page_index, hop=hop,
-            instance_counts=instance_counts, variant=variant)
+            copy.deepcopy(recipe),
+            CookArgs(max_id=max_id, count=count, author_counts=author_counts,
+                     hide=hide, cook_id=cook_id, page_index=page_index,
+                     hop=hop, instance_counts=instance_counts,
+                     variant=variant),
+            on_stage=None, cancel=threading.Event())
 
     def run_background(self, work: Callable[[], None]) -> None:
         """Run *work* on the engine worker, after the cook it may be
@@ -324,21 +324,10 @@ class FeedEngine:
     def _process_sync(
         self,
         recipe: FeedRecipe,
+        args: CookArgs,
         *,
-        max_id: str | None,
-        count: int,
         on_stage: StageCallback | None,
         cancel: threading.Event,
-        generation: str,
-        author_counts: dict[str, int] | None = None,
-        hide: Callable[[dict[str, Any]], bool] | None = None,
-        cook_id: str | None = None,
-        page_index: int = 0,
-        hop: int = 0,
-        instance_counts: dict[str, int] | None = None,
-        peek: bool = False,
-        exclude: frozenset[str] | set[str] | None = None,
-        variant: dict[str, Any] | None = None,
     ) -> FeedResult:
         """One page. *peek* and *exclude* are those of ``process_feed``.
         *instance_counts* is the same as *author_counts* for
@@ -359,12 +348,8 @@ class FeedEngine:
         A scope that failed or timed out raises (the page offers Try
         Again): an empty page with no more to come would end the paging
         while older posts exist."""
-        ctx = stages.begin(
-            self, recipe, max_id=max_id, count=count, on_stage=on_stage,
-            cancel=cancel, author_counts=author_counts, hide=hide,
-            cook_id=cook_id, page_index=page_index, hop=hop,
-            instance_counts=instance_counts, peek=peek, exclude=exclude,
-            variant=variant)
+        ctx = stages.begin(self, recipe, args, on_stage=on_stage,
+                           cancel=cancel)
         trends = stages.start_trends(ctx)
         pantry = stages.gather(ctx)
         judge, native = stages.ready(ctx)
@@ -448,8 +433,9 @@ class FeedEngine:
         def run():
             try:
                 fetcher.run(
-                    cursor=cursor, count=count, cook_id=cook_id,
-                    page_index=page_index, hide=hide,
+                    CookArgs(max_id=cursor, count=count, cook_id=cook_id,
+                             page_index=page_index, hide=hide,
+                             author_counts={}, instance_counts={}),
                     on_page=on_page, on_error=on_error, on_done=on_done)
             finally:
                 if self._window is fetcher:

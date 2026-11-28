@@ -12,6 +12,7 @@ button points at a row the reader can find.
 from __future__ import annotations
 
 import copy
+from operator import attrgetter
 from typing import Any, NamedTuple
 
 from .words import ENGLISH, Words
@@ -44,7 +45,22 @@ RULES: tuple[Rule, ...] = (
     Rule('instance_cap', 'Count Servers Too', 'off'),
     Rule('cluster_cap', 'Group Similar Posts', 'off'),
 )
-_BY_REASON = {rule.reason: rule for rule in RULES}
+# The settings that are one field: where it lives, its name, its value when
+# off. The others are modifiers of the kitchen.
+_FIELDS = {
+    'diet:must_have_media': ('diet.hard_filters', 'must_have_media', False),
+    'diet:must_have_alt_text': ('diet.hard_filters', 'must_have_alt_text',
+                                False),
+    'diet:no_sensitive_media': ('diet.hard_filters', 'no_sensitive_media',
+                                False),
+    'diet:positive_only': ('diet.hard_filters', 'positive_only', False),
+    'diet:min_content_length': ('diet.hard_filters', 'min_content_length', 0),
+    'diet:keyword_blocklist': ('diet', 'keyword_blocklist', []),
+    'pantry_missing_included_tag': ('pantry', 'hashtags_include', []),
+    'pantry_excluded_tag': ('pantry', 'hashtags_exclude', []),
+    'reach_not_followed': ('pantry.network_reach', 'enabled', False),
+}
+_KINDS = {'heat_cut': 'heat', 'cluster_cap': 'similarity_cluster'}
 
 
 def tally(records: list[dict[str, Any]]) -> tuple[dict[str, int], int]:
@@ -111,45 +127,23 @@ def source_is_empty(records: list[dict[str, Any]]) -> bool:
 def apply(recipe: FeedRecipe, rule: Rule) -> None:
     """Switch the setting of *rule* off, on *recipe* itself (the caller
     passes a copy)."""
-    hard = recipe.diet.hard_filters
     mods = recipe.kitchen.modifiers
     reason = rule.reason
-    if reason == 'diet:must_have_media':
-        hard.must_have_media = False
-    elif reason == 'diet:must_have_alt_text':
-        hard.must_have_alt_text = False
-    elif reason == 'diet:no_sensitive_media':
-        hard.no_sensitive_media = False
-    elif reason == 'diet:positive_only':
-        hard.positive_only = False
-    elif reason == 'diet:min_content_length':
-        hard.min_content_length = 0
-    elif reason == 'diet:keyword_blocklist':
-        recipe.diet.keyword_blocklist = []
-    elif reason == 'pantry_missing_included_tag':
-        recipe.pantry.hashtags_include = []
-    elif reason == 'pantry_excluded_tag':
-        recipe.pantry.hashtags_exclude = []
-    elif reason == 'reach_not_followed':
-        recipe.pantry.network_reach.enabled = False
-    elif reason == 'heat_cut':
-        mods[:] = [mod for mod in mods if mod.type != 'heat']
-    elif reason == 'author_cap':
-        for mod in mods:
-            if mod.type == 'diversity':
-                dims = [d for d in (mod.diversity_dimensions or ['author'])
-                        if d != 'author']
-                mod.diversity_dimensions = dims
-        mods[:] = [mod for mod in mods if mod.type != 'diversity'
-                   or mod.diversity_dimensions]
-    elif reason == 'instance_cap':
+    if reason in _FIELDS:
+        where, name, off = _FIELDS[reason]
+        setattr(attrgetter(where)(recipe), name, copy.copy(off))
+    elif reason in _KINDS:
+        mods[:] = [mod for mod in mods if mod.type != _KINDS[reason]]
+    elif reason in ('author_cap', 'instance_cap'):
+        dimension = 'author' if reason == 'author_cap' else 'instance'
         for mod in mods:
             if mod.type == 'diversity':
                 mod.diversity_dimensions = [
                     d for d in (mod.diversity_dimensions or ['author'])
-                    if d != 'instance']
-    elif reason == 'cluster_cap':
-        mods[:] = [mod for mod in mods if mod.type != 'similarity_cluster']
+                    if d != dimension]
+        if reason == 'author_cap':
+            mods[:] = [mod for mod in mods if mod.type != 'diversity'
+                       or mod.diversity_dimensions]
 
 
 def restore(current: FeedRecipe, before: FeedRecipe, rule: Rule) -> None:
@@ -157,31 +151,15 @@ def restore(current: FeedRecipe, before: FeedRecipe, rule: Rule) -> None:
     stored now) as it was in *before*: only that setting, so whatever else
     was edited since stays."""
     reason = rule.reason
-    hard, was = current.diet.hard_filters, before.diet.hard_filters
-    if reason == 'diet:must_have_media':
-        hard.must_have_media = was.must_have_media
-    elif reason == 'diet:must_have_alt_text':
-        hard.must_have_alt_text = was.must_have_alt_text
-    elif reason == 'diet:no_sensitive_media':
-        hard.no_sensitive_media = was.no_sensitive_media
-    elif reason == 'diet:positive_only':
-        hard.positive_only = was.positive_only
-    elif reason == 'diet:min_content_length':
-        hard.min_content_length = was.min_content_length
-    elif reason == 'diet:keyword_blocklist':
-        current.diet.keyword_blocklist = list(before.diet.keyword_blocklist)
-    elif reason == 'pantry_missing_included_tag':
-        current.pantry.hashtags_include = list(
-            before.pantry.hashtags_include)
-    elif reason == 'pantry_excluded_tag':
-        current.pantry.hashtags_exclude = list(
-            before.pantry.hashtags_exclude)
-    elif reason == 'reach_not_followed':
+    if reason == 'reach_not_followed':
         current.pantry.network_reach = copy.deepcopy(
             before.pantry.network_reach)
+    elif reason in _FIELDS:
+        where, name, _off = _FIELDS[reason]
+        setattr(attrgetter(where)(current), name,
+                copy.copy(getattr(attrgetter(where)(before), name)))
     else:
-        kind = {'heat_cut': 'heat', 'cluster_cap': 'similarity_cluster'
-                }.get(reason, 'diversity')
+        kind = _KINDS.get(reason, 'diversity')
         current.kitchen.modifiers[:] = [
             mod for mod in current.kitchen.modifiers if mod.type != kind
         ] + [copy.deepcopy(mod) for mod in before.kitchen.modifiers

@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import math
 
-from .recipe import KitchenConfig
+from .recipe import KitchenConfig, is_number
 from .relevance import usable_weights
 
 # A focus weight, or the strength of the focus, below this is gone.
@@ -41,8 +41,7 @@ def decay_focus(kitchen: KitchenConfig) -> bool:
     keywords = kitchen.active_focus_keywords or []
     hashtags = kitchen.active_focus_hashtags or []
     decay = kitchen.focus_decay
-    if not (keywords or hashtags) or isinstance(decay, bool) \
-            or not isinstance(decay, (int, float)) \
+    if not (keywords or hashtags) or not is_number(decay) \
             or not math.isfinite(decay) or decay >= 1.0:
         return False
     factor = max(0.0, float(decay))

@@ -145,10 +145,9 @@ class LiveCook:
 
     def _fetch(self, engine, recipe, key):
         scope = list(engine.fetch_scope(None, COOK_COUNT))
-        tags = {}
-        if engine.fetch_hashtag is not None:
-            for tag in recipe.pantry.hashtags_include[:3]:
-                tags[tag] = list(engine.fetch_hashtag(tag, COOK_COUNT))
+        tags = ({tag: list(engine.fetch_hashtag(tag, COOK_COUNT))
+                 for tag in recipe.pantry.hashtags_include[:3]}
+                if engine.fetch_hashtag is not None else {})
         searches: dict[str, list] = {}
         search = engine.search_statuses
         if self._closed:

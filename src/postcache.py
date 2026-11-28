@@ -27,16 +27,12 @@ import shutil
 import threading
 import time
 
-from gi.repository import GLib
-
 from . import privatefiles
 
 VERSION = 1
 TTL_SECONDS = 6 * 60 * 60
 # Catch Up's own cap: above it the list is forgotten, not truncated.
 MAX_POSTS = 1000
-
-_META_KEYS = ('version', 'fingerprint', 'saved_at')
 
 _root = None
 # Generations, so a write is discarded only when its own data was
@@ -56,8 +52,8 @@ def set_root(path):
 
 
 def cache_root():
-    return _root or os.path.join(GLib.get_user_cache_dir(), 'babble',
-                                 'post-cache')
+    return privatefiles.xdg_dir('cache', 'babble', 'post-cache',
+                                root=_root or None)
 
 
 def account_dir(account_key):

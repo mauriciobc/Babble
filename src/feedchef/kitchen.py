@@ -105,24 +105,11 @@ def fresh_rows(statuses: list[dict[str, Any]], recipe: FeedRecipe,
     return rows
 
 
-def apply_freshness(score: float, status: dict[str, Any],
-                    mod: Modifier, now: datetime | None = None,
-                    floor: bool = False) -> float:
-    factor = freshness_factor(status, mod, now, floor)
-    return score if factor is None else score * factor
-
-
 def sentiment_factor(sentiment: float, mod: Modifier) -> float | None:
     boost = float(mod.sentiment_boost or 0.0)
     if sentiment > 0 and boost > 0:
         return 1.0 + sentiment * boost
     return None
-
-
-def apply_sentiment_boost(score: float, sentiment: float,
-                          mod: Modifier) -> float:
-    factor = sentiment_factor(sentiment, mod)
-    return score if factor is None else score * factor
 
 
 def local_tag_heat(statuses: list[dict[str, Any]],
@@ -180,17 +167,6 @@ def trending_factor(status: dict[str, Any], tag_heat: dict[str, float],
     if trend_score >= threshold:
         return 1.0 + trend_score
     return None
-
-
-def apply_trending(score: float, status: dict[str, Any],
-                   tag_heat: dict[str, float],
-                   server: ServerTrendContext,
-                   mod: Modifier) -> float:
-    factor = trending_factor(status, tag_heat, server, mod)
-    return score if factor is None else score * factor
-
-
-_percentile = heatmod.percentile
 
 
 def apply_heat(statuses: list[dict[str, Any]], scores: dict[str, float],
@@ -262,18 +238,6 @@ def diversity_pass(statuses: list[dict[str, Any]], mod: Modifier,
             servers[server] = servers.get(server, 0) + 1
         kept.append(status)
     return kept, removed
-
-
-def apply_diversity(statuses: list[dict[str, Any]], mod: Modifier,
-                    counts: dict[str, int] | None = None,
-                    instance_counts: dict[str, int] | None = None
-                    ) -> list[dict[str, Any]]:
-    """Keep the first ``max_per_cluster`` posts of each person (and of
-    each server, when the modifier says so) *in the order given*, so called
-    on a ranked list it keeps the best of each. *counts* and
-    *instance_counts* are what each person and server already have in the
-    cook session (older pages); they are read, never changed."""
-    return diversity_pass(statuses, mod, counts, instance_counts)[0]
 
 
 def tally_authors(statuses: list[dict[str, Any]],

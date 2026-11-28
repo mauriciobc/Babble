@@ -108,7 +108,7 @@ with tempfile.TemporaryDirectory() as tmp:
     storage.save_recipe(fresh)
     loaded = storage.load_recipes()
     check('storage round-trip', len(loaded) == 1 and loaded[0].id == fresh.id)
-    bad = os.path.join(tmp, storemod._safe_name('https://example.com#2')
+    bad = os.path.join(tmp, storemod.privatefiles.safe_name('https://example.com#2')
                        + '.json')
     with open(bad, 'w', encoding='utf-8') as handle:
         handle.write('{not-json')
