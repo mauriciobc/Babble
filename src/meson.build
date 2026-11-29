@@ -98,6 +98,7 @@ install_data(
   'feedchefmodifiers.py',
   'feedchefnewrecipe.py',
   'feedchefpages.py',
+  'feedchefmerge.py',
   'feedchefpeek.py',
   'feedchefrefresh.py',
   'feedchefpreview.py',
