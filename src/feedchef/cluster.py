@@ -74,7 +74,8 @@ _ALIASES = {'centroid_then_score': 'centroid'}
 
 def strategy_of(name: Any) -> str:
     """The strategy a recipe's `cluster_strategy` means."""
-    name = _ALIASES.get(str(name or ''), str(name or ''))
+    name = str(name or '').lower()
+    name = _ALIASES.get(name, name)
     return name if name in STRATEGIES else 'best_score'
 
 

@@ -33,6 +33,7 @@ words nobody chose, and a no-op. A suggestion that needs the reader's choice
 
 from __future__ import annotations
 
+import logging
 import math
 from typing import Any, NamedTuple
 
@@ -472,6 +473,10 @@ def comparison(ctx: Context, others: list[FeedRecipe]
 
 # -- all together ------------------------------------------------------------
 
+log = logging.getLogger('babble.feedchef')
+_refused_once: set[str] = set()
+
+
 def _doable(recipe: FeedRecipe, rec: Recommendation) -> bool:
     """A recommendation with edits must change the recipe and leave one the
     import accepts; a manual one is always doable."""
@@ -479,7 +484,13 @@ def _doable(recipe: FeedRecipe, rec: Recommendation) -> bool:
         return True
     try:
         done = recipeedit.apply_edits(recipe, rec.edits).recipe
-    except ValueError:
+    except ValueError as error:
+        # A stored recipe that predates the import schema has no advice
+        # and no experiment until it is fixed: say why, once.
+        if recipe.id not in _refused_once:
+            _refused_once.add(recipe.id)
+            log.debug('feedchef: no advice for recipe %s, it fails the '
+                      'import checks: %s', recipe.id, error)
         return False
     return recipeedit.current(done, rec.field) != recipeedit.current(
         recipe, rec.field)

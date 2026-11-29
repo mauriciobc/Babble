@@ -90,6 +90,8 @@ def encode_recipe_compact(recipe: FeedRecipe) -> str:
             data['id'] = ident
     raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')
                      ).encode('utf-8')
+    if len(raw) > MAX_INFLATED:
+        raise ValueError('the recipe is too large to share as a link')
     packer = zlib.compressobj(9, zlib.DEFLATED, -15)
     return _b64(packer.compress(raw) + packer.flush())
 
@@ -166,9 +168,13 @@ def recipe_share_uri(recipe: FeedRecipe, *, scheme: str = 'babble',
                      author: str = '') -> str:
     """The share link of *recipe*; *author* (the sharer's handle) fills the
     chef when the recipe has none (see ``attributed``)."""
-    return '%s://feedchef?r=%s.%s' % (
+    link = '%s://feedchef?r=%s.%s' % (
         scheme, COMPACT_VERSION,
         encode_recipe_compact(attributed(recipe, author)))
+    if len(link) > MAX_LINK_CHARS:
+        # Reading refuses it (``_too_long``): never hand out such a link.
+        raise ValueError('the recipe is too large to share as a link')
+    return link
 
 
 def parse_feedchef_uri(uri: str) -> FeedRecipe | None:

@@ -8,6 +8,7 @@ its QR code. Exits 77 (skip) without a display."""
 
 import gc
 import os
+import random
 import sys
 
 # Never the user's real dconf, data or state.
@@ -26,7 +27,7 @@ _TMP = bootstrap('babble-feedchef-live-')
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from src import feedchefbuilder, feedchefbuilderlive, feedchefshare  # noqa: E402
-from src.feedchef import deps, qrcode  # noqa: E402
+from src.feedchef import deps, qrcode, sharecodec  # noqa: E402
 from src.feedchef import storage as storagemod  # noqa: E402
 from src.feedchef.livecook import LiveCount  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
@@ -396,6 +397,30 @@ if not deps.unavailable_reason('segno'):
           'for a QR code. Copy the link instead.'
           and not big.qr_group.get_visible() and big.copy_row.get_visible())
     big.force_close()
+    pump()
+
+    # C6: a recipe whose link the app would refuse to read has no link.
+    rng = random.Random(6)
+    oversize = default_recipe('Oversize')
+    oversize.diet.keyword_blocklist = [
+        ''.join(rng.choice('abcdefghijklmnopqrstuvwxyz')
+                for _n in range(9)) for _m in range(3000)]
+    try:
+        sharecodec.recipe_share_uri(oversize)
+        check('share: an oversize link is never built', False)
+    except ValueError:
+        check('share: an oversize link is never built', True)
+    over = feedchefshare.FeedChefShareDialog(oversize, account)
+    over.present(window)
+    check('share: the dialog says the recipe is too large to share as a '
+          'link, with no link and no Copy Link',
+          over.link is None and over.too_large_row.get_visible()
+          and over.too_large_row.get_title()
+          == 'This recipe is too large to share as a link'
+          and not over.link_row.get_visible()
+          and not over.copy_row.get_visible()
+          and not over.qr_group.get_visible())
+    over.force_close()
     pump()
 
 window.destroy()

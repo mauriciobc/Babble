@@ -268,6 +268,7 @@ install_data(
   'feedchef/qrcode.py',
   'feedchef/quality.py',
   'feedchef/recipe.py',
+  'feedchef/recipeschema.py',
   'feedchef/recipeedit.py',
   'feedchef/relax.py',
   'feedchef/relevance.py',
