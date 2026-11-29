@@ -473,8 +473,12 @@ check('click: the pill is gone and the count reset',
       and page._pill_count == 0)
 check('click: the cache has the scores of what was inserted',
       abs(source.scores.get('00030') - 0.99) < 1e-12)
-check('click: the cook session counts are the peek\'s now',
-      source._author_counts == {'user30': 1, 'user31': 1, 'user32': 1})
+check('click: the cook session counts are those of the rows on screen',
+      source._author_counts == kitchenmod.tally_authors(
+          [page.model.get_item(i).raw
+           for i in range(page.model.get_n_items())]))
+check('click: and they hold the peek\'s posts',
+      all(source._author_counts.get(str(n)) for n in (30, 31, 32)))
 check('click: scrolled to the top',
       page._scrolled.get_vadjustment().get_value() == 0.0)
 record = source.cook_audits()[-1]

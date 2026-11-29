@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Smart New Posts on a recipe's timeline (Java section 12).
 
-Two halves, one for each side of the page:
-
 * ``SourcePeek`` is what ``FeedChefSource`` adds: the cache of scores, the
   peek (a cook of page one on the engine worker, with the person and server
   counts of the whole cook session, so the caps keep holding across the
   merged list) and the bookkeeping that keeps a held peek honest.
 * ``PeekController`` is what ``FeedChefTimelinePage`` adds (a controller the
-  page owns, not a mixin): a timer that exists only
-  while a recipe page is on screen with Feed Chef on, the pill, and the
-  merge into the top of the list.
-
-The decisions (when the pill is worth showing, how the window is ordered,
-what the merge must keep) are in ``feedchef.smartmerge``, which has no
-widget. A peek costs one request to the recipe's scope every
-``PEEK_INTERVAL_S`` seconds for each open recipe page, and none while the
-window is hidden, the system saves power or the connection is metered.
+  page owns): a timer that exists only while a recipe page is on screen with
+  Feed Chef on, and the pill. The merge into the list is ``feedchefmerge``,
+  a refresh is ``feedchefrefresh``, and the decisions (when the pill is worth
+  showing, the order, what the merge must keep) are in
+  ``feedchef.smartmerge``, which has no widget. A peek costs one request to
+  the recipe's scope every ``PEEK_INTERVAL_S`` seconds for each open recipe
+  page, and none while the window is hidden, the system saves power or the
+  connection is metered.
 """
 
 import logging
@@ -33,6 +30,7 @@ from gi.repository import Adw  # noqa: E402
 
 from . import appsettings, feedback, sysstate  # noqa: E402
 from .feedchefcontroller import PageController, guarded  # noqa: E402
+from .feedchefpeekview import paused_by, visible_rows  # noqa: E402
 from .feedchefmerge import (PeekRequest, PeekResult, id_of,  # noqa: E402
                             merge_held)
 from .feedchef import kitchen as kitchenmod  # noqa: E402
@@ -40,7 +38,6 @@ from .feedchef import smartmerge  # noqa: E402
 from .feedchef.smartmerge import (PEEK_INTERVAL_S,  # noqa: E402
                                   PEEK_PAGE_BASE, ScoreCache)
 from .i18n import ngettext  # noqa: E402
-from .statusrun import StatusRunRow  # noqa: E402
 from .weakconnect import connect_weak, weak_method  # noqa: E402
 
 _log = logging.getLogger(__name__)
@@ -303,45 +300,6 @@ def fallback_of(meta):
                  if row['used'] != row['requested']), None)
 
 
-def paused_by(widget):
-    """Why a peek must wait, or '': 'hidden' (the page is not on screen
-    or its window is hidden), 'covered' (another page of its navigation
-    view is the visible one), 'power-saver' or 'metered'."""
-    root = widget.get_root()
-    if not widget.get_mapped() or (
-            root is not None and hasattr(root, 'get_visible')
-            and not root.get_visible()):
-        return 'hidden'
-    nav_page = widget.get_ancestor(Adw.NavigationPage)
-    view = (nav_page.get_ancestor(Adw.NavigationView)
-            if nav_page is not None else None)
-    if view is not None and view.get_visible_page() is not nav_page:
-        return 'covered'
-    monitor = sysstate.monitor()
-    if monitor.get_property('power-saver'):
-        return 'power-saver'
-    if monitor.get_property('metered'):
-        return 'metered'
-    return ''
-
-
-def _visible_rows(widget):
-    """Every row shell (``StatusRunRow``) under *widget*, on screen or
-    not; the caller keeps the ones that are mapped and inside the
-    viewport."""
-    found = []
-    stack = [widget.get_first_child()]
-    while stack:
-        node = stack.pop()
-        while node is not None:
-            if isinstance(node, StatusRunRow):
-                found.append(node)
-            else:
-                stack.append(node.get_first_child())
-            node = node.get_next_sibling()
-    return found
-
-
 class PeekController(PageController):
     """The peeking half of ``FeedChefTimelinePage``, as a controller: it
     reads the page only through the page's public attributes (``source``,
@@ -424,7 +382,7 @@ class PeekController(PageController):
         scrolled = page.viewport
         height = scrolled.get_height()
         seen = []
-        for row in _visible_rows(page.list_view):
+        for row in visible_rows(page.list_view):
             run = getattr(row, '_run', None)
             if run is None or not row.get_mapped():
                 continue

@@ -100,6 +100,7 @@ install_data(
   'feedchefpages.py',
   'feedchefmerge.py',
   'feedchefpeek.py',
+  'feedchefpeekview.py',
   'feedchefrefresh.py',
   'feedchefpreview.py',
   'feedchefquality.py',
@@ -1001,6 +1002,16 @@ test('feedchef rescore', python,
 # pages, the setting, boost grouping, the head-only diff and the peek's logs.
 test('feedchef peek review', python,
   args: [files('test-feedchef-peek-review.py')],
+  env: fatal_test_env,
+  timeout: 90,
+)
+# Needs a display (headless mutter at 1280x1024); the engine is a fake. A
+# refresh of a recipe's page in place: the list, scroll and session stay, the
+# merge on one rescoring, the pill, the spinner, failures and rate limits, the
+# cases that cook again, the states that never stay set, and a time window's
+# emissions re-basing a refresh.
+test('feedchef refresh', python,
+  args: [files('test-feedchef-refresh.py')],
   env: fatal_test_env,
   timeout: 90,
 )
