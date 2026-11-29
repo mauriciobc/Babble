@@ -21,10 +21,8 @@ window is hidden, the system saves power or the connection is metered.
 
 import logging
 import threading
-from dataclasses import dataclass, field
 from functools import partial
 from itertools import islice
-from typing import Any
 
 import gi
 
@@ -35,7 +33,8 @@ from gi.repository import Adw  # noqa: E402
 
 from . import appsettings, feedback, sysstate  # noqa: E402
 from .feedchefcontroller import PageController, guarded  # noqa: E402
-from .feedchefmerge import id_of, merge_held  # noqa: E402
+from .feedchefmerge import (PeekRequest, PeekResult, id_of,  # noqa: E402
+                            merge_held)
 from .feedchef import kitchen as kitchenmod  # noqa: E402
 from .feedchef import smartmerge  # noqa: E402
 from .feedchef.smartmerge import (PEEK_INTERVAL_S,  # noqa: E402
@@ -49,35 +48,6 @@ _log = logging.getLogger(__name__)
 # Rows read for the viewport statistics when the list has not been laid out
 # yet (no row reports being on screen): the top of the list.
 UNLAID_ROWS = 5
-
-
-@dataclass
-class PeekResult:
-    """What a peek found, held until the reader asks for it or it goes
-    stale."""
-
-    items: list
-    scores: dict
-    relevance: dict
-    counts: dict
-    servers: dict
-    fire_ids: set
-    logger: Any
-    rev: int
-    order: list = field(default_factory=list)
-    # What the engine's rescoring of the head said (see ``feedchef.rescoring``):
-    # ``(scores, relevance or None, fire ids)`` over the posts on screen and
-    # these ones (None when it could not rescore: no head, or trends it
-    # needed were down), the fresh counts of the posts on screen by id, how
-    # many posts of page one were already on screen and whether it leaves a
-    # gap before the list, whether the reader asked for it (a refresh), and
-    # the heat step the page fell back to.
-    rescored: Any = None
-    fresh_counts: dict = field(default_factory=dict)
-    overlap: int = 0
-    gap: bool = False
-    manual: bool = False
-    fallback: Any = None
 
 
 class SourcePeek:
@@ -97,12 +67,8 @@ class SourcePeek:
         # Called with the PeekResult when one is held, None when the held
         # one is gone; set by the page with a weak method.
         self.peek_listener = None
-        # Called with ('error', error) or ('dropped', 'stale' | 'empty')
-        # when a manual peek (a refresh in place) ends with nothing held;
-        # set by the page with a weak method.
-        self.refresh_listener = None
-        # Whether the peek in flight is a refresh the reader asked for.
-        self._peek_manual = False
+        # What asked for the peek in flight (see ``PeekRequest``).
+        self._peek_request = None
 
     def cache_page(self, result):
         """Remember the final score of every post a page shows."""
@@ -169,25 +135,26 @@ class SourcePeek:
         it, a peek has something to look at)."""
         return bool(self._cook_id)
 
-    def can_peek(self, manual=False):
+    def can_peek(self, request=None):
         """Whether a peek would start now: a cook of this session shows
-        (there is something to peek at) and nothing supersedable is out
-        (see ``peek``)."""
+        (there is something to peek at) and nothing it must not supersede
+        is out: an urgent request waits only for a cook or an older page,
+        any other for a peek or a window fetch as well."""
         if not self.has_session:
             return False
-        return self._active is None if manual else not self.busy
+        if request is not None and request.urgent:
+            return self._active is None
+        return not self.busy
 
-    def peek(self, shown_ids, *, head=None, manual=False):
+    def peek(self, shown_ids, request=None):
         """Cook page one again on the engine worker, leaving out
-        *shown_ids*, and rescore *head* (the raw posts on screen that a
-        merge may reorder) with the new posts in one pass. False when
-        there is nothing to peek at yet or a cook is out.
-
-        A *manual* peek is a refresh the reader asked for: it fetches the
-        fresh counts of *head*, supersedes a timer peek in flight, and,
-        since a peek never cancels the time window, does not wait for it.
-        It is refused only while a cook or an older page is out."""
-        if not self.can_peek(manual):
+        *shown_ids*, and rescore the request's head (the raw posts on screen
+        that a merge may reorder) with the new posts in one pass. False
+        when there is nothing to peek at yet or a cook is out. What the
+        request wants is in ``PeekRequest``; a peek never cancels the time
+        window."""
+        request = request or PeekRequest()
+        if not self.can_peek(request):
             return False
         self.ensure_preload()
         if self._peek_token is not None:
@@ -197,14 +164,15 @@ class SourcePeek:
             if stop is not None:
                 stop()
         token = self._peek_token = object()
-        self._peek_manual = manual
+        self._peek_request = request
         self._peek_serial += 1
-        extra = {} if head is None else {
-            'head': list(head), 'fetch_counts': bool(manual)}
+        extra = {} if request.head is None else {
+            'head': list(request.head),
+            'fetch_counts': request.fetch_counts}
         self.engine.process_feed(
             self.session_recipe, count=self.peek_count,
-            on_done=partial(self._on_peek_done, token, self._rev, manual),
-            on_error=partial(self._on_peek_error, token, manual),
+            on_done=partial(self._on_peek_done, token, self._rev, request),
+            on_error=partial(self._on_peek_error, token, request),
             author_counts=dict(self._author_counts), hide=self.peek_hide,
             cook_id=self._cook_id,
             page_index=PEEK_PAGE_BASE + self._peek_serial,
@@ -216,40 +184,37 @@ class SourcePeek:
         """A cook or an older page took the engine: a peek in flight is
         gone (the engine drops it), and a refresh the reader asked for is
         told so, since nobody else will."""
-        manual, self._peek_manual = self._peek_manual, False
+        request, self._peek_request = self._peek_request, None
         out = self._peek_token is not None
         self._peek_token = None
-        if out and manual:
-            self._refresh_event('dropped', 'superseded')
+        if out and request is not None and request.owner is not None:
+            request.owner('dropped', 'superseded')
 
-    def _refresh_event(self, kind, value):
-        if self.refresh_listener is not None:
-            self.refresh_listener(kind, value)
-
-    def _on_peek_error(self, token, manual, error):
+    def _on_peek_error(self, token, request, error):
         if token is self._peek_token:
             self._peek_token = None
-            self._peek_manual = False
-            if manual:
-                self._refresh_event('error', error)
+            self._peek_request = None
+            if request.owner is not None:
+                request.owner('error', error)
             else:
                 _log.debug('feedchef: a peek failed: %s', error)
 
-    def _on_peek_done(self, token, rev, manual, result):
+    def _on_peek_done(self, token, rev, request, result):
         if token is not self._peek_token:
             self._discard(result.logger)
             return
         self._peek_token = None
-        self._peek_manual = False
-        rerank = manual and result.rescored is not None
-        if rev != self._rev or not (result.items or rerank):
+        self._peek_request = None
+        owned = request.owner is not None
+        rerank = owned and result.rescored is not None
+        stale = rev != self._rev and not request.survives_window
+        if stale or not (result.items or rerank):
             # The session moved on, or there is nothing new: what was
             # held is not worth the reader's attention any more either.
             self._discard(result.logger)
             self._peek_forget()
-            if manual:
-                self._refresh_event(
-                    'dropped', 'stale' if rev != self._rev else 'empty')
+            if owned:
+                request.owner('dropped', 'stale' if stale else 'empty')
             return
         self._peek_drop()
         meta = result.kitchen_meta or {}
@@ -264,10 +229,10 @@ class SourcePeek:
             rescored=getattr(result, 'rescored', None),
             fresh_counts=dict(getattr(result, 'fresh_counts', None) or {}),
             overlap=int(getattr(result, 'overlap', 0) or 0),
-            gap=bool(getattr(result, 'gap', False)), manual=manual,
-            fallback=fallback_of(meta))
-        if manual:
-            self._refresh_event('held', self.peeked)
+            gap=bool(getattr(result, 'gap', False)),
+            fallback=fallback_of(meta), request=request)
+        if owned:
+            request.owner('held', self.peeked)
         elif self.peek_listener is not None:
             self.peek_listener(self.peeked)
 
@@ -276,7 +241,8 @@ class SourcePeek:
         ``commit_merge`` (a merge that is refused leaves it for
         ``refuse_peek``)."""
         held = self.peeked
-        if held is not None and held.rev != self._rev:
+        if held is not None and held.rev != self._rev \
+                and not held.request.survives_window:
             self._peek_forget()
             return None
         return held
@@ -304,8 +270,8 @@ class SourcePeek:
         else:
             # The page rescored with the posts on screen: those scores,
             # not the peek's own, are the ones the list is ordered by.
-            scores, relevance, _fire = held.rescored
-            self._remember(held.items, scores, relevance or {})
+            self._remember(held.items, held.rescored.scores,
+                           held.rescored.relevance or {})
         if held.fallback is not None:
             self._heat_fallback = held.fallback
         logger = held.logger
@@ -420,11 +386,12 @@ class PeekController(PageController):
         enabled = appsettings.settings().get_boolean('feed-chef-enabled')
         held = page.source.peeked
         if page.scope_closed or not enabled or page.is_loading() \
-                or (held is not None and held.manual) \
+                or (held is not None and held.request.owner is not None) \
                 or paused_by(page) \
                 or (client is not None and client.rate_limited()):
             return
-        page.source.peek(self.shown_ids(page), head=self.head_of(page))
+        page.source.peek(self.shown_ids(page),
+                         PeekRequest(head=self.head_of(page)))
 
     @staticmethod
     def shown_ids(page):
@@ -481,7 +448,7 @@ class PeekController(PageController):
         if not fresh:
             page.source.refuse_peek()
             return
-        now = held.rescored[0] if held.rescored is not None else None
+        now = held.rescored.scores if held.rescored is not None else None
         scores = held.scores if now is None else now
         worth = smartmerge.worth_interrupting(
             self.visible_scores(now), [scores.get(
@@ -507,6 +474,6 @@ class PeekController(PageController):
         feedback.announce(page, label)
 
     @guarded
-    def insert_peeked(self):
+    def insert_peeked(self, *, allow_rerank=False):
         """Put the held peek's posts on top (see ``feedchefmerge``)."""
-        return merge_held(self.owner)
+        return merge_held(self.owner, allow_rerank=allow_rerank)

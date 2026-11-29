@@ -28,6 +28,7 @@ from . import sentiment as sentimentmod
 from .audit import NULL, Recorder
 from .decisionlog import FeedDecisionLogger
 from .recipe import FeedRecipe
+from .rescoring import RescoreResult
 from .textutil import content_of
 
 log = logging.getLogger('babble.feedchef')
@@ -516,11 +517,11 @@ class FeedResult:
     hashtag_posts: list[dict[str, Any]] = field(default_factory=list)
     more_like_this: list[dict[str, Any]] = field(default_factory=list)
     # Only a peek asked to rescore the list on screen (``process_feed``'s
-    # *head*): ``(scores, relevance or None, fire ids)`` over the head and
-    # the new posts as one page, the fresh counts of the head's posts by
+    # *head*): one rescoring pass over the head and the new posts as one
+    # page, the fresh counts of the head's posts by
     # the id of the post shown, and how many posts of the scope's page were
     # already on screen.
-    rescored: tuple | None = None
+    rescored: RescoreResult | None = None
     fresh_counts: dict[str, dict[str, Any]] = field(default_factory=dict)
     overlap: int = 0
     gap: bool = False

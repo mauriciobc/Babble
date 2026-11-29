@@ -85,7 +85,7 @@ def _params(max_id, count):
     return params
 
 
-def _call(fn, finish, client, *args, stop=None, **kwargs):
+def _call(fn, finish, client, *args, stop=None, timeout=60, **kwargs):
     """``_wait`` for the api accessor *fn*, with its arguments after the
     client. With *stop* (an Event) the request carries a Gio.Cancellable
     that the event, or the timeout, cancels."""
@@ -94,7 +94,7 @@ def _call(fn, finish, client, *args, stop=None, **kwargs):
         kwargs['cancellable'] = cancellable
     return _wait(lambda c, callback=None: fn(c, *args, callback=callback,
                                              **kwargs), finish, client,
-                 stop=stop, cancellable=cancellable)
+                 timeout=timeout, stop=stop, cancellable=cancellable)
 
 
 def _as_list(data):
@@ -192,12 +192,14 @@ def make_engine(client, account_key, account_id, recipe,
         return _call(api_accounts.following_async, finish, client,
                      account_id, params=params)
 
-    def fetch_statuses(ids, stop=None):
+    def fetch_statuses(ids, stop, timeout):
+        """The statuses with these ids, one request: cancelled when *stop*
+        is set or *timeout* seconds pass."""
         if not counts_supported(client):
             return []
         return _as_list(_call(
             api_statuses.multiple_async, api_statuses.multiple_finish,
-            client, list(ids), stop=stop))
+            client, list(ids), stop=stop, timeout=timeout))
 
     engine = FeedEngine(
         account_key=account_key,

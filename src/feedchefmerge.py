@@ -11,17 +11,70 @@ It reaches the page only through ``model``, ``source``, ``cache`` and
 """
 
 import logging
+from dataclasses import dataclass, field
+from typing import Any, Callable
 
 from .feedchef import smartmerge
+from .feedchef.rescoring import RescoreResult
 
 _log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class PeekRequest:
+    """What asks for a peek, and what it wants of it. The timer asks for
+    nothing special (a plain request, whose result ``PeekController``
+    shows as a pill); a refresh the reader asked for brings its own:
+
+    * *head*: the raw posts on screen that a merge may reorder, rescored
+      with the new ones in one pass (None: no rescoring);
+    * *fetch_counts*: ask the server for the fresh counts of *head*;
+    * *owner*: ``owner(kind, value)`` is told what came of it ('held' with
+      the ``PeekResult``, 'error', 'dropped'); None: the timer's listener;
+    * *urgent*: it supersedes a peek in flight and does not wait for the
+      time window (it waits for a cook or an older page);
+    * *survives_window*: a time window emission re-bases it (it is merged
+      against the list as it is then) instead of making it stale."""
+
+    head: list | None = None
+    fetch_counts: bool = False
+    owner: Callable | None = None
+    urgent: bool = False
+    survives_window: bool = False
+
+
+@dataclass
+class PeekResult:
+    """What a peek found, held until the reader asks for it or it goes
+    stale. *rescored* is the engine's rescoring pass over the head and
+    these posts (None when it could not rescore: no head, or trends it
+    needed were down); *fresh_counts* the counts of the posts on screen by
+    id; *overlap* how many posts of page one were already on screen and
+    *gap* whether it leaves a hole before the list; *fallback* the heat step
+    the page fell back to; *request* what asked for it."""
+
+    items: list
+    scores: dict
+    relevance: dict
+    counts: dict
+    servers: dict
+    fire_ids: set
+    logger: Any
+    rev: int
+    order: list = field(default_factory=list)
+    rescored: RescoreResult | None = None
+    fresh_counts: dict = field(default_factory=dict)
+    overlap: int = 0
+    gap: bool = False
+    fallback: Any = None
+    request: PeekRequest = field(default_factory=PeekRequest)
 
 
 def id_of(item):
     return str((getattr(item, 'raw', None) or {}).get('id'))
 
 
-def merge_held(page):
+def merge_held(page, *, allow_rerank=False):
     """Put the held peek's posts on top and order the first
     ``RERANK_WINDOW_SIZE`` posts again by the scores of one rescoring
     pass (the posts on screen and the new ones together, on counts
@@ -31,7 +84,9 @@ def merge_held(page):
     window has a post with no score, is refused and nothing on screen
     changes (not the counts, the cache or the badges either). 'merged',
     'refused', or 'retry' when a post on screen was not part of the
-    rescoring (the list changed under the peek): ask again."""
+    rescoring (the list changed under the peek): ask again. With
+    *allow_rerank* a peek with nothing new still reorders the head by its
+    rescoring (a refresh whose posts were all seen)."""
     source = page.source
     held = source.take_peek()
     if held is None:
@@ -57,7 +112,7 @@ def merge_held(page):
     broken = smartmerge.merge_violations(
         recipe, before=before, inserted=inserted, after=after,
         peek_order=held.order, statuses=statuses, cache=trial)
-    rerank_only = not fresh and held.manual and rescored is not None
+    rerank_only = not fresh and allow_rerank and rescored is not None
     if not (fresh or rerank_only) or broken or not model.plain(fresh):
         _log.warning('feedchef: merge refused (%s)',
                      ', '.join(broken) or 'nothing new, or grouped')
@@ -67,7 +122,7 @@ def merge_held(page):
     for sid, score, relevance in trial.entries():
         cache.put(sid, score, relevance)
     if rescored is not None:
-        _apply_rescored(page, held, head, rescored[2])
+        _apply_rescored(page, held, head, rescored.fire_ids)
     rank = {sid: i for i, sid in enumerate(after)}
     model.merge_head(
         fresh, lambda items: sorted(
@@ -83,8 +138,7 @@ def merge_held(page):
         source.commit_merge(held, smartmerge.merge_record(
             recipe, inserted=inserted, after=after, statuses=statuses,
             cache=trial))
-    if held.manual:
-        page.cache.refreshed()
+    page.cache.refreshed()
     # The merged list is what the reader has now: remember it.
     page.cache.schedule()
     page.say_heat_fallback()
@@ -110,7 +164,7 @@ def _trial_cache(held, head, fresh, cache):
                 trial.put(sid, held.scores[sid],
                           held.relevance.get(sid))
         return trial
-    scores, relevance, _fire = held.rescored
+    scores, relevance = held.rescored.scores, held.rescored.relevance
     if any(sid not in scores for sid in wanted[:len(head)]):
         return None
     for sid in wanted:

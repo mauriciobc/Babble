@@ -39,6 +39,7 @@ from src.statusrun import StatusRunRow  # noqa: E402
 from src.testkit import peekkit  # noqa: E402
 from src.testkit.peekkit import FakeMonitor, status  # noqa: E402
 from src.feedchef import smartmerge  # noqa: E402
+from src.feedchef.rescoring import RescoreResult as RR  # noqa: E402
 from src.feedchef import decisionlog as logmod  # noqa: E402
 from src.feedchef import storage as storagemod  # noqa: E402
 from src.feedchef.engine import FeedEngine  # noqa: E402
@@ -341,7 +342,7 @@ for row in rows_before:
 fresh_scores = {'00001': 0.1, '00002': 0.2, '00003': 0.3, '00004': 0.4,
                 '00005': 0.5, '00006': 0.9, '00100': 0.45}
 engine.peek_queue = [([status(100)], {'00100': 0.05}, {'user100': 1}, {
-    'rescored': (fresh_scores, None, ['00006']),
+    'rescored': RR(fresh_scores, None, ['00006']),
     'fresh_counts': {'00003': {'favourites_count': 42,
                                'reblogs_count': 0}}})]
 page._on_auto_refresh()
@@ -383,7 +384,7 @@ check('item: update_counts emits only on a difference',
 page, engine, view = make_page()
 source = page.source
 engine.peek_queue = [([status(101)], {'00101': 0.3}, {'user101': 1}, {
-    'rescored': ({'00001': 0.1, '00101': 0.3}, None, [])})]
+    'rescored': RR({'00001': 0.1, '00101': 0.3}, None, [])})]
 page._on_auto_refresh()
 pump_until(lambda: source.peeked is not None)
 check('rescore merge: a post on screen with no rescored score refuses the '
@@ -433,7 +434,7 @@ cook_id, cursor, counts = (source._cook_id, source.cursor,
                            dict(source._author_counts))
 new_counts = dict(counts, user100=1)
 engine.peek_queue = [([status(100)], {'00100': 0.5}, new_counts, {
-    'rescored': ({'00001': 0.9, '00002': 0.8, '00003': 0.7, '00004': 0.6,
+    'rescored': RR({'00001': 0.9, '00002': 0.8, '00003': 0.7, '00004': 0.6,
                   '00005': 0.2, '00006': 0.1, '00100': 0.5}, None,
                  ['00001']),
     'fresh_counts': {'00004': {'favourites_count': 9}}})]
@@ -461,7 +462,7 @@ check('refresh: every row that was there is the same StatusItem',
 check('refresh: the cursor and the cook are the session\'s, the counts '
       'continue it', source.cursor == cursor and source._cook_id == cook_id
       and source._author_counts == new_counts)
-check('refresh: the head was asked with fresh counts, the peek is manual',
+check('refresh: the head was asked with fresh counts, the peek asks for them',
       engine.peeks[-1]['fetch_counts'] is True
       and len(engine.peeks[-1]['head']) == 6)
 check('refresh: the counts on screen are the fresh ones',
@@ -488,7 +489,8 @@ check('refresh: scrolled down, the new posts wait behind the pill, '
       and page.new_pill.get_label() == '2 New Posts'
       and abs(adjustment.get_value() - 200.0) < 1)
 check('refresh: the held peek is the merge the pill takes',
-      source.peeked is not None and source.peeked.manual)
+      source.peeked is not None
+      and source.peeked.request.survives_window)
 page._on_new_pill_clicked(None)
 check('refresh: the pill puts them in', page.model.get_n_items() == 22)
 
@@ -498,7 +500,7 @@ source = page.source
 rows = [page.model.get_item(i) for i in range(6)]
 audits = len(source.cook_audits())
 engine.peek_queue = [([], {}, dict(source._author_counts), {
-    'rescored': ({'00001': 0.1, '00002': 0.2, '00003': 0.3, '00004': 0.4,
+    'rescored': RR({'00001': 0.1, '00002': 0.2, '00003': 0.3, '00004': 0.4,
                   '00005': 0.5, '00006': 0.9}, None, [])})]
 page.refresh()
 pump_until(lambda: not page.refresh_ctl.pending)
@@ -512,33 +514,26 @@ check('refresh: a rerank leaves no audit record of a merge, and the '
       and engine.loggers[-1].log
       and ('discard', 'fake-engine_0') in engine.loggers[-1].log)
 
-# The list changed under the peek: asked again once, and only once.
+# The list changed under the peek (a post on screen it did not rescore):
+# asked again once, and only once.
+unscored = {'rescored': RR({'00100': 0.5}, None, [])}
 page, engine, view = fresh_page()
 source = page.source
-engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}),
+engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1},
+                      unscored),
                      ([status(101)], {'00101': 0.5}, {'user101': 1})]
 page.refresh()
-source._rev += 1
 pump_until(lambda: not page.refresh_ctl.pending)
-check('refresh: a session that moved under the peek asks again, once',
+check('refresh: a list that changed under the peek asks again, once',
       len(engine.peeks) == 2 and '00101' in [
           page.model.get_item(i).status_id
           for i in range(page.model.get_n_items())])
 page, engine, view = fresh_page()
 source = page.source
-engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}),
-                     ([status(101)], {'00101': 0.5}, {'user101': 1})]
-original = engine.process_feed
-
-
-def stale_twice(*args, **kwargs):
-    out = original(*args, **kwargs)
-    # The session moves under each of the two peeks, after they started.
-    source._rev += 1
-    return out
-
-
-engine.process_feed = stale_twice
+engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1},
+                      unscored),
+                     ([status(101)], {'00101': 0.5}, {'user101': 1},
+                      {'rescored': RR({'00101': 0.5}, None, [])})]
 toasts.clear()
 page.refresh()
 pump_until(lambda: not page.refresh_ctl.pending)
@@ -698,7 +693,8 @@ page._on_auto_refresh()
 pump(10)
 check('E2: a timer tick does not replace a held refresh',
       len(engine.peeks) == 1 and source.peeked is not None
-      and source.peeked.manual and source.peeked.order == ['00100'])
+      and source.peeked.request.owner is not None
+      and source.peeked.order == ['00100'])
 
 # The pill honours what the merge says: the list changed under the held
 # peek, so the refresh is asked again.
@@ -708,7 +704,7 @@ adjustment = page._scrolled.get_vadjustment()
 adjustment.set_value(200.0)
 pump()
 engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}, {
-    'rescored': ({'00100': 0.5}, None, [])}),
+    'rescored': RR({'00100': 0.5}, None, [])}),
     ([status(101)], {'00101': 0.5}, {'user101': 1})]
 page.refresh()
 pump_until(lambda: not page.refresh_ctl.pending)
@@ -730,7 +726,7 @@ likes = [row.status.get('favourites_count') for row in rows]
 fire_before, scores_before = set(source.fire_ids), source.scores.entries()
 # The new post has no score in the rescoring, which the check refuses.
 engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}, {
-    'rescored': ({'00001': 0.9, '00002': 0.8, '00003': 0.7, '00004': 0.6,
+    'rescored': RR({'00001': 0.9, '00002': 0.8, '00003': 0.7, '00004': 0.6,
                   '00005': 0.2, '00006': 0.1}, None, ['00001']),
     'fresh_counts': {'00004': {'favourites_count': 9}}})]
 page.refresh()
@@ -759,7 +755,7 @@ check('badge: the rescoring itself names the most engaging post',
 flips = []
 rows[11].connect('changed', lambda r: flips.append(r.status_id))
 engine.peek_queue = [([newcomer], {'00100': 0.1}, {'user100': 1}, {
-    'rescored': real})]
+    'rescored': RR(*real)})]
 page.refresh()
 pump_until(lambda: not page.refresh_ctl.pending)
 check('badge: the page took the fire ids of that rescoring, and the row '

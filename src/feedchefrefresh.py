@@ -3,7 +3,7 @@
 
 ``RefreshController`` is what ``FeedChefTimelinePage`` adds for the
 reader's refresh (the pull, the window's reload), a controller the page owns
-and which holds it weakly. A refresh asks the source for a manual peek of
+and which holds it weakly. A refresh asks the source for a peek of
 page one with the head of the list and merges what comes back into the
 first rows; the page is cooked again only when there is nothing to merge
 into. Everything the peek has to say about a refresh (a result, a failure, a
@@ -18,6 +18,7 @@ from gi.repository import GLib
 from . import feedback
 from .feedchef.focus import decay_focus
 from .feedchefcontroller import PageController, guarded
+from .feedchefmerge import PeekRequest
 from .i18n import gettext as _
 from .weakconnect import weak_method
 
@@ -46,7 +47,8 @@ class RefreshController(PageController):
         self.pending = False
         self.queued = False
         self.retried = False
-        page.source.refresh_listener = weak_method(self.on_event)
+        # What the source calls with the outcome of a refresh's peek.
+        self._deliver = weak_method(self.on_event)
 
     @guarded
     def refresh(self):
@@ -72,7 +74,7 @@ class RefreshController(PageController):
             self.fade_focus(close=True)
             page.cook()
             return
-        if page.is_loading() or not page.source.can_peek(manual=True):
+        if page.is_loading() or not page.source.can_peek(self.request()):
             # A cook or an older page is out: one refresh when it lands.
             self.queued = True
             return
@@ -119,9 +121,19 @@ class RefreshController(PageController):
         ``on_event``."""
         page = self.owner
         self.pending = page.source.peek(
-            page.peek.shown_ids(page), head=page.peek.head_of(page),
-            manual=True)
+            page.peek.shown_ids(page), self.request())
         return self.pending
+
+    @guarded
+    def request(self):
+        """The peek a refresh asks for: the head of the list rescored with
+        the new posts on fresh counts, urgent (it supersedes the timer's
+        peek and does not wait for the time window) and one that a window
+        emission re-bases rather than spoils."""
+        page = self.owner
+        return PeekRequest(
+            head=page.peek.head_of(page), fetch_counts=True,
+            owner=self._deliver, urgent=True, survives_window=True)
 
     @guarded
     def ended(self):
@@ -165,7 +177,7 @@ class RefreshController(PageController):
 
     @guarded
     def on_event(self, kind, value):
-        """What the manual peek ended with: 'held' (its result, merged or
+        """What the refresh's peek ended with: 'held' (its result, merged or
         held behind the pill at once), 'error', or 'dropped' (the list moved
         under it)."""
         page = self.owner
@@ -203,7 +215,7 @@ class RefreshController(PageController):
         fresh = page.model.unseen(held.items)
         if page.at_top():
             page.hide_pill()
-            if page.peek.insert_peeked() == 'retry':
+            if page.peek.insert_peeked(allow_rerank=True) == 'retry':
                 self.retry()
                 return
         elif fresh:

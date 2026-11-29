@@ -17,6 +17,7 @@ so by name.
 Exits 77 (skip) without a display."""
 
 import os
+import threading
 # Never the user's real dconf: a test that builds a window restores the
 # real stored account, and one that finds no keyring entry forgets it.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
@@ -404,7 +405,7 @@ for label, version in around(caps.MULTIPLE_STATUSES_API_VERSION) \
     if not want:
         check('and called on a server %s the gate it sends nothing and '
               'answers none' % label,
-              engine.fetch_statuses(['1']) == []
+              engine.fetch_statuses(['1'], threading.Event(), 1.0) == []
               and not client.sent('GET', '/statuses'), client.requests)
     engine.shutdown()
 # The instance document arrives after the page was built: the gate is read

@@ -139,7 +139,7 @@ world['scope'] = [post('p4', 'a1', 9), post('p1', 'a1', 4),
 asked = []
 
 
-def fetch_statuses(ids, stop=None):
+def fetch_statuses(ids, stop=None, timeout=10):
     asked.append(list(ids))
     if len(asked) == 2 and len(ids) < 20:
         raise RuntimeError('chunk 2 failed')
@@ -173,14 +173,14 @@ def peek_with(head, fetch_counts, fetcher=fetch_statuses, scope=None,
 head_posts = [dict(p) for p in first.items]
 got = peek_with(head_posts, True)['result']
 check('engine: a peek with a head carries one rescoring pass',
-      got.rescored is not None and set(got.rescored[0]) >= {
+      got.rescored is not None and set(got.rescored.scores) >= {
           'p1', 'p2', 'p3', 'p5'})
 check('engine: the head\'s counts were fetched and carried',
       set(got.fresh_counts) == {'p1', 'p2', 'p3'}
       and got.fresh_counts['p1']['favourites_count'] == 500
       and asked == [['p1', 'p2', 'p3']])
 check('engine: the rescoring used the fresh counts (p1 now outranks p5)',
-      got.rescored[0]['p1'] > got.rescored[0]['p5'])
+      got.rescored.scores['p1'] > got.rescored.scores['p5'])
 check('engine: the head the caller passed was never changed',
       head_posts[0]['favourites_count'] == first.items[0][
           'favourites_count'])
@@ -197,10 +197,20 @@ check('engine: no head, no rescoring',
       peek_with(None, True)['result'].rescored is None)
 many = [dict(post('m%d' % n, 'u%d' % n)) for n in range(45)]
 asked.clear()
-rescoring.fetch_counts(lambda ids, _stop: asked.append(list(ids)) or [], [
-    p['id'] for p in many], threading.Event())
-check('fetch counts: ids go in chunks of 20',
-      sorted(len(a) for a in asked) == [5, 20, 20])
+callers = []
+
+
+def record(ids, _stop, _left):
+    asked.append(list(ids))
+    callers.append(threading.current_thread())
+    return []
+
+
+rescoring.fetch_counts(record, [p['id'] for p in many], threading.Event())
+check('fetch counts: ids go in chunks of 20, one after the other',
+      [len(a) for a in asked] == [20, 20, 5])
+check('fetch counts: on the calling thread, no pool of its own',
+      set(callers) == {threading.current_thread()})
 boost = {'id': 'w1', 'reblog': post('b1', 'z', 1), 'account': {'id': 'q'}}
 patched = rescoring.with_counts(
     [boost], {'b1': {'favourites_count': 77}})[0]
@@ -211,7 +221,7 @@ check('fetch counts: a boost patches the boosted post, on a copy',
 many2 = ['n%d' % n for n in range(45)]
 
 
-def partly(ids, _stop):
+def partly(ids, _stop, _left):
     if 'n20' in ids:
         raise RuntimeError('the second chunk failed')
     return [{'id': sid, 'favourites_count': 7} for sid in ids]
@@ -221,11 +231,22 @@ found = rescoring.fetch_counts(partly, many2, threading.Event())
 check('fetch counts: a failed chunk is left out, the others still count',
       set(found) == set(many2[:20]) | set(many2[40:]) and all(
           v['favourites_count'] == 7 for v in found.values()))
-stops = []
-rescoring.fetch_counts(lambda ids, stop: stops.append(stop) or [],
-                       many2[:3], threading.Event())
-check('fetch counts: the stop that cancels a request is set when the run '
-      'is over', stops and all(stop.is_set() for stop in stops))
+asked.clear()
+mid = threading.Event()
+rescoring.fetch_counts(
+    lambda ids, stop, left: (asked.append(list(ids)), mid.set())[0] or [],
+    many2, mid)
+check('fetch counts: a cancel between chunks stops the next one',
+      len(asked) == 1)
+asked.clear()
+rescoring.fetch_counts(record, many2, threading.Event(), budget=0.0)
+check('fetch counts: no chunk starts once the budget is spent',
+      asked == [])
+lefts = []
+rescoring.fetch_counts(lambda ids, stop, left: lefts.append(left) or [],
+                       many2[:3], threading.Event(), budget=7.0)
+check('fetch counts: each request is given the time that is left',
+      len(lefts) == 1 and 0 < lefts[0] <= 7.0)
 
 # The gap: page one that leaves a hole before the list.
 numeric = ['1000', '1001']
@@ -302,7 +323,7 @@ check('counts: the fields a row takes are the fields the engine fetches',
 stopped = threading.Event()
 stopped.set()
 check('fetch counts: a set cancel returns at once with nothing',
-      rescoring.fetch_counts(lambda ids, _stop: [], ['a'], stopped) == {})
+      rescoring.fetch_counts(lambda ids, _stop, _left: [], ['a'], stopped) == {})
 
 
 print()

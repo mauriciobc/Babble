@@ -311,7 +311,8 @@ def _peek_fields(entry, head, kwargs):
             every = {str(post['id']): 100.0 - number
                      for number, post in enumerate(head)}
             every.update(scores)
-            found = (every, None, [])
+            from src.feedchef.rescoring import RescoreResult
+            found = RescoreResult(every, None, [])
         fields['rescored'] = found
         fields['fresh_counts'] = dict(getattr(entry, 'fresh_counts', {}))
     return fields
