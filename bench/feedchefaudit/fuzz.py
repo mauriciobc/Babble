@@ -235,7 +235,9 @@ def cook(world, recipe, case, pages=3, count=40, audit=True, now=None,
     pins the page clock, so two runs can be compared bit for bit. *variant*
     is what the A/B optimizer says of the cook (recorded, never read)."""
     engine = FeedEngine(
-        account_key='case#%d' % case, self_account_id=ME,
+        # The instance names the case; the id is the account's, which the
+        # engine is also given as its own (as the bridge does).
+        account_key='case%d#%s' % (case, ME), self_account_id=ME,
         fetch_scope=world.fetch_scope, fetch_hashtag=world.fetch_hashtag,
         search_statuses=world.search, fetch_trends=world.trends,
         fetch_following_page=world.following_page)

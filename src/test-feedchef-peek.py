@@ -180,7 +180,7 @@ def post(sid, author, fav=1, minutes=30):
 world = {'scope': [post('p1', 'a1', 4), post('p2', 'a2', 3),
                    post('p3', 'a3', 2)]}
 engine = FeedEngine(
-    account_key='h#1', self_account_id='me',
+    account_key='h#me', self_account_id='me',
     fetch_scope=lambda max_id, count: list(world['scope']),
     fetch_trends=lambda: kitchenmod.ServerTrendContext(
         trending_hashtags={}, trending_status_ids=set()),

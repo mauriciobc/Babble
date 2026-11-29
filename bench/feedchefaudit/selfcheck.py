@@ -20,6 +20,7 @@ from feedchefaudit.selfcases import (_cook_strict, _copy, _variant_tag,
                                      heat_cases, negative_cases,
                                      negative_cases_more, new_cases,
                                      peek_cases)
+from feedchefaudit.verifiercases import verifier_cases
 from src.feedchef import audit as auditmod
 from src.feedchef import decisionlog, deps
 from src.feedchef import network_reach as reachmod
@@ -116,3 +117,4 @@ def _run(checks, tmp):
     negative_cases_more(checks, loaded, tmp)
     new_cases(checks, os.path.join(tmp, 'logs'))
     heat_cases(checks, os.path.join(tmp, 'logs'))
+    verifier_cases(checks, loaded, os.path.join(tmp, 'logs'))
