@@ -911,6 +911,15 @@ test('feedchef audit record', python,
   env: test_env,
   timeout: 300,
 )
+# Needs no display: what an audit log may hold and Clear Audit Logs. `redact`
+# hides a token, a secret or an authorization header however it is written;
+# after a clear no older logger writes again (flush, writer job, persist), and
+# a file that cannot be deleted is reported.
+test('feedchef audit privacy', python,
+  args: [files('test-feedchef-audit-privacy.py')],
+  env: test_env,
+  timeout: 60,
+)
 # Needs no display: Java's relevance sort (TF-IDF, cosine, the reference
 # vector of a focus), the freshness floor of 0.2 under trending, and the
 # fading focus, ported from Java's tests; the relevance runs on the worker.

@@ -64,18 +64,40 @@ def is_reason(reason: str) -> bool:
 
 
 _URL_QUERY = re.compile(r'(https?://[^\s?#]*)[?#]\S*')
-_SECRET = re.compile(
-    r'(?i)\b(access_token|refresh_token|token|client_secret|password|'
-    r'authorization)\b\s*[=:]\s*[^\s&;,]+')
 _BEARER = re.compile(r'(?i)\bbearer\s+\S+')
+# A quoted value: double or single quotes, a backslash escaping inside, and
+# the whole thing optionally itself escaped (a JSON string inside a string).
+_DQ = r'\\?"(?:[^"\\]|\\.)*"'
+_SQ = r"\\?'(?:[^'\\]|\\.)*'"
+_QUOTED = _DQ + '|' + _SQ
+# A credential header: the key may be quoted. A quoted value is consumed
+# whole; an unquoted one (a scheme word and its credential, such as
+# `Digest username=x, response=y`) is consumed to the end of the line on
+# purpose, because its credential can sit anywhere in it.
+_AUTH = re.compile(
+    r'''(?i)\b(authorization)\b(\\?["']?)\s*[=:]\s*'''
+    r'(?:' + _QUOTED + r'|[^\r\n]*)')
+# A secret's key may be quoted, and a quoted value is consumed whole.
+_SECRET = re.compile(
+    r'''(?i)\b(access_token|refresh_token|token|client_secret|password)\b'''
+    r'''(\\?["']?)\s*[=:]\s*(?:''' + _QUOTED + r'|[^\s&;,}]+)')
+
+
+def _hidden(match):
+    """The key, its closing quote kept, then the hidden value."""
+    key, quote = match.group(1), match.group(2)
+    if quote:
+        return '%s%s:%s…%s' % (key, quote, quote, quote)
+    return key + '=…'
 
 
 def redact(text: str, limit: int = 300) -> str:
     """*text* without what must not reach a log that may be shared: a
     URL's query string and fragment, and the value of a token or secret."""
     text = _URL_QUERY.sub(r'\1', str(text or ''))
+    text = _AUTH.sub(_hidden, text)
     text = _BEARER.sub('bearer …', text)
-    return _SECRET.sub(lambda m: m.group(1) + '=…', text)[:limit]
+    return _SECRET.sub(_hidden, text)[:limit]
 
 
 def _rank_of(label: str) -> int:

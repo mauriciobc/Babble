@@ -541,6 +541,61 @@ worker.join(1)
 check('bridge: worker wait takes a two-argument callback (%r)'
       % worker_box.get('error'), worker_box.get('value') == 'answer')
 
+# --- a path segment the API layer refuses fails the fetch at once ---
+# The start raising used to be swallowed by the idle callback, and the
+# worker waited out the whole deadline ("the posts did not load in time").
+import time  # noqa: E402
+
+from src.feedchef.recipe import normalize_hashtags, recipe_from_dict  # noqa: E402
+
+
+class NeverSent:
+    def request_async(self, *_args, **_kwargs):
+        raise AssertionError('a refused segment must not be sent')
+
+
+refused_recipe = recipe_from_dict({
+    'id': 'r', 'meta': {'name': 'x'},
+    'pantry': {'scope': 'list', 'list_id': '..'}, 'diet': {}, 'kitchen': {}})
+refused_engine = feedchefbridge.make_engine(
+    NeverSent(), 'a#refused', '1', refused_recipe)
+refused = {}
+
+
+def refused_worker():
+    began = time.monotonic()
+    for name, call in (
+            ('hashtag', lambda: refused_engine.fetch_hashtag('..', 5)),
+            ('list', lambda: refused_engine.fetch_scope(None, 5))):
+        try:
+            call()
+            refused[name] = (None, time.monotonic() - began)
+        except Exception as error:
+            refused[name] = (error, time.monotonic() - began)
+
+
+refused_loop = GLib.MainLoop()
+refused_thread = threading.Thread(target=refused_worker)
+refused_thread.start()
+GLib.timeout_add(50, lambda: (refused_thread.is_alive()
+                              or refused_loop.quit()) and True)
+GLib.timeout_add(8000, lambda: refused_loop.quit() or False)
+refused_loop.run()
+refused_thread.join(1)
+for refused_name in ('hashtag', 'list'):
+    refused_error, refused_secs = refused.get(refused_name, (None, 99))
+    check('bridge: a refused %s segment fails fast with its own error '
+          '(%r, %.1fs)' % (refused_name, refused_error, refused_secs),
+          isinstance(refused_error, ValueError) and refused_secs < 5)
+try:
+    feedchefbridge._wait(lambda c, callback=None: 1 / 0, echo_finish, 'c',
+                         timeout=5)
+    check('bridge: a start that raises on the main thread raises', False)
+except ZeroDivisionError:
+    check('bridge: a start that raises on the main thread raises', True)
+check('hashtags "." and ".." are dropped on import',
+      normalize_hashtags(['#..', '.', ' Tea ', '']) == ['tea'])
+
 # --- the follow list: a failed page reports its own error, once ---
 # A Gio.Task result is propagated only once; decoding it a second time
 # after a failed first decode was a GLib critical ("result_set") and hid the

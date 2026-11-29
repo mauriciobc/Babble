@@ -280,6 +280,7 @@ O manual cita os rótulos como o código-fonte os define, em inglês. A tabela a
 | `Filtered` | Filtrada |
 | `Filters` | Filtros |
 | `Fire` | Fogo |
+| `First Load Window` | Janela do primeiro carregamento |
 | `Fit to Window` | Ajustar à janela |
 | `Follow` | Seguir |
 | `Follow Back` | Seguir de volta |

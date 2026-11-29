@@ -37,7 +37,14 @@ def _wait(start, finish, client, timeout=60):
         done.set()
 
     def kickoff():
-        start(client, callback=callback)
+        # A start that raises (a path segment the API layer refuses) must
+        # end the wait with that error, not leave it to the deadline.
+        try:
+            start(client, callback=callback)
+        except Exception as error:
+            box['error'] = error
+            box['done'] = True
+            done.set()
         return GLib.SOURCE_REMOVE
 
     main = threading.current_thread() is threading.main_thread()

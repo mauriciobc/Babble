@@ -23,6 +23,7 @@ No version or scope gating happens here: a caller asks
 """
 
 import dataclasses
+import urllib.parse
 from typing import Optional
 
 
@@ -67,13 +68,26 @@ def declare(name, method, path, scope, min_version, docs, deprecated=None,
     return endpoint
 
 
+def segment(arg):
+    """*arg* as one path segment. A string is percent-encoded whole, so
+    ``../x`` or ``x?y=1`` cannot leave the segment or start a query; an
+    empty string, ``.`` and ``..`` are refused, since quoting leaves the
+    dot segments alone and a URL parser would resolve them."""
+    if not isinstance(arg, str):
+        return arg
+    if arg in ('', '.', '..'):
+        raise ValueError('not a valid path segment: %r' % arg)
+    return urllib.parse.quote(arg, safe='')
+
+
 def send(client, endpoint, *path_args, params=None, form=None,
          json_body=None, callback=None, cancellable=None):
     """Format the path with ``path_args`` and queue the call.
 
     Returns the Gio.Task, like ``request_async``; finish it with
     :func:`finish`. ``json_body`` is the keyword ``request_async`` takes."""
-    path = endpoint.path % path_args if path_args else endpoint.path
+    path = (endpoint.path % tuple(segment(arg) for arg in path_args)
+            if path_args else endpoint.path)
     return client.request_async(endpoint.method, path, params=params,
                                 form=form, json_body=json_body,
                                 callback=callback, cancellable=cancellable)
@@ -107,7 +121,8 @@ def send_multipart(client, endpoint, *path_args, fields=None, files=None,
     ``fields`` maps names to strings (a list repeats the key); ``files``
     maps names to ``(bytes_or_GLib.Bytes, filename, content_type)``. Finish
     with :func:`finish`."""
-    path = endpoint.path % path_args if path_args else endpoint.path
+    path = (endpoint.path % tuple(segment(arg) for arg in path_args)
+            if path_args else endpoint.path)
     return client.multipart_async(endpoint.method, path, fields=fields,
                                   files=files, callback=callback,
                                   cancellable=cancellable)

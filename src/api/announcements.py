@@ -11,7 +11,6 @@ are not supported: the caller reports that as any other error (audit AN-3).
 these, so the release is in ``mastodon_version``.
 """
 
-import urllib.parse
 
 from . import core
 
@@ -74,13 +73,9 @@ def dismiss_finish(client, result):
     return core.finish(client, result)
 
 
-def _quote(name):
-    return urllib.parse.quote(name, safe='')
-
-
 def add_reaction_async(client, announcement_id, name, callback=None,
                        cancellable=None):
-    return core.send(client, ADD_REACTION, announcement_id, _quote(name),
+    return core.send(client, ADD_REACTION, announcement_id, name,
                      callback=callback, cancellable=cancellable)
 
 
@@ -90,7 +85,7 @@ def add_reaction_finish(client, result):
 
 def remove_reaction_async(client, announcement_id, name, callback=None,
                           cancellable=None):
-    return core.send(client, REMOVE_REACTION, announcement_id, _quote(name),
+    return core.send(client, REMOVE_REACTION, announcement_id, name,
                      callback=callback, cancellable=cancellable)
 
 
