@@ -2,6 +2,7 @@
 """Feed Chef list and timeline UI (Adwaita)."""
 
 import copy
+import logging
 from functools import partial
 
 import gi
@@ -15,7 +16,6 @@ from . import accounts, feedback, pagenav  # noqa: E402
 from . import feedchefexplain  # noqa: E402
 from .appsettings import settings as app_settings  # noqa: E402
 from .feedchef import relax  # noqa: E402
-from .feedchef.focus import decay_focus  # noqa: E402
 from .feedchef.sentence import chef_line, list_subtitle  # noqa: E402
 from .feedchefbridge import make_engine  # noqa: E402
 from .feedchefcache import CacheController  # noqa: E402
@@ -27,14 +27,17 @@ from .feedchefmodifiers import heat_label  # noqa: E402
 from .feedchefpeek import PeekController  # noqa: E402
 from .feedchefpreview import (CloseWhenFeedChefOff,  # noqa: E402
                               FeedChefPreviewDialog)
+from .feedchefrefresh import RefreshController  # noqa: E402
 from .feedchefsource import FeedChefSource  # noqa: E402
-from .feedchefwindowctl import WindowController  # noqa: E402
+from .feedchefwindowctl import TOP_SLACK, WindowController  # noqa: E402
 from .i18n import gettext as _  # noqa: E402
 from .pages import PagedPosts  # noqa: E402
 from .rowdecor import Decoration  # noqa: E402
 from .timelinepage import TimelinePage  # noqa: E402
 from .uihelpers import icon_button  # noqa: E402
 from .weakconnect import connect_weak, weak_method  # noqa: E402
+
+_log = logging.getLogger('babble.feedchef')
 
 ICON = 'babble-feed-chef-symbolic'
 PINNED_KEY = 'favorite-feedchef-ids'
@@ -116,8 +119,9 @@ def open_recipe(widget, client, account, recipe):
 class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
     """A recipe's timeline: a TimelinePage over a FeedChefSource.
 
-    The cook's order is the kitchen's, so the list is never sorted by id
-    and a refresh cooks again instead of inserting newer posts on top.
+    The cook's order is the kitchen's, so the list is never sorted by id.
+    A refresh merges newer posts in place, ranked with the ones on screen
+    on one fresh rescoring; a recipe change cooks again.
 
     What it keeps for itself: the cook, the empty page and the recipe. The
     peek (``peek``), the quality layer and experiments (``experiment``)
@@ -128,7 +132,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
     ``switch_to``)."""
 
     __gtype_name__ = 'BabbleFeedChefTimelinePage'
-    cache = experiment = engine = window_ctl = None
+    cache = experiment = engine = window_ctl = refresh_ctl = None
 
     def __init__(self, client, account, recipe, restore=False):
         engine = make_engine(client, accounts.account_key(account),
@@ -181,6 +185,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         # reader last saw (read on a worker), and every page saves its
         # list while it is shown.
         self.cache = CacheController(self)
+        self.refresh_ctl = RefreshController(self)
         if restore:
             self.cache.restore()
         else:
@@ -201,11 +206,11 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
             raise
         self.error_page.set_title(_('Could Not Load This Recipe'))
         self.focus_ctl.update_ui()
-        self._say_heat_fallback()
+        self.say_heat_fallback()
         self.experiment.after_cook()
         return statuses
 
-    def _say_heat_fallback(self):
+    def say_heat_fallback(self):
         """A page that had too few posts for the heat level steps down to a
         cooler one, and says which, once per cook session."""
         found = self.source.heat_fallback()
@@ -316,8 +321,9 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
 
     def _on_new_pill_clicked(self, button):
         self.window_ctl.apply_pending()
-        self.peek.insert_peeked()
+        result = self.peek.insert_peeked()
         TimelinePage._on_new_pill_clicked(self, button)
+        self.refresh_ctl.after_pill(result)
 
     # The empty page
 
@@ -400,10 +406,12 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
             self.cache.schedule()
         finally:
             self._pull_done()
+            self.refresh_ctl.load_ended()
 
     def _loading_released(self):
         TimelinePage._loading_released(self)
         self._pull_done()
+        self.refresh_ctl.load_ended()
 
     def _finish_older_loaded(self, statuses, ticket=None, before=0,
                              raw_oldest=None):
@@ -414,6 +422,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
             # the next scroll to the bottom continues.
             self.model.exhausted = False
         self.cache.schedule()
+        self.refresh_ctl.load_ended()
 
     def _on_load_older(self, _button):
         """Cook on from the scope cursor when nothing is on screen yet
@@ -430,41 +439,67 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
     # Cooking
 
     def refresh(self):
-        """The reader's refresh (the pull, the window's reload): a focus
-        fades one step (see ``feedchef.focus``) and the recipe is saved
-        with it, then the page is cooked again."""
-        if self._scope.closed:
-            return
-        if self._fading():
-            # The cook in flight is over before the focus it cooks changes
-            # (the engine also works on a copy of the recipe).
-            self._scope.begin()
-            self.source.close()
-        if decay_focus(self.recipe.kitchen):
-            try:
-                self.storage.save_recipe(self.recipe)
-            except Exception as error:
-                feedback.report_error(
-                    self, _('Could not save the recipe'), error)
-            self.focus_ctl.update_ui()
-        self.cook()
+        """The reader's refresh: merged into the list in place, see
+        ``feedchefrefresh``."""
+        self.refresh_ctl.refresh()
 
-    def _fading(self):
-        """Whether a refresh now would fade the focus."""
-        kitchen = self.recipe.kitchen
-        return bool(kitchen.active_focus_keywords
-                    or kitchen.active_focus_hashtags) \
-            and isinstance(kitchen.focus_decay, (int, float)) \
-            and kitchen.focus_decay < 1.0
+    # What the refresh controller (and the other controllers) ask of the page
+    # instead of reaching into it: see the docstring of ``feedchefrefresh``.
+
+    def cancel_cook(self):
+        """End the cook in flight (and the page's request scope with it)."""
+        self._scope.begin()
+        self.source.close()
+
+    @property
+    def showing_error(self):
+        return self.stack.get_visible_child_name() == 'error'
+
+    @property
+    def load_started(self):
+        return bool(self._load_started)
+
+    def begin_pull(self):
+        """The pull spinner, for a refresh that is out."""
+        self.refresh_spinner.start()
+        self.refresh_revealer.set_reveal_child(True)
+
+    def end_pull(self):
+        self._pull_done()
+
+    def at_top(self):
+        """Whether the reader is at the top of the list (a few pixels from
+        it count)."""
+        return self._scrolled.get_vadjustment().get_value() <= TOP_SLACK
+
+    def hide_pill(self):
+        """No new-posts pill, and nothing counted for it."""
+        self._pill_count = 0
+        self.new_posts_revealer.set_reveal_child(False)
+
+    def show_arrived_pill(self, count):
+        """The base pill ("N New Posts") for posts the reader asked for or
+        that a window emission brought, not the "worth seeing" one of the
+        timer's peek."""
+        self._pill_count = 0
+        TimelinePage._show_new_pill(self, count)
+
+    def pull_refresh(self):
+        """A pull at the top: a refresh, with the spinner until it has its
+        answer."""
+        self.refresh_ctl.pull()
 
     def cook(self):
-        """Cook again: the list is replaced, in kitchen order."""
+        """Cook again: the list is replaced, in kitchen order. A recipe
+        change, an empty list, the error page or a running experiment do
+        it; a refresh merges into the list instead (``feedchefrefresh``)."""""
         if self._scope.closed:
             return
         self.cache.cooking()
         self.model.loading = False
         self._older_pending = False
         self._loading_older = False
+        self.refresh_ctl.pending = False
         self.window_ctl.pending = None
         self._release_bottom()
         self.model.clear()

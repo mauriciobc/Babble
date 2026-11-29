@@ -6,7 +6,10 @@ cook like any other, so every promise already holds for its posts; what is
 decided here is whether it is worth interrupting the reader, how the posts
 are merged into the top of the list, and whether that merge kept the
 promises of the list as a whole. Nothing in this module imports GTK, so the
-page, the guard and ``bench/feedchefaudit`` ask the same functions.
+page, the guard and ``bench/feedchefaudit`` ask the same functions. The
+scores a merge orders by are those of one rescoring pass over the posts on
+screen and the new ones together (``kitchen.rescore``), so they share one
+scale however long the page has been open.
 """
 
 from __future__ import annotations

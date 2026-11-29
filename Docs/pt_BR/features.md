@@ -61,6 +61,13 @@ O inventário completo de recursos. O [README](../README.md) traz a versão curt
   seu computador, e você pode limpá-los.
 - *Mais parecidas com esta*, em uma publicação, foca a timeline nas hashtags e
   palavras dela.
+- Atualizar uma receita mantém a lista onde está. As publicações novas são
+  buscadas em segundo plano e entram entre as cinquenta primeiras, na ordem
+  da receita, classificadas junto com as que estão na tela, com pontuações e
+  contagens atualizadas. No topo elas entram na hora; com a página rolada,
+  esperam atrás da pílula e o seu lugar não muda. A receita só é preparada de
+  novo quando você a altera, quando ainda não há nada na tela ou quando a
+  página mais nova não tem nenhuma publicação em comum com a sua lista.
 - Fixe uma receita na barra lateral e compartilhe-a como link ou QR code; abrir
   um link do Feed Chef pergunta antes de importar a receita para a sua conta.
 - Desative na seção Barra lateral das Preferências: ele deixa de ser carregado e não faz

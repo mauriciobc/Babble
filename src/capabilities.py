@@ -12,6 +12,12 @@ COLLECTIONS_API_VERSION = 10
 # Trending-link timeline (Mastodon 4.3.0, api_versions 2).
 LINK_TIMELINE_API_VERSION = 2
 
+# GET /api/v1/statuses?id[]= (Mastodon 4.3.0, api_versions 2): the current
+# counts of a list of posts in one request. Feed Chef refreshes the counts
+# of the posts on screen with it (``when_unknown=False``: a server that says
+# nothing is not asked).
+MULTIPLE_STATUSES_API_VERSION = 2
+
 # Profile tabs on PATCH /api/v1/profile (Mastodon 4.6.0, api_versions 8).
 PROFILE_TABS_API_VERSION = 8
 

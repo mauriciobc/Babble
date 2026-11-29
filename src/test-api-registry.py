@@ -269,6 +269,7 @@ GATED = {
     'annual_reports.state': capabilities.ANNUAL_REPORT_STATE_API_VERSION,
     'annual_reports.generate': capabilities.ANNUAL_REPORT_STATE_API_VERSION,
     'accounts.endorsements': capabilities.ENDORSEMENTS_API_VERSION,
+    'statuses.multiple': capabilities.MULTIPLE_STATUSES_API_VERSION,
     'notifications.unread_count': capabilities.NOTIFICATION_POLICY_API_VERSION,
     'notifications.policy': capabilities.NOTIFICATION_POLICY_API_VERSION,
     'notifications.update_policy':

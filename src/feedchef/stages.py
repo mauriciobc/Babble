@@ -28,6 +28,7 @@ from . import sentiment as sentimentmod
 from .audit import NULL, Recorder
 from .decisionlog import FeedDecisionLogger
 from .recipe import FeedRecipe
+from .rescoring import RescoreResult
 from .textutil import content_of
 
 log = logging.getLogger('babble.feedchef')
@@ -221,9 +222,28 @@ def _wait_fetches(ctx: CookContext, tags, scope_future, tag_futures):
     return pending, timed_out
 
 
+def _is_gap(fetched, overlap, shown_ids) -> bool:
+    """Whether page one of the scope leaves a gap before the list on
+    screen: it has posts, none of them is on screen, and even its oldest is
+    newer than the newest post shown, so posts between may be missing. A
+    page the recipe cut entirely is not one by itself (its posts reach back
+    to the list), and neither is an empty page. Ids that are not numbers
+    cannot be compared, and then the page is taken for a gap."""
+    if not fetched or overlap or not shown_ids:
+        return False
+    try:
+        oldest = min(int(str(post.get('id'))) for post in fetched)
+        newest = max(int(sid) for sid in shown_ids if str(sid).isdigit())
+    except ValueError:
+        return True
+    return oldest > newest
+
+
 def _fetched_posts(ctx: CookContext, pending, scope_future, tag_futures):
     """The scope's posts and the hashtags' (a scope that failed or timed
-    out raises; a hashtag that did is only recorded)."""
+    out raises; a hashtag that did is only recorded), and how many of the
+    scope's posts were already on screen (a peek's overlap), and whether
+    page one leaves a gap between itself and the list (``_is_gap``)."""
     logger = ctx.logger
     audit = ctx.audit
     shown_ids = ctx.args.exclude or ()
@@ -233,7 +253,10 @@ def _fetched_posts(ctx: CookContext, pending, scope_future, tag_futures):
         logger.persist()
         raise ScopeFetchError('the posts did not load in time')
     try:
-        scope_posts = _not_shown(scope_future.result(), shown_ids)
+        fetched = scope_future.result()
+        scope_posts = _not_shown(fetched, shown_ids)
+        overlap = len(fetched) - len(scope_posts)
+        gap = _is_gap(fetched, overlap, shown_ids)
     except Exception as error:
         logger.add_error('scope:%s' % error)
         logger.persist()
@@ -247,7 +270,7 @@ def _fetched_posts(ctx: CookContext, pending, scope_future, tag_futures):
             audit.hashtag_fetched(tag, found)
         except Exception as error:
             logger.add_error('hashtag:%s:%s' % (tag, error))
-    return scope_posts, hashtag_posts
+    return scope_posts, hashtag_posts, overlap, gap
 
 
 def _pantry_ready(ctx: CookContext, pantry,
@@ -275,7 +298,7 @@ def gather(ctx: CookContext) -> pantrymod.PantryResult:
     tags, scope_future, tag_futures = _start_fetches(ctx)
     mlt_posts = _more_like_this(ctx, scope_future, tag_futures)
     pending, timed_out = _wait_fetches(ctx, tags, scope_future, tag_futures)
-    scope_posts, hashtag_posts = _fetched_posts(
+    scope_posts, hashtag_posts, overlap, gap = _fetched_posts(
         ctx, pending, scope_future, tag_futures)
 
     pantry = pantrymod.build_pantry(
@@ -287,6 +310,8 @@ def gather(ctx: CookContext) -> pantrymod.PantryResult:
         count=args.count,
         origins=audit.trace,
     )
+    pantry.overlap = overlap
+    pantry.gap = gap
     return _pantry_ready(ctx, pantry, timed_out)
 
 
@@ -491,6 +516,15 @@ class FeedResult:
     scope_items: list[dict[str, Any]] = field(default_factory=list)
     hashtag_posts: list[dict[str, Any]] = field(default_factory=list)
     more_like_this: list[dict[str, Any]] = field(default_factory=list)
+    # Only a peek asked to rescore the list on screen (``process_feed``'s
+    # *head*): one rescoring pass over the head and the new posts as one
+    # page, the fresh counts of the head's posts by
+    # the id of the post shown, and how many posts of the scope's page were
+    # already on screen.
+    rescored: RescoreResult | None = None
+    fresh_counts: dict[str, dict[str, Any]] = field(default_factory=dict)
+    overlap: int = 0
+    gap: bool = False
 
 
 def cook(ctx: CookContext, pantry, judge, native, trends,

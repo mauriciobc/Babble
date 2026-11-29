@@ -283,6 +283,12 @@ class ExperimentController(PageController):
         self._sync_quality_ui()
 
     @guarded
+    def running(self):
+        """Whether an A/B experiment is running: each refresh is then one
+        of its trials, a real cook of one of its arms."""
+        return optimizer.phase(self._fresh_state()) == optimizer.RUNNING
+
+    @guarded
     def _plan_cook(self):
         """What a refresh cooks (called by the source on the main thread; a
         few dictionary lookups, and a hash when an experiment runs)."""

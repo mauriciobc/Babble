@@ -11,7 +11,10 @@ hand-built paths sent: same verb, path, form and (absent) params.
 which the docs show as a form: the audit records that as accepted, and the
 note on each endpoint says so. `post`, `reply` and `edit` are theirs.
 
-`min_version` is None throughout: these endpoints predate
+`min_version` is None, but for `multiple` (GET /statuses?id[]=, 4.3.0):
+Feed Chef asks ``capabilities.MULTIPLE_STATUSES_API_VERSION`` (2) before it
+fetches fresh counts for the posts on screen, and `api registry` holds the
+number written out here equal to the constant. The other endpoints predate
 `api_versions`, and the audit records no gate for the 4.5 ones (quote
 policy, revoke, quotes list), so the release is named in ``note`` and
 nothing here changes what the app asks of an instance.
@@ -23,8 +26,8 @@ DOCS = 'https://docs.joinmastodon.org/methods/statuses/'
 
 
 def _declare(name, method, path, scope, anchor, note=None, deprecated=None,
-             version=None):
-    return core.declare('statuses.' + name, method, path, scope, None,
+             version=None, min_version=None):
+    return core.declare('statuses.' + name, method, path, scope, min_version,
                         DOCS + anchor, deprecated=deprecated, note=note,
                         mastodon_version=version)
 
@@ -48,6 +51,11 @@ CONTEXT = _declare('context', 'GET', '/statuses/%s/context', None,
                    'the thread simply shows the replies the server holds '
                    'when asked, so a reply that arrives later is missed '
                    'until the thread is reopened (audit 5f)')
+MULTIPLE = _declare(
+    'multiple', 'GET', '/statuses', None, '#index', note=_PUBLIC + '. '
+    'Up to 20 `id[]` (the server raises a validation error past '
+    'DEFAULT_STATUSES_LIMIT); an id the viewer may not see is left out of '
+    'the answer', version='4.3.0', min_version=2)
 HISTORY = _declare('history', 'GET', '/statuses/%s/history', None,
                    '#history', note=_PUBLIC, version='3.5.0')
 SOURCE = _declare('source', 'GET', '/statuses/%s/source', 'read:statuses',
@@ -164,6 +172,18 @@ mute_async, mute_finish = _pair('mute', MUTE)
 unmute_async, unmute_finish = _pair('unmute', UNMUTE)
 pin_async, pin_finish = _pair('pin', PIN)
 unpin_async, unpin_finish = _pair('unpin', UNPIN)
+
+
+def multiple_async(client, ids, callback=None, cancellable=None):
+    """The statuses with these ids (at most 20), in one request."""
+    return core.send(client, MULTIPLE, params={'id[]': list(ids)},
+                     callback=callback, cancellable=cancellable)
+
+
+def multiple_finish(client, result):
+    """The list of statuses the server returned (an id it hides is
+    missing)."""
+    return core.finish(client, result)
 
 
 def context_async(client, status_id, callback=None, cancellable=None):

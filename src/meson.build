@@ -98,7 +98,10 @@ install_data(
   'feedchefmodifiers.py',
   'feedchefnewrecipe.py',
   'feedchefpages.py',
+  'feedchefmerge.py',
   'feedchefpeek.py',
+  'feedchefpeekview.py',
+  'feedchefrefresh.py',
   'feedchefpreview.py',
   'feedchefquality.py',
   'feedchefqualityview.py',
@@ -270,6 +273,7 @@ install_data(
   'feedchef/recipeedit.py',
   'feedchef/relax.py',
   'feedchef/relevance.py',
+  'feedchef/rescoring.py',
   'feedchef/sentence.py',
   'feedchef/sentiment.py',
   'feedchef/sharecodec.py',
@@ -985,11 +989,29 @@ test('feedchef peek', python,
   env: fatal_test_env,
   timeout: 90,
 )
+# No display needed. The rescoring of a refresh in place: kitchen.rescore (no
+# cuts), the engine's step over a peek's head, fresh counts in chunks, the gap,
+# trends that fail and a peek told to stop.
+test('feedchef rescore', python,
+  args: [files('test-feedchef-rescore.py')],
+  env: fatal_test_env,
+  timeout: 60,
+)
 # Needs a display (headless mutter at 1280x1024). The review round of Smart New
 # Posts: the score cache never evicts the list, scoreless windows, covered
 # pages, the setting, boost grouping, the head-only diff and the peek's logs.
 test('feedchef peek review', python,
   args: [files('test-feedchef-peek-review.py')],
+  env: fatal_test_env,
+  timeout: 90,
+)
+# Needs a display (headless mutter at 1280x1024); the engine is a fake. A
+# refresh of a recipe's page in place: the list, scroll and session stay, the
+# merge on one rescoring, the pill, the spinner, failures and rate limits, the
+# cases that cook again, the states that never stay set, and a time window's
+# emissions re-basing a refresh.
+test('feedchef refresh', python,
+  args: [files('test-feedchef-refresh.py')],
   env: fatal_test_env,
   timeout: 90,
 )

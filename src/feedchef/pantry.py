@@ -38,6 +38,10 @@ class PantryResult:
     cancelled: bool = False
     fetched_count: int = 0
     deduplicated_count: int = 0
+    # How many posts of the scope's page were already on screen (a peek).
+    overlap: int = 0
+    # Page one of the scope leaves a gap before the list on screen.
+    gap: bool = False
 
 
 _mlt_cache: dict[str, tuple[float, list[dict[str, Any]],

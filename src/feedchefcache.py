@@ -129,6 +129,7 @@ class CacheController(PageController):
         self._restore_generation = None
         if page.scope_closed or page._load_started:
             self._save_missed()
+            page.refresh_ctl.load_ended()
             return
         if error is not None:
             _log.debug('feedchef: cache read failed: %s', error)
@@ -146,6 +147,7 @@ class CacheController(PageController):
                 postcache.forget(*self._key(page)[:2])
             page.ensure_loaded()
             return
+        page.refresh_ctl.load_ended()
         age = time.time() - self._saved_at
         if age > PEEK_INTERVAL_S:
             # The list is older than a peek interval: look for new posts
@@ -195,6 +197,11 @@ class CacheController(PageController):
         self._saved_at = None
         self._last_signature = None
         self._save_missed()
+
+    def refreshed(self):
+        """A refresh merged new posts into the list: it is as fresh as
+        a cook now, not as old as the snapshot it was restored from."""
+        self._saved_at = None
 
     @staticmethod
     def _signature(page):

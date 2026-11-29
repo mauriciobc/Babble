@@ -34,11 +34,12 @@ from gi.repository import Adw, Gtk  # noqa: E402
 from feedchefaudit import evaluate as evalmod  # noqa: E402
 from feedchefaudit import fuzz  # noqa: E402
 from feedchefaudit.records import Loaded, expand, load  # noqa: E402
-from src import (appsettings, feedback, feedchefpeek, sysstate)
+from src import (appsettings, feedback, feedchefpeekview, sysstate)
 from src.statusrun import StatusRunRow  # noqa: E402
 from src.testkit import peekkit  # noqa: E402
 from src.testkit.peekkit import FakeMonitor, status  # noqa: E402
 from src.feedchef import smartmerge  # noqa: E402
+from src.feedchef.rescoring import RescoreResult as RR  # noqa: E402
 from src.feedchef import decisionlog as logmod  # noqa: E402
 from src.feedchef import storage as storagemod  # noqa: E402
 from src.feedchef.engine import FeedEngine  # noqa: E402
@@ -161,7 +162,7 @@ check('pill: the count is of posts the list would take',
 page._on_new_pill_clicked(None)
 
 # The rows the list reports on screen.
-rows = feedchefpeek._visible_rows(page.list_view)
+rows = feedchefpeekview.visible_rows(page.list_view)
 check('rows: the shells under the list are found (%d)' % len(rows),
       rows and all(isinstance(r, StatusRunRow) for r in rows)
       and any(r.get_mapped() for r in rows))
@@ -171,12 +172,12 @@ check('rows: the viewport statistics read their posts',
 # QA4: a page pushed over the recipe covers it.
 page, engine, view = make_page()
 check('covered: the timer runs while the page is the visible one',
-      page._auto_refresh_id != 0 and feedchefpeek.paused_by(page) == '')
+      page._auto_refresh_id != 0 and feedchefpeekview.paused_by(page) == '')
 other = Adw.NavigationPage(title='Other', child=Gtk.Label(label='other'))
 view.push(other)
 pump(20)
 check('covered: a page pushed over it removes the timer (%s)'
-      % feedchefpeek.paused_by(page), page._auto_refresh_id == 0)
+      % feedchefpeekview.paused_by(page), page._auto_refresh_id == 0)
 page._on_auto_refresh()
 check('covered: a tick while covered peeks at nothing', engine.peeks == [])
 view.pop()
@@ -327,6 +328,81 @@ evalmod._note_unmarked_peeks(plain_tally, [
     Loaded(mark.path, {'audit': unmarked}, unmarked, None)])
 check('audit: a peek nobody built on is not noted',
       not plain_tally.notes)
+
+# --- a merge on one rescoring pass: counts, order, Popular, record -------
+
+page, engine, view = make_page()
+source = page.source
+rows_before = [page.model.get_item(i) for i in range(6)]
+changes = []
+for row in rows_before:
+    row.connect('changed', lambda r: changes.append(r.status_id))
+# The clock and the counts moved the order of the top: post 6 now leads, and
+# post 3 was liked a lot; the new post 100 lands between.
+fresh_scores = {'00001': 0.1, '00002': 0.2, '00003': 0.3, '00004': 0.4,
+                '00005': 0.5, '00006': 0.9, '00100': 0.45}
+engine.peek_queue = [([status(100)], {'00100': 0.05}, {'user100': 1}, {
+    'rescored': RR(fresh_scores, None, ['00006']),
+    'fresh_counts': {'00003': {'favourites_count': 42,
+                               'reblogs_count': 0}}})]
+page._on_auto_refresh()
+pump_until(lambda: source.peeked is not None)
+check('rescore merge: the timer peek passes the head of the list, no '
+      'counts fetch', engine.peeks[-1]['head'] is not None
+      and len(engine.peeks[-1]['head']) == 6
+      and engine.peeks[-1]['fetch_counts'] is False)
+rows_before[2].translation = {'content': '<p>traduzido</p>'}
+check('rescore merge: the merge is made', page.peek.insert_peeked()
+      == 'merged')
+order = [page.model.get_item(i).status_id for i in range(7)]
+check('rescore merge: the head is ordered by the rescored values (%s)'
+      % order, order == ['00006', '00005', '00100', '00004', '00003',
+                         '00002', '00001'])
+check('rescore merge: every row that was there is the same StatusItem',
+      all(page.model.get_item(order.index(r.status_id)) is r
+          for r in rows_before))
+check('rescore merge: the counts on screen were updated in place',
+      rows_before[2].status['favourites_count'] == 42
+      and changes.count('00003') == 1)
+check('rescore merge: a translation survives a counts update',
+      rows_before[2].translation == {'content': '<p>traduzido</p>'})
+check('rescore merge: the Popular badge follows the rescoring, and only '
+      'the row whose badge flipped is told', source.fire_ids == {'00006'}
+      and changes.count('00006') == 1 and '00005' not in changes)
+check('rescore merge: the cache holds the fresh score of every head post',
+      all(source.scores.get(sid) == value
+          for sid, value in fresh_scores.items()))
+check('rescore merge: the merge is a shown page of the cook',
+      engine.loggers[-1].record['outcome']['status'] == 'shown')
+check('item: update_counts emits only on a difference',
+      (lambda item: (item.update_counts({'favourites_count': 42}),
+                     changes.append('x'))[0] is False)(rows_before[2])
+      and changes.count('00003') == 1)
+
+# A post on screen the rescoring never saw (the list changed under the
+# peek): the merge is refused and the caller asked to try again.
+page, engine, view = make_page()
+source = page.source
+source.scores.clear()
+engine.peek_queue = [([status(101)], {'00101': 0.3}, {'user101': 1}, {
+    'rescored': RR({'00001': 0.1, '00101': 0.3}, None, [])})]
+page._on_auto_refresh()
+pump_until(lambda: source.peeked is not None)
+check('rescore merge: a post on screen with no rescored score refuses the '
+      'merge and asks again', page.peek.insert_peeked() == 'retry'
+      and source.peeked is None and page.model.get_n_items() == 6)
+
+# A peek made with no head (an engine of the older kind) still merges on
+# the cache.
+page, engine, view = make_page()
+source = page.source
+engine.peek_queue = [([status(102)], {'00102': 5.0}, {'user102': 1})]
+page._on_auto_refresh()
+pump_until(lambda: source.peeked is not None)
+check('rescore merge: without a rescoring the cache of the cook is used',
+      source.peeked.rescored is None
+      and page.peek.insert_peeked() == 'merged'
+      and page.model.get_item(0).status_id == '00102')
 
 print()
 print('%d failure(s)' % len(failures) if failures else 'all passed')

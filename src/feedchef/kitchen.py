@@ -383,7 +383,10 @@ def _heat_stage(page, mods):
                              page.audit)
 
 
-def _order(page, _mods):
+def _relevance(page):
+    """The posts of the page in the order of their relevance to the focus,
+    or None when the recipe has no focus or no post matches it (the page then
+    keeps the recipe's order and ``meta`` says so)."""
     recipe, meta, audit, working = (page.recipe, page.meta, page.audit,
                                     page.working)
     keywords = relevancemod.focus_keywords(recipe.kitchen)
@@ -405,9 +408,14 @@ def _order(page, _mods):
             # recipe asks. It keeps the recipe's order and says so.
             meta['focus_unmatched'] = True
             audit.focus_unmatched()
+    return ordered
+
+
+def _order(page, _mods):
+    ordered = _relevance(page)
     if ordered is None:
-        ordered = order_statuses(working, page.scores,
-                                 recipe.kitchen.base_sort)
+        ordered = order_statuses(page.working, page.scores,
+                                 page.recipe.kitchen.base_sort)
     page.ordered = ordered
 
 
@@ -513,6 +521,33 @@ def score_statuses(
                             if mod.type == name])
     _close(page)
     return page.ordered, page.scores, page.meta
+
+
+def rescore(statuses: list[dict[str, Any]], recipe: FeedRecipe, *,
+            server: ServerTrendContext | None = None,
+            sentiment_by_id: dict[str, float] | None = None,
+            now: datetime | None = None
+            ) -> tuple[dict[str, float], dict[str, float] | None, list[str]]:
+    """Score *statuses* as one page, and cut nothing: every post keeps a
+    score (and a relevance when the recipe has a focus that some post
+    matches), the Hot badge is judged over the whole set. For a list that
+    is already on screen, whose cached scores drifted with the clock, the
+    page's context and the counts. ``(scores, relevance or None, fire ids)``.
+    The scores are by the id of each post's timeline entry, as in a cook."""
+    page = _Page(statuses, recipe, server or EMPTY_TRENDS,
+                 sentiment_by_id or {}, None, None,
+                 now or datetime.now(timezone.utc), NULL)
+    _prepare(page)
+    _score_posts(page)
+    page.working = list(statuses)
+    found = None
+    if relevancemod.focus_keywords(recipe.kitchen):
+        if _relevance(page) is not None:
+            found = page.meta['relevance_scores']
+    ordered = order_statuses(page.working, page.scores,
+                             recipe.kitchen.base_sort)
+    fire = _fire(ordered, page.scores)
+    return page.scores, found, list(fire['ids'])
 
 
 def _heat(working: list[dict[str, Any]], scores: dict[str, float],

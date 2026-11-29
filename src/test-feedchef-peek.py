@@ -232,6 +232,7 @@ check('engine: the cap holds across the merged list (a1 had its one post)',
 check('engine: the peek starts from the session counts',
       record['params']['author_counts_in'] == first.author_counts
       and record['page_index'] == 1001 and record['cook_id'] == 'cx')
+
 pages = [load(path) for path in expand([root])]
 peek_log = next(p for p in pages
                 if p.record['outcome']['status'] == 'peek')
@@ -472,8 +473,12 @@ check('click: the pill is gone and the count reset',
       and page._pill_count == 0)
 check('click: the cache has the scores of what was inserted',
       abs(source.scores.get('00030') - 0.99) < 1e-12)
-check('click: the cook session counts are the peek\'s now',
-      source._author_counts == {'user30': 1, 'user31': 1, 'user32': 1})
+check('click: the cook session counts are those of the rows on screen',
+      source._author_counts == kitchenmod.tally_authors(
+          [page.model.get_item(i).raw
+           for i in range(page.model.get_n_items())]))
+check('click: and they hold the peek\'s posts',
+      all(source._author_counts.get(str(n)) for n in (30, 31, 32)))
 check('click: scrolled to the top',
       page._scrolled.get_vadjustment().get_value() == 0.0)
 record = source.cook_audits()[-1]
@@ -520,12 +525,12 @@ check('stale: an older page makes the held peek stale, so it is dropped',
 check('stale: the cache holds only what was shown',
       '00050' not in source.scores)
 
-# A refresh forgets the whole session.
+# A cook (a recipe change, not a refresh) forgets the whole session.
 engine.queue = [([status(60)], False, None, {'00060': 0.5},
                  {'user60': 1})]
-page.refresh()
+page.cook()
 pump_until(lambda: ids(page) == ['00060'])
-check('refresh: a new cook session starts the cache again',
+check('cook: a new cook session starts the cache again',
       source.scores.ids() == ['00060'])
 
 # --- a dropped page is freed and its timer is gone ----------------------

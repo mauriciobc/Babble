@@ -17,6 +17,7 @@ so by name.
 Exits 77 (skip) without a display."""
 
 import os
+import threading
 # Never the user's real dconf: a test that builds a window restores the
 # real stored account, and one that finds no keyring entry forgets it.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
@@ -384,6 +385,42 @@ check('an edit keeps its permitted fields',
 check('an edit leaves out create-only fields',
       not ({'visibility', 'in_reply_to_id', 'quoted_status_id',
             'scheduled_at'} & set(body)), body)
+
+# -- 9. Feed Chef's counts: GET /statuses?id[]= is 4.3.0 --------------
+from src import feedchefbridge  # noqa: E402
+from src.feedchef.recipe import default_recipe  # noqa: E402
+
+for label, version in around(caps.MULTIPLE_STATUSES_API_VERSION) \
+        + [('unknown', UNKNOWN)]:
+    want = version is not UNKNOWN \
+        and version >= caps.MULTIPLE_STATUSES_API_VERSION
+    client = RecordingClient(version)
+    engine = feedchefbridge.make_engine(
+        client, 'example.social#1', '1', default_recipe('Gate'))
+    check('the counts are %s on a server %s the gate'
+          % ('asked' if want else 'not asked', label),
+          feedchefbridge.counts_supported(client) == want, version)
+    check('a recipe engine always has the counts fetcher (the gate is '
+          'read when it is called)', engine.fetch_statuses is not None)
+    if not want:
+        check('and called on a server %s the gate it sends nothing and '
+              'answers none' % label,
+              engine.fetch_statuses(['1'], threading.Event(), 1.0) == []
+              and not client.sent('GET', '/statuses'), client.requests)
+    engine.shutdown()
+# The instance document arrives after the page was built: the gate is read
+# when the counts are wanted, not when the engine was made.
+client = RecordingClient(UNKNOWN)
+engine = feedchefbridge.make_engine(
+    client, 'example.social#1', '1', default_recipe('Late'))
+check('before the instance document the counts are not asked',
+      not feedchefbridge.counts_supported(client))
+client.instance_info = {'api_versions': {
+    'mastodon': caps.MULTIPLE_STATUSES_API_VERSION}}
+check('after it they are, on the engine made before',
+      feedchefbridge.counts_supported(client)
+      and engine.fetch_statuses is not None)
+engine.shutdown()
 
 if failures:
     print('%d checks failed' % len(failures))

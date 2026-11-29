@@ -164,14 +164,42 @@ class Client:
 
 # --- the fake engine ---------------------------------------------------------
 
+class Logger:
+    """The decision log of a fake page: a record, and the calls a merged
+    or dropped peek makes of it."""
+
+    def __init__(self, record):
+        self.record = record
+        self.shown = []
+        self.discarded = False
+
+    def mark_shown(self, merge, write=True):
+        self.shown.append(merge)
+        return True
+
+    def writer(self):
+        return lambda: None
+
+    def discard(self):
+        self.discarded = True
+
+
 class Batch:
     """What one cook answers: the posts, and what the kitchen and the audit
     said about them. *logger* and *meta* replace the ones made from the
-    rest."""
+    rest. For a refresh (a peek with a head) *rescored* (scores, relevance,
+    fire ids), *fresh_counts*, *overlap* (default 1) and *gap* (default False: page
+    one reaches back to the list on screen) say what the engine's rescoring found; the
+    default ranks every new post above the head."""
 
     def __init__(self, items=(), has_more=False, cursor=None, steps=(),
                  fire=(), by_reason=None, fetched=40, *, logger=None,
-                 meta=None):
+                 meta=None, rescored=None, fresh_counts=None, overlap=1,
+                 gap=False):
+        self.rescored = rescored
+        self.fresh_counts = dict(fresh_counts or {})
+        self.overlap = overlap
+        self.gap = gap
         self.items = list(items)
         self.has_more = has_more
         self.cursor = cursor
@@ -179,7 +207,7 @@ class Batch:
         self.fire = list(fire)
         self.meta = meta if meta is not None else {
             'heat_steps': self.steps, 'fire': {'ids': self.fire}}
-        self.logger = logger or SimpleNamespace(record={
+        self.logger = logger or Logger({
             'summary': {'raw_fetched': fetched,
                         'by_reason': by_reason or {}}, 'posts': []})
 
@@ -197,6 +225,9 @@ class FakeEngine:
 
     def __init__(self, queue=None, *, shared=False, answer=None):
         self.calls = []
+        # What a refresh asked (a peek): its head, the ids left out and
+        # whether it wanted fresh counts.
+        self.peeks = []
         self.queue = queue if shared and queue is not None \
             else list(queue or [])
         self.shared = shared
@@ -218,7 +249,15 @@ class FakeEngine:
 
     def process_feed(self, recipe, *, max_id=None, on_done=None, **_kwargs):
         from src.feedchef.engine import FeedResult
-        self.calls.append(max_id)
+        peek = _kwargs.get('peek')
+        if peek:
+            self.peeks.append({
+                'head': _kwargs.get('head'), 'fetch_counts': _kwargs.get(
+                    'fetch_counts'), 'exclude': set(
+                        _kwargs.get('exclude') or ()),
+                'author_counts': dict(_kwargs.get('author_counts') or {})})
+        else:
+            self.calls.append(max_id)
         if self.answer:
             entry = self.answer(recipe, max_id)
         elif self.queue:
@@ -230,7 +269,8 @@ class FakeEngine:
         if not isinstance(entry, Batch):
             entry = SimpleNamespace(
                 items=entry[0], has_more=entry[1], cursor=entry[2],
-                meta={}, logger=None)
+                meta={}, logger=None, rescored=None, fresh_counts={},
+                overlap=1, gap=False)
         if fail:
             on_done = _kwargs['on_error']
             entry = RuntimeError('boom')
@@ -240,13 +280,45 @@ class FakeEngine:
                 return GLib.SOURCE_REMOVE
         else:
             def deliver():
+                extra = {}
+                if peek:
+                    head = _kwargs.get('head')
+                    extra = self._peek_fields(entry, head, _kwargs)
                 on_done(FeedResult(
                     items=entry.items, next_page_max_id=None,
                     has_more=entry.has_more, scope_oldest_id=entry.cursor,
-                    kitchen_meta=entry.meta, logger=entry.logger))
+                    kitchen_meta=entry.meta, logger=entry.logger, **extra))
                 return GLib.SOURCE_REMOVE
         GLib.idle_add(deliver)
         return 'fake'
+
+
+def _peek_fields(entry, head, kwargs):
+    """What the real engine adds to a peek's result: the cook's scores (the
+    first new post highest), one rescoring over the head and the new posts
+    when a head was given (the head keeps its order, the new posts rank
+    above it unless the batch says otherwise), the fresh counts, the
+    scope's overlap, and the session counts the peek ends with."""
+    scores = {str(post['id']): 1000.0 - number
+              for number, post in enumerate(entry.items)}
+    fields = {'score_map': scores, 'overlap': getattr(entry, 'overlap', 1),
+              'gap': getattr(entry, 'gap', False),
+              'author_counts': dict(kwargs.get('author_counts') or {}),
+              'instance_counts': dict(kwargs.get('instance_counts') or {})}
+    if head is not None:
+        found = getattr(entry, 'rescored', None)
+        if found is None:
+            every = {str(post['id']): 100.0 - number
+                     for number, post in enumerate(head)}
+            every.update(scores)
+            from src.feedchef.rescoring import RescoreResult
+            found = RescoreResult(every, None, [])
+        fields['rescored'] = found
+        fields['fresh_counts'] = dict(getattr(entry, 'fresh_counts', {}))
+    return fields
+
+
+FakeEngine._peek_fields = staticmethod(_peek_fields)
 
 
 def install_ui_stubs(*, engine='copy', live=True, lists=True, toasts=True):
