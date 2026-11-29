@@ -32,6 +32,7 @@ from gi.repository import Adw, GLib, Graphene, Gtk  # noqa: E402
 from src import (feedchefbuilder, feedcheflist,  # noqa: E402
                  feedchefpreview, navigation)
 from src.feedchef import cluster, icons  # noqa: E402
+from src.pins import pin_entry  # noqa: E402
 from src.feedchef import storage as storagemod  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
 from src.statusmenu import StatusMenuButton  # noqa: E402
@@ -411,11 +412,12 @@ check('list: an unknown icon shows the chef hat',
           find(list_page._row_by_id[unknown.id], Gtk.Image)])
 routing = navigation.Navigation(SimpleNamespace(account=lambda: account))
 pins = SimpleNamespace(get_boolean=lambda key: True, get_strv=lambda key: (
-    ['1/%s' % icon_recipe.id, '1/%s' % unknown.id, '1/gone']
+    [pin_entry(account, icon_recipe.id), pin_entry(account, unknown.id),
+     pin_entry(account, 'gone')]
     if key == 'favorite-feedchef-ids' else []))
 check('sidebar: a pinned recipe uses its icon, an unknown one the chef '
       'hat, a missing recipe the Feed Chef place',
-      routing.pinned_routes(pins, '1') == [
+      routing.pinned_routes(pins, account) == [
           ('recipe:%s' % icon_recipe.id, 'Iconic',
            'audio-x-generic-symbolic'),
           ('recipe:%s' % unknown.id, 'Mystery',

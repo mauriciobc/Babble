@@ -24,6 +24,7 @@ from src.testkit.feedchefkit import check, finish  # noqa: E402
 from feedchefaudit import fuzz  # noqa: E402
 from src.feedchef import audit as auditmod  # noqa: E402
 from src.feedchef import decisionlog as logmod  # noqa: E402
+from src.feedchef import health as healthmod, history  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix='feedchef-audit-privacy-')
 
@@ -34,9 +35,10 @@ def fresh_logs(name):
     return root
 
 
-def persist(recipe_id, cook_id):
+def persist(recipe_id, cook_id, account_key=None):
     rec = auditmod.Recorder(fuzz.default_recipe(recipe_id), cook_id=cook_id)
-    logmod.FeedDecisionLogger(recipe_id, rec, cook_id).persist()
+    logmod.FeedDecisionLogger(recipe_id, rec, cook_id,
+                              account_key=account_key).persist()
 
 
 # redaction: a quoted key, a quoted value, any scheme, a URL query.
@@ -97,5 +99,46 @@ else:
     check('clear reports files it could not delete (%d)' % undeleted,
           undeleted > 0 and os.listdir(root))
     logmod.clear()
+
+# Two accounts cooking the same recipe id (an id is a name, not an owner)
+# keep their histories apart; a log from before the folders is nobody's.
+root = fresh_logs('accounts')
+persist('shared', 'old')
+OLD = [n for n in os.listdir(root) if n.startswith('session_')]
+KEY_A, KEY_B = 'https://a.example#42', 'https://b.example#42'
+persist('shared', 'a1', KEY_A)
+persist('shared', 'a2', KEY_A)
+persist('shared', 'b1', KEY_B)
+check('the first account write removed the flat logs of before the folders',
+      len(OLD) == 2 and not [n for n in os.listdir(root)
+                              if n.startswith('session_')])
+persist('shared', 'legacy')
+check('each account has a folder of its own under the root',
+      logmod.log_dir(KEY_A) != logmod.log_dir(KEY_B)
+      and os.path.dirname(logmod.log_dir(KEY_A)) == root
+      and os.path.isdir(logmod.log_dir(KEY_A))
+      and os.path.isdir(logmod.log_dir(KEY_B)))
+check('the folder name does not carry the account key',
+      'example' not in os.path.basename(logmod.log_dir(KEY_A)))
+check('load_records sees the records of its own account only',
+      len(history.load_records('shared', account_key=KEY_A)) == 2
+      and len(history.load_records('shared', account_key=KEY_B)) == 1
+      and not history.load_records(
+          'shared', account_key='https://c.example#42'))
+check('merged counts only the account\'s own logs',
+      len(history.merged('shared', account_key=KEY_A)) == 2
+      and len(history.merged('shared', account_key=KEY_B)) == 1)
+EMPTY = healthmod.assess([])
+check('health_of and health_map of an account without logs are Unknown',
+      history.health_of('shared', account_key='https://c.example#42') == EMPTY
+      and history.health_map(
+          ['shared'], account_key='https://c.example#42')['shared']
+      == EMPTY)
+check('recent_cooks_many reads the folder of the account asked',
+      len(logmod.recent_cooks_many(['shared'], account_key=KEY_A)
+          ['shared']) == 2)
+logmod.clear()
+check('clear removes every account folder and the legacy files',
+      not os.listdir(root))
 
 finish()

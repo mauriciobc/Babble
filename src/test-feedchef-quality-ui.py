@@ -78,7 +78,7 @@ check('report: pantry, diet and kitchen show how many posts each had',
       [number_of(rows[t]) for t in ('Pantry', 'Diet', 'Kitchen')]
       == [str(metrics_real[k]['total_toots'])
           for k in ('pantry', 'diet', 'kitchen')])
-analysed = real_analyze(recipe, [BASE])
+analysed = real_analyze(recipe, [BASE], account_key=ACCOUNT_KEY)
 reasons = {healthmod_text for healthmod_text in (
     health.reason_text(r, WORDS) for r in health.REASONS)}
 issues = [r.get_title() for r in find(dialog.quality.issues_group, Adw.ActionRow)]
@@ -293,7 +293,7 @@ for rid, text in (('hl-corrupt', '{{{ not json'),
     found.id = rid
     storage.save_recipe(found)
     for number in range(3):
-        path = os.path.join(LOGS, 'session_%d_%s__c%08x_%06x.json' % (
+        path = os.path.join(ACCOUNT_LOGS, 'session_%d_%s__c%08x_%06x.json' % (
             1700000900000 + number, rid, 900 + number, 900 + number))
         with open(path, 'w', encoding='utf-8') as handle:
             handle.write(text)
@@ -303,7 +303,8 @@ storage.save_recipe(found)
 write_cook('hl-boom', 950, 'good')
 boom = make_record(951, 'good')
 boom['cook_id'] = 'boom'
-with open(os.path.join(LOGS, 'session_1700000951000_hl-boom__c%08x_%06x.json'
+with open(os.path.join(ACCOUNT_LOGS,
+                       'session_1700000951000_hl-boom__c%08x_%06x.json'
                        % (951, 951)), 'w', encoding='utf-8') as handle:
     json.dump({'audit': boom}, handle)
 real_summaries = quality.summaries
@@ -331,8 +332,8 @@ real_cooks = logmod._cooks
 logmod._cooks = lambda directory: scans.append(directory) or real_cooks(
     directory)
 ids = ['hl-bad', 'hl-good', 'hl-corrupt', 'hl-shape', 'hl-boom', 'hl-none']
-found = real_map(ids)
-real_map(ids)
+found = real_map(ids, account_key=ACCOUNT_KEY)
+real_map(ids, account_key=ACCOUNT_KEY)
 logmod._cooks = real_cooks
 quality.summaries = real_summaries
 logging.getLogger('babble.feedchef').removeHandler(catcher)

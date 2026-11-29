@@ -231,7 +231,8 @@ engine = FeedEngine(
 result = engine.process_feed_sync(default_recipe(), count=40)
 check('engine returns items', len(result.items) == 2)
 check('engine log written under the test root',
-      any(name.endswith('.json') for name in os.listdir(LOG_ROOT)))
+      any(name.endswith('.json') for _d, _s, names in os.walk(LOG_ROOT)
+          for name in names))
 check('scope_oldest_id set', result.scope_oldest_id is not None)
 engine.shutdown()
 

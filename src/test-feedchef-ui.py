@@ -27,7 +27,7 @@ from types import SimpleNamespace  # noqa: E402
 
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
-from src import feedchefbuilder, feedcheflist, feedchefpages  # noqa: E402
+from src import feedchefbuilder, feedcheflist, feedchefpages, pins  # noqa: E402
 from src.feedchefsource import MAX_EMPTY_HOPS  # noqa: E402
 from src.feedchef import storage as storagemod  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
@@ -567,7 +567,7 @@ window.sidebar_host = SimpleNamespace(
     refresh=lambda: refreshed.append(True))
 settings = feedchefpages.app_settings()
 settings.set_strv(feedchefpages.PINNED_KEY, [
-    feedchefpages._pin_entry(account, page.recipe.id)])
+    pins.pin_entry(account, page.recipe.id)])
 incoming = copy.deepcopy(page.recipe)
 incoming.meta.name = 'From a Link'
 incoming.meta.author = 'Ana'

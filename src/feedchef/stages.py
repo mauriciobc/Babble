@@ -113,7 +113,8 @@ def begin(engine, recipe, args: CookArgs, *, on_stage, cancel) -> CookContext:
         # optimizer: a peek, and a page loaded further down, are not.
         variant=None if args.peek or args.page_index else args.variant)
         if engine.audit else NULL)
-    logger = FeedDecisionLogger(recipe.id, audit, args.cook_id)
+    logger = FeedDecisionLogger(recipe.id, audit, args.cook_id,
+                                account_key=engine.account_key)
     logger.persistent = engine.persist_log
     if audit.enabled:
         audit.identity['cook_id'] = logger.cook_id
@@ -178,7 +179,8 @@ def _more_like_this(ctx: CookContext, scope_future, tag_futures):
                 terms=audit.trace.focus_of if audit.enabled else None,
                 sequences=(audit.trace.focus_seq if audit.enabled
                            else None),
-                pause=engine.stagger(ctx.cancel))
+                pause=engine.stagger(ctx.cancel),
+                scope=engine.account_key)
             mlt_posts = _not_shown(mlt_posts, ctx.args.exclude or ())
         except pantrymod.Cancelled:
             scope_future.cancel()

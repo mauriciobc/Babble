@@ -12,6 +12,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
 
 from . import accounts, feedback, pagenav  # noqa: E402
+from .pins import pin_entry  # noqa: E402
 from . import feedchefexplain  # noqa: E402
 from .appsettings import settings as app_settings  # noqa: E402
 from .feedchef import relax  # noqa: E402
@@ -42,10 +43,6 @@ PINNED_KEY = 'favorite-feedchef-ids'
 FIRE_ICONS = ('fire-symbolic', 'flame-symbolic', 'babble-trending-symbolic')
 
 
-def _pin_entry(account, recipe_id):
-    return '%s/%s' % (str(account.get('id') or ''), recipe_id)
-
-
 def recipe_subtitle(recipe):
     """What the list shows under a recipe's name: its sentence ("Posts from
     Home about #linux #python, most engaging first") and its chef."""
@@ -68,7 +65,7 @@ def recipe_stored(widget, account, recipe, skip=None):
     timeline = navigation.children.get('recipe:%s' % recipe.id)
     if isinstance(timeline, FeedChefTimelinePage) and timeline is not skip:
         timeline.use_recipe(recipe)
-    if _pin_entry(account, recipe.id) in app_settings().get_strv(
+    if pin_entry(account, recipe.id) in app_settings().get_strv(
             PINNED_KEY):
         host = getattr(window, 'sidebar_host', None)
         if host is not None:

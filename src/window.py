@@ -14,6 +14,7 @@ from gi.repository import Adw, Gdk, GLib, Gio, GObject, Gtk  # noqa: E402
 from . import accounts as account_store  # noqa: E402
 from . import clipboard  # noqa: E402
 from . import appsettings
+from . import pins  # noqa: E402
 from .weakconnect import connect_weak  # noqa: E402
 from . import pluginmenu  # noqa: E402
 from . import navigation  # noqa: E402
@@ -303,6 +304,10 @@ class BabbleWindow(WindowLogin, WindowSession, WindowPlaces,
     def _setup_sidebar_and_lifecycle(self):
         from . import preferences
         self._preferences = preferences
+        # Before anything listens to the settings and before the first
+        # sidebar build: the rewrite emits `changed`, which would rebuild
+        # the sidebar in the middle of a rebuild.
+        pins.migrate_legacy(self.settings)
         connect_weak(self.settings, 'changed', self._on_setting_changed)
         connect_weak(Adw.StyleManager.get_default(), 'notify::dark',
                            self._on_dark_changed)

@@ -63,11 +63,13 @@ def _records(files: list[list[str]]) -> list[dict[str, Any]]:
     return [r for cook in files for r in map(_read, cook) if r is not None]
 
 
-def load_records(recipe_id: str, cooks: int = health.WINDOW
-                 ) -> list[dict[str, Any]]:
-    """The audit records of the last *cooks* cooks of a recipe, oldest
-    first; a log that cannot be read or has no record is left out."""
-    return _records(decisionlog.recent_cooks_many([recipe_id], cooks)[recipe_id])
+def load_records(recipe_id: str, cooks: int = health.WINDOW, *,
+                 account_key: str) -> list[dict[str, Any]]:
+    """The audit records of the last *cooks* cooks of a recipe of one
+    account, oldest first; a log that cannot be read or has no record is
+    left out."""
+    return _records(decisionlog.recent_cooks_many(
+        [recipe_id], cooks, account_key=account_key)[recipe_id])
 
 
 def _key(record: dict[str, Any]) -> tuple:
@@ -77,25 +79,27 @@ def _key(record: dict[str, Any]) -> tuple:
             recipe.get('hash') if isinstance(recipe, dict) else None)
 
 
-def merged(recipe_id: str, live=()) -> list[dict[str, Any]]:
+def merged(recipe_id: str, live=(), *, account_key: str) -> list[dict[str, Any]]:
     """The records on disk and the live ones, a page once (the live one
     stands)."""
     live = list(live)
     seen = {_key(record) for record in live}
-    return [record for record in load_records(recipe_id)
+    return [record for record in load_records(recipe_id, account_key=account_key)
             if _key(record) not in seen] + live
 
 
-def health_of(recipe_id: str, live=()) -> health.Health:
-    return health.assess(quality.summaries(merged(recipe_id, live)))
+def health_of(recipe_id: str, live=(), *, account_key: str) -> health.Health:
+    return health.assess(quality.summaries(
+        merged(recipe_id, live, account_key=account_key)))
 
 
-def health_map(recipe_ids) -> dict[str, health.Health]:
+def health_map(recipe_ids, *, account_key: str) -> dict[str, health.Health]:
     """The health of each recipe, from the logs alone. The folder is read
     once; a recipe whose logs cannot be judged is Unknown (and said once),
     and never takes the others with it."""
     recipe_ids = list(recipe_ids)
-    files = decisionlog.recent_cooks_many(recipe_ids, health.WINDOW)
+    files = decisionlog.recent_cooks_many(recipe_ids, health.WINDOW,
+                                         account_key=account_key)
     found = {}
     for recipe_id in recipe_ids:
         try:
@@ -110,7 +114,8 @@ def health_map(recipe_ids) -> dict[str, health.Health]:
     return found
 
 
-def analyze(recipe: FeedRecipe, live, others=None) -> Analysis:
+def analyze(recipe: FeedRecipe, live, others=None, *,
+            account_key: str) -> Analysis:
     """Everything the quality section needs: the health of *recipe*, the
     metrics of the cook on screen (*live*, its records) and the advice
     for it (judged against *others*, the reader's other recipes)."""
@@ -119,7 +124,7 @@ def analyze(recipe: FeedRecipe, live, others=None) -> Analysis:
     if found is not None and not found['pages']:
         found = None
     return Analysis(
-        health_of(recipe.id, live), found,
+        health_of(recipe.id, live, account_key=account_key), found,
         advice.recommend(recipe, found, list(others or ()) or None),
         any(record.get('fresh_fallback') for record in live
             if (record.get('outcome') or {}).get('status')

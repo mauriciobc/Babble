@@ -40,10 +40,11 @@ class QualityContext:
     Undo toast is on *anchor*, and ``undone()`` is called when it is
     undone), ``try_change(rec)`` proposes it as an experiment; ``running``
     is the text of an experiment in progress (or None); ``others()`` the
-    reader's other recipes (called on the worker)."""
+    reader's other recipes (called on the worker). ``account_key`` names
+    whose audit history the numbers come from."""
 
     def __init__(self, recipe, records, others, apply, try_change,
-                 running=None, declined=()):
+                 running=None, declined=(), *, account_key):
         self.recipe = copy.deepcopy(recipe)
         self.records = list(records)
         self.others = others
@@ -52,6 +53,7 @@ class QualityContext:
         self.running = running
         # Ids of suggestions the reader already said no to for this recipe.
         self.declined = set(declined)
+        self.account_key = account_key
 
 
 def score_word(state):
@@ -131,8 +133,10 @@ class QualityReport(PageController):
         actions.add_action(propose)
         self.owner.insert_action_group('quality', actions)
         recipe, records, others = ctx.recipe, ctx.records, ctx.others
+        key = ctx.account_key
         self._quality_job = worker().submit(
-            lambda: history.analyze(recipe, records, others()),
+            lambda: history.analyze(recipe, records, others(),
+                                    account_key=key),
             weak_method(self._quality_fill))
 
     def _add(self, group, row):
