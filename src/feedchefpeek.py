@@ -103,6 +103,18 @@ class SourcePeek:
         if notify and self.peek_listener is not None:
             self.peek_listener(None)
 
+    def peek_rebase(self, window):
+        """The cook session's counts moved. A peek held against the old
+        ones goes (and the pill with it), except one whose request survives
+        what the window brings (a refresh): that one is merged against the
+        list as it is then, and the page recounts the rows after it."""
+        held = self.peeked
+        if window and held is not None and held.request.survives_window:
+            return
+        self._peek_drop()
+        if self.peek_listener is not None:
+            self.peek_listener(None)
+
     def _peek_drop(self):
         held, self.peeked = self.peeked, None
         if held is not None:
@@ -250,10 +262,11 @@ class SourcePeek:
     def refuse_peek(self):
         self._peek_forget()
 
-    def commit_merge(self, held, merge):
-        """The reader has the peek's posts: its counts are the cook
-        session's now, its scores are cached, its page is a page of the
-        cook (outcome 'shown') and its file says so. *merge* None: a
+    def commit_merge(self, held, merge, rows):
+        """The reader has the peek's posts: the cook session's counts are
+        those of the *rows* on screen now (as after a window emission), its
+        scores are cached, its page is a page of the cook (outcome 'shown')
+        and its file says so. *merge* None: a
         rerank that put no post in (a refresh with nothing new): the
         session is kept, and the peek's page, never shown, leaves no
         record."""
@@ -262,8 +275,7 @@ class SourcePeek:
         if merge is None:
             self._discard(held.logger)
             return
-        self._author_counts = dict(held.counts)
-        self._instance_counts = dict(held.servers)
+        self.recount(rows)
         if held.rescored is None:
             self.fire_ids.update(held.fire_ids)
             self._remember(held.items, held.scores, held.relevance)

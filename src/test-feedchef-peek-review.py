@@ -383,6 +383,7 @@ check('item: update_counts emits only on a difference',
 # peek): the merge is refused and the caller asked to try again.
 page, engine, view = make_page()
 source = page.source
+source.scores.clear()
 engine.peek_queue = [([status(101)], {'00101': 0.3}, {'user101': 1}, {
     'rescored': RR({'00001': 0.1, '00101': 0.3}, None, [])})]
 page._on_auto_refresh()
@@ -461,7 +462,8 @@ check('refresh: every row that was there is the same StatusItem',
       all(final[r.status_id] is r for r in rows))
 check('refresh: the cursor and the cook are the session\'s, the counts '
       'continue it', source.cursor == cursor and source._cook_id == cook_id
-      and source._author_counts == new_counts)
+      and source._author_counts == kitchenmod.tally_authors(
+          [row.raw for row in final.values()]))
 check('refresh: the head was asked with fresh counts, the peek asks for them',
       engine.peeks[-1]['fetch_counts'] is True
       and len(engine.peeks[-1]['head']) == 6)
@@ -517,11 +519,23 @@ check('refresh: a rerank leaves no audit record of a merge, and the '
 # The list changed under the peek (a post on screen it did not rescore):
 # asked again once, and only once.
 unscored = {'rescored': RR({'00100': 0.5}, None, [])}
+
+
+def covering(page, *new):
+    """A rescoring that scored every post on screen and the new ones."""
+    scores = {page.model.get_item(i).status_id: 0.1
+              for i in range(page.model.get_n_items())}
+    scores.update({sid: 0.5 for sid in new})
+    return {'rescored': RR(scores, None, [])}
+
+
 page, engine, view = fresh_page()
 source = page.source
+source.scores.clear()
 engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1},
                       unscored),
-                     ([status(101)], {'00101': 0.5}, {'user101': 1})]
+                     ([status(101)], {'00101': 0.5}, {'user101': 1},
+                      covering(page, '00101'))]
 page.refresh()
 pump_until(lambda: not page.refresh_ctl.pending)
 check('refresh: a list that changed under the peek asks again, once',
@@ -530,6 +544,7 @@ check('refresh: a list that changed under the peek asks again, once',
           for i in range(page.model.get_n_items())])
 page, engine, view = fresh_page()
 source = page.source
+source.scores.clear()
 engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1},
                       unscored),
                      ([status(101)], {'00101': 0.5}, {'user101': 1},
@@ -703,9 +718,10 @@ source = page.source
 adjustment = page._scrolled.get_vadjustment()
 adjustment.set_value(200.0)
 pump()
+source.scores.clear()
 engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}, {
     'rescored': RR({'00100': 0.5}, None, [])}),
-    ([status(101)], {'00101': 0.5}, {'user101': 1})]
+    ([status(101)], {'00101': 0.5}, {'user101': 1}, covering(page, '00101'))]
 page.refresh()
 pump_until(lambda: not page.refresh_ctl.pending)
 page._on_new_pill_clicked(None)
@@ -724,6 +740,7 @@ for row in rows:
     row.connect('changed', lambda r: changed.append(r.status_id))
 likes = [row.status.get('favourites_count') for row in rows]
 fire_before, scores_before = set(source.fire_ids), source.scores.entries()
+toasts.clear()
 # The new post has no score in the rescoring, which the check refuses.
 engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}, {
     'rescored': RR({'00001': 0.9, '00002': 0.8, '00003': 0.7, '00004': 0.6,
@@ -731,6 +748,10 @@ engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}, {
     'fresh_counts': {'00004': {'favourites_count': 9}}})]
 page.refresh()
 pump_until(lambda: not page.refresh_ctl.pending)
+check('R2: a refused merge at the top ends the spinner and says so',
+      toasts == ['Could not refresh this recipe']
+      and not page.refresh_spinner.get_spinning()
+      and not page.refresh_ctl.pending)
 check('N7: a refused merge changes nothing: counts, badges, cache, rows',
       ids_of(page) == ['00001', '00002', '00003', '00004', '00005',
                        '00006']
@@ -772,6 +793,117 @@ check('snapshot: an old one that carries merged_peek_ids restores, and '
       'the key is not written again',
       'merged_peek_ids' not in page.source.snapshot_state()
       and page.source.cursor == state['cursor'])
+
+# --- a time window emission and a refresh --------------------------------
+
+from src.feedchef.engine import FeedResult  # noqa: E402
+
+
+def emit(page, posts, scores=None):
+    """A window emission as the source receives it."""
+    source = page.source
+    token = source._window_token = object()
+    source._on_window_page(token, FeedResult(
+        items=posts, next_page_max_id=None, has_more=False,
+        score_map=scores or {p['id']: 0.4 for p in posts},
+        scope_oldest_id='00001', kitchen_meta={}), 3)
+
+
+# A refresh held behind the pill survives an emission and merges after it,
+# with the session counts of the rows on screen.
+page, engine, view = fresh_page(20)
+source = page.source
+adjustment = page._scrolled.get_vadjustment()
+adjustment.set_value(200.0)
+pump()
+engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1},
+                      covering(page, '00100'))]
+toasts.clear()
+page.refresh()
+pump_until(lambda: not page.refresh_ctl.pending)
+emit(page, [status(300)])
+check('R1: a held refresh survives a window emission',
+      source.peeked is not None and page.has_window_pending)
+page._on_new_pill_clicked(None)
+pump(10)
+rows_now = [page.model.get_item(i) for i in range(page.model.get_n_items())]
+check('R1: it merges after the emission, with both on screen',
+      '00100' in ids_of(page) and '00300' in ids_of(page)
+      and page.model.get_n_items() == 22)
+check('R1: the session counts are those of the rows on screen',
+      source._author_counts == kitchenmod.tally_authors(
+          [row.raw for row in rows_now]))
+check('R1: the post the emission brought has the score its own cook gave '
+      'it, so the merge needed no second peek',
+      toasts == [] and len(engine.peeks) == 1)
+
+# The pill counts what is still unseen: an emission that brought the very
+# posts a held refresh found takes the pill away.
+page, engine, view = fresh_page(20)
+source = page.source
+adjustment = page._scrolled.get_vadjustment()
+adjustment.set_value(200.0)
+pump()
+engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1})]
+page.refresh()
+pump_until(lambda: not page.refresh_ctl.pending)
+check('pill: a held refresh shows it', source.peeked is not None
+      and page.new_posts_revealer.get_reveal_child())
+emit(page, [status(100)])
+adjustment.set_value(0.0)
+pump_until(lambda: not page.has_window_pending)
+pump(10)
+check('pill: the emission that brought those posts takes the held refresh '
+      'and its pill away', source.peeked is None
+      and not page.new_posts_revealer.get_reveal_child())
+
+# A refresh in flight when the emission lands is not spoilt by it.
+page, engine, view = fresh_page()
+source = page.source
+engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1})]
+toasts.clear()
+page.refresh()
+emit(page, [status(300)])
+pump_until(lambda: not page.refresh_ctl.pending)
+pump(10)
+check('R1: a refresh in flight when an emission lands still merges, no '
+      'toast, no second peek', '00100' in ids_of(page)
+      and '00300' in ids_of(page) and toasts == []
+      and len(engine.peeks) == 1)
+
+# The timer's peek keeps today's rule: an emission makes it stale.
+page, engine, view = fresh_page()
+source = page.source
+engine.peek_queue = [([status(100)], {'00100': 0.5}, {'user100': 1}),
+                     ([status(101)], {'00101': 0.5}, {'user101': 1})]
+page._on_auto_refresh()
+pump_until(lambda: source.peeked is not None)
+emit(page, [status(300)])
+check('R1: a held timer peek is dropped by an emission',
+      source.peeked is None)
+page._on_auto_refresh()
+emit(page, [status(301)])
+pump(20)
+check('R1: and one in flight lands stale and is dropped',
+      source.peeked is None)
+
+# An empty emission supersedes a held one and judges the empty page again.
+page, engine, view = fresh_page(20)
+adjustment = page._scrolled.get_vadjustment()
+adjustment.set_value(200.0)
+pump()
+page._on_window_emission([status(91)])
+check('R5: an emission is held behind the pill',
+      page.has_window_pending and page.new_posts_revealer.get_reveal_child())
+judged = []
+original_sync = page._sync_empty
+page._sync_empty = lambda: (judged.append(1), original_sync())[1]
+page._on_window_emission([])
+check('R5: an empty emission supersedes the held one, the pill goes and '
+      'the empty page is judged again', not page.has_window_pending
+      and not page.new_posts_revealer.get_reveal_child()
+      and judged == [1] and page.model.get_n_items() == 20)
+del page._sync_empty
 
 print()
 print('%d failure(s)' % len(failures) if failures else 'all passed')

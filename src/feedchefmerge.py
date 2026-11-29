@@ -83,14 +83,15 @@ def merge_held(page, *, allow_rerank=False):
     a trial cache: one that breaks a promise of the list, or whose
     window has a post with no score, is refused and nothing on screen
     changes (not the counts, the cache or the badges either). 'merged',
-    'refused', or 'retry' when a post on screen was not part of the
+    'refused' (it would break a promise), 'nothing' (no post to put in)
+    or 'retry' when a post on screen was not part of the
     rescoring (the list changed under the peek): ask again. With
     *allow_rerank* a peek with nothing new still reorders the head by its
     rescoring (a refresh whose posts were all seen)."""
     source = page.source
     held = source.take_peek()
     if held is None:
-        return 'refused'
+        return 'nothing'
     model, cache = page.model, source.scores
     recipe = source.session_recipe
     fresh = model.unseen(held.items)
@@ -113,11 +114,15 @@ def merge_held(page, *, allow_rerank=False):
         recipe, before=before, inserted=inserted, after=after,
         peek_order=held.order, statuses=statuses, cache=trial)
     rerank_only = not fresh and allow_rerank and rescored is not None
-    if not (fresh or rerank_only) or broken or not model.plain(fresh):
+    if broken or not model.plain(fresh):
         _log.warning('feedchef: merge refused (%s)',
-                     ', '.join(broken) or 'nothing new, or grouped')
+                     ', '.join(broken) or 'grouped')
         source.refuse_peek()
         return 'refused'
+    if not (fresh or rerank_only):
+        _log.info('feedchef: merge: nothing new')
+        source.refuse_peek()
+        return 'nothing'
     # Sound: now the page takes what the rescoring said.
     for sid, score, relevance in trial.entries():
         cache.put(sid, score, relevance)
@@ -133,11 +138,11 @@ def merge_held(page, *, allow_rerank=False):
         # merge record (a record of an empty merge is a violation).
         _log.info('feedchef: refresh reranked the top %d posts; no new '
                   'post', len(head))
-        source.commit_merge(held, None)
+        source.commit_merge(held, None, [item.raw for item in model])
     else:
         source.commit_merge(held, smartmerge.merge_record(
             recipe, inserted=inserted, after=after, statuses=statuses,
-            cache=trial))
+            cache=trial), [item.raw for item in model])
     page.cache.refreshed()
     # The merged list is what the reader has now: remember it.
     page.cache.schedule()
@@ -150,7 +155,7 @@ def _trial_cache(held, head, fresh, cache):
     of their own (the page's is touched only once the merge is sound):
     the rescored value of each post on screen and each new post, or the
     cache's and the peek's own when there was no rescoring. None when a
-    post on screen was not part of the rescoring."""
+    post on screen has no score at all."""
     wanted = [str(item.raw.get('id')) for item in head]
     wanted += [str(status.get('id') or '') for status in fresh]
     trial = smartmerge.ScoreCache(size=len(wanted) + 1)
@@ -165,11 +170,17 @@ def _trial_cache(held, head, fresh, cache):
                           held.relevance.get(sid))
         return trial
     scores, relevance = held.rescored.scores, held.rescored.relevance
-    if any(sid not in scores for sid in wanted[:len(head)]):
-        return None
     for sid in wanted:
         if sid in scores:
             trial.put(sid, scores[sid], (relevance or {}).get(sid))
+    for sid in wanted[:len(head)]:
+        if sid not in scores:
+            # A post that came in after the rescoring (a time window's
+            # emission): the score its own cook gave it, or nothing.
+            score = cache.get(sid)
+            if score is None:
+                return None
+            trial.put(sid, score, cache.relevance(sid))
     return trial
 
 

@@ -468,7 +468,7 @@ class FeedChefSource(SourcePeek):
         self._instance_counts = dict(
             getattr(result, 'instance_counts', None) or {})
         self._page_index = page_index
-        self._absorb_result(result)
+        self._absorb_result(result, window=True)
         # The list grows in the kitchen's order: not a pause.
         self.stalled = False
         listener = self.window_listener
@@ -520,11 +520,12 @@ class FeedChefSource(SourcePeek):
             self.window_facts = None
         self._absorb_result(result)
 
-    def _absorb_result(self, result):
+    def _absorb_result(self, result, window=False):
         """The shown-page bookkeeping a cook page and a window emission
         share: the caches of scores and shown posts, the Hot badges, the
         heat step the page fell back to, the audit record, and the peek
-        held against the counts the page replaced."""
+        held against the counts the page replaced (a refresh's peek
+        survives a window emission, see ``peek_rebase``)."""
         self.cache_page(result)
         self.fire_ids.update(
             (result.kitchen_meta.get('fire') or {}).get('ids') or ())
@@ -535,9 +536,7 @@ class FeedChefSource(SourcePeek):
             self._audits = (self._audits + [record])[-AUDIT_PAGES:]
         # The counts moved: a peek made against the old ones is stale.
         self._rev += 1
-        self._peek_drop()
-        if self.peek_listener is not None:
-            self.peek_listener(None)
+        self.peek_rebase(window)
 
     def _on_error(self, cook, error):
         if cook.done or cook is not self._active:

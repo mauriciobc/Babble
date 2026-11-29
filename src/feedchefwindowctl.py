@@ -61,7 +61,17 @@ class WindowController(PageController):
         """The window cooked the list again over everything fetched so
         far."""
         page = self.owner
-        if not items or page.scope_closed:
+        if page.scope_closed:
+            return
+        if not items:
+            # The cook of everything fetched so far kept nothing: there is
+            # nothing to add, and no post on screen is taken away. An
+            # earlier emission still held behind the pill is superseded by
+            # it (the pill goes), and the empty page is judged again.
+            if self.pending is not None:
+                self.pending = None
+                page.hide_pill()
+            page._sync_empty()
             return
         if page.viewport.get_vadjustment().get_value() > TOP_SLACK:
             self.pending = list(items)
@@ -94,6 +104,8 @@ class WindowController(PageController):
             page.stack.set_visible_child_name('list')
         page._sync_empty()
         page.cache.schedule()
+        # A refresh held behind the pill counts the posts still unseen.
+        page.refresh_ctl.sync_pill()
 
     @guarded
     def apply_pending(self):

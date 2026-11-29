@@ -167,6 +167,26 @@ class RefreshController(PageController):
         if result == 'retry':
             self.retried = False
             self.retry()
+        elif result == 'refused':
+            feedback.show_toast(self.owner, _('Could not refresh this recipe'))
+
+    @guarded
+    def sync_pill(self):
+        """A time window emission changed the list under a refresh held
+        behind the pill: the pill counts the posts still unseen, and goes
+        when none is left."""
+        page = self.owner
+        held = page.source.peeked
+        if held is None or held.request.owner is None \
+                or page.has_window_pending:
+            return
+        fresh = page.model.unseen(held.items)
+        if fresh:
+            page.set_pill_count(0)
+            page.show_arrived_pill(len(fresh))
+        else:
+            page.source.refuse_peek()
+            page.hide_pill()
 
     @guarded
     def gap(self):
@@ -179,7 +199,7 @@ class RefreshController(PageController):
     def on_event(self, kind, value):
         """What the refresh's peek ended with: 'held' (its result, merged or
         held behind the pill at once), 'error', or 'dropped' (the list moved
-        under it)."""
+        under it, or it came to nothing)."""
         page = self.owner
         if kind == 'held':
             self.on_result(value)
@@ -190,9 +210,6 @@ class RefreshController(PageController):
             if self.pending:
                 self.pending = False
                 self.queued = True
-            return
-        if kind == 'dropped' and value == 'stale':
-            self.retry()
             return
         self.ended()
         if kind == 'error':
@@ -215,8 +232,13 @@ class RefreshController(PageController):
         fresh = page.model.unseen(held.items)
         if page.at_top():
             page.hide_pill()
-            if page.peek.insert_peeked(allow_rerank=True) == 'retry':
+            answer = page.peek.insert_peeked(allow_rerank=True)
+            if answer == 'retry':
                 self.retry()
+                return
+            if answer == 'refused':
+                self.ended()
+                feedback.show_toast(page, _('Could not refresh this recipe'))
                 return
         elif fresh:
             if not page.has_window_pending:
