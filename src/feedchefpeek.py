@@ -112,6 +112,11 @@ class SourcePeek:
         if held is not None:
             self._discard(held.logger)
 
+    def invalidate_peek(self):
+        """Drop what is held and what is out: a recomposition replaces the
+        list they were measured against."""
+        self._peek_forget()
+
     def _background(self, work):
         """Run *work* off the main thread: on the engine's worker, or, when
         the engine is gone, on a short-lived thread (never skipped)."""
@@ -385,6 +390,15 @@ class PeekController(PageController):
         feedback.announce(page, label)
 
     @guarded
+    def invalidate(self):
+        """A refresh started: a held peek belongs to the list it replaces,
+        and the pill that announced it goes with it."""
+        page = self.owner
+        page.source.invalidate_peek()
+        page.set_pill_count(0)
+        page.new_posts_revealer.set_reveal_child(False)
+
+    @guarded
     def insert_peeked(self):
         """Put the held peek's posts on top and order the first
         ``RERANK_WINDOW_SIZE`` posts again by cached score, announcing only
@@ -422,5 +436,6 @@ class PeekController(PageController):
         page.source.commit_merge(held, smartmerge.merge_record(
             recipe, inserted=inserted, after=after, statuses=statuses,
             cache=cache))
+        page.note_visible()
         # The merged list is what the reader has now: remember it.
         page.cache.schedule()

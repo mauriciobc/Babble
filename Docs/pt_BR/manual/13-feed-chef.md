@@ -39,15 +39,36 @@ Abra uma receita na lista do Feed Chef, ou no lugar fixado na barra lateral.
 
 - Publicações entre as mais engajadas podem mostrar o selo `Popular`.
 - Um **nível de calor** (`Heat Level`: `Cool`, `Warm`, `Hot`, `Fire`) esconde uma parte das publicações mais quietas para o feed ficar mais afiado.
-- Publicações novas que pontuam bem podem esperar atrás de uma pílula em vez de pular a página.
+- A cada cinco minutos, enquanto a timeline está na tela, o Feed Chef procura publicações novas: as que valem a pena esperam atrás de uma pílula (como `3 New Posts Worth Seeing`) em vez de mexer na página.
 - Com uma **janela da primeira carga** definida na despensa da receita, abrir a timeline volta ao longo da janela: as publicações mais recentes aparecem na hora, e as mais antigas chegam em segundo plano conforme são preparadas, na ordem da receita. Se você já rolou a página, o feed preparado espera atrás da pílula de publicações novas até você pedir.
 - `_Why This Post?` em uma publicação abre `Why This Post?` e explica por que ela foi mantida ou removida naquele preparo.
 - `Kitchen Report` resume os preparos recentes daquela receita.
 - `More _Like This` em uma publicação foca a timeline nas hashtags e palavras dela (`Showing more like %s`).
+- Abrir uma receita de novo mostra a lista que você viu por último, a partir de uma cópia que o Babble guarda no seu computador por até seis horas.
 
 Tudo o que o Feed Chef registra para essas explicações fica **no seu computador**. Você pode limpar esse histórico de auditoria no Feed Chef sem apagar as receitas.
 
-## 13.4 Fixar, compartilhar e importar
+## 13.4 Recarregar uma timeline de receita
+
+**Objetivo:** trazer o que é mais novo sem perder as publicações que já estão na tela.
+
+**Pré-condições:** a timeline de uma receita está aberta.
+
+1. Puxe a página para baixo no topo, ou pressione **Ctrl+R** ou **F5**.
+2. Espere: as publicações que você tem ficam onde estão, com um indicador de progresso sobre o topo da lista.
+3. Leia a lista que volta: as publicações que você tinha e as que chegaram são ordenadas juntas pela receita.
+
+**Resultado:** a timeline tem as publicações que tinha antes, mais as que passaram pela receita desde então, na ordem que a receita dá a elas agora. Uma publicação para a qual a receita não tinha lugar em um preparo anterior pode voltar, porque todas as publicações que ela já buscou são ordenadas de novo. Uma publicação que estava na tela continua na lista mesmo quando o nível de calor, o agrupamento de publicações semelhantes ou o limite por pessoa ou servidor agora a deixariam de fora; a dieta, `Only People I Follow` e os filtros da sua conta continuam valendo, então uma publicação que eles recusam é removida. Um recarregamento sem nada novo ainda ordena a lista de novo, porque a receita pode ordenar as mesmas publicações de outro jeito. `Load Older Posts` continua do mesmo lugar de antes do recarregamento, não do topo da nova ordem.
+
+`Automatic Refresh` em Preferências → Timelines não vale para uma timeline de receita. A verificação própria dela, a cada cinco minutos, só oferece publicações novas atrás da pílula; ela nunca reordena a lista. Só um recarregamento seu faz isso.
+
+Um recarregamento mantém até 1.000 publicações no cache salvo. Quando é preciso liberar espaço, as publicações que não estão na tela saem primeiro do conjunto salvo, das mais antigas para as mais novas. Se todas as 1.000 estiverem na tela e chegarem publicações novas, o Babble mantém as antigas na memória e as ordena junto com as novas; ele não remove uma publicação que o leitor pode ver e espera a lista voltar a 1.000 ou menos para salvar esse conjunto maior. `Group Similar Posts` olha para até 500 publicações de um recarregamento: as que estão na tela primeiro, depois o resto na ordem em que a lista as tem; uma publicação que o agrupamento não olhou nunca é escondida por ele.
+
+Uma receita que você deixa e abre de novo parte da cópia que o Babble guardou no seu computador. Uma lista com mais de cinco minutos é recarregada do mesmo jeito assim que abre, para que uma cópia velha não fique na tela como estava; uma mais nova abre como está. Editar a receita prepara do zero e descarta essa cópia, exceto quando a edição é só um novo nome.
+
+**Se der errado:** as publicações que você tem ficam exatamente como estavam, e uma mensagem (`Could not refresh this recipe`) oferece `_Try Again`; nada é removido, nada é reordenado, e `Load Older Posts` continua do lugar em que estava. Quando só uma hashtag incluída ou a busca do More Like This falha, o resto do recarregamento entra, e a falha fica registrada no log daquele preparo.
+
+## 13.5 Fixar, compartilhar e importar
 
 **Fixar.** Em uma timeline de receita, use `Pin to Sidebar` / `Unpin from Sidebar` como em qualquer outro lugar.
 
@@ -55,7 +76,7 @@ Tudo o que o Feed Chef registra para essas explicações fica **no seu computado
 
 **Importar.** Abrir um link do Feed Chef pergunta antes de gravar qualquer coisa: `Import Recipe?` / `Import “%s” into this account?`, com `_Import`. Se já existir uma receita da mesma identidade, o Babble pergunta `Replace Recipe?` primeiro. Nada é importado até você confirmar.
 
-## 13.5 Desligar o Feed Chef
+## 13.6 Desligar o Feed Chef
 
 **Objetivo:** impedir que o Feed Chef use memória ou a rede.
 
@@ -64,11 +85,12 @@ Tudo o que o Feed Chef registra para essas explicações fica **no seu computado
 
 **Resultado:** o Feed Chef some da barra lateral, as páginas abertas fecham, e ele não faz mais requisições. Depois que você reinicia o Babble, o código dele também deixa de ficar na memória.
 
-## 13.6 Resumo
+## 13.7 Resumo
 
 | Pergunta | Resposta |
 |---|---|
 | Em que isso difere do Catch Up? | O Catch Up é um olhar ranqueado para trás no Início, congelado como instantâneo. O Feed Chef é uma receita ao vivo que você desenha. |
 | Onde eu desligo? | Preferências → Timelines → Sidebar → `Feed Chef`. |
+| Um recarregamento perde as publicações que eu já tenho? | Não. Ele as mantém e acrescenta o que é mais novo; só a sua dieta, o `Only People I Follow` e os seus próprios filtros podem remover alguma. |
 | Compartilhar envia a receita para servidores do Babble? | Não. O link codifica a receita; a importação pergunta antes de gravá-la em uma conta. |
 | Onde ficam os logs de “por que esta publicação”? | Só no seu computador. |

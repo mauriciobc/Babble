@@ -242,6 +242,10 @@ The application's messages are the ones the server returns, plus the ones Babble
 | `Why This Post?` | The dialog that explains why a post was kept or removed. |
 | `Your changes to this recipe will be lost.` | Closing the builder without saving. |
 | `Could not save the recipe` | The recipe could not be written. |
+| `Refreshing posts` | Spoken when a recipe refresh starts. |
+| `%d new post` / `%d new posts` | The refresh added posts; announced at the top or shown as a toast when scrolled down. |
+| `No new posts` | The refresh found nothing newer and recomposed the retained set. |
+| `Could not refresh this recipe` | The refresh failed; the current list stays and the toast offers `Try Again`. |
 | `Showing more like %s` | The focus banner after `More _Like This`. |
 
 ### Connection
@@ -267,6 +271,9 @@ The limits come from the server, and Babble respects what the server declares.
 | Hashtags per combined timeline | Babble | 5 |
 | Local drafts kept | Babble | 5 |
 | Catch Up snapshots kept | Babble | the last three, listed in the menu |
+| Feed Chef candidates kept on disk | Babble | 1,000; old visible posts may overflow in memory, and persistence waits until the set fits |
+| Similarity grouping candidates per refresh | Babble | 500 |
+| Feed Chef snapshot lifetime | Babble | six hours |
 
 ### Features that depend on the server version
 

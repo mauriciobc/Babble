@@ -172,6 +172,46 @@ check('a boost of a deleted post goes too',
       all(model.get_item(i).status_id != '3'
           for i in range(model.get_n_items())))
 
+# replace_ordered must also deliver the newer payload to the rows it
+# keeps: a recomposition reuses a row, but the counts and edits it is
+# handed are newer than the cached payload that row was built from (E3).
+_refresh = TimelineModel()
+_refresh.group_boosts_enabled = False
+_refresh.append_old([_post(30), _boost(60, 900), _post(31)])
+_kept_plain, _kept_boost, _kept_same = list(_refresh)
+_kept_plain.ui.update({'expanded': True, 'filter_shown': True,
+                       'source_tag': 'CatsofMastodon'})
+_kept_plain.translation = {'text': 'stale'}
+_rebound = []
+for _row in (_kept_plain, _kept_boost, _kept_same):
+    _row.connect('changed', lambda row, *_: _rebound.append(row))
+_refresh.replace_ordered([
+    dict(_post(30), content='<p>edited</p>', favourites_count=99,
+         favourited=True, edited_at='2026-02-01T00:00:00.000Z'),
+    dict(_boost(60, 900), favourites_count=5,
+         account={'acct': 'other', 'id': 'b', 'display_name': 'Other'},
+         reblog=dict(_post(900), content='<p>inner</p>',
+                     favourites_count=7)),
+    _post(31)])
+check('replace_ordered keeps every row and rebinds only changed payloads',
+      list(_refresh) == [_kept_plain, _kept_boost, _kept_same]
+      and _rebound == [_kept_plain, _kept_boost])
+check('a newer payload reaches the reused row and keeps its view state',
+      (_kept_plain.content, _kept_plain.favourite_count,
+       _kept_plain.favourited) == ('<p>edited</p>', 99, True)
+      and _kept_plain.raw['edited_at'] == '2026-02-01T00:00:00.000Z'
+      and _kept_plain.ui.get('expanded') is True
+      and _kept_plain.ui.get('source_tag') == 'CatsofMastodon'
+      and _kept_plain.translation is None)
+check('a boost keeps the booster and the boosted post apart when updated',
+      _kept_boost.is_boost and _kept_boost.boost_line == 'Other'
+      and _kept_boost.status_id == '00900'
+      and _kept_boost.raw['favourites_count'] == 5
+      and _kept_boost.status['content'] == '<p>inner</p>'
+      and _kept_boost.favourite_count == 7
+      and _kept_boost.ids() == {'00900', '00060'}
+      and _refresh.insert_new([_boost(61, 900)]) == 0)
+
 # A boost is the booster's own status wrapping the post that was boosted.
 _boost_item = StatusItem({
     'id': '20', 'account': {'acct': 'booster', 'display_name': 'Booster'},
@@ -280,6 +320,23 @@ check('model does not duplicate boosts inline',
       sum(1 for i in range(_group_model.get_n_items())
           if _group_model.get_item(i).is_boost) == 0)
 
+# Generic timelines hold boosts in one carousel row for the life of the
+# list; a recomposition reuses it and swaps the boosts it holds.
+_car = TimelineModel()
+_car.append_old(_trailing)
+_carousel = next(i for i in _car if isinstance(i, BoostCarouselItem))
+_car_changed = []
+_carousel.connect('changed', lambda *_: _car_changed.append(True))
+_car.replace_ordered(_posts + _trailing[9:11] + [_boost(21, 3)])
+check('a reused carousel keeps its row, takes the newer boosts and '
+      'refreshes the dedupe of its wrappers',
+      next(i for i in _car if isinstance(i, BoostCarouselItem)) is _carousel
+      and _car_changed == [True]
+      and {'0', '1', '00003'}
+      <= {status['id'] for status in _carousel.boosts}
+      and '00021' in _carousel.wrapper_ids()
+      and _car.insert_new([_boost(31, 3)]) == 0)
+
 
 _page = [_post(100 - i) for i in range(6)] \
     + [_boost(50 + i, 900 + i) for i in range(6)]
@@ -384,16 +441,24 @@ check('bank keeps dash-prefixed verbatim',
 
 body = InlineEmojiText(shorten_links=True, paragraph_gap=True)
 body.set_segments(parse_content(EMOJI_BODY), bank)
-def _images_of(widget, out):
+
+
+def walk(widget, kind, out, size=None):
+    """Collect the *kind* widgets of *widget*'s subtree, in tree order; a
+    *size* also matches a Gtk.Image's pixel size (rows size emoji)."""
+    if isinstance(widget, kind) and (size is None
+                                     or widget.get_pixel_size() == size):
+        out.append(widget)
+    if not isinstance(widget, Gtk.Widget):
+        return out
     child = widget.get_first_child()
     while child is not None:
-        if isinstance(child, Gtk.Image):
-            out.append(child)
-        _images_of(child, out)
+        walk(child, kind, out, size)
         child = child.get_next_sibling()
     return out
 
-anchor_images = _images_of(body, [])
+
+anchor_images = walk(body, Gtk.Image, [])
 buffer_text = body.get_buffer().get_text(
     body.get_buffer().get_start_iter(), body.get_buffer().get_end_iter(),
     True)
@@ -415,7 +480,7 @@ missing_text = missing.get_buffer().get_text(
 check('undeclared shortcodes stay literal',
       ':ride4:' in missing_text and ':python:' in missing_text)
 check('undeclared shortcodes draw no images',
-      len(_images_of(missing, [])) == 0)
+      len(walk(missing, Gtk.Image, [])) == 0)
 
 # Clicking a link must resolve the href: Gtk.TextView.get_iter_at_location
 # returns (found, iter), so unpacking it wrongly raised AttributeError and
@@ -468,15 +533,6 @@ class _DummyClient:
 row = StatusRow()
 row.bind(StatusItem(fixture_status), _DummyClient())
 
-def collect_emojis(widget, out):
-    if isinstance(widget, Gtk.Image) and widget.get_pixel_size() == 20:
-        out.append(widget)
-    child = widget.get_first_child()
-    while child is not None:
-        collect_emojis(child, out)
-        child = child.get_next_sibling()
-    return out
-
 emoji_window = Gtk.Window()
 emoji_window.set_child(row)
 emoji_window.set_default_size(1400, 950)
@@ -487,7 +543,7 @@ while time_module.monotonic() < deadline:
     ctx = GLib.MainContext.default()
     while ctx.iteration(False):
         pass
-in_row = collect_emojis(row, [])
+in_row = walk(row, Gtk.Image, [], 20)
 check('bound row inlines emoji images', len(in_row) == 3)
 row_buffer = row.content.get_buffer().get_text(
     row.content.get_buffer().get_start_iter(),
@@ -504,26 +560,9 @@ poll_status = {**fixture_status, 'poll': {
 poll_row = StatusRow()
 poll_row.bind(StatusItem(poll_status), _DummyClient())
 
-def collect_poll_emojis(widget, out):
-    if isinstance(widget, Gtk.Image) and widget.get_pixel_size() == 15:
-        out.append(widget)
-    child = widget.get_first_child()
-    while child is not None:
-        collect_poll_emojis(child, out)
-        child = child.get_next_sibling()
-    return out
-
 check('poll option titles inline declared emoji',
-      len(collect_poll_emojis(poll_row, [])) == 1)
+      len(walk(poll_row, Gtk.Image, [], 15)) == 1)
 
-# A poll declares its own emoji for the option titles; that array is
-# honoured even when the post's own payload never mentions the code.
-own_poll_status = {**fixture_status, 'poll': {
-    'id': '8',
-    'options': [{'title': 'Vote :newt:', 'votes_count': 2}],
-    'emojis': [{'shortcode': 'newt',
-                'static_url': EMOJI_URL_BASE + 'newt.png'}],
-    'votes_count': 2, 'expired': True, 'closed': True, 'own_votes': []}}
 # Short handles: the instance part is dropped on the timeline because
 # the tooltip and the accessible label still carry it; a short handle
 # that only repeats the display name is dropped with it.
@@ -549,16 +588,6 @@ check('full handle stays in the tooltip',
 
 # Home provenance line: a post pulled in by a followed hashtag names the
 # tag above the author header, while a boost keeps its own boost line.
-def collect_labels(widget, out):
-    if isinstance(widget, Gtk.Label):
-        out.append(widget)
-    child = widget.get_first_child()
-    while child is not None:
-        collect_labels(child, out)
-        child = child.get_next_sibling()
-    return out
-
-
 def tag_status(status_id, **extra):
     return {'id': status_id, 'content': '<p>a photo of a cat</p>',
             'account': {'acct': 'catposter', 'id': 'c1'},
@@ -574,7 +603,7 @@ check('the source hashtag line shows',
       tag_row.source_line is not None and tag_row.source_line.get_visible())
 check('the source hashtag line names the tag',
       any(label.get_text() == 'CatsofMastodon'
-          for label in collect_labels(tag_row, [])))
+          for label in walk(tag_row, Gtk.Label, [])))
 
 plain_row = StatusRow()
 plain_row.bind(StatusItem(tag_status('plainpost')), _DummyClient())
@@ -594,7 +623,7 @@ check('a boost keeps a visible source line',
       and boost_row.source_line.get_visible())
 check('a boost does not claim hashtag provenance',
       not any(label.get_text() == 'CatsofMastodon'
-              for label in collect_labels(boost_row, [])))
+              for label in walk(boost_row, Gtk.Label, [])))
 
 # Only the first post of a run carries the line: the card prints the
 # header (and the provenance) once.
@@ -632,14 +661,6 @@ def media_status(order, title='Spoiler'):
             'filter': {'filter_action': order, 'title': title}}]
     return status
 
-def deep_pictures(widget, out):
-    if isinstance(widget, BlurredPicture):
-        out.append(widget)
-    child = widget.get_first_child()
-    while child is not None:
-        deep_pictures(child, out)
-        child = child.get_next_sibling()
-
 blur_row = StatusRow()
 blur_item = StatusItem(media_status('blur'))
 blur_row.bind(blur_item, _DummyClient())
@@ -647,22 +668,19 @@ check('blur shows the badge', blur_row.filter_bar.get_visible())
 check('blur does not collapse the post', blur_row.main.get_visible())
 check('blur badge names the filter',
       blur_row.filter_label.get_text() == 'Filtered: Spoiler')
-blurred_seen = []
-deep_pictures(blur_row, blurred_seen)
+blurred_seen = walk(blur_row, BlurredPicture, [])
 check('blur wraps the media picture', len(blurred_seen) == 1)
 
 normal_row = StatusRow()
 normal_row.bind(StatusItem(media_status(None)), _DummyClient())
-plain_seen = []
-deep_pictures(normal_row, plain_seen)
+plain_seen = walk(normal_row, BlurredPicture, [])
 check('unfiltered media is not blurred', not plain_seen)
 
 blur_item.ui['filter_shown'] = True
 blur_row.bind(blur_item, _DummyClient())
 check('Show Anyway clears badge and blur',
       not blur_row.filter_bar.get_visible())
-unblurred_seen = []
-deep_pictures(blur_row, unblurred_seen)
+unblurred_seen = walk(blur_row, BlurredPicture, [])
 check('media unblurred after Show Anyway', not unblurred_seen)
 
 # 'warn' still collapses the whole card until shown.
@@ -682,9 +700,6 @@ for order in ('warn', 'blur'):
 emoji_window.set_child(None)
 
 # Live rendering check
-Adw.init()
-Gtk.init()
-
 client = MastodonClient('https://fosstodon.org')
 page = TimelinePage(client, mode='public')
 window = Gtk.Window()
@@ -727,8 +742,6 @@ item = next(page.model.get_item(i) for i in range(page.model.get_n_items())
 check('status has author', bool(item.handle))
 
 # Give the list view a moment to map and bind visible rows.
-import time as time_module
-
 deadline = time_module.monotonic() + 5.0
 while time_module.monotonic() < deadline:
     ctx = GLib.MainContext.default()
@@ -738,17 +751,7 @@ while time_module.monotonic() < deadline:
         inner = page.list_view.get_first_child()
         if inner.get_first_child() is not None:
             break
-row_widgets = []
-
-def collect(widget):
-    row_widgets.append(widget)
-    if isinstance(widget, Gtk.Widget):
-        child = widget.get_first_child()
-        while child is not None:
-            collect(child)
-            child = child.get_next_sibling()
-
-collect(page.list_view)
+row_widgets = walk(page.list_view, Gtk.Widget, [])
 check('avatars rendered', any(isinstance(w, Adw.Avatar) for w in row_widgets))
 check('content labels rendered',
       any(isinstance(w, Gtk.Label) for w in row_widgets))

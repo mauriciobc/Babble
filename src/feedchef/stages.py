@@ -34,6 +34,10 @@ from .textutil import content_of
 
 log = logging.getLogger('babble.feedchef')
 
+# A page that carries its own cursor (a recomposition does: AC-06) says so
+# with an explicit value, None included; anything else takes the pantry's.
+_OWN_CURSOR = object()
+
 
 class ScopeFetchError(Exception):
     """The posts of the recipe's scope (Home, a list, ...) could not be
@@ -61,10 +65,27 @@ class _Judge:
         return self._memo[key]
 
 
+class CookMode:
+    """What a cook is for; one explicit value, never a set of booleans."""
+
+    FIRST = 'first'
+    OLDER = 'older'
+    PEEK = 'peek'
+    RECOMPOSE = 'recompose'
+
+
 @dataclass(frozen=True)
 class CookArgs:
     """The arguments of one cook that name the page (those of
-    ``FeedEngine.process_feed``, which says what each one is)."""
+    ``FeedEngine.process_feed``, which says what each one is).
+
+    *mode* is one of ``CookMode``; None keeps the older call sites working
+    and is read as first/older/peek from *max_id* and *peek*.
+    *protected* is the visible set of a recomposition (D6): the kitchen and
+    the guard keep those posts through heat, similarity grouping and
+    diversity. *cluster_limit* is the D4 bound on the posts the grouping
+    sees. Both are None for an ordinary cook, whose stages are unchanged.
+    """
 
     max_id: str | None = None
     count: int = 80
@@ -77,6 +98,18 @@ class CookArgs:
     peek: bool = False
     exclude: frozenset[str] | set[str] | None = None
     variant: dict[str, Any] | None = None
+    mode: str | None = None
+    protected: frozenset[str] | None = None
+    cluster_limit: int | None = None
+
+    def cook_mode(self) -> str:
+        """The mode, from *mode* when it was named and else from the
+        older signals (a peek, an older page, the first page)."""
+        if self.mode:
+            return self.mode
+        if self.peek:
+            return CookMode.PEEK
+        return CookMode.OLDER if self.max_id else CookMode.FIRST
 
 
 @dataclass
@@ -488,10 +521,14 @@ def kitchen(ctx: CookContext, after_reach, judge, trends_future):
             if sid and score is not None:
                 sentiment_by_id[sid] = score
 
+    protection = kitchenmod.Protection(
+        ids=frozenset(args.protected or ()),
+        cluster_limit=args.cluster_limit)
     return kitchenmod.score_statuses(
         after_reach, recipe, server=server,
         sentiment_by_id=sentiment_by_id, author_counts=args.author_counts,
-        instance_counts=args.instance_counts, now=now, audit=audit)
+        instance_counts=args.instance_counts, now=now, audit=audit,
+        protection=protection)
 
 
 def guard(ctx: CookContext, pantry, ordered, score_map, kitchen_meta,
@@ -512,8 +549,15 @@ def guard(ctx: CookContext, pantry, ordered, score_map, kitchen_meta,
             instance_counts=ctx.args.instance_counts, now=now,
             heat=kitchen_meta.get('heat_steps'), scores=score_map,
             fire=kitchen_meta.get('fire'),
-            fresh_fallback=bool(kitchen_meta.get('fresh_fallback'))))
+            fresh_fallback=bool(kitchen_meta.get('fresh_fallback')),
+            protected=(frozenset(ctx.args.protected)
+                       if ctx.args.protected else None)))
     audit.judged_scores(judge, pantry.items)
+    if ctx.args.protected:
+        protected = frozenset(ctx.args.protected)
+        guard_stats['protected'] = sum(
+            1 for status in ordered
+            if str(status.get('id') or '') in protected)
     return ordered, guard_stats
 
 
@@ -535,13 +579,14 @@ def caps(ctx: CookContext, ordered):
 
 
 def finish(ctx: CookContext, pantry, ordered, score_map, counts,
-           instances) -> None:
+           instances, *, cursor_out=_OWN_CURSOR) -> None:
     """Hand the page to the recorder and write the decision log."""
     cancel = ctx.cancel
     audit = ctx.audit
     logger = ctx.logger
-    audit.finish(ordered, score_map, counts, pantry.scope_oldest_id,
-                 instances)
+    if cursor_out is _OWN_CURSOR:
+        cursor_out = pantry.scope_oldest_id
+    audit.finish(ordered, score_map, counts, cursor_out, instances)
     if cancel.is_set():
         audit.cancelled()
     logger.persist()
@@ -575,12 +620,13 @@ class FeedResult:
     more_like_this: list[dict[str, Any]] = field(default_factory=list)
 
 
-def cook(ctx: CookContext, pantry, judge, native, trends,
-         **fields) -> FeedResult:
+def cook(ctx: CookContext, pantry, judge, native, trends, *,
+         cursor_out=_OWN_CURSOR, **fields) -> FeedResult:
     """The stages from the diet to the decision log, the same for a page
     and for a window emission; each caller does its own head (what it
     gathers) and names the fields of the result that are its own
-    (*fields*: the cursors and the raw source lists)."""
+    (*fields*: the cursors and the raw source lists). *cursor_out* names
+    the record's cursor when the caller keeps one of its own."""
     after_diet = diet(ctx, pantry, judge, native)
     after_reach = viewer_hide(ctx, reach(ctx, after_diet))
     notify(ctx, 'DIET', after_reach)
@@ -590,11 +636,52 @@ def cook(ctx: CookContext, pantry, judge, native, trends,
         ctx, pantry, ordered, score_map, kitchen_meta, judge, native)
     notify(ctx, 'KITCHEN', ordered)
     counts, instances = caps(ctx, ordered)
-    finish(ctx, pantry, ordered, score_map, counts, instances)
+    finish(ctx, pantry, ordered, score_map, counts, instances,
+           cursor_out=cursor_out)
     return FeedResult(
         items=ordered, has_more=pantry.has_more, score_map=score_map,
         kitchen_meta=kitchen_meta, logger=ctx.logger, guard=guard_stats,
         author_counts=counts, instance_counts=instances, **fields)
+
+
+def recompose(ctx: CookContext, statuses: list[dict[str, Any]], *,
+              cursor: str | None, has_more: bool,
+              recomposition: dict[str, Any] | None = None,
+              origins=None) -> FeedResult:
+    """The full funnel over posts that were fetched earlier: a refresh's
+    retained candidates plus its deltas, already deduplicated.
+
+    It never calls ``gather()``: that would fetch a first page and replace
+    the union. The pantry is presets over the union, and the stages from
+    the diet on are the shared ones, so no ranking is duplicated. The older
+    paging state is carried in (*cursor*, *has_more*) and never recomputed
+    from the union: a refresh only moves the newer-than mark.
+
+    *origins* is the optional ``CandidatePool`` provenance (wrapper id ->
+    origins) of the same union. After the pantry has merged it (which can
+    only see one bucket), the trace is relabelled from the pool, so each
+    post keeps the origin it really had and the sources are not all scope.
+    """
+    if recomposition is not None:
+        # Before ``cook``: its ``finish`` builds the record, so the facts
+        # must be in ``Recorder.identity`` (what ``auditbuild`` spreads
+        # into the record) by then. It is an additive top-level key, so a
+        # schema-2 reader that does not know it still reads the page.
+        identity = getattr(ctx.audit, 'identity', None)
+        if isinstance(identity, dict):
+            identity['recomposition'] = dict(recomposition)
+    trends = start_trends(ctx)
+    pantry = preset_pantry(ctx, statuses, has_more=has_more)
+    if origins is not None and getattr(ctx.audit, 'trace', None) is not None:
+        ctx.audit.trace.relabel(origins)
+        ctx.audit.recomposition_inputs(statuses, origins)
+    judge, native = ready(ctx)
+    result = cook(ctx, pantry, judge, native, trends, cursor_out=cursor,
+                  next_page_max_id=cursor, scope_oldest_id=cursor,
+                  scope_items=list(statuses))
+    if recomposition is not None:
+        result.kitchen_meta['recomposition'] = dict(recomposition)
+    return result
 
 
 def check_promises(engine, recipe: FeedRecipe, ordered: list[dict[str, Any]],
@@ -638,11 +725,25 @@ def _guard_list(recipe, kept, facts, logger, audit, dropped):
     """The promises about the page as a whole (``contract.LIST_IDS``),
     asked of the posts that kept their own; a violator is dropped and
     recorded the same way."""
-    for promise_id in contract.heat_violations(recipe, facts.heat):
+    protected = frozenset(facts.protected or ())
+    for promise_id in contract.heat_violations(
+            recipe, facts.heat, protected=protected):
         dropped[promise_id] = dropped.get(promise_id, 0) + 1
         logger.add_error('contract:%s' % promise_id)
         log.warning('feedchef: contract %s broken by the heat cut of '
                     'the page', promise_id)
+    if protected and facts.heat:
+        # The overrun a recomposition is allowed: a row may say it spared
+        # heat victims, but no more than the protected posts still here.
+        kept_protected = sum(
+            1 for status in kept
+            if str(status.get('id') or '') in protected)
+        if any(int(row.get('protected_kept') or 0) > kept_protected
+               for row in facts.heat):
+            dropped['heat_count'] = dropped.get('heat_count', 0) + 1
+            logger.add_error('contract:heat_count')
+            log.warning('feedchef: contract heat_count broken by a '
+                        'protected count the page does not hold')
     for promise_id in contract.fresh_fallback_violations(
             recipe, facts.fresh_fallback):
         dropped[promise_id] = dropped.get(promise_id, 0) + 1

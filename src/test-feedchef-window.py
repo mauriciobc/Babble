@@ -445,10 +445,10 @@ source.window_listener = land
 scope = SourceScope()
 # Page one: 2 fresh posts. The window: one page inside the window, one
 # past the cutoff (its last entry is 80 minutes old), then nothing.
-scope.pages = [[post(minutes=1), post(minutes=2)],
-               [post(minutes=40), post(minutes=50)],
-               [post(minutes=70), post(minutes=80)],
-               []]
+fresh = [post(minutes=1), post(minutes=2)]
+inside = [post(minutes=40), post(minutes=50)]
+past = [post(minutes=70), post(minutes=80)]
+scope.pages = [fresh, inside, past, []]
 eng.fetch_scope = scope
 fetched = {}
 
@@ -463,11 +463,18 @@ def on_page_done(_src, result, *_args):
 
 source.fetch({}, on_page_done)
 pump(lambda: 'done' in fetched)
+mark = source.newest_scope_id
 check('source: the fast path lands and the window starts',
-      len(fetched.get('items') or []) == 2 and source._window_running)
+      len(fetched.get('items') or []) == 2 and source._window_running
+      and mark == fresh[1]['id'])
 pump(lambda: source._window_running is False)
 check('source: the emissions arrive and move the cursor',
       len(emissions) >= 2 and source.cursor is not None)
+check('source: the window pages enter the candidate pool',
+      {item['id'] for item in fresh + inside + past}
+      <= {item['id'] for item in source.candidates.ordered_statuses()})
+check('source: the window does not move the newer-than mark',
+      source.newest_scope_id == mark)
 check('source: the window ends by cutoff',
       source._window_running is False and source.busy is False
       and source.window_facts is not None
@@ -483,6 +490,8 @@ check('source: a new cook stops the window emissions',
       len(emissions) == late and not source._window_running)
 check('source: a new cook clears busy (no stuck window_running)',
       source.busy is False)
+check('source: an older page does not move the newer-than mark',
+      source.newest_scope_id == mark)
 
 # Moshidon gate: no window field, no backfill at all.
 no_window = default_recipe('t')

@@ -22,6 +22,8 @@ from src.feedchef import smartmerge
 from src.feedchef.recipe import max_per
 from src.feedchef.textutil import parse_created_at
 from feedchefaudit import validate
+from feedchefaudit.clustereval import (cluster_keep, cluster_limit,
+                                       clustered_entries, protected_ids)
 from feedchefaudit.records import (LogError, Rebuilt, check_replayable,
                                    patched, recipe_of, structure_problem)
 
@@ -129,7 +131,12 @@ def _heat_expected(recipe, scored, rows=None):
     """(posts the heat cut must hide, why the record's steps are wrong or
     ''): each heat modifier cuts what is left at the step the fallback
     picks. Without the record's own rows (a record from before the
-    fallback) each modifier cuts at the percent it asks for."""
+    fallback) each modifier cuts at the percent it asks for.
+
+    A protected recomposition hides no protected post: the row's
+    ``protected_kept`` is how many of the expected weakest were spared,
+    so the cut must hide the rest and the next modifier sees the posts
+    that actually remain."""
     total = 0
     left = scored
     mods = _mods(recipe, 'heat')
@@ -149,6 +156,8 @@ def _heat_expected(recipe, scored, rows=None):
                      if math.isfinite(requested) else 0.0)
         used = _heat_step(requested, left) if rows is not None \
             else requested
+        expected = _hidden(used, left)
+        spared = 0
         if rows is not None:
             row = rows[index]
             if float(row['requested']) != requested \
@@ -158,7 +167,24 @@ def _heat_expected(recipe, scored, rows=None):
                     'heat asked for %s, used %s of %d posts; the first '
                     'step that leaves 5 is %s' % (
                         row['requested'], row['used'], left, used))
-        hide = _hidden(used, left)
+            if 'protected_kept' in row:
+                found = row['protected_kept']
+                if isinstance(found, bool) or not isinstance(found, int) \
+                        or found < 0:
+                    wrong = wrong or (
+                        'a heat row has a protected count that is not a '
+                        'non-negative integer')
+                elif found > expected:
+                    wrong = wrong or (
+                        'a heat row spared %d posts, the cut hides at most '
+                        '%d' % (found, expected))
+                else:
+                    spared = found
+        hide = expected - spared
+        if rows is not None and row['after'] != left - hide:
+            wrong = wrong or (
+                'a heat row says %d posts left, the cut leaves %d'
+                % (row['after'], left - hide))
         total += hide
         left -= hide
     return total, wrong
@@ -204,7 +230,7 @@ def _justified(entry, reason, rebuilt, env_args, survivors):
     if reason == 'cluster_cap':
         if entry['score'] is None or 'cluster' not in entry:
             return 'it was never grouped'
-        keep = _cluster_keep(rebuilt)
+        keep = cluster_keep(rebuilt)
         if keep is None:
             return None
         return 'the strategy keeps it' if entry['id'] in keep else None
@@ -321,8 +347,10 @@ def _judge(tally, rebuilt, record):
         _check_kitchen(tally, rebuilt, selected)
         _check_language(tally, rebuilt)
         scored = [e for e in rebuilt.entries() if e['score'] is not None]
+        protected = protected_ids(rebuilt)
         survivors = [_key(e, rebuilt) for e in scored
-                     if not _removed_by(e, 'heat_cut', 'cluster_cap')]
+                     if not _removed_by(e, 'heat_cut', 'cluster_cap')
+                     and e['id'] not in protected]
         for entry in rebuilt.entries():
             removal = entry['removal']
             if removal is None:
@@ -395,42 +423,12 @@ def _check_order(tally, rebuilt, selected):
               'the page is not non-increasing by relevance')
 
 
-def _cluster_keep(rebuilt):
-    """The ids of the posts the grouping's strategy keeps, chosen again
-    from the groups the record names; None when they cannot be."""
-    if rebuilt.keep_known:
-        return rebuilt.keep
-    rebuilt.keep_known = True
-    page = rebuilt.record.get('cluster')
-    mods = _mods(rebuilt.recipe, 'similarity_cluster')
-    if not mods or not page or page.get('status') != 'ok' \
-            or not rebuilt.words_whole():
-        return None
-    entries = [e for e in rebuilt.entries() if e['score'] is not None]
-    if any('cluster' not in e for e in entries):
-        return None
-    where = {e['id']: index for index, e in enumerate(entries)}
-    labels = [e['cluster']['id'] for e in entries]
-    medoids = {}
-    for e in entries:
-        medoids[e['cluster']['id']] = where.get(e['cluster']['medoid'], -1)
-    if sorted(medoids) != list(range(len(medoids))) or -1 in medoids.values():
-        return None
-    statuses = [rebuilt.statuses[e['id']] for e in entries]
-    keep = clustermod.select(
-        statuses, labels, [medoids[g] for g in sorted(medoids)],
-        clustermod.strategy_of(mods[0].cluster_strategy),
-        clustermod.max_per_cluster(mods[0].max_per_cluster),
-        kitchenmod.base_score, kitchenmod._tie_key)
-    rebuilt.keep = {entries[index]['id'] for index in keep}
-    return rebuilt.keep
-
-
 def _check_cluster(tally, rebuilt):
     recipe = rebuilt.recipe
     page = rebuilt.record.get('cluster')
     mods = _mods(recipe, 'similarity_cluster')
     scored = [e for e in rebuilt.entries() if e['score'] is not None]
+    clustered, ungrouped = clustered_entries(rebuilt)
     cut = [e for e in scored if _removed_by(e, 'cluster_cap')]
     if not mods:
         tally.add('cluster', 1, bool(cut), 'a post was cut by a grouping '
@@ -441,7 +439,8 @@ def _check_cluster(tally, rebuilt):
                   'has no grouping')
         return
     if page['status'] != 'ok':
-        # Nothing may have been cut, and "too few" must be true.
+        # Nothing may have been cut, and "too few" must be true. A post
+        # outside a D4 subset is never grouped, so it cannot be cut.
         short = page['status'] == 'skipped' and page['n'] >= \
             clustermod.MIN_POSTS
         tally.add('cluster', 1, bool(cut) or short,
@@ -452,20 +451,37 @@ def _check_cluster(tally, rebuilt):
         tally.unverifiable += 1
         return
     count = len(scored)
-    groups = {e['cluster']['id'] for e in scored if 'cluster' in e}
-    shape = (page['n'] == count and page['k'] == clustermod.group_count(count)
-             and len(groups) <= page['k'] and all(
-                 'cluster' in e for e in scored))
+    limit = cluster_limit(rebuilt)
+    expected = min(count, limit) if limit is not None else count
+    groups = {e['cluster']['id'] for e in clustered}
+    shape = (len(clustered) == expected
+             and len(ungrouped) == count - expected
+             and page['n'] == len(clustered)
+             and page['k'] == clustermod.group_count(len(clustered))
+             and len(groups) <= page['k'])
     tally.add('cluster', 1, not shape, 'the groups are not the k of the '
-              'recipe, or a post has none')
+              'recipe, or a post has the wrong grouping')
+    keep = cluster_keep(rebuilt)
+    spared = getattr(rebuilt, 'cluster_spared', set())
+    if 'protected_kept' in page:
+        tally.add('cluster', 1, page['protected_kept'] != len(spared),
+                  'the grouping protected count is not the posts the '
+                  'strategy leaves out')
     per = clustermod.max_per_cluster(mods[0].max_per_cluster)
+    group_of = {e['id']: e['cluster']['id'] for e in clustered}
+    extra = {}
+    for sid in spared:
+        group = group_of.get(sid)
+        if group is not None:
+            extra[group] = extra.get(group, 0) + 1
     over = {}
-    for e in scored:
+    for e in clustered:
         if not _removed_by(e, 'cluster_cap'):
-            over[e['cluster']['id']] = over.get(e['cluster']['id'], 0) + 1
-    tally.add('cluster', 1, any(n > per for n in over.values()),
-              'a group keeps more than %d posts' % per)
-    keep = _cluster_keep(rebuilt)
+            group = e['cluster']['id']
+            over[group] = over.get(group, 0) + 1
+    tally.add('cluster', 1, any(
+        n > per + extra.get(group, 0) for group, n in over.items()),
+        'a group keeps more than %d posts' % per)
     again = keep is not None and {e['id'] for e in scored} - keep != {
         e['id'] for e in cut}
     tally.add('cluster', 1, keep is None or again,

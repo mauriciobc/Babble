@@ -24,7 +24,6 @@
     </p>
   </section>
 
-  <section id="updates">
   <section id="posts">
     <title>Posts</title>
     <p>
@@ -40,12 +39,16 @@
     </p>
   </section>
 
-
-    <title>Live updates and catch up</title>
+  <section id="updates">
+    <title>Live updates and reloading</title>
     <p>
       With live updates on, new posts arrive as they are posted. When the
       stream cannot connect, Babble keeps polling and catches up on what it
       missed when the connection returns.
+    </p>
+    <p>
+      To reload by hand, pull the page down at the top, or use
+      <key>Ctrl+R</key> and <key>F5</key>.
     </p>
   </section>
 
@@ -67,6 +70,20 @@
       a QR code, and ask why a post was kept or left out. Turn it off under
       <gui>Feed Chef</gui> in the <gui>Sidebar</gui> group of the
       <gui>Timelines</gui> page of Preferences when you do not want it loaded.
+    </p>
+    <p>
+      Reloading a recipe's timeline keeps the posts you already have: pull
+      the page down at the top, or use <key>Ctrl+R</key> and <key>F5</key>,
+      and Feed Chef adds what is newer and orders it all again by the
+      recipe. A post on screen stays even when the recipe would now leave it
+      out for being quiet or too similar to another one; the diet and your
+      own filters still apply. A reload that fails leaves the posts you have
+      as they were.
+    </p>
+    <p>
+      Every five minutes, while the page is on screen, Feed Chef looks for
+      newer posts; the ones worth seeing wait behind a pill at the top of the
+      list until you open it.
     </p>
   </section>
 

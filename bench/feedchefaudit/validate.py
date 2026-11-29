@@ -42,6 +42,18 @@ FACTS = {'created_w': (str, _NONE), 'created_c': (str, _NONE),
          'boost': bool}
 SCORE = {'base': _NUM, 'fresh': _NUM, 'sent': _NUM, 'trend': _NUM,
          'final': (*_NUM, _NONE)}
+# The additive facts of a refresh (stages.recompose). Stable fields are
+# recomputed by a replay; the rest are what this refresh's fetches saw.
+RECOMPOSITION = {
+    'mode': str, 'retained': int, 'delta': dict, 'candidate_count': int,
+    'candidate_cap': int, 'pool_cap': int, 'disk_cap': int,
+    'overflow': bool, 'persistable': bool,
+    'previous_scope_id': (str, _NONE), 'newest_scope_id': (str, _NONE),
+    'protected': int, 'protected_ids': list, 'cursor': (str, _NONE),
+    'has_more': bool, 'cluster_limit': int, 'evicted': int,
+    'evicted_ids': list, 'soft_errors': list, 'input': list,
+    'origin_counts': dict}
+RECOMPOSITION_INPUT = {'id': str, 'origins': list}
 
 
 def _typed(value, kinds):
@@ -100,11 +112,132 @@ def _post(problems, index, entry):
 def _sources(problems, sources):
     scope, tags, focus = (sources.get('scope'), sources.get('hashtag'),
                           sources.get('focus'))
+    cache = sources.get('cache')
     if not (isinstance(scope, list) and isinstance(tags, dict)
             and isinstance(focus, dict)
             and all(isinstance(v, list) for v in (*tags.values(),
                                                   *focus.values()))):
         problems.append('sources has the wrong shape')
+    # A recomposition adds the cache list; an ordinary record has none.
+    if cache is not None and not isinstance(cache, list):
+        problems.append('sources.cache has the wrong type')
+
+
+def _recomposition(problems, value):
+    """The shape of the additive recomposition object, when there is one."""
+    if not _need(problems, 'recomposition', value, RECOMPOSITION):
+        return
+    if value['mode'] != 'recompose':
+        problems.append('recomposition.mode is not recompose')
+    if value['retained'] < 0 or value['candidate_count'] < 0 \
+            or value['protected'] < 0 or value['evicted'] < 0:
+        problems.append('recomposition has a negative count')
+    if value['cluster_limit'] < 1:
+        problems.append('recomposition.cluster_limit is not positive')
+    for key in ('candidate_cap', 'pool_cap', 'disk_cap'):
+        if value[key] < 1:
+            problems.append('recomposition.%s is not positive' % key)
+    if any(not isinstance(count, int) or isinstance(count, bool)
+           or count < 0 for count in value['delta'].values()):
+        problems.append('recomposition.delta has a count that is not a '
+                        'non-negative integer')
+    if not all(isinstance(name, str) and not isinstance(count, bool)
+               and isinstance(count, int) and count >= 0
+               for name, count in value['origin_counts'].items()):
+        problems.append('recomposition.origin_counts is not a count per '
+                        'origin')
+    seen_ids = set()
+    for index, entry in enumerate(value['input']):
+        where = 'recomposition.input[%d]' % index
+        if not _need(problems, where, entry, RECOMPOSITION_INPUT):
+            continue
+        if not entry['id']:
+            problems.append('%s has no id' % where)
+        elif entry['id'] in seen_ids:
+            problems.append('%s names a post twice' % where)
+        seen_ids.add(entry['id'])
+        if not entry['origins'] or not all(
+                isinstance(origin, str) and origin
+                for origin in entry['origins']):
+            problems.append('%s has no usable origin' % where)
+    seen_protected = set()
+    for sid in value['protected_ids']:
+        if not isinstance(sid, str) or not sid:
+            problems.append('recomposition.protected_ids has an id that is '
+                            'not text')
+            break
+        if sid in seen_protected:
+            problems.append('recomposition.protected_ids names a post twice')
+            break
+        seen_protected.add(sid)
+    if not all(isinstance(error, str) for error in value['soft_errors']):
+        problems.append('recomposition.soft_errors has a message that is '
+                        'not text')
+    if not all(isinstance(sid, str) and sid for sid in value['evicted_ids']):
+        problems.append('recomposition.evicted_ids has an id that is not '
+                        'text')
+    if 'cap' in value and (not isinstance(value['cap'], int)
+                           or isinstance(value['cap'], bool)
+                           or value['cap'] < 1):
+        problems.append('recomposition.cap is not a positive integer')
+
+
+def _recomposition_consistent(record, problems):
+    """What a recomposition says about its own input that cannot be true."""
+    value = record.get('recomposition')
+    if value is None:
+        return
+    input_ids = [entry['id'] for entry in value['input']]
+    post_ids = [entry['id'] for entry in record['posts']]
+    if value['candidate_count'] != len(input_ids):
+        problems.append('recomposition.candidate_count is %d, the input '
+                        'has %d posts' % (value['candidate_count'],
+                                          len(input_ids)))
+    if set(input_ids) != set(post_ids):
+        problems.append('the recomposition input is not every post of the '
+                        'record')
+    if value['candidate_count'] != record['summary']['pantry_in']:
+        problems.append('recomposition.candidate_count is not the posts of '
+                        'the pantry')
+    protected = set(value['protected_ids'])
+    kept = sum(1 for sid in input_ids if sid in protected)
+    if value['protected'] != kept:
+        problems.append('recomposition.protected is %d, %d of its protected '
+                        'ids are in the input' % (value['protected'], kept))
+    if protected - set(input_ids):
+        problems.append('recomposition.protected_ids names a post that is '
+                        'not in the input')
+    if value['retained'] > value['candidate_count']:
+        problems.append('recomposition.retained is more than the candidates '
+                        'it ranked')
+    if value['pool_cap'] < value['candidate_count'] \
+            or value['pool_cap'] < value['candidate_cap']:
+        problems.append('recomposition.pool_cap is smaller than what it '
+                        'merged')
+    if value['overflow'] != (
+            value['candidate_count'] > value['candidate_cap']):
+        problems.append('recomposition.overflow is not the candidate count '
+                        'past the pool cap')
+    if value['persistable'] != (
+            value['candidate_count'] <= value['disk_cap']):
+        problems.append('recomposition.persistable is not the candidate '
+                        'count against the disk cap')
+    if value['evicted'] != len(value['evicted_ids']):
+        problems.append('recomposition.evicted is not the ids it says it '
+                        'evicted')
+    if 'retained' in value['delta'] \
+            and value['delta']['retained'] != value['retained']:
+        problems.append('recomposition.delta.retained is not the retained '
+                        'count')
+    counts = {}
+    for entry in value['input']:
+        for origin in entry['origins']:
+            counts[origin] = counts.get(origin, 0) + 1
+    if value['origin_counts'] != counts:
+        problems.append('recomposition.origin_counts is not the origins of '
+                        'the input')
+    if value['cursor'] != record['cursor_out']:
+        problems.append('recomposition.cursor is not the page cursor')
 
 
 def structure(record):
@@ -153,6 +286,10 @@ def structure(record):
             problems, 'variant', record['variant'],
             {'id': str, 'seed': int, 'original': str, 'proposed': str}):
         return problems
+    if 'recomposition' in record:
+        _recomposition(problems, record['recomposition'])
+        if len(problems) > 8:
+            return problems
     if record['outcome']['status'] not in STATUSES:
         problems.append('outcome.status is not one of %s' % ', '.join(
             STATUSES))
@@ -249,6 +386,7 @@ def consistency(record):
         by_id[entry['id']] = entry
     summary = record['summary']
     _selected(record, problems, by_id)
+    _recomposition_consistent(record, problems)
     selected = set(order)
     counted = {}
     for entry in posts:
@@ -285,6 +423,8 @@ def consistency(record):
                                   for slot in found),
              *(slot for found in sources['focus'].values()
                for slot in found)]
+    if isinstance(sources.get('cache'), list):
+        slots.extend(sources['cache'])
     if summary['raw_fetched'] != len(slots):
         problems.append('summary.raw_fetched is %d, the sources list %d'
                         % (summary['raw_fetched'], len(slots)))

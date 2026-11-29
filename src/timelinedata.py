@@ -290,15 +290,24 @@ class BoostCarouselItem(StatusItem):
         self.boosts = boosts
         self.wrappers = list(wrappers)
 
-    def set_boosts(self, boosts):
+    def set_boosts(self, boosts, wrappers=None):
         """Swap the boosted posts in place: the carousel stays one list
         item for the life of the timeline and its bound row follows
-        ``changed``, instead of the list view rebuilding the row."""
-        if len(self.boosts) == len(boosts) and all(
-                a is b for a, b in zip(self.boosts, boosts, strict=True)):
-            return
-        self.boosts = boosts
-        self.emit('changed')
+        ``changed``, instead of the list view rebuilding the row.
+
+        *wrappers*, when given, replaces the boost wrappers the boosts
+        arrived as: a recomposition brings both lists fresh, and the
+        wrappers are what the model's ids, paging and dedupe read."""
+        boosts_changed = not (len(self.boosts) == len(boosts) and all(
+            a is b for a, b in zip(self.boosts, boosts, strict=True)))
+        wrappers_changed = wrappers is not None \
+            and list(wrappers) != self.wrappers
+        if wrappers_changed:
+            self.wrappers = list(wrappers)
+        if boosts_changed:
+            self.boosts = boosts
+        if boosts_changed or wrappers_changed:
+            self.emit('changed')
 
     def _wrapper_id_list(self):
         return [str(wrapper['id']) for wrapper in self.wrappers
@@ -641,12 +650,44 @@ class TimelineModel(GObject.Object, Gio.ListModel):
         self.exhausted = False
         return True
 
+    @staticmethod
+    def _same_payload(left, right):
+        """Whether two raw payloads say the same thing. Identity comes
+        first: a retained post is often the very dict its row was built
+        from, and a recomposition must not rebind rows over nothing."""
+        return left is right or left == right
+
+    def _reuse_row(self, row, fresh):
+        """Give *row*, the row already in the list for a status the new
+        order still holds, the payload *fresh* was built from.
+
+        The row keeps its identity, its widget and its view state -- a
+        reader who expanded the post, opened its warning or marked a
+        filter seen keeps that -- while an edited body, a changed count or
+        a favourite reaches it through ``changed``. A carousel keeps one
+        row for the life of the timeline, so it swaps the boosts it holds
+        and their wrappers instead of taking a payload."""
+        if isinstance(row, BoostCarouselItem):
+            if self._same_payload(row.boosts, fresh.boosts) \
+                    and self._same_payload(row.wrappers, fresh.wrappers):
+                return
+            row.set_boosts(fresh.boosts, fresh.wrappers)
+        elif not self._same_payload(row.raw, fresh.raw):
+            row.update(fresh.raw)
+
     def replace_ordered(self, statuses):
         """Put *statuses* in the list in that order without emptying it
         first. Every status that was already a row keeps the same
-        StatusItem (and its widget); only the spans that differ are
-        spliced. Feed Chef's window emissions use this so the list does
-        not blink between cooks."""
+        StatusItem (with its widget and view state); only the spans that
+        differ are spliced, and a kept row whose payload the new order
+        changed is updated in place, so an edited post or a new
+        engagement count shows without the row being replaced. Feed Chef's
+        window emissions and recompositions use this so the list does not
+        blink between cooks.
+
+        Each status is a full payload: a kept row takes the incoming one
+        whole, so a newer payload replaces the retained one instead of
+        merging into it."""
         if not statuses:
             self.clear()
             self.exhausted = True
@@ -661,6 +702,7 @@ class TimelineModel(GObject.Object, Gio.ListModel):
             prev = by_id.get(sid)
             if prev is not None and type(prev) is type(item) \
                     and sid not in used:
+                self._reuse_row(prev, item)
                 wanted.append(prev)
             else:
                 wanted.append(item)

@@ -102,6 +102,7 @@ install_data(
   'feedchefpreview.py',
   'feedchefquality.py',
   'feedchefqualityview.py',
+  'feedchefrefreshctl.py',
   'feedchefshare.py',
   'feedchefsource.py',
   'feedchefwindowctl.py',
@@ -248,6 +249,7 @@ install_data(
   'feedchef/auditconst.py',
   'feedchef/auditbuild.py',
   'feedchef/auditreport.py',
+  'feedchef/candidates.py',
   'feedchef/cluster.py',
   'feedchef/contract.py',
   'feedchef/decisionlog.py',
@@ -270,6 +272,8 @@ install_data(
   'feedchef/recipe.py',
   'feedchef/recipeschema.py',
   'feedchef/recipeedit.py',
+  'feedchef/refresh.py',
+  'feedchef/refreshtask.py',
   'feedchef/relax.py',
   'feedchef/relevance.py',
   'feedchef/sentence.py',
@@ -913,10 +917,25 @@ test('feedchef recipe', python,
   env: test_env,
   timeout: 60,
 )
+test('feedchef candidates', python,
+  args: [files('test-feedchef-candidates.py')],
+  env: test_env,
+  timeout: 60,
+)
 test('feedchef pipeline', python,
   args: [files('test-feedchef-pipeline.py')],
   env: fatal_test_env,
   timeout: 60,
+)
+test('feedchef refresh', python,
+  args: [files('test-feedchef-refresh.py')],
+  env: test_env,
+  timeout: 120,
+)
+test('feedchef refresh ui', python,
+  args: [files('test-feedchef-refresh-ui.py')],
+  env: fatal_test_env,
+  timeout: 90,
 )
 # Needs no display: a seeded fuzz of recipes and statuses through the real
 # engine, every promise of the builder checked on the combined pages.

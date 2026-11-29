@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The post cache of a Feed Chef recipe page, over a fake engine: the
-restore off the main thread, a damaged snapshot that falls back to a cook,
-what is never saved (an empty list, an A/B arm), what is forgotten (a
-stream delete, Clear Audit Logs, a recipe delete) and the timer and write
+restore off the main thread with the snapshot's candidate pool, a stale hit
+that recomposes, a damaged snapshot that falls back to a cook, what is never
+saved (an empty list, an A/B arm, a pool past the bound), what is forgotten
+(a stream delete, Clear Audit Logs, a recipe delete) and the timer and write
 that must not outlive the page. Exits 77 (skip) without a display."""
 
 import copy
@@ -31,19 +32,121 @@ from gi.repository import Adw, GLib  # noqa: E402
 
 from src import (feedback, feedchefbuilder, feedchefexplain,  # noqa: E402
                  feedcheflist, feedchefpages, postcache)
+from src.feedchef import candidates as candmod  # noqa: E402
 from src.feedchef import decisionlog  # noqa: E402
+from src.feedchef import stages  # noqa: E402
 from src.feedchef import storage as storagemod  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
+from src.feedchef.refresh import RefreshResult  # noqa: E402
 
 BUNDLES, app = register_app()
 storagemod.set_root(os.path.join(_TMP, 'recipes'))
 postcache.set_root(os.path.join(_TMP, 'posts'))
 decisionlog.set_root(os.path.join(_TMP, 'logs'))
 
-QUEUE = install_ui_stubs(
-    engine='shared', lists=False, toasts=False).queue
+STUBS = install_ui_stubs(engine=None, lists=False, toasts=False)
+QUEUE = STUBS.queue
 # A delete is committed at once (the real one waits for an Undo toast).
 feedback.deferred_action = lambda _anchor, _text, commit, _restore: commit()
+
+
+class CacheEngine(FakeEngine):
+    """A ``FakeEngine`` that also answers ``refresh_candidates``.
+
+    *delta* joins the retained pool and is shown; *hidden* joins it without
+    being shown; *order* is what the recomposition returns (the merged pool
+    by default). ``newest`` moves the mark (None keeps the source's),
+    ``hold`` keeps an answer for the test to release, and ``fail_refresh``
+    makes it fail."""
+
+    def __init__(self, queue=None, *, shared=False):
+        super().__init__(queue, shared=shared)
+        self.refresh_calls = []
+        self.delta = []
+        self.hidden = []
+        self.order = None
+        self.newest = None
+        self.hold = False
+        self.held = []
+        self.fail_refresh = False
+
+    def process_feed(self, recipe, *, max_id=None, on_done=None,
+                     on_error=None, **_kwargs):
+        """A cook whose raw posts are its scope items, as the real engine
+        seeds the page's candidates."""
+        self.calls.append(max_id)
+        entry = self.queue.pop(0) if self.queue \
+            else (Batch() if self.shared else ([], False, None))
+        fail = self.fail
+        self.fail = False
+        if not isinstance(entry, Batch):
+            entry = SimpleNamespace(
+                items=entry[0], has_more=entry[1], cursor=entry[2],
+                meta={}, logger=None)
+
+        def deliver():
+            if fail:
+                on_error(RuntimeError('boom'))
+            else:
+                on_done(stages.FeedResult(
+                    items=list(entry.items), next_page_max_id=None,
+                    has_more=entry.has_more, scope_oldest_id=entry.cursor,
+                    scope_items=list(entry.items), kitchen_meta=entry.meta,
+                    logger=entry.logger))
+            return GLib.SOURCE_REMOVE
+        GLib.idle_add(deliver)
+        return 'gen'
+
+    def refresh_candidates(self, recipe, *, candidates, visible_ids=(),
+                           newest_scope_id=None, cursor=None, has_more=False,
+                           on_done=None, on_error=None, **_kwargs):
+        call = SimpleNamespace(
+            recipe=recipe, candidates=candidates,
+            visible_ids=tuple(visible_ids), newest_scope_id=newest_scope_id,
+            cursor=cursor, has_more=has_more, on_done=on_done,
+            on_error=on_error)
+        self.refresh_calls.append(call)
+        if self.hold:
+            self.held.append(call)
+        else:
+            self.answer_refresh(call)
+        return 'gen'
+
+    def answer_refresh(self, call):
+        """Hand the source the RefreshResult this refresh would produce."""
+        if self.fail_refresh:
+            self.fail_refresh = False
+            call.on_error(RuntimeError('scope down'))
+            return
+        for item in self.delta + self.hidden:
+            call.candidates.upsert(item, 'scope')
+        items = list(self.order) if self.order is not None \
+            else call.candidates.ordered_statuses()
+        newest = call.newest_scope_id if self.newest is None else self.newest
+        result = stages.FeedResult(
+            items=list(items), next_page_max_id=None,
+            has_more=bool(call.has_more), scope_oldest_id=call.cursor,
+            scope_items=list(self.delta),
+            score_map={str(item.get('id') or ''): 1.0 for item in items},
+            kitchen_meta={'heat_steps': [], 'fire': {'ids': []}},
+            logger=SimpleNamespace(record={'schema': 2, 'posts': []}),
+            author_counts={}, instance_counts={})
+        call.on_done(RefreshResult(
+            result=result, candidates=call.candidates,
+            newest_scope_id=newest, deltas={'scope': len(self.delta)},
+            candidate_count=len(call.candidates), cursor=call.cursor,
+            has_more=bool(call.has_more)))
+
+    def release(self, error=None):
+        call = self.held.pop(0)
+        if error is not None:
+            call.on_error(error)
+        else:
+            self.answer_refresh(call)
+
+
+feedchefpages.make_engine = lambda *_args, **_kwargs: CacheEngine(
+    QUEUE, shared=True)
 
 account = {'id': '1', 'acct': 'me', 'instance': 'https://example.org'}
 KEY = feedchefpages.accounts.account_key(account)
@@ -82,6 +185,20 @@ def seed(recipe, posts, source=None, saved_at=None):
         'cursor': '777', 'has_more': True}}, saved_at=saved_at)
 
 
+def seed_v1(recipe, posts, saved_at=None):
+    """Write a version-1 snapshot: no candidate state at all."""
+    page = SimpleNamespace(recipe=recipe, account=account)
+    account_key, recipe_id, fingerprint = feedchefpages.CacheController._key(
+        page)
+    meta = {'version': 1, 'fingerprint': fingerprint,
+            'saved_at': time.time() if saved_at is None else saved_at}
+    postcache.privatefiles.private_dir(
+        postcache.account_dir(account_key), postcache.cache_root())
+    postcache.privatefiles.atomic_write_text(
+        postcache._path(account_key, recipe_id),
+        postcache.privatefiles.dump_posts_layout(meta, {}, posts))
+
+
 # --- a save lands on a worker, with the cook state ----------------------
 
 recipe = default_recipe('Saved')
@@ -113,13 +230,16 @@ check('restore: the posts land, with no cook',
       pump_until(lambda: ids(again) == ['00003', '00002', '00001'])
       and engine.calls == [] and not again.cache.restoring)
 check('restore: a hit loads no follow list either', engine.preloads == 0)
-QUEUE[:] = [Batch([status(9)])]
+# A refresh recomposes the restored pool in place; it does not replace the
+# list with a first page.
+engine.delta = [status(9)]
 again.refresh()
-pump_until(lambda: ids(again) == ['00009'])
+check('restore: a refresh recomposes the restored candidates in place',
+      pump_until(lambda: ids(again) == ['00003', '00002', '00001', '00009']))
 check('restore: a refresh after a hit loads the follow list, once',
       engine.preloads == 1)
 again.refresh()
-pump_until(lambda: engine.calls and len(engine.calls) == 2)
+pump_until(lambda: len(engine.refresh_calls) == 2)
 check('restore: and not again for the next cook', engine.preloads == 1)
 
 fresh_open = default_recipe('Miss')
@@ -182,7 +302,7 @@ pump(40)
 check('restore: and the late answer changes nothing', ids(page)
       == ['00007'])
 
-# --- an old list looks for new posts at once -------------------------------
+# --- an old list recomposes at once (D2), not a peek -----------------------
 
 stale = default_recipe('Stale')
 store.save_recipe(stale)
@@ -190,14 +310,29 @@ seed(stale, [status(1)], saved_at=time.time() - 3600)
 QUEUE[:] = []
 page = feedchefpages.FeedChefTimelinePage(client, account, stale,
                                           restore=True)
+engine = FakeEngine.made[-1]
+engine.hold = True
 peeks = []
 page.peek.on_auto_refresh = lambda: peeks.append(1)
 window.set_content(page)
-check('restore: a list older than the peek interval peeks right away',
-      pump_until(lambda: peeks == [1]))
-check('restore: and a save keeps its age',
-      (page.cache.flush(), pump_until(lambda: not page.cache._writing),
-       snapshot_of(stale)['saved_at'] < time.time() - 3000)[2])
+check('restore: a list older than the peek interval recomposes right away',
+      pump_until(lambda: ids(page) == ['00001'])
+      and pump_until(lambda: len(engine.refresh_calls) == 1))
+check('restore: the recomposition starts from the restored candidates',
+      [item['id'] for item in
+       engine.refresh_calls[0].candidates.ordered_statuses()] == ['00001']
+      and engine.refresh_calls[0].visible_ids == ('00001',))
+check('restore: and it is not a peek', peeks == [] and page.source.peeked
+      is None)
+engine.delta = [status(2)]
+engine.release()
+check('restore: the accepted recomposition applies over the cached rows',
+      pump_until(lambda: ids(page) == ['00001', '00002']))
+page.cache.flush()
+pump_until(lambda: not page.cache._writing)
+check('restore: and its snapshot is fresh and candidate-aware',
+      snapshot_of(stale)['saved_at'] > time.time() - 60
+      and snapshot_of(stale)['source']['candidate_count'] == 2)
 
 # --- nothing worth keeping ---------------------------------------------------
 
@@ -397,6 +532,213 @@ check('forget: another recipe being forgotten mid-write keeps this '
 window.set_content(None)
 check('forget: and leaving the page does not need to write it again',
       cached(bystander) and page.cache._last_signature is not None)
+
+# --- WP5: the candidate pool round-trips through the snapshot --------------
+
+# A version 2 hit rebuilds the pool from the visible posts and the hidden
+# candidates (plan §8.1), with the newer-than mark.
+pooled = default_recipe('Pooled')
+store.save_recipe(pooled)
+seed(pooled, [status(3), status(2), status(1)],
+     {'cursor': '00001', 'has_more': True, 'newest_scope_id': '00003',
+      'hidden_candidates': [{'status': status(5), 'origins': ['hashtag']}],
+      'candidate_count': 4, 'overflow': False})
+page = open_page(pooled, restore=True)
+pump_until(lambda: ids(page) == ['00003', '00002', '00001'])
+entries = page.source.candidates.snapshot()
+check('v2 restore: the hidden candidates join the pool with their origin',
+      [entry['status']['id'] for entry in entries]
+      == ['00003', '00002', '00001', '00005']
+      and entries[3]['origins'] == ['hashtag']
+      and entries[0]['origins'] == ['cache']
+      and page.source.newest_scope_id == '00003')
+page.cache.close()
+
+# A version 1 hit seeds the pool from its visible posts and leaves the mark
+# unknown, so the first refresh bootstraps from the newest page and the
+# accepted result is written as version 2.
+legacy = default_recipe('Legacy')
+store.save_recipe(legacy)
+seed_v1(legacy, [status(3), status(2)])
+page = open_page(legacy, restore=True)
+engine = FakeEngine.made[-1]
+check('v1 restore: the visible posts seed the pool and the mark is unknown',
+      pump_until(lambda: ids(page) == ['00003', '00002'])
+      and [entry['status']['id']
+           for entry in page.source.candidates.snapshot()]
+      == ['00003', '00002']
+      and page.source.newest_scope_id is None)
+engine.newest = '00009'
+engine.delta = [status(9)]
+page.refresh()
+check('v1 restore: the first refresh seeds the mark from its bootstrap',
+      pump_until(lambda: ids(page) == ['00003', '00002', '00009']
+                 and page.source.newest_scope_id == '00009'))
+page.cache.flush()
+pump_until(lambda: not page.cache._writing)
+check('v1 restore: and the snapshot on disk is now version 2',
+      snapshot_of(legacy)['version'] == 2
+      and snapshot_of(legacy)['source']['newest_scope_id'] == '00009')
+page.cache.close()
+
+# An accepted refresh writes the visible posts once and the hidden
+# candidates beside them, and makes the snapshot fresh.
+merged = default_recipe('Merged')
+store.save_recipe(merged)
+page = open_page(merged, Batch([status(n) for n in (3, 2, 1)], True,
+                               '00001'))
+engine = FakeEngine.made[-1]
+pump_until(lambda: page.model.get_n_items() == 3)
+page.cache.flush()
+pump_until(lambda: cached(merged) and not page.cache._writing)
+engine.hold = True
+engine.delta = [status(9)]
+engine.hidden = [status(5)]
+engine.newest = '00009'
+page.refresh()
+engine.order = [status(9), status(3), status(2)]
+engine.release()
+pump_until(lambda: ids(page) == ['00009', '00003', '00002'])
+page.cache.flush()
+pump_until(lambda: not page.cache._writing)
+found = snapshot_of(merged)
+hidden_ids = [entry['status']['id']
+              for entry in found['source']['hidden_candidates']]
+check('refresh: the snapshot writes the visible posts once',
+      [post['id'] for post in found['posts']]
+      == ['00009', '00003', '00002'] and hidden_ids == ['00001', '00005'])
+check('refresh: no visible post is duplicated among the hidden candidates',
+      not ({post['id'] for post in found['posts']} & set(hidden_ids)))
+check('refresh: the mark, the count and a fresh age are written',
+      found['version'] == 2
+      and found['source']['newest_scope_id'] == '00009'
+      and found['source']['candidate_count'] == 5
+      and found['source']['overflow'] is False
+      and found['saved_at'] > time.time() - 60)
+page.cache.close()
+
+# A refresh whose only change is the mark, or a candidate the kitchen left
+# out, is still a change of the snapshot: the rows look the same.
+markonly = default_recipe('Mark Only')
+store.save_recipe(markonly)
+page = open_page(markonly, Batch([status(n) for n in (3, 2, 1)], True,
+                                 '00001'))
+engine = FakeEngine.made[-1]
+pump_until(lambda: page.model.get_n_items() == 3)
+page.cache.flush()
+pump_until(lambda: cached(markonly) and not page.cache._writing)
+writes = []
+real_save = postcache.save
+postcache.save = lambda *a, **k: (writes.append(1), real_save(*a, **k))[1]
+try:
+    engine.hold = True
+    engine.newest = '00009'
+    page.refresh()
+    engine.release()
+    pump_until(lambda: not page.model.loading)
+    page.cache.flush()
+    pump_until(lambda: not page.cache._writing)
+    engine.hidden = [status(5)]
+    engine.order = [status(3), status(2), status(1)]
+    page.refresh()
+    engine.release()
+    pump_until(lambda: not page.model.loading)
+    page.cache.flush()
+    pump_until(lambda: not page.cache._writing)
+    check('refresh: a mark-only, then a candidate-only refresh is written',
+          len(writes) == 2 and [entry['status']['id'] for entry in
+                                snapshot_of(markonly)['source'][
+                                    'hidden_candidates']] == ['00005']
+          and [post['id'] for post in snapshot_of(markonly)['posts']]
+          == ['00003', '00002', '00001']
+          and snapshot_of(markonly)['source']['newest_scope_id'] == '00009')
+    # The signature alone notices each: a later flush writes it.
+    writes.clear()
+    page.source.candidates.upsert(status(6), 'hashtag')
+    page.cache.flush()
+    pump_until(lambda: not page.cache._writing)
+    check('flush: a hidden candidate alone changes the signature',
+          len(writes) == 1
+          and [entry['status']['id'] for entry in
+               snapshot_of(markonly)['source']['hidden_candidates']]
+          == ['00005', '00006'])
+    writes.clear()
+    page.source.newest_scope_id = '00077'
+    page.cache.flush()
+    pump_until(lambda: not page.cache._writing)
+    check('flush: the mark alone changes the signature',
+          len(writes) == 1
+          and snapshot_of(markonly)['source']['newest_scope_id'] == '00077')
+finally:
+    postcache.save = real_save
+page.cache.close()
+
+# A failed refresh changes no cache state: the file, its age and the
+# signature stay the ones the last good snapshot had (UX-R07, R15).
+aged = default_recipe('Aged Failure')
+store.save_recipe(aged)
+seed(aged, [status(3), status(2)], saved_at=time.time() - 120)
+page = open_page(aged, restore=True)
+engine = FakeEngine.made[-1]
+pump_until(lambda: ids(page) == ['00003', '00002'])
+check('failure: a list younger than the peek interval opens unrefreshed',
+      engine.refresh_calls == [] and page.cache._saved_at is not None)
+before = snapshot_of(aged)
+saved_at = page.cache._saved_at
+signature = page.cache._last_signature
+engine.hold = True
+engine.delta = [status(9)]
+page.refresh()
+engine.release(error=RuntimeError('scope down'))
+pump_until(lambda: not page.model.loading)
+page.cache.flush()
+pump(20)
+check('failure: the prior snapshot, its age and its signature are kept',
+      snapshot_of(aged) == before
+      and page.cache._saved_at == saved_at
+      and page.cache._last_signature == signature
+      and not page.cache._writing)
+# A pool past the disk bound is not written: the last good snapshot stays and
+# no visible candidate is evicted for the file (D3).
+overfull = default_recipe('Overfull')
+store.save_recipe(overfull)
+page = open_page(overfull, Batch([status(1), status(2)], False, None))
+pump_until(lambda: page.model.get_n_items() == 2)
+page.cache.flush()
+pump_until(lambda: cached(overfull) and not page.cache._writing)
+good = snapshot_of(overfull)
+over = candmod.CandidatePool(cap=2000)
+over.extend([status(1), status(2)]
+            + [status(number) for number in range(100, 1100)], 'scope')
+over.cap = candmod.DEFAULT_CAP
+page.source.candidates = over
+page.model.replace_ordered(over.ordered_statuses())
+page.cache.flush()
+pump(30)
+check('overflow: nothing is written and the last good snapshot stays',
+      len(over) == 1002 and '00001' in over and '00002' in over
+      and not page.cache._writing and snapshot_of(overfull) == good)
+
+# An A/B arm's recomposition is not the reader's recipe: nothing is saved.
+armed = default_recipe('Armed')
+store.save_recipe(armed)
+page = open_page(armed, Batch([status(1), status(2)], False, None))
+engine = FakeEngine.made[-1]
+pump_until(lambda: page.model.get_n_items() == 2)
+page.cache.flush()
+pump_until(lambda: cached(armed) and not page.cache._writing)
+arm = copy.deepcopy(armed)
+page.source.planner = lambda: SimpleNamespace(recipe=arm,
+                                              tag={'arm': 'B'})
+engine.newest = '00009'
+page.refresh()
+pump_until(lambda: not page.model.loading)
+check('variant: a recomposition of an arm is not the reader\'s list',
+      not page.source.cacheable)
+page.cache.flush()
+check('variant: so its snapshot is forgotten, never written over',
+      not cached(armed))
+page.source.planner = None
 
 # --- the timer and the write do not outlive the page ------------------------
 

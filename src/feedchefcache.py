@@ -6,20 +6,29 @@ it weakly, like the peek) decides when to read and write them, and keeps
 all of that work off the main thread:
 
 * **Restore.** A page opened with ``restore=True`` shows its loading page
-  while a worker reads the snapshot. A hit fills the list without a
-  request; a miss, a damaged file, or a snapshot the source cannot take
-  starts the cook the page would have started anyway. A cook that starts
-  meanwhile (a refresh, an edit of the recipe) wins: the answer is dropped.
+  while a worker reads the snapshot. A hit fills the list and the source's
+  candidate pool without a request (the visible posts plus the snapshot's
+  hidden candidates, plan §8); a miss, a damaged file, or a snapshot the
+  source cannot take starts the cook the page would have started anyway. A
+  cook that starts meanwhile (an edit of the recipe) wins: the answer is
+  dropped. A hit older than one peek interval recomposes at once (D2), the
+  same refresh the pull starts, rather than offering a peek.
 * **Save.** Anything that changes the list (a page, a window emission, a
   stream delete, a merged peek) asks for a save, debounced to one a second;
   the page leaving the screen saves at once, which also catches what is
-  not a change of the list (a favourite, a boost, an edit). The main thread
-  only gathers references to the posts and the source's paging state; the
-  worker encodes and writes. One write is in flight at a time, and a
-  request that arrives meanwhile runs when it ends.
+  not a change of the list (a favourite, a boost, an edit). A recomposition
+  invalidates a restore still out but keeps the age of the snapshot until
+  its result is accepted; only then does the list count as fresh and get
+  written. The main thread only gathers references to the posts and the
+  source's paging state; the worker encodes and writes. One write is in
+  flight at a time, and a request that arrives meanwhile runs when it ends.
 * **Nothing worth keeping is kept.** An empty list, a list past
   ``postcache.MAX_POSTS``, an error page and an A/B arm's page forget the
-  snapshot instead of saving it.
+  snapshot instead of saving it. A candidate pool past
+  ``postcache.MAX_POSTS`` (a refresh keeps every post the reader can see,
+  D3) skips the write without touching the last good snapshot and without
+  evicting a visible candidate: the next save waits until it is back within
+  the bound.
 """
 
 import logging
@@ -148,9 +157,11 @@ class CacheController(PageController):
             return
         age = time.time() - self._saved_at
         if age > PEEK_INTERVAL_S:
-            # The list is older than a peek interval: look for new posts
-            # now instead of waiting for the timer.
-            page.peek.on_auto_refresh()
+            # The list is older than a peek interval: recompose it with what
+            # is newer now instead of offering a peek (D2). The refresh is
+            # the reader's own path, so it keeps the list, its cursor and
+            # its candidates on failure.
+            page.refresh()
 
     def _save_missed(self):
         """A save was asked for while the restore was out and nothing
@@ -169,7 +180,10 @@ class CacheController(PageController):
         state = snapshot.get('source') or {}
         self._quiet = True
         try:
-            page.source.restore_state(state)
+            # The visible posts seed the pool; the snapshot's hidden
+            # candidates join them (plan §8). Both are the viewer-filtered
+            # posts the model is about to show.
+            page.source.restore_state(state, visible_statuses=posts)
             page.model.replace_ordered(posts)
         finally:
             self._quiet = False
@@ -196,11 +210,41 @@ class CacheController(PageController):
         self._last_signature = None
         self._save_missed()
 
+    def recomposing(self):
+        """A recomposition starts (plan T4.7): a restore still out no longer
+        applies, but the list on disk is still the one the reader sees, so
+        its age and signature stay. A failed, cancelled or superseded
+        refresh must change no cache state at all (UX-R07, R15); only
+        ``recomposed()`` makes the snapshot fresh."""
+        self._generation += 1
+        self._restore_generation = None
+        self._save_missed()
+
+    def recomposed(self):
+        """An accepted recomposition: the list on screen is the new snapshot,
+        so it is fresh and is written even when the rows look the same (the
+        newer-than mark or the candidate pool changed). The write is
+        scheduled, as every change is, so a quick second refresh coalesces
+        into one file."""
+        self._saved_at = None
+        self._last_signature = None
+        self._wanted = False
+        self.schedule()
+
     @staticmethod
-    def _signature(page):
-        """What a save would write that can change without the list
-        changing (a favourite, a boost, an edit, the counts), so a page
-        nobody touched is not written again when it is left."""
+    def _signature(page, state=None, visible_ids=None):
+        """What a save would write that can change without the visible rows
+        changing: a favourite, a boost, an edit, the counts (the row
+        signature), the newer-than mark, and the candidate pool's hidden
+        half (its ids, origins and payloads). A pool past the disk bound is
+        part of it as well, so the flush that skips the write is retried
+        once it fits.
+
+        *state* is the tabulated ``snapshot_state`` of the same flush, when
+        the caller has it: the hidden candidates are read from it rather
+        than walked again. A visible post is already covered by the row
+        signature, so only the pool's hidden half is compared (plan §8.1:
+        the snapshot writes the visible posts once)."""
         rows = []
         for item in page.model:
             raw = getattr(item, 'raw', None) or {}
@@ -211,7 +255,22 @@ class CacheController(PageController):
                               'edited_at', 'favourites_count',
                               'reblogs_count', 'replies_count'))))
         source = page.source
-        return (source.cursor, source.has_more, source.stalled, tuple(rows))
+        if visible_ids is None:
+            visible_ids = page._visible_wrapper_ids()
+        if state is None:
+            state = source.snapshot_state(visible_ids)
+        count = int(state.get('candidate_count') or 0)
+        hidden = []
+        for entry in state.get('hidden_candidates') or ():
+            status = entry.get('status') or {}
+            hidden.append((
+                str(status.get('id') or ''),
+                tuple(entry.get('origins') or ()),
+                postcache.fingerprint(status)))
+        return (source.cursor, source.has_more, source.stalled,
+                bool(source.cacheable), source.newest_scope_id, count,
+                bool(state.get('overflow') or count > postcache.MAX_POSTS),
+                tuple(rows), tuple(hidden))
 
     def _on_items_changed(self, *_args):
         if not self._quiet:
@@ -262,25 +321,46 @@ class CacheController(PageController):
             return
         key = self._key(page)
         source = page.source
+        if not source.cacheable or page.stack.get_visible_child_name() == 'error':
+            # An experiment arm or an error page must not replace the
+            # reader's last good snapshot.
+            self._last_signature = None
+            postcache.forget(*key[:2])
+            return
+        # The visible wrapper ids the snapshot's ``posts`` hold: the pool
+        # writes them once and only the hidden candidates beside them
+        # (plan §8.1). Tabulated once, and reused by the signature.
+        visible_ids = page._visible_wrapper_ids()
+        state = source.snapshot_state(visible_ids)
+        count = int(state.get('candidate_count') or 0)
+        if count > postcache.MAX_POSTS or state.get('overflow'):
+            # A refresh keeps every post the reader can see past the disk
+            # bound (D3). The last good snapshot stays and no visible
+            # candidate is evicted for the file; the next flush retries
+            # once the pool is back within it. This check precedes the
+            # visible-post cap: the model itself may be over 1,000.
+            _log.debug('feedchef: %d candidates are past the cache bound; '
+                       'not writing the snapshot', count)
+            self._last_signature = None
+            return
         posts = []
-        if source.cacheable and page.stack.get_visible_child_name() != 'error':
-            for item in page.model:
-                if isinstance(item, BoostCarouselItem):
-                    posts.extend(item.wrappers)
-                else:
-                    posts.append(item.raw)
+        for item in page.model:
+            if isinstance(item, BoostCarouselItem):
+                posts.extend(item.wrappers)
+            else:
+                posts.append(item.raw)
         if not posts or len(posts) > postcache.MAX_POSTS:
             self._last_signature = None
             postcache.forget(*key[:2])
             return
-        signature = self._signature(page)
+        signature = self._signature(page, state, visible_ids)
         if signature == self._last_signature:
             # Nothing changed since the last write: nothing to write.
             return
         self._last_signature = signature
         self._writing = True
         backgroundwork.run_in_thread(
-            partial(_write_job, key, posts, source.snapshot_state(),
+            partial(_write_job, key, posts, state,
                     self._saved_at, postcache.epoch(*key[:2])),
             weak_method(self._on_written))
 

@@ -61,6 +61,11 @@ O inventário completo de recursos. O [README](../README.md) traz a versão curt
   seu computador, e você pode limpá-los.
 - *Mais parecidas com esta*, em uma publicação, foca a timeline nas hashtags e
   palavras dela.
+- Recarregar uma receita mantém as publicações já buscadas, busca o que é mais
+  novo e ordena o conjunto combinado de novo. As publicações que já estão na
+  tela permanecem apesar do calor, do agrupamento e dos limites por pessoa ou
+  servidor; a dieta, o filtro de quem você segue e os filtros da sua conta
+  continuam valendo.
 - Fixe uma receita na barra lateral e compartilhe-a como link ou QR code; abrir
   um link do Feed Chef pergunta antes de importar a receita para a sua conta.
 - Desative na seção Barra lateral das Preferências: ele deixa de ser carregado e não faz

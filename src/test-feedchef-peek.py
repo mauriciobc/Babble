@@ -49,6 +49,38 @@ from src.feedchef.engine import FeedEngine  # noqa: E402
 from src.feedchef import kitchen as kitchenmod  # noqa: E402
 from src.feedchef import pantry as pantrymod  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
+from src.feedchef.refresh import RefreshResult  # noqa: E402
+from src.feedchef.stages import FeedResult  # noqa: E402
+
+
+def enable_recomposition(engine, items, *, scores=None):
+    """Give the peek fake the recomposition entry point, so the page takes
+    the real refresh path instead of the obsolete first-page cook.
+
+    *items* is the reranked list the refresh lands with (what the page
+    keeps plus what is newer); *scores* is the score map it records, or 1.0
+    for each post."""
+    def refresh_candidates(_recipe, *, candidates, visible_ids=(),
+                           newest_scope_id=None, cursor=None, has_more=False,
+                           on_done=None, on_error=None, **_kwargs):
+        for item in items:
+            candidates.upsert(item, 'scope')
+        if scores is not None:
+            ranking = {str(key): value for key, value in scores.items()}
+        else:
+            ranking = {str(item.get('id') or ''): 1.0 for item in items}
+        result = FeedResult(
+            items=list(items), next_page_max_id=None,
+            has_more=bool(has_more), scope_oldest_id=cursor,
+            scope_items=list(items), score_map=ranking, kitchen_meta={},
+            author_counts={})
+        on_done(RefreshResult(
+            result=result, candidates=candidates,
+            newest_scope_id=newest_scope_id, cursor=cursor,
+            has_more=bool(has_more)))
+        return 'gen'
+    engine.refresh_candidates = refresh_candidates
+    return engine
 
 
 # --- the cache of scores: an LRU of 100 ---------------------------------
@@ -520,12 +552,17 @@ check('stale: an older page makes the held peek stale, so it is dropped',
 check('stale: the cache holds only what was shown',
       '00050' not in source.scores)
 
-# A refresh forgets the whole session.
-engine.queue = [([status(60)], False, None, {'00060': 0.5},
-                 {'user60': 1})]
+# A refresh recomposes the session: the list it had stays, and the score
+# cache starts again from the full result.
+retained = [item.raw for item in page.model
+            if isinstance(item.raw, dict) and item.raw.get('id')]
+enable_recomposition(engine, [status(60)] + retained,
+                     scores={'00060': 0.5})
 page.refresh()
-pump_until(lambda: ids(page) == ['00060'])
-check('refresh: a new cook session starts the cache again',
+check('refresh: the recomposition keeps the list it had',
+      pump_until(lambda: ids(page)
+                 == ['00060'] + [item['id'] for item in retained]))
+check('refresh: a new session starts the score cache again',
       source.scores.ids() == ['00060'])
 
 # --- a dropped page is freed and its timer is gone ----------------------

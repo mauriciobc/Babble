@@ -32,6 +32,10 @@ formal set lives in [`pt_BR/`](pt_BR/README.md): [português (pt-BR)](pt_BR/READ
 | [GNOME review remediation plan](gnome-review-remediation-plan.md) | Phased fixes for that audit |
 | [Ranked timeline: design](timeline-algorithm.md) | A proposed ranked sidebar place: BYOTA and X's For You compared, the hypothesis, evaluation gates, and the boundary with Catch Up |
 | [Ranked timeline: implementation plan](ranked-timeline-plan.md) | Slices, user stories and agent-ready tasks with acceptance criteria and a definition of done |
+| [Feed Chef refresh recomposition: implementation plan](feed-chef-refresh-recomposition-plan.md) | Retain cached candidates, fetch newer deltas, rerank the combined timeline, and migrate the post cache |
+| [Feed Chef refresh: UX checklist](feed-chef-refresh-ux-checklist.md) | Required refresh states, accessibility, announcements, copy, and WP4 acceptance checks |
+| [Feed Chef refresh: test plan](feed-chef-refresh-test-plan.md) | Traceable functional, cache, concurrency, audit, UI, performance, and regression verification |
+| [Feed Chef cache volumetry study](feed-chef-volumetry.md) | Measured Mastodon arrival rates, cache coverage, six-hour TTL interaction, storage cost, and cap recommendation |
 | [Roadmap](ROADMAP.MD) | What the project is betting on |
 
 `CLAUDE.md` in the repository root is the working notes for AI agents

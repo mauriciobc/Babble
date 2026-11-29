@@ -259,5 +259,9 @@ class WindowFetcher:
             # The running page cursor, not the pantry's min over the
             # whole accumulated set (same under snowflake ids; the next
             # max_id must be the last page's).
-            scope_oldest_id=args.max_id)
+            scope_oldest_id=args.max_id,
+            # The raw scope posts fetched so far, so the source keeps the
+            # window's older pages as candidates (D1). The kitchen already
+            # ranked ``pantry.items``; this field changes no order.
+            scope_items=list(self.scope_posts))
         engine.ui_idle(lambda: on_page(result, args.page_index))

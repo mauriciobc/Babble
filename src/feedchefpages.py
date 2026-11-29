@@ -12,11 +12,9 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
 
 from . import accounts, feedback, pagenav  # noqa: E402
-from .pins import pin_entry  # noqa: E402
 from . import feedchefexplain  # noqa: E402
 from .appsettings import settings as app_settings  # noqa: E402
 from .feedchef import relax  # noqa: E402
-from .feedchef.focus import decay_focus  # noqa: E402
 from .feedchef.sentence import chef_line, list_subtitle  # noqa: E402
 from .feedchefbridge import make_engine  # noqa: E402
 from .feedchefcache import CacheController  # noqa: E402
@@ -28,6 +26,7 @@ from .feedchefmodifiers import heat_label  # noqa: E402
 from .feedchefpeek import PeekController  # noqa: E402
 from .feedchefpreview import (CloseWhenFeedChefOff,  # noqa: E402
                               FeedChefPreviewDialog)
+from .feedchefrefreshctl import RefreshController  # noqa: E402
 from .feedchefsource import FeedChefSource  # noqa: E402
 from .feedchefwindowctl import WindowController  # noqa: E402
 from .i18n import gettext as _  # noqa: E402
@@ -41,6 +40,10 @@ ICON = 'babble-feed-chef-symbolic'
 PINNED_KEY = 'favorite-feedchef-ids'
 # The symbolic icons the Hot badge tries, in order; none: text only.
 FIRE_ICONS = ('fire-symbolic', 'flame-symbolic', 'babble-trending-symbolic')
+
+
+def _pin_entry(account, recipe_id):
+    return '%s/%s' % (str(account.get('id') or ''), recipe_id)
 
 
 def recipe_subtitle(recipe):
@@ -65,7 +68,7 @@ def recipe_stored(widget, account, recipe, skip=None):
     timeline = navigation.children.get('recipe:%s' % recipe.id)
     if isinstance(timeline, FeedChefTimelinePage) and timeline is not skip:
         timeline.use_recipe(recipe)
-    if pin_entry(account, recipe.id) in app_settings().get_strv(
+    if _pin_entry(account, recipe.id) in app_settings().get_strv(
             PINNED_KEY):
         host = getattr(window, 'sidebar_host', None)
         if host is not None:
@@ -78,23 +81,17 @@ def undo_relax(ref, anchor, storage, account, before, rule):
     if its page (weak reference *ref*) is still there. A recipe that was
     deleted meanwhile stays deleted and the reader is told; the page being
     gone is no reason to do nothing else. *anchor* is a widget to toast on."""
-    gone = feedchefexplain.WORDS.gettext(
-        'The recipe no longer exists, so nothing was restored')
     current = storage.get_recipe_by_id(before.id)
     if current is None:
-        feedback.show_toast(anchor, gone)
+        feedback.show_toast(anchor, feedchefexplain.WORDS.gettext(
+            'The recipe no longer exists, so nothing was restored'))
         return
     relax.restore(current, before, rule)
     try:
-        # Not save_recipe: a delete between the read and the write must
-        # not bring the recipe back.
-        kept = storage.update_recipe(current)
+        storage.save_recipe(current)
     except Exception as error:
         feedback.report_error(anchor, feedchefexplain.WORDS.gettext(
             'Could not save the recipe'), error)
-        return
-    if not kept:
-        feedback.show_toast(anchor, gone)
         return
     page = ref()
     if page is not None and not page._scope.closed:
@@ -131,7 +128,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
     ``switch_to``)."""
 
     __gtype_name__ = 'BabbleFeedChefTimelinePage'
-    cache = experiment = engine = window_ctl = None
+    cache = experiment = engine = window_ctl = refresh_ctl = None
 
     def __init__(self, client, account, recipe, restore=False):
         engine = make_engine(client, accounts.account_key(account),
@@ -180,6 +177,9 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         self.focus_ctl.update_ui()
         self.peek = PeekController(self)
         self.window_ctl = WindowController(self)
+        # The refresh surface: spinner, announcements, completion message,
+        # the transactional focus fade and the recomposition request.
+        self.refresh_ctl = RefreshController(self)
         # The post cache: a page opened with ``restore`` shows what the
         # reader last saw (read on a worker), and every page saves its
         # list while it is shown.
@@ -196,6 +196,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         try:
             statuses = TimelinePage._finish(self, result)
         except GLib.Error:
+            self.refresh_ctl.abandon_pending()
             self.cache.forget()
             self.error_page.set_title(
                 _('Could Not Check Who You Follow')
@@ -259,6 +260,10 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
 
     def _stop_work(self):
         self.set_auto_refresh_interval(0)
+        # A page being disposed ends its spinner and drops a fade that was
+        # never accepted (storage keeps the committed recipe).
+        if self.refresh_ctl is not None:
+            self.refresh_ctl.close()
         for part in (self.cache, self.experiment):
             if part is not None:
                 part.close()
@@ -307,10 +312,10 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
 
     @property
     def has_window_pending(self):
-        return bool(self.window_ctl.live())
+        return self.window_ctl.pending is not None
 
-    def _on_window_emission(self, epoch, result, page_index):
-        self.window_ctl.on_emission(epoch, result, page_index)
+    def _on_window_emission(self, items):
+        self.window_ctl.on_emission(items)
 
     def on_scroll_position(self, adjustment):
         if adjustment.get_value() <= 0.0:
@@ -357,6 +362,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         """The empty page is final only when the scope has nothing older.
         After the source gave up hopping over empty batches, older posts
         may still match: say so and offer to keep going."""
+        self.note_visible()
         paused = bool(self.source.stalled) \
             and self.model.get_n_items() == 0
         self.more_button.set_visible(paused)
@@ -412,6 +418,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
                              raw_oldest=None):
         TimelinePage._finish_older_loaded(
             self, statuses, ticket, before=before, raw_oldest=raw_oldest)
+        self.note_visible()
         if self.source.stalled and self.model.exhausted:
             # An empty batch after several hops is a pause, not the end:
             # the next scroll to the bottom continues.
@@ -430,40 +437,30 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
                       self.on_page_loaded, on_drop=PagedPosts._drop_loading,
                       owns_loading=True)
 
+    # Streamed changes keep the retained candidates honest
+
+    def on_stream_update(self, status):
+        TimelinePage.on_stream_update(self, status)
+        self.source.remember_candidate(status)
+        self.note_visible()
+
+    def on_stream_status_update(self, status):
+        TimelinePage.on_stream_status_update(self, status)
+        self.source.update_candidate(status)
+        self.note_visible()
+
+    def on_stream_delete(self, status_id):
+        TimelinePage.on_stream_delete(self, status_id)
+        self.source.forget_candidate(status_id)
+        self.note_visible()
+
     # Cooking
 
     def refresh(self):
-        """The reader's refresh (the pull, the window's reload): a focus
-        fades one step (see ``feedchef.focus``) and the recipe is saved
-        with it, then the page is cooked again."""
-        if self._scope.closed:
-            return
-        if self._fading():
-            # The cook in flight is over before the focus it cooks changes
-            # (the engine also works on a copy of the recipe).
-            self._scope.begin()
-            self.source.close()
-        if decay_focus(self.recipe.kitchen):
-            try:
-                kept = self.storage.update_recipe(self.recipe)
-            except Exception as error:
-                kept = True
-                feedback.report_error(
-                    self, _('Could not save the recipe'), error)
-            if not kept:
-                # Deleted meanwhile: saving would bring it back.
-                feedback.show_toast(self, _('This recipe no longer exists'))
-                return
-            self.focus_ctl.update_ui()
-        self.cook()
-
-    def _fading(self):
-        """Whether a refresh now would fade the focus."""
-        kitchen = self.recipe.kitchen
-        return bool(kitchen.active_focus_keywords
-                    or kitchen.active_focus_hashtags) \
-            and isinstance(kitchen.focus_decay, (int, float)) \
-            and kitchen.focus_decay < 1.0
+        """The reader's refresh (the pull, Ctrl+R/F5, a stale cached list):
+        the retained list is recomposed with what is newer. The work and its
+        surface are ``feedchefrefreshctl.RefreshController``'s."""
+        self.refresh_ctl.refresh()
 
     def cook(self):
         """Cook again: the list is replaced, in kitchen order."""
@@ -478,6 +475,25 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         self.model.clear()
         self._reset_stage_hint()
         self.load()
+
+    def _visible_wrapper_ids(self):
+        """The wrapper ids on screen: what a refresh protects (D6) and what
+        a pool eviction spares last (D3). A boost or a carousel answers by
+        its wrappers; a plain row by its own id."""
+        found = set()
+        for item in self.model:
+            wrappers = item.wrapper_ids()
+            found |= wrappers if wrappers else {item.status_id}
+        return found
+
+    def note_visible(self):
+        """Tell the source which wrapper ids the list shows now."""
+        self.source.visible_ids = self._visible_wrapper_ids()
+
+    def _on_recomposed(self, client, result):
+        """The refresh's answer, owned by the page so the ticket holds the
+        page weakly and a dropped ticket can settle the page's flags."""
+        self.refresh_ctl.landed(client, result)
 
     def _reset_stage_hint(self):
         self.loading_page.set_description(_('Gathering posts…'))
@@ -528,16 +544,16 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
     def switch_to(self, recipe):
         """Store *recipe* and cook it; False (and the reader told) when it
         could not be stored."""
-        try:
-            kept = self.storage.update_recipe(recipe)
-        except Exception as error:
-            feedback.report_error(self, _('Could not save the recipe'),
-                                  error)
-            return False
-        if not kept:
+        if self.storage.get_recipe_by_id(recipe.id) is None:
             # Deleted since (in another window, or under an Undo toast):
             # saving would bring it back.
             feedback.show_toast(self, _('This recipe no longer exists'))
+            return False
+        try:
+            self.storage.save_recipe(recipe)
+        except Exception as error:
+            feedback.report_error(self, _('Could not save the recipe'),
+                                  error)
             return False
         self.use_recipe(recipe)
         recipe_stored(self, self.account, recipe, skip=self)
@@ -558,6 +574,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
     def use_recipe(self, recipe):
         """Cook *recipe* from now on: a new engine, the list replaced, the
         place title following a rename."""
+        self.refresh_ctl.abandon_pending()
         self.recipe = recipe
         if self._scope.closed:
             return

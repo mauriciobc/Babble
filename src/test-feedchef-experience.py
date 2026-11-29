@@ -28,11 +28,14 @@ from types import SimpleNamespace  # noqa: E402
 _TMP = bootstrap('babble-feedchef-experience-')
 
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
 
 from src import (feedchefbuilder, feedcheflist, feedchefpages,  # noqa: E402
                  postcache)
+from src.feedchef import stages  # noqa: E402
 from src.feedchef import storage as storagemod  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
+from src.feedchef.refresh import RefreshResult  # noqa: E402
 from src.feedchef.sharecodec import parse_feedchef_uri  # noqa: E402
 from src.statusrow import StatusRow  # noqa: E402
 from src.feedchefpeek import PeekResult  # noqa: E402
@@ -62,6 +65,34 @@ def open_page(recipe, *batches):
     return page
 
 
+def enable_recomposition(engine, items, *, steps=(), newest=None):
+    """Give the first-page fake the recomposition entry point, so a page
+    takes the real refresh path instead of the obsolete first-page cook.
+
+    *items* is what the rerank returns (the retained posts with the newer
+    ones) and *steps* are the heat steps the kitchen recorded for it."""
+    def refresh_candidates(_recipe, *, candidates, visible_ids=(),
+                           newest_scope_id=None, cursor=None, has_more=False,
+                           on_done=None, on_error=None, **_kwargs):
+        for item in items:
+            candidates.upsert(item, 'scope')
+        result = stages.FeedResult(
+            items=list(items), next_page_max_id=None,
+            has_more=bool(has_more), scope_oldest_id=cursor,
+            scope_items=list(items),
+            score_map={str(item.get('id') or ''): 1.0 for item in items},
+            kitchen_meta={'heat_steps': list(steps), 'fire': {'ids': []}},
+            logger=SimpleNamespace(record={'schema': 2, 'posts': []}),
+            author_counts={}, instance_counts={})
+        on_done(RefreshResult(
+            result=result, candidates=candidates,
+            newest_scope_id=(newest_scope_id if newest is None else newest),
+            cursor=cursor, has_more=bool(has_more)))
+        return 'gen'
+    engine.refresh_candidates = refresh_candidates
+    return engine
+
+
 # --- heat steps down: one toast a cook session
 
 recipe = default_recipe('Fire')
@@ -77,6 +108,7 @@ page = open_page(
           steps=[{'requested': 90, 'used': 0, 'before': 3, 'after': 3}]),
     Batch([status(n) for n in (9, 8)], False, None,
           steps=[{'requested': 90, 'used': 90, 'before': 90, 'after': 9}]))
+engine = FakeEngine.made[-1]
 check('heat: the page says which step it used',
       pump_until(lambda: TOASTS)
       and TOASTS[-1].text == 'Too few posts for Fire. Showing Hot.')
@@ -85,15 +117,19 @@ page.load_older()
 pump_until(lambda: page.model.get_n_items() == 6)
 check('heat: an older page that steps down again does not say so again',
       len(TOASTS) == count)
+enable_recomposition(engine, [status(7)], steps=[
+    {'requested': 90, 'used': 0, 'before': 3, 'after': 3}])
 page.refresh()
-check('heat: a refresh is a new cook session, which says it again',
+check('heat: a recomposition is a new session, which says it again',
       pump_until(lambda: len(TOASTS) == count + 1)
       and TOASTS[-1].text == 'Too few posts for Fire. Showing every post.')
 steady = len(TOASTS)
+enable_recomposition(engine, [status(9), status(8)], steps=[
+    {'requested': 90, 'used': 90, 'before': 90, 'after': 9}])
 page.refresh()
-pump_until(lambda: ids(page) == ['00009', '00008'])
 check('heat: a page that kept its step says nothing',
-      len(TOASTS) == steady)
+      pump_until(lambda: ids(page) == ['00009', '00008'])
+      and len(TOASTS) == steady)
 custom = default_recipe('Custom')
 custom.kitchen.modifiers = [Modifier(type='heat', percentile_threshold=62)]
 TOASTS.clear()
@@ -507,22 +543,24 @@ nav.replace([])
 host.destroy()
 pump()
 
-# --- pull-to-refresh spinner must stop (cook uses load, not refresh chain)
+# --- pull-to-refresh: the spinner always stops ----------------------------
 
 TOASTS.clear()
 recipe = default_recipe('Pull')
 store.save_recipe(recipe)
-page = open_page(recipe, Batch([status(1)], False, None),
-                 Batch([status(2)], False, None))
+page = open_page(recipe, Batch([status(1)], False, None))
+engine = FakeEngine.made[-1]
 pump_until(lambda: page.model.get_n_items() == 1)
+enable_recomposition(engine, [status(1), status(2)])
 page.pull_refresh()
 check('pull: a refresh starts the overlay spinner',
       page.refresh_revealer.get_reveal_child()
       and page.refresh_spinner.get_spinning())
-check('pull: the spinner stops when the cook lands',
+check('pull: the spinner stops when the recomposition lands, and the post '
+      'that stayed is still there',
       pump_until(lambda: (not page.refresh_revealer.get_reveal_child()
                           and not page.refresh_spinner.get_spinning())
-                 and page.model.get_n_items() >= 1))
+                 and ids(page) == ['00001', '00002']))
 
 # --- held window emissions: one pill, scroll-to-top, and peeked posts ----
 

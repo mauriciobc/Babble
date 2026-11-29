@@ -559,6 +559,121 @@ worker.join(1)
 check('bridge: worker wait takes a two-argument callback (%r)'
       % worker_box.get('error'), worker_box.get('value') == 'answer')
 
+# --- newer-than ingestion: the wire shape of min_id ---
+# The refresh delta asks with min_id, never with max_id; the same call
+# must keep sending the endpoint's own params (local, list id, tag).
+from src.feedchef.stages import ScopeFetchError  # noqa: E402
+
+
+class _TimelineClient:
+    """A client whose ``request_async`` answers at once with *posts*."""
+
+    def __init__(self, posts=()):
+        self.posts = list(posts)
+        self.calls = []
+
+    def request_async(self, method, path, params=None, callback=None, **_kw):
+        self.calls.append((method, path, dict(params or {})))
+        if callback is not None:
+            callback(self, list(self.posts))
+        return None
+
+    def request_finish(self, result):
+        return result
+
+
+check('bridge: a newer page sends min_id with the limit',
+      feedchefbridge._params(None, 40, '123')
+      == {'limit': '40', 'min_id': '123'})
+check('bridge: an older page still sends max_id only',
+      feedchefbridge._params('100', 40)
+      == {'limit': '40', 'max_id': '100'})
+try:
+    feedchefbridge._params('100', 40, '123')
+except ValueError:
+    refused_both = True
+else:
+    refused_both = False
+check('bridge: min_id and max_id together are refused', refused_both)
+
+newer_page = [status('501')]
+for scope, list_id, expected_path, expected_params in (
+        ('home', None, '/timelines/home',
+         {'limit': '40', 'min_id': '500'}),
+        ('local', None, '/timelines/public',
+         {'limit': '40', 'local': 'true', 'min_id': '500'}),
+        ('federated', None, '/timelines/public',
+         {'limit': '40', 'min_id': '500'}),
+        ('list', '42', '/timelines/list/42',
+         {'limit': '40', 'min_id': '500'})):
+    client = _TimelineClient(newer_page)
+    fetched = feedchefbridge.fetch_scope_for(
+        client, scope, list_id, None, 40, min_id='500')
+    check('bridge: %s newer page asks min_id (%r)'
+          % (scope, client.calls), client.calls == [
+              ('GET', expected_path, expected_params)])
+    check('bridge: %s newer page returns its posts' % scope,
+          [post['id'] for post in fetched] == ['501'])
+
+# The engine delegates the newer-than fetches, and keeps the first/older
+# path the existing fakes are built on.
+wire_recipe = default_recipe('wire')
+wire_client = _TimelineClient(newer_page)
+wire_engine = feedchefbridge.make_engine(
+    wire_client, 'a#wire', '1', wire_recipe)
+check('bridge: the engine\'s newer_scope asks min_id',
+      wire_engine.newer_scope('500', 40) == newer_page
+      and wire_client.calls[-1]
+      == ('GET', '/timelines/home', {'limit': '40', 'min_id': '500'}))
+wire_engine.newer_scope(None, 40)
+check('bridge: a newer page with no mark bootstraps without a cursor',
+      wire_client.calls[-1] == ('GET', '/timelines/home', {'limit': '40'}))
+wire_engine.fetch_scope(None, 40)
+check('bridge: a first page still sends no cursor',
+      wire_client.calls[-1]
+      == ('GET', '/timelines/home', {'limit': '40'}))
+wire_engine.fetch_scope('400', 40)
+check('bridge: an older page still sends max_id',
+      wire_client.calls[-1]
+      == ('GET', '/timelines/home', {'limit': '40', 'max_id': '400'}))
+check('bridge: the engine\'s newer_hashtag asks min_id',
+      wire_engine.newer_hashtag('gnome', '500', 25) == newer_page
+      and wire_client.calls[-1]
+      == ('GET', '/timelines/tag/gnome', {'limit': '25', 'min_id': '500'}))
+wire_engine.fetch_hashtag('gnome', 25)
+check('bridge: the first hashtag page keeps its shape',
+      wire_client.calls[-1]
+      == ('GET', '/timelines/tag/gnome', {'limit': '25'}))
+wire_engine.shutdown()
+
+list_recipe = default_recipe('wire-list')
+list_recipe.pantry.scope = 'list'
+list_recipe.pantry.list_id = '42'
+list_client = _TimelineClient(newer_page)
+list_engine = feedchefbridge.make_engine(
+    list_client, 'a#wire-list', '1', list_recipe)
+check('bridge: a list newer page keeps the list id and min_id',
+      list_engine.newer_scope('500', 40) == newer_page
+      and list_client.calls[-1]
+      == ('GET', '/timelines/list/42',
+          {'limit': '40', 'min_id': '500'}))
+list_engine.shutdown()
+
+# A view that only knows the first/older path (every older fake): a scope
+# delta is a hard error, a hashtag delta is silently empty.
+plain_engine = FeedEngine(
+    account_key='a#plain', self_account_id='me',
+    fetch_scope=lambda max_id, count: [])
+try:
+    plain_engine.newer_scope('500', 40)
+except ScopeFetchError:
+    scope_error = True
+else:
+    scope_error = False
+check('engine: no newer scope fetch fails the delta', scope_error)
+check('engine: no newer hashtag fetch is a soft empty delta',
+      plain_engine.newer_hashtag('gnome', '500', 40) == [])
+plain_engine.shutdown()
 # --- a cancelled wait ends within a slice, and its request goes with it ---
 # The main loop is not iterated until the worker has answered, so the
 # kickoff is still queued when the cancel comes: it must never run.
