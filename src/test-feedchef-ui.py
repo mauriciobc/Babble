@@ -118,6 +118,29 @@ check('delete: the toast going away deletes the recipe',
 store.save_recipe(other)
 list_page.reload()
 
+# A delete the disk refuses is not a lost row: it comes back, with the
+# reason.
+real_delete = list_page.storage.delete_recipe
+
+
+def refuse_delete(_recipe_id):
+    raise OSError(28, 'No space left on device')
+
+
+list_page.storage.delete_recipe = refuse_delete
+del TOASTS[:]
+list_page.activate_action('recipe.delete', GLib.Variant.new_string(other.id))
+TOASTS[-1].dismissed()
+pump()
+check('delete: a refused write says so, shows the row again and keeps '
+      'the recipe',
+      any(t.text.startswith('Could not delete the recipe')
+          and 'No space left' in t.text for t in TOASTS)
+      and list_page._row_by_id[other.id].get_visible()
+      and store.get_recipe_by_id(other.id) is not None)
+list_page.storage.delete_recipe = real_delete
+del TOASTS[:]
+
 # --- the builder: Cancel discards, Save stores, a new recipe waits ---
 saved = []
 

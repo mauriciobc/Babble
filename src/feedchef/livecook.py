@@ -109,6 +109,8 @@ class LiveCook:
         try:
             engine = self._pantry(recipe)
             if not self._current(generation):
+                if self._closed:
+                    self._drop_engine()
                 return
             result = engine.process_feed_sync(
                 recipe, count=COOK_COUNT, hide=self._hide)
@@ -167,7 +169,13 @@ class LiveCook:
                     searches[query] = list(search(query))
                 return list(searches[query])
             engine.search_statuses = kept_search
-        self._engine, self._key = engine, key
+        # Kept only while the cook is open, decided under the lock close()
+        # takes the engine under: an engine kept after close() looked would
+        # never be shut down.
+        with self._lock:
+            if self._closed:
+                raise InterruptedError('closed')
+            self._engine, self._key = engine, key
         self._fetched = len({str(item.get('id') or id(item))
                              for item in scope
                              + [p for found in tags.values() for p in found]})
@@ -175,7 +183,8 @@ class LiveCook:
         return engine
 
     def _drop_engine(self):
-        engine, self._engine, self._key = self._engine, None, None
+        with self._lock:
+            engine, self._engine, self._key = self._engine, None, None
         if engine is not None:
             engine.shutdown()
 
@@ -186,7 +195,7 @@ class LiveCook:
         outlives it ends the engine it was making."""
         with self._lock:
             self._closed = True
+            engine, self._engine = self._engine, None
         self._executor.shutdown(wait=False, cancel_futures=True)
-        engine, self._engine = self._engine, None
         if engine is not None:
             engine.shutdown()

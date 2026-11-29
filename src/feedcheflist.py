@@ -243,8 +243,18 @@ class FeedChefListPage(Adw.Bin):
         storage, account = self.storage, self.account
         reload = weak_method(self.reload)
 
+        show_again = partial(weak_method(self._show_row), recipe_id, True)
+
         def commit():
-            storage.delete_recipe(recipe_id)
+            try:
+                storage.delete_recipe(recipe_id)
+            except Exception as error:  # a file that cannot be written
+                # Still there: the row comes back and says why.
+                feedback.report_error(
+                    anchor, _('Could not delete the recipe'), error)
+                show_again()
+                reload()
+                return
             postcache.forget(accounts.account_key(account), recipe_id)
             settings = app_settings()
             entry = pin_entry(account, recipe_id)
@@ -255,8 +265,7 @@ class FeedChefListPage(Adw.Bin):
 
         self._show_row(recipe_id, False)
         feedback.deferred_action(
-            anchor, _('Recipe deleted'), commit,
-            partial(weak_method(self._show_row), recipe_id, True))
+            anchor, _('Recipe deleted'), commit, show_again)
 
     def _show_row(self, recipe_id, visible):
         row = self._row_by_id.get(recipe_id)

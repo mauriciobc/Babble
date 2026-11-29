@@ -27,7 +27,7 @@ import gi  # noqa: E402
 
 gi.require_version('Gio', '2.0')
 
-from gi.repository import Gio, GLib  # noqa: E402
+from gi.repository import Gio, GLib, GObject  # noqa: E402
 
 from src.feedchef import contract  # noqa: E402
 from src.feedchef import decisionlog as logmod  # noqa: E402
@@ -309,6 +309,27 @@ time.sleep(1.2)
 older = run_fetch(src, {'max_id': 'x'})
 check('refresh: ... and older pages continue after it',
       len(older.get('items', [])) == 40)
+
+# A cancelled cook lets go of its cancellable's handler, but not inside the
+# emission (disconnecting there deadlocks): from an idle, and the cook's
+# own handler is zeroed.
+cancellable = Gio.Cancellable()
+src.fetch({}, lambda *_args: None, cancellable)
+cook = src._active
+handler = cook.handler
+connected_before = GObject.signal_handler_is_connected(cancellable, handler)
+cancellable.cancel()
+for _ in range(20):
+    GLib.MainContext.default().iteration(False)
+check('cancel: the cook\'s handler on the cancellable is disconnected',
+      connected_before and handler and cook.handler == 0
+      and not GObject.signal_handler_is_connected(cancellable, handler))
+# The cancelled cook's worker is done before the next fetch uses the engine.
+_end = time.monotonic() + 5
+while (src.engine._current is not None and not src.engine._current.done()
+       and time.monotonic() < _end):
+    GLib.MainContext.default().iteration(False)
+    time.sleep(0.01)
 pager.mode = None
 refreshed = run_fetch(src, {})
 check('refresh: a refresh that lands starts the session again',
@@ -496,5 +517,125 @@ check('more like this: two engines of different accounts do not share a '
       'search (%d searches)' % len(engine_searches),
       len(engine_searches) == 2)
 pantrymod._mlt_cache.clear()
+
+# --- 8. More Like This runs inside the pantry's time budget ---------------
+
+slow_recipe = default_recipe('slow mlt')
+slow_recipe.kitchen.modifiers = []
+slow_recipe.kitchen.active_focus_hashtags = ['one', 'two', 'three']
+slow_searches = []
+
+
+def slow_search(query):
+    slow_searches.append(query)
+    time.sleep(0.4)
+    return []
+
+
+pantrymod._mlt_cache.clear()
+_next[0] += 1
+slow_engine = engine(search_statuses=slow_search)
+slow_engine.search_stagger_ms = 0
+slow_engine.pantry_timeout_base = 0.5
+slow_engine.pantry_timeout_per_tag = 0.0
+begun = time.monotonic()
+slow = slow_engine.process_feed_sync(slow_recipe, count=10)
+took = time.monotonic() - begun
+check('more like this: no search starts after the pantry deadline (%d of 3 '
+      'in %.2fs)' % (len(slow_searches), took),
+      1 <= len(slow_searches) < 3 and took < 0.5 + 0.4 + 1.0)
+check('more like this: the cut is said in the decision log',
+      'pantry: more like this timed out' in slow.logger.errors)
+pantrymod._mlt_cache.clear()
+check('more like this: a cut answer is not cached for the next cook',
+      not pantrymod._mlt_cache)
+slow_searches.clear()
+fast_engine = engine(search_statuses=lambda q: (slow_searches.append(q),
+                                                [])[1])
+fast_engine.search_stagger_ms = 0
+begun = time.monotonic()
+fast_engine.process_feed_sync(slow_recipe, count=10)
+check('more like this: the next cook is not delayed (%.2fs)'
+      % (time.monotonic() - begun),
+      len(slow_searches) == 3 and time.monotonic() - begun < 0.3)
+pantrymod._mlt_cache.clear()
+
+# A single search that blocks past the budget is cut at the budget too.
+import threading  # noqa: E402
+
+release_search = threading.Event()
+
+
+def blocked_search(_query):
+    release_search.wait(10)
+    return []
+
+
+_next[0] += 1
+blocked_engine = engine(search_statuses=blocked_search)
+blocked_engine.search_stagger_ms = 0
+blocked_engine.pantry_timeout_base = 0.5
+blocked_engine.pantry_timeout_per_tag = 0.0
+begun = time.monotonic()
+blocked = blocked_engine.process_feed_sync(slow_recipe, count=10)
+took = time.monotonic() - begun
+check('more like this: a search that blocks is cut at the pantry budget '
+      '(%.2fs, budget 0.5s)' % took, 0.4 < took < 2.0
+      and 'pantry: more like this timed out' in blocked.logger.errors)
+release_search.set()
+pantrymod._mlt_cache.clear()
+
+# --- 9. shutdown paths -----------------------------------------------------
+
+import threading  # noqa: E402
+
+# Work queued behind a cook still runs when the engine shuts down; the cook
+# itself sees the cancel and leaves.
+gate = threading.Event()
+entered = threading.Event()
+ran = threading.Event()
+
+
+def blocking_scope(_max_id, _count):
+    entered.set()
+    gate.wait(10)
+    return []
+
+
+_next[0] += 1
+shut_engine = engine(scope=blocking_scope)
+shut_engine.process_feed(default_recipe('shut'), on_done=lambda _r: None,
+                         on_error=lambda _e: None)
+entered.wait(5)
+shut_engine.run_background(ran.set)
+shut_engine.shutdown()
+check('shutdown: work queued behind a cook still runs',
+      ran.wait(5))
+gate.set()
+
+# An answer scheduled for the main loop is not delivered if the cook was
+# cancelled before the loop got to it.
+queued = []
+delivered = []
+for label, scope in (('page', lambda m, c: []),
+                     ('error', lambda m, c: 1 / 0)):
+    del queued[:]
+    _next[0] += 1
+    late_engine = FeedEngine(
+        account_key='k%d' % _next[0], self_account_id='me', fetch_scope=scope,
+        ui_idle=queued.append)
+    late_engine.process_feed(
+        default_recipe('late'), on_done=lambda _r: delivered.append('done'),
+        on_error=lambda _e: delivered.append('error'))
+    deadline = time.monotonic() + 5
+    while not queued and time.monotonic() < deadline:
+        time.sleep(0.01)
+    scheduled = len(queued)
+    late_engine.cancel()
+    for callback in queued:
+        callback()
+    check('shutdown: a %s answer cancelled before dispatch is not delivered'
+          % label, scheduled == 1 and not delivered)
+    late_engine.shutdown()
 
 sys.exit(1 if failures else 0)

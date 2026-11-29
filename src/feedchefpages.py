@@ -307,10 +307,10 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
 
     @property
     def has_window_pending(self):
-        return self.window_ctl.pending is not None
+        return bool(self.window_ctl.live())
 
-    def _on_window_emission(self, items):
-        self.window_ctl.on_emission(items)
+    def _on_window_emission(self, epoch, result, page_index):
+        self.window_ctl.on_emission(epoch, result, page_index)
 
     def on_scroll_position(self, adjustment):
         if adjustment.get_value() <= 0.0:

@@ -416,6 +416,23 @@ with tempfile.TemporaryDirectory() as tmp:
           len([n for n in os.listdir(tmp) if '.corrupt-' in n]) == 2)
 storagemod.set_root(None)
 
+# --- a sidecar that cannot be written does not undo a delete ---
+with tempfile.TemporaryDirectory() as tmp:
+    storagemod.set_root(tmp)
+    store = storagemod.FeedRecipeStorage('acct#sidecar')
+    doomed = default_recipe('doomed')
+    store.save_recipe(doomed)
+
+    def refuse(*_args, **_kwargs):
+        raise OSError('read-only file system')
+
+    store.save_optimizer = refuse
+    check('storage: a delete whose sidecar cannot be written still '
+          'succeeds and the recipe is gone',
+          store.delete_recipe(doomed.id) is True
+          and not store.load_recipes())
+storagemod.set_root(None)
+
 # --- scope cursor from wrapper ids ---
 boost = status('inner', author='f1', wrapper_author='z',
                created='2019-01-01T00:00:00+00:00')
@@ -542,6 +559,71 @@ worker.join(1)
 check('bridge: worker wait takes a two-argument callback (%r)'
       % worker_box.get('error'), worker_box.get('value') == 'answer')
 
+# --- a cancelled wait ends within a slice, and its request goes with it ---
+# The main loop is not iterated until the worker has answered, so the
+# kickoff is still queued when the cancel comes: it must never run.
+import time  # noqa: E402
+
+started = []
+seen_cancellables = []
+
+
+def silent_start(client, callback=None, cancellable=None):
+    started.append(client)
+    seen_cancellables.append(cancellable)
+
+
+def cancelled_wait(flag, outcome, timeout=30):
+    began = time.monotonic()
+    try:
+        feedchefbridge._wait(silent_start, echo_finish, 'queued',
+                             timeout=timeout, cancelled=flag.is_set)
+    except Exception as error:
+        outcome['error'] = error
+    outcome['took'] = time.monotonic() - began
+
+
+flag = threading.Event()
+outcome = {}
+waiter = threading.Thread(target=cancelled_wait, args=(flag, outcome))
+waiter.start()
+time.sleep(0.15)
+flag.set()
+waiter.join(2)
+GLib.MainContext.default().iteration(False)
+GLib.MainContext.default().iteration(False)
+check('bridge: a cancel ends the worker wait within a slice (%.2fs)'
+      % outcome.get('took', 99),
+      isinstance(outcome.get('error'), InterruptedError)
+      and outcome['took'] < 0.35)
+check('bridge: the queued kickoff never runs after a cancel', not started)
+
+# A request that did start is cancelled through its Gio.Cancellable, from
+# the main loop, when the wait is cancelled or runs out.
+for label in ('cancel', 'timeout'):
+    started.clear()
+    seen_cancellables.clear()
+    flag = threading.Event()
+    outcome = {}
+    waiter = threading.Thread(
+        target=cancelled_wait, args=(flag, outcome),
+        kwargs={'timeout': 0.3} if label == 'timeout' else {})
+    waiter.start()
+    deadline = time.monotonic() + 2
+    while not started and time.monotonic() < deadline:
+        GLib.MainContext.default().iteration(False)
+        time.sleep(0.01)
+    if label == 'cancel':
+        flag.set()
+    waiter.join(2)
+    for _ in range(5):
+        GLib.MainContext.default().iteration(False)
+    check('bridge: a %s cancels the request that was sent' % label,
+          len(seen_cancellables) == 1
+          and seen_cancellables[0].is_cancelled()
+          and isinstance(outcome.get('error'), (
+              InterruptedError, TimeoutError)))
+
 # --- a path segment the API layer refuses fails the fetch at once ---
 # The start raising used to be swallowed by the idle callback, and the
 # worker waited out the whole deadline ("the posts did not load in time").
@@ -589,11 +671,67 @@ for refused_name in ('hashtag', 'list'):
           '(%r, %.1fs)' % (refused_name, refused_error, refused_secs),
           isinstance(refused_error, ValueError) and refused_secs < 5)
 try:
-    feedchefbridge._wait(lambda c, callback=None: 1 / 0, echo_finish, 'c',
-                         timeout=5)
+    feedchefbridge._wait(
+        lambda c, callback=None, cancellable=None: 1 / 0, echo_finish, 'c',
+        timeout=5)
     check('bridge: a start that raises on the main thread raises', False)
 except ZeroDivisionError:
     check('bridge: a start that raises on the main thread raises', True)
+# --- waits that block are bounded: a search by the pantry's budget, the
+# trends by the engine's shutdown, a cook's fetch by its own cancel ---
+
+
+class Silent:
+    """A client that takes every request and never answers."""
+
+    def request_async(self, *_args, **_kwargs):
+        return None
+
+
+silent_engine = feedchefbridge.make_engine(
+    Silent(), 'a#silent', '1', refused_recipe)
+silent = {}
+
+
+def run_on_worker(name, call):
+    def work():
+        began = time.monotonic()
+        try:
+            call()
+            silent[name] = (None, time.monotonic() - began)
+        except Exception as error:
+            silent[name] = (error, time.monotonic() - began)
+    return threading.Thread(target=work)
+
+
+def drive(threads, seconds=8):
+    for thread in threads:
+        thread.start()
+    loop = GLib.MainLoop()
+    GLib.timeout_add(50, lambda: (any(t.is_alive() for t in threads)
+                                  or loop.quit()) and True)
+    GLib.timeout_add(int(seconds * 1000), lambda: loop.quit() or False)
+    loop.run()
+    for thread in threads:
+        thread.join(1)
+
+
+# The shutdown is set after the trends wait started, as a quit would.
+quitting_engine = feedchefbridge.make_engine(
+    Silent(), 'a#quitting', '1', refused_recipe)
+trend_wait = run_on_worker('trends', quitting_engine.fetch_trends)
+timers = [threading.Timer(0.3, quitting_engine.shutdown)]
+timers[0].start()
+drive([run_on_worker('search', lambda: silent_engine.search_statuses(
+    'tea', timeout=0.4)), trend_wait])
+timers[0].join(1)
+search_error, search_secs = silent.get('search', (None, 99))
+check('bridge: a search is cut at the budget it is given (%r, %.2fs)'
+      % (search_error, search_secs),
+      isinstance(search_error, TimeoutError) and 0.3 < search_secs < 1.5)
+check('bridge: shutting the engine down releases a blocked trends wait '
+      '(%.2fs)' % silent.get('trends', (None, 99))[1],
+      silent.get('trends', (None, 99))[1] < 2.0)
 check('hashtags "." and ".." are dropped on import',
       normalize_hashtags(['#..', '.', ' Tea ', '']) == ['tea'])
 
