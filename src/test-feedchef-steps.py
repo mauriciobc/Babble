@@ -18,8 +18,9 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
+from src.testkit.feedchefkit import bootstrap, check, failures  # noqa: E402
 from src.feedchef import deps, heat, qrcode, relax  # noqa: E402
+from src.feedchef import decisionlog  # noqa: E402
 from src.feedchef import sharecodec  # noqa: E402
 from src.feedchef.engine import FeedEngine  # noqa: E402
 from src.feedchef.livecook import LiveCook, pantry_key  # noqa: E402
@@ -27,6 +28,11 @@ from src.feedchef.recipe import (Modifier, default_recipe,  # noqa: E402
                                  recipe_from_dict, recipe_to_dict)
 from src.feedchef.sentence import (chef_line, list_subtitle,  # noqa: E402
                                    recipe_sentence)
+
+# The live cooks below run real engines that write audit logs: into a
+# folder of their own, never the reader's (a script run by hand included).
+_state = bootstrap('feedchef-steps-', display=False)
+decisionlog.set_root(os.path.join(_state, 'state', 'feed_chef_logs'))
 
 # --- the heat steps and their fallback
 

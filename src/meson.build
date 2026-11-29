@@ -383,9 +383,17 @@ install_data(
 # gives 65 passed / 1 skipped (streaming helpers, which needs a secret
 # service), measured on 2026-10-21; the Xvfb count has not been re-taken
 # since it was 49.
+# No test touches the reader's own folders: GLib's user directories (state:
+# the Feed Chef audit logs; cache; data; config) are inside the build tree
+# for every environment below. A test that writes its own root still may.
+xdg_root = meson.project_build_root() / 'test-xdg'
 test_env = environment()
 test_env.set('BABBLE_SRCDIR', meson.current_source_dir())
 test_env.set('BABBLE_BUILDDIR', meson.project_build_root())
+test_env.set('XDG_STATE_HOME', xdg_root / 'state')
+test_env.set('XDG_CACHE_HOME', xdg_root / 'cache')
+test_env.set('XDG_DATA_HOME', xdg_root / 'data')
+test_env.set('XDG_CONFIG_HOME', xdg_root / 'config')
 test_env.set('GSETTINGS_SCHEMA_DIR', meson.project_build_root() / 'data')
 test_env.set('GSETTINGS_BACKEND', 'memory')
 test_env.set('GDK_DEBUG', 'no-portals')
@@ -398,6 +406,10 @@ test_env.set('GSK_RENDERER', 'cairo')
 fatal_test_env = environment()
 fatal_test_env.set('BABBLE_SRCDIR', meson.current_source_dir())
 fatal_test_env.set('BABBLE_BUILDDIR', meson.project_build_root())
+fatal_test_env.set('XDG_STATE_HOME', xdg_root / 'state')
+fatal_test_env.set('XDG_CACHE_HOME', xdg_root / 'cache')
+fatal_test_env.set('XDG_DATA_HOME', xdg_root / 'data')
+fatal_test_env.set('XDG_CONFIG_HOME', xdg_root / 'config')
 fatal_test_env.set('GSETTINGS_SCHEMA_DIR', meson.project_build_root() / 'data')
 fatal_test_env.set('GSETTINGS_BACKEND', 'memory')
 fatal_test_env.set('GDK_DEBUG', 'no-portals')
@@ -717,6 +729,10 @@ test('pip playback', python,
 web_test_env = environment()
 web_test_env.set('BABBLE_SRCDIR', meson.current_source_dir())
 web_test_env.set('BABBLE_BUILDDIR', meson.project_build_root())
+web_test_env.set('XDG_STATE_HOME', xdg_root / 'state')
+web_test_env.set('XDG_CACHE_HOME', xdg_root / 'cache')
+web_test_env.set('XDG_DATA_HOME', xdg_root / 'data')
+web_test_env.set('XDG_CONFIG_HOME', xdg_root / 'config')
 web_test_env.set('GSETTINGS_SCHEMA_DIR', meson.project_build_root() / 'data')
 web_test_env.set('GSETTINGS_BACKEND', 'memory')
 web_test_env.set('GDK_DEBUG', 'no-portals')
@@ -877,6 +893,12 @@ test('documentation', python,
 # Needs no display: it reads the test scripts' source only.
 test('settings isolation', python,
   args: [files('test-settings-isolation.py')],
+  env: test_env,
+  timeout: 60,
+)
+# Needs no display: it reads the test scripts' source only.
+test('state isolation', python,
+  args: [files('test-state-isolation.py')],
   env: test_env,
   timeout: 60,
 )
@@ -1167,6 +1189,10 @@ test('plugin boundary', python,
 plugin_web_env = environment()
 plugin_web_env.set('BABBLE_SRCDIR', meson.current_source_dir())
 plugin_web_env.set('BABBLE_BUILDDIR', meson.project_build_root())
+plugin_web_env.set('XDG_STATE_HOME', xdg_root / 'state')
+plugin_web_env.set('XDG_CACHE_HOME', xdg_root / 'cache')
+plugin_web_env.set('XDG_DATA_HOME', xdg_root / 'data')
+plugin_web_env.set('XDG_CONFIG_HOME', xdg_root / 'config')
 plugin_web_env.set('GSETTINGS_SCHEMA_DIR', meson.project_build_root() / 'data')
 plugin_web_env.set('GSETTINGS_BACKEND', 'memory')
 plugin_web_env.set('GDK_DEBUG', 'no-portals')
@@ -1402,6 +1428,10 @@ test('ui strings', python,
 css_env = environment()
 css_env.set('BABBLE_SRCDIR', meson.current_source_dir())
 css_env.set('BABBLE_BUILDDIR', meson.project_build_root())
+css_env.set('XDG_STATE_HOME', xdg_root / 'state')
+css_env.set('XDG_CACHE_HOME', xdg_root / 'cache')
+css_env.set('XDG_DATA_HOME', xdg_root / 'data')
+css_env.set('XDG_CONFIG_HOME', xdg_root / 'config')
 css_env.set('GSETTINGS_SCHEMA_DIR', meson.project_build_root() / 'data')
 css_env.set('GSETTINGS_BACKEND', 'memory')
 css_env.set('GDK_DEBUG', 'no-portals')
@@ -1421,6 +1451,10 @@ test('style css', python,
 a11y_test_env = environment()
 a11y_test_env.set('BABBLE_SRCDIR', meson.current_source_dir())
 a11y_test_env.set('BABBLE_BUILDDIR', meson.project_build_root())
+a11y_test_env.set('XDG_STATE_HOME', xdg_root / 'state')
+a11y_test_env.set('XDG_CACHE_HOME', xdg_root / 'cache')
+a11y_test_env.set('XDG_DATA_HOME', xdg_root / 'data')
+a11y_test_env.set('XDG_CONFIG_HOME', xdg_root / 'config')
 a11y_test_env.set('GSETTINGS_SCHEMA_DIR', meson.project_build_root() / 'data')
 a11y_test_env.set('GSETTINGS_BACKEND', 'memory')
 a11y_test_env.set('GDK_DEBUG', 'no-portals')
