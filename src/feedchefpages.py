@@ -29,7 +29,7 @@ from .feedchefpreview import (CloseWhenFeedChefOff,  # noqa: E402
                               FeedChefPreviewDialog)
 from .feedchefrefresh import RefreshController  # noqa: E402
 from .feedchefsource import FeedChefSource  # noqa: E402
-from .feedchefwindowctl import WindowController  # noqa: E402
+from .feedchefwindowctl import TOP_SLACK, WindowController  # noqa: E402
 from .i18n import gettext as _  # noqa: E402
 from .pages import PagedPosts  # noqa: E402
 from .rowdecor import Decoration  # noqa: E402
@@ -442,6 +442,40 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         """The reader's refresh: merged into the list in place, see
         ``feedchefrefresh``."""
         self.refresh_ctl.refresh()
+
+    # What the refresh controller (and the other controllers) ask of the page
+    # instead of reaching into it: see the docstring of ``feedchefrefresh``.
+
+    def cancel_cook(self):
+        """End the cook in flight (and the page's request scope with it)."""
+        self._scope.begin()
+        self.source.close()
+
+    @property
+    def showing_error(self):
+        return self.stack.get_visible_child_name() == 'error'
+
+    @property
+    def load_started(self):
+        return bool(self._load_started)
+
+    def begin_pull(self):
+        """The pull spinner, for a refresh that is out."""
+        self.refresh_spinner.start()
+        self.refresh_revealer.set_reveal_child(True)
+
+    def end_pull(self):
+        self._pull_done()
+
+    def at_top(self):
+        """Whether the reader is at the top of the list (a few pixels from
+        it count)."""
+        return self._scrolled.get_vadjustment().get_value() <= TOP_SLACK
+
+    def hide_pill(self):
+        """No new-posts pill, and nothing counted for it."""
+        self._pill_count = 0
+        self.new_posts_revealer.set_reveal_child(False)
 
     def show_arrived_pill(self, count):
         """The base pill ("N New Posts") for posts the reader asked for or

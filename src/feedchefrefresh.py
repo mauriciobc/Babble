@@ -18,7 +18,6 @@ from gi.repository import GLib
 from . import feedback
 from .feedchef.focus import decay_focus
 from .feedchefcontroller import PageController, guarded
-from .feedchefwindowctl import TOP_SLACK
 from .i18n import gettext as _
 from .weakconnect import weak_method
 
@@ -26,7 +25,18 @@ _log = logging.getLogger('babble.feedchef')
 
 
 class RefreshController(PageController):
-    """The state of a refresh: whether one is out (the pull spinner stays),
+    """What a refresh needs of its page is a short list. Accessors the page
+    names for it: ``scope_closed``, ``is_loading()``, ``cancel_cook()``,
+    ``showing_error``, ``load_started``, ``begin_pull()``, ``end_pull()``,
+    ``at_top()``, ``hide_pill()``, ``show_arrived_pill()``,
+    ``has_window_pending``, ``set_pill_count()``, ``cook()`` and
+    ``refresh()``. Public collaborators it reads, which is a reach it
+    keeps on purpose: ``client`` (rate limit), ``model`` (rows, unseen),
+    ``source`` (the peek), ``peek`` (the head, the merge), ``recipe``,
+    ``storage`` and ``focus_ctl`` (the focus that fades), ``experiment``
+    (whether a trial is running).
+
+    The state of a refresh: whether one is out (the pull spinner stays),
     whether one was asked for while a load was out (it runs when the load
     lands), and whether it was asked again once because the list changed
     under it."""
@@ -52,7 +62,7 @@ class RefreshController(PageController):
         the reader's (the pull, the reload action): the timer's peek is
         ``PeekController``'s and says nothing when it fails."""
         page = self.owner
-        if page._scope.closed or self.pending:
+        if page.scope_closed or self.pending:
             return
         if page.client.rate_limited():
             self.ended()
@@ -75,7 +85,7 @@ class RefreshController(PageController):
         """Whether a refresh has nothing to merge into."""
         page = self.owner
         return (page.model.get_n_items() == 0
-                or page.stack.get_visible_child_name() == 'error'
+                or page.showing_error
                 or not page.source.has_session
                 or page.experiment.running())
 
@@ -85,8 +95,7 @@ class RefreshController(PageController):
         if close and self.fading():
             # The cook in flight is over before the focus it cooks changes
             # (the engine also works on a copy of the recipe).
-            page._scope.begin()
-            page.source.close()
+            page.cancel_cook()
         if decay_focus(page.recipe.kitchen):
             try:
                 page.storage.save_recipe(page.recipe)
@@ -117,7 +126,7 @@ class RefreshController(PageController):
     @guarded
     def ended(self):
         self.pending = False
-        self.owner._pull_done()
+        self.owner.end_pull()
 
     @guarded
     def settled(self):
@@ -131,9 +140,9 @@ class RefreshController(PageController):
         the list changed under twice says it could not be done, rather
         than ending without a word."""
         page = self.owner
-        if self.retried or page._scope.closed or not self.start():
+        if self.retried or page.scope_closed or not self.start():
             self.ended()
-            if not page._scope.closed:
+            if not page.scope_closed:
                 feedback.show_toast(page, _('Could not refresh this recipe'))
             return
         self.retried = True
@@ -192,10 +201,8 @@ class RefreshController(PageController):
             self.gap()
             return
         fresh = page.model.unseen(held.items)
-        at_top = page.viewport.get_vadjustment().get_value() <= TOP_SLACK
-        if at_top:
-            page.set_pill_count(0)
-            page.new_posts_revealer.set_reveal_child(False)
+        if page.at_top():
+            page.hide_pill()
             if page.peek.insert_peeked() == 'retry':
                 self.retry()
                 return
@@ -214,19 +221,18 @@ class RefreshController(PageController):
         """A pull at the top: refresh, with the spinner until the merge
         has its answer (the list is not loading meanwhile)."""
         page = self.owner
-        if page.model.loading or page._load_started is False \
+        if page.model.loading or not page.load_started \
                 or self.pending:
             return
-        page.refresh_spinner.start()
-        page.refresh_revealer.set_reveal_child(True)
+        page.begin_pull()
         page.refresh()
         if not (page.model.loading or self.pending or self.queued):
-            page._pull_done()
+            page.end_pull()
 
     @guarded
     def run_queued(self):
         queued, self.queued = self.queued, False
-        if queued and not self.owner._scope.closed:
+        if queued and not self.owner.scope_closed:
             self.owner.refresh()
         return GLib.SOURCE_REMOVE
 
