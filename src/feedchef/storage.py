@@ -136,6 +136,48 @@ class FeedRecipeStorage:
         deleted meanwhile (a stale writer must not bring it back)."""
         return self._upsert(recipe, must_exist=True)
 
+    # The four fields a refresh's focus fade writes, and nothing else.
+    FOCUS_FIELDS = ('active_focus_strength', 'active_focus_weights',
+                    'active_focus_keywords', 'active_focus_hashtags')
+
+    def update_recipe_focus(self, recipe_id: str,
+                            **focus: Any) -> FeedRecipe | None:
+        """Write only the focus of *recipe_id*, on the raw items.
+
+        A refresh fades the focus of the recipe as it is stored *now*: the
+        target item is parsed alone and every sibling is written back
+        exactly as it was, so a recipe this version cannot read (corrupt,
+        unknown or newer) is neither dropped nor rewritten (finding N1).
+        Only the four focus fields are taken; the file is read raw, so an
+        unreadable root or an unreadable target raises and nothing is
+        written (there is no write to guard with a backup). Returns the
+        stored recipe, or None when it was deleted meanwhile.
+        """
+        unknown = set(focus) - set(self.FOCUS_FIELDS)
+        if unknown:
+            raise TypeError('not a focus field: %s'
+                            % ', '.join(sorted(unknown)))
+        with self._lock:
+            items = self._read_raw()
+            index = next((position for position, item in enumerate(items)
+                          if self._is(item, recipe_id)), None)
+            if index is None:
+                return None
+            try:
+                recipe = recipe_from_dict(items[index])
+                kitchen = recipe.kitchen
+                for name, value in focus.items():
+                    setattr(kitchen, name, value)
+                recipe = validate_for_save(recipe)
+            except Exception as error:
+                log.error('feedchef: cannot read the focus target of %s: %s',
+                          self.account_key, error)
+                raise
+            out = list(items)
+            out[index] = recipe_to_dict(recipe)
+            self._write(out)
+            return recipe
+
     def delete_recipe(self, recipe_id: str) -> bool:
         with self._lock:
             self._quarantine_corrupt()

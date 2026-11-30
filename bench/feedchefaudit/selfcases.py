@@ -18,6 +18,7 @@ from feedchefaudit import evaluate as evalmod
 from feedchefaudit import fuzz
 from feedchefaudit import replay as replaymod
 from feedchefaudit.collect import collect
+from feedchefaudit.recompositioncases import recomposition_cases
 from feedchefaudit.records import Loaded, expand, load
 from feedchefaudit.show import show
 from src.feedchef import audit as auditmod
@@ -665,6 +666,7 @@ def negative_cases_more(checks, loaded, tmp):
     dedupe_and_cancel_cases(checks, loaded, tmp)
     text_cases(checks, loaded, tmp)
     report_cases(checks, loaded, tmp)
+    recomposition_cases(checks, os.path.join(tmp, 'logs'))
 
 
 def peek_cases(checks, base):

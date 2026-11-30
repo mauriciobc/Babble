@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Feed Chef's UI over a fake engine: the timeline is a TimelinePage in the
 centred column, kitchen order is kept, More Like This lives in the post
-menu and drives the focus banner, a refresh cooks again, the recipe list
-and the builder behave, and a dropped page is freed. Exits 77 (skip)
-without a display."""
+menu and drives the focus banner, a refresh recomposes the list in place,
+the recipe list and the builder behave, and a dropped page is freed. Exits
+77 (skip) without a display."""
 
 import os
 import sys
@@ -29,8 +29,10 @@ from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from src import feedchefbuilder, feedcheflist, feedchefpages, pins  # noqa: E402
 from src.feedchefsource import MAX_EMPTY_HOPS  # noqa: E402
+from src.feedchef import stages  # noqa: E402
 from src.feedchef import storage as storagemod  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
+from src.feedchef.refresh import RefreshResult  # noqa: E402
 from src.statusmenu import StatusMenuButton  # noqa: E402
 from src.timelinedata import StatusItem  # noqa: E402
 from src.timelinepage import TimelinePage  # noqa: E402
@@ -44,6 +46,55 @@ STUBS = install_ui_stubs()
 TOASTS = STUBS.toasts
 LIST_REQUESTS = STUBS.list_requests
 FIRST_BATCHES = STUBS.queue
+
+
+def enable_recomposition(engine, order=(), *, newest=None):
+    """Give a first-page fake the recomposition entry point.
+
+    Without it the page falls back to the obsolete first-page refresh, and
+    a test would keep covering the path WP4 removed. *order* is what the
+    rerank returns (the old posts with the newer ones); None/empty means
+    the retained pool itself. ``fail_refresh`` makes the next refresh fail.
+    """
+    engine.refresh_order = list(order or ())
+    engine.refresh_newest = newest
+    engine.fail_refresh = False
+
+    def refresh_candidates(_recipe, *, candidates, visible_ids=(),
+                           newest_scope_id=None, cursor=None, has_more=False,
+                           on_done=None, on_error=None, **_kwargs):
+        if engine.fail_refresh:
+            engine.fail_refresh = False
+            on_error(RuntimeError('boom'))
+            return 'gen'
+        known = {str(status.get('id') or '')
+                 for status in candidates.ordered_statuses()}
+        if engine.refresh_order:
+            for item in engine.refresh_order:
+                candidates.upsert(item, 'scope')
+            items = list(engine.refresh_order)
+        else:
+            items = candidates.ordered_statuses()
+        result = stages.FeedResult(
+            items=list(items), next_page_max_id=None,
+            has_more=bool(has_more), scope_oldest_id=cursor,
+            scope_items=list(items),
+            score_map={str(item.get('id') or ''): 1.0 for item in items},
+            kitchen_meta={'heat_steps': [], 'fire': {'ids': []}},
+            logger=SimpleNamespace(record={'schema': 2, 'posts': []}),
+            author_counts={}, instance_counts={})
+        on_done(RefreshResult(
+            result=result, candidates=candidates,
+            newest_scope_id=(newest_scope_id if engine.refresh_newest is None
+                             else engine.refresh_newest),
+            deltas={'scope': len(items),
+                    'new': sum(1 for item in items
+                               if str(item.get('id') or '') not in known)},
+            cursor=cursor, has_more=bool(has_more)))
+        return 'gen'
+
+    engine.refresh_candidates = refresh_candidates
+    return engine
 
 account = {'id': '1', 'acct': 'me', 'instance': 'https://example.org'}
 store = feedchefbuilder.storage_for(account)
@@ -352,7 +403,7 @@ kitchen_order = [50, 10, 40, 20]
 FIRST_BATCHES.append(([status(n, tags=['python'] if n == 40 else ())
                        for n in kitchen_order], True, '00777'))
 page = feedchefpages.FeedChefTimelinePage(client, account, recipe)
-engine = FakeEngine.made[-1]
+engine = enable_recomposition(FakeEngine.made[-1])
 navpage = Adw.NavigationPage(title='Cook', child=page)
 navview = Adw.NavigationView()
 navview.add(navpage)
@@ -428,58 +479,67 @@ check('banner: Clear hides it and clears the focus',
 check('banner: Clear cooks again',
       pump_until(lambda: ids(page) == ['00002']))
 
-# Refresh, as the window's reload action does it.
-engine.queue = [([status(8), status(7)], False, None)]
+# Refresh, as the window's reload action does it: the retained list is
+# recomposed with what is newer, never replaced by a first page.
+kept_item = page.model.get_item(0)
+enable_recomposition(engine, [status(8), status(7), status(2)],
+                     newest='00008')
 count = len(engine.calls)
 page.refresh()
-check('refresh: the engine is asked again and the list is replaced',
-      pump_until(lambda: ids(page) == ['00008', '00007'])
-      and len(engine.calls) == count + 1)
+check('refresh: the engine recomposes the retained list with the newer posts',
+      pump_until(lambda: ids(page) == ['00008', '00007', '00002'])
+      and len(engine.calls) == count
+      and page.source.newest_scope_id == '00008')
+check('refresh: a row that stays is the same StatusItem, not a new one',
+      page.model.get_item(2) is kept_item)
 
-# A reader's refresh fades the focus (focus_decay); setting the focus and
-# the recipe's own changes do not.
-kit = page.recipe.kitchen
-kit.active_focus_keywords = ['coffee', 'tea']
-kit.active_focus_hashtags = ['python']
-kit.focus_decay = 0.5
+# A reader's refresh fades the focus (focus_decay) as one transaction: the
+# worker ranks with the faded recipe and the accepted result commits it.
+kitchen = page.recipe.kitchen
+kitchen.active_focus_keywords = ['coffee', 'tea']
+kitchen.active_focus_hashtags = ['python']
+kitchen.focus_decay = 0.5
 page.focus_ctl.update_ui()
-engine.queue = [([status(3)], False, None)]
+# The builder stores the recipe with the new decay; the refresh's fade then
+# writes only the focus fields of that stored recipe (finding F7).
+store.save_recipe(page.recipe)
+enable_recomposition(engine, [status(3)])
 count = len(engine.calls)
-stopped = engine.cancelled
 page.refresh()
-check('decay: the cook in flight is cancelled before the focus changes',
-      engine.cancelled > stopped)
 check('decay: a refresh multiplies the focus weights and stores the recipe',
-      kit.active_focus_weights == [0.5, 0.5]
-      and store.get_recipe_by_id(recipe.id).kitchen.active_focus_weights
-      == [0.5, 0.5] and pump_until(lambda: len(engine.calls) == count + 1))
+      pump_until(lambda: store.get_recipe_by_id(recipe.id)
+                 .kitchen.active_focus_weights == [0.5, 0.5])
+      and page.recipe.kitchen.active_focus_weights == [0.5, 0.5]
+      and len(engine.calls) == count)
 for _step in range(3):
-    engine.queue = [([status(3)], False, None)]
     page.refresh()
     pump()
 check('decay: a weight under 0.1 goes, with none left the focus clears and '
       'the banner follows',
-      kit.active_focus_keywords is None and kit.active_focus_hashtags is None
+      pump_until(lambda: store.get_recipe_by_id(recipe.id)
+                 .kitchen.active_focus_keywords is None)
+      and page.recipe.kitchen.active_focus_hashtags is None
       and not page.focus_ctl.banner.get_revealed()
       and store.get_recipe_by_id(recipe.id).kitchen.active_focus_keywords
       is None)
-kit.focus_decay = 1.0
-kit.active_focus_keywords = ['coffee']
-engine.queue = [([status(3)], False, None)]
+kitchen = page.recipe.kitchen
+kitchen.focus_decay = 1.0
+kitchen.active_focus_keywords = ['coffee']
 page.refresh()
 check('decay: the default of 1.0 changes nothing',
-      kit.active_focus_keywords == ['coffee']
-      and kit.active_focus_weights is None)
-kit.active_focus_keywords = None
+      page.recipe.kitchen.active_focus_keywords == ['coffee']
+      and page.recipe.kitchen.active_focus_weights is None)
+page.recipe.kitchen.active_focus_keywords = None
 pump()
 
-# Errors show the error page; an empty cook shows the empty page.
+# Errors show the error page; an empty cook shows the empty page. A failed
+# refresh keeps the list instead (R14), so these are full cooks.
 engine.fail = True
-page.refresh()
+page.cook()
 check('error: a failed cook shows the error page',
       pump_until(lambda: page.stack.get_visible_child_name() == 'error'))
 engine.queue = [([], False, None)]
-page.refresh()
+page.cook()
 check('empty: nothing cooked shows the empty page',
       pump_until(lambda: page.stack.get_visible_child_name() == 'empty'))
 check('error: it is titled for the recipe',
@@ -496,7 +556,7 @@ check('loading: the loading page says what is cooking',
 # --- the empty hops: a pause is not the end ---
 engine.queue = [([], True, 'c%d' % n) for n in range(MAX_EMPTY_HOPS + 1)]
 count = len(engine.calls)
-page.refresh()
+page.cook()
 check('hops: empty batches are hopped over, then the page pauses',
       pump_until(lambda: page.stack.get_visible_child_name() == 'empty')
       and len(engine.calls) == count + MAX_EMPTY_HOPS + 1)
@@ -524,7 +584,7 @@ check('hops: the real end still ends it',
 
 # --- closing the source does not show a cancelled cook as an error ---
 engine.queue = [([status(3)], False, None)]
-page.refresh()
+page.cook()
 page.use_recipe(page.recipe)
 pump()
 check('close: a cook stopped for a new recipe shows no error page',

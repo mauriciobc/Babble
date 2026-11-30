@@ -12,9 +12,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, Callable
 
+from . import candidates as candmod
 from . import kitchen as kitchenmod
 from . import network_reach as reachmod
 from . import pantry as pantrymod
+from . import refresh as refreshmod
 from . import stages
 from . import window as windowmod
 from .recipe import FeedRecipe
@@ -29,7 +31,14 @@ ErrorCallback = Callable[[BaseException], None]
 
 
 class FeedEngine:
-    """Per-view engine. ``fetch_scope(max_id, count)`` etc. injected by UI."""
+    """Per-view engine. ``fetch_scope(max_id, count)`` etc. injected by UI.
+
+    The newer-than fetches (``fetch_newer_scope(min_id, count)`` and
+    ``fetch_newer_hashtag(tag, min_id, count)``) are the refresh deltas;
+    they are optional so a view (and every older test fake) that only
+    knows the first/older path still works. ``newer_scope`` and
+    ``newer_hashtag`` are what the recomposition worker calls.
+    """
 
     # Java fetchPantry: 30 s plus 10 s per hashtag fetch. Attributes so a
     # test can lower them.
@@ -56,6 +65,10 @@ class FeedEngine:
         self_account_id: str,
         fetch_scope: Callable[[str | None, int], list[dict[str, Any]]],
         fetch_hashtag: Callable[[str, int], list[dict[str, Any]]] | None = None,
+        fetch_newer_scope: Callable[[str | None, int],
+                                    list[dict[str, Any]]] | None = None,
+        fetch_newer_hashtag: Callable[[str, str | None, int],
+                                      list[dict[str, Any]]] | None = None,
         search_statuses: Callable[[str], list[dict[str, Any]]] | None = None,
         fetch_trends: Callable[[], kitchenmod.ServerTrendContext] | None = None,
         fetch_following_page: Callable[[str | None],
@@ -80,6 +93,8 @@ class FeedEngine:
         self.self_account_id = self_account_id
         self.fetch_scope = fetch_scope
         self.fetch_hashtag = fetch_hashtag
+        self.fetch_newer_scope = fetch_newer_scope
+        self.fetch_newer_hashtag = fetch_newer_hashtag
         self.search_statuses = search_statuses
         self.fetch_trends = fetch_trends
         self.fetch_following_page = fetch_following_page
@@ -98,6 +113,9 @@ class FeedEngine:
         # Set by ``shutdown()``: work shared by every cook (the trends, the
         # follow list) stops on it, not on one cook's cancel.
         self.shut_down = threading.Event()
+        # The cancel of the fetch a worker thread is making, bound when the
+        # fetch starts (see ``bind_cancel``): a later cook swaps the
+        # engine's event, and a fetch must still end on its own cook's.
         self._local = threading.local()
         # The background fetch of the recipe's time window: the one
         # fetcher running now. A new one replaces it, and every
@@ -154,14 +172,18 @@ class FeedEngine:
         it, else the engine's current."""
         return getattr(self._local, 'cancel', None) or self._cancel
 
-    def cancel(self) -> None:
+    def cancel(self, *, window: bool = True) -> None:
+        """Stop the cook or refresh in flight. With *window* False the
+        time window's background fetch is left running: a refresh keeps a
+        filling window (finding F8), a new cook and a close stop it."""
         self._cancel.set()
         current = self._current
         if current is not None:
             current.cancel()
-        window = self._window
-        if window is not None:
-            window.cancel.set()
+        if window:
+            running = self._window
+            if running is not None:
+                running.cancel.set()
 
     def cancel_window(self) -> None:
         """Stop the background fetch of the time window, if one runs."""
@@ -281,6 +303,134 @@ class FeedEngine:
                      variant=variant),
             on_stage=None, cancel=threading.Event())
 
+    def refresh_candidates(
+        self,
+        recipe: FeedRecipe,
+        *,
+        candidates: candmod.CandidatePool,
+        visible_ids=(),
+        newest_scope_id: str | None = None,
+        cursor: str | None = None,
+        has_more: bool = False,
+        count: int = 80,
+        hide: Callable[[dict[str, Any]], bool] | None = None,
+        cook_id: str | None = None,
+        page_index: int = 0,
+        variant: dict[str, Any] | None = None,
+        on_stage: StageCallback | None = None,
+        on_done: Callable[['refreshmod.RefreshResult'], None] | None = None,
+        on_error: ErrorCallback | None = None,
+        disk_cap: int | None = None,
+        hashtag_marks: dict[str, str | None] | None = None,
+    ) -> str:
+        """Recompose on the engine worker: the retained candidates plus
+        the newer deltas, ranked by the shared funnel.
+
+        *candidates* is the source's ``CandidatePool`` (never mutated: the
+        merged copy comes back in the result), *visible_ids* the posts on
+        screen when the refresh began (protected through the ranking cuts,
+        D6), *newest_scope_id* the mark the scope delta starts from,
+        *cursor*/*has_more* the older paging state the result carries
+        unchanged. A refresh supersedes the cook before it but keeps a
+        filling time window (its emissions are reconciled with the result);
+        a superseded or cancelled refresh delivers nothing and commits
+        nothing.
+
+        Returns the generation, as ``process_feed`` does. The result is
+        delivered through ``ui_idle``; ``refresh_candidates_sync`` is the
+        same path without the callbacks, for a test or a replay.
+
+        *disk_cap* is the post cache's bound, which this package may not
+        read (the engine package imports no ``postcache``, finding N7): the
+        source passes it in. A caller with none gets the candidate cap (see
+        ``refresh.DISK_CAP_FALLBACK``). *hashtag_marks* is the source's
+        per-included-hashtag resume state (N11), passed through and never
+        remembered here: the engine holds no source state."""
+        # Take the recipe snapshot before the worker can start, exactly as
+        # ``process_feed`` does: the caller may edit or fade focus while
+        # this refresh is queued behind the current cook.
+        recipe = copy.deepcopy(recipe)
+        # A refresh supersedes the cook before it but keeps a filling time
+        # window: its emissions are reconciled with the result (finding
+        # F8, WP2's journal).
+        self.cancel(window=False)
+        self._cancel = threading.Event()
+        cancel = self._cancel
+        generation = uuid.uuid4().hex
+
+        def run():
+            # Cancelled while it waited for the worker: nothing to fetch,
+            # no search and no stage (finding N3), exactly as the cook's
+            # own guard above.
+            if cancel.is_set():
+                return
+            try:
+                result = refreshmod.recompose(
+                    self, recipe, candidates, visible_ids=visible_ids,
+                    newest_scope_id=newest_scope_id, cursor=cursor,
+                    has_more=has_more, count=count, hide=hide,
+                    cook_id=cook_id, page_index=page_index, variant=variant,
+                    on_stage=on_stage, cancel=cancel, disk_cap=disk_cap,
+                    hashtag_marks=hashtag_marks)
+                if cancel.is_set():
+                    # Never shown: the record, already written, says so.
+                    if result.result.logger is not None:
+                        result.result.logger.mark_cancelled()
+                    return
+                if on_done:
+                    def deliver():
+                        # Cancellation can land after ui_idle accepted the
+                        # callback but before GLib dispatches it. The page
+                        # was never shown, so neither the model nor the
+                        # audit may treat it as a finished refresh.
+                        if cancel.is_set():
+                            if result.result.logger is not None:
+                                result.result.logger.mark_cancelled()
+                            return
+                        on_done(result)
+                    self.ui_idle(deliver)
+            except Exception as error:
+                if cancel.is_set():
+                    return
+                log.exception('feedchef: refresh_candidates failed')
+                if on_error:
+                    err = error
+
+                    def deliver_error():
+                        if not cancel.is_set():
+                            on_error(err)
+                    self.ui_idle(deliver_error)
+
+        self._current = self._executor.submit(run)
+        return generation
+
+    def refresh_candidates_sync(
+        self,
+        recipe: FeedRecipe,
+        *,
+        candidates: candmod.CandidatePool,
+        visible_ids=(),
+        newest_scope_id: str | None = None,
+        cursor: str | None = None,
+        has_more: bool = False,
+        count: int = 80,
+        hide: Callable[[dict[str, Any]], bool] | None = None,
+        cook_id: str | None = None,
+        page_index: int = 0,
+        variant: dict[str, Any] | None = None,
+        disk_cap: int | None = None,
+        hashtag_marks: dict[str, str | None] | None = None,
+    ) -> 'refreshmod.RefreshResult':
+        """``refresh_candidates`` on the calling thread. Used by tests and
+        a replay; a failure raises instead of reaching ``on_error``."""
+        return refreshmod.recompose(
+            self, recipe, candidates, visible_ids=visible_ids,
+            newest_scope_id=newest_scope_id, cursor=cursor,
+            has_more=has_more, count=count, hide=hide, cook_id=cook_id,
+            page_index=page_index, variant=variant,
+            cancel=threading.Event(), disk_cap=disk_cap,
+            hashtag_marks=hashtag_marks)
+
     def run_background(self, work: Callable[[], None]) -> None:
         """Run *work* on the engine worker, after the cook it may be
         queued behind: file writes the page must not do on the main
@@ -318,6 +468,32 @@ class FeedEngine:
             return kitchenmod.EMPTY_TRENDS
         self._trend_cache = (now, context)
         return context
+
+    def newer_scope(self, min_id: str | None,
+                    count: int) -> list[dict[str, Any]]:
+        """One page of scope posts newer than *min_id* (the refresh
+        delta), through the injected ``fetch_newer_scope``.
+
+        *min_id* None fetches the newest page with no cursor, which is
+        the safe bootstrap for a recipe with no high-water mark yet.
+
+        A scope delta is a hard failure for a refresh: without a way to
+        ask, this raises rather than reporting an empty delta, which
+        would look like "nothing new" and hide the missing request."""
+        if self.fetch_newer_scope is None:
+            raise ScopeFetchError('no way to fetch newer scope posts')
+        return self.fetch_newer_scope(min_id, count)
+
+    def newer_hashtag(self, tag: str, min_id: str | None,
+                      count: int) -> list[dict[str, Any]]:
+        """One page of *tag* posts newer than *min_id*, through the
+        injected ``fetch_newer_hashtag``.
+
+        A hashtag delta is soft: a view or fake with no newer-than
+        fetch answers nothing, and the refresh goes on without it."""
+        if self.fetch_newer_hashtag is None:
+            return []
+        return self.fetch_newer_hashtag(tag, min_id, count)
 
     def _process_sync(
         self,
@@ -376,9 +552,10 @@ class FeedEngine:
         """Fetch further scope pages in the background (PRD §5.4.1):
         each followed by an emission cook over everything fetched so
         far, delivered through *on_page*. Runs on its own executor; a
-        new fetch replaces the one before, and every ``cancel()`` (so
-        every new reader cook) stops the running one. Returns a
-        generation, or None when the recipe has no time window, the
+        new fetch replaces the one before, a new reader cook's
+        ``cancel()`` and ``cancel_window()`` stop the running one, and a
+        refresh leaves it filling. Returns a generation, or None when the
+        recipe has no time window, the
         scope has no cursor to continue from, or there is no way to
         fetch the scope.
 

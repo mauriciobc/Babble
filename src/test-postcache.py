@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The private post cache: one account's list, one recipe's fingerprint,
-six hours of life, and no trace after the login is removed. Needs no
-display."""
+six hours of life, and no trace after the login is removed. Version 2
+candidate state (the newest scope id and the hidden candidates) and a
+version 1 snapshot that is still read. Needs no display."""
 
 import os
 import stat
@@ -291,6 +292,201 @@ check('the fingerprint is of what the page passes: a recipe without its '
       postcache.fingerprint({k: v for k, v in body.items() if k != 'meta'})
       == postcache.fingerprint({k: v for k, v in renamed.items()
                                 if k != 'meta'}))
+
+# --- version 2: the visible posts once, candidate state beside them, and ---
+#     a version 1 snapshot still read --------------------------------------
+
+version_account = 'https://example.org#21'
+v2_source = {
+    'cursor': '10', 'has_more': True, 'newest_scope_id': '4242',
+    'hidden_candidates': [
+        {'status': {'id': '9', 'content': '<p>hidden</p>'},
+         'origins': ['hashtag', 'scope']}]}
+
+
+def write_raw(recipe_id, body):
+    """Write *body* as the snapshot file, the way an older build did."""
+    path = postcache._path(version_account, recipe_id)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as handle:
+        json.dump(body, handle)
+    return path
+
+
+version_path = postcache.save(version_account, 'current', fp,
+                              {'posts': posts, 'source': v2_source})
+with open(version_path, encoding='utf-8') as handle:
+    written = json.load(handle)
+check('a new snapshot is written as version 2',
+      postcache.VERSION == 2 and written['version'] == 2)
+loaded = postcache.load(version_account, 'current', fp)
+check('version 2 reads back the hidden candidates and the high-water mark '
+      'beside the visible posts',
+      loaded is not None and loaded['version'] == 2
+      and loaded['source'] == v2_source
+      and [post['id'] for post in loaded['posts']] == ['1'])
+check('the visible posts are stored once, with the hidden candidates beside '
+      'them, not repeated in both',
+      [post['id'] for post in written['posts']] == ['1']
+      and [entry['status']['id']
+           for entry in written['source']['hidden_candidates']] == ['9'])
+plain = postcache.save(version_account, 'plain', fp,
+                       {'posts': posts, 'source': state})
+check('a version 2 snapshot with no candidate state keeps its source as it '
+      'was', postcache.load(version_account, 'plain', fp)['source'] == state)
+
+# A version 1 snapshot, written before recomposition, still loads as 1.
+legacy_source = {'cursor': '7', 'has_more': True, 'scores': []}
+write_raw('legacy', {'version': 1, 'fingerprint': fp,
+                     'saved_at': time.time(), 'posts': posts,
+                     'source': legacy_source})
+legacy = postcache.load(version_account, 'legacy', fp)
+check('a version 1 snapshot still loads, marked 1, with its posts and paging '
+      'state', legacy is not None and legacy['version'] == 1
+      and legacy['posts'] == posts and legacy['source'] == legacy_source)
+write_raw('legacy-bare', {'version': 1, 'fingerprint': fp,
+                          'saved_at': time.time(), 'posts': posts})
+check('a version 1 snapshot with no source at all still loads',
+      postcache.load(version_account, 'legacy-bare', fp) is not None)
+stale_legacy = write_raw(
+    'legacy-stale',
+    {'version': 1, 'fingerprint': fp,
+     'saved_at': time.time() - postcache.TTL_SECONDS - 60,
+     'posts': posts, 'source': legacy_source})
+check('a version 1 snapshot expires like any other',
+      postcache.load(version_account, 'legacy-stale', fp) is None
+      and not os.path.exists(stale_legacy))
+postcache.save(version_account, 'legacy', fp,
+               {'posts': legacy['posts'], 'source': legacy['source']},
+               saved_at=legacy['saved_at'])
+upgraded_path = postcache._path(version_account, 'legacy')
+with open(upgraded_path, encoding='utf-8') as handle:
+    upgraded = json.load(handle)
+check('the first save after a version 1 hit writes version 2, keeping the '
+      'age of the list it restores',
+      upgraded['version'] == 2 and upgraded['posts'] == legacy['posts']
+      and upgraded['saved_at'] == legacy['saved_at']
+      and postcache.load(version_account, 'legacy', fp)['version'] == 2)
+
+# A version this build does not know is a miss; True == 1 is not version 1.
+for label, version in (('version 0', 0), ('version 3', 3),
+                       ('a text version', '2'), ('a boolean version', True)):
+    write_raw('bad-version', {'version': version, 'fingerprint': fp,
+                              'saved_at': time.time(), 'posts': posts})
+    check('a snapshot with %s is a miss' % label,
+          postcache.load(version_account, 'bad-version', fp) is None)
+
+# The high-water mark is a scalar id or nothing; a boolean or a float is not.
+for label, value in (('a boolean', True), ('a false boolean', False),
+                     ('a float', 1.5), ('an empty string', ''),
+                     ('a list', ['4242']), ('an object', {'id': '4242'})):
+    write_raw('bad-newest',
+              {'version': 2, 'fingerprint': fp, 'saved_at': time.time(),
+               'posts': posts,
+               'source': {'cursor': '10', 'newest_scope_id': value}})
+    check('a newest scope id that is %s is a cache miss' % label,
+          postcache.load(version_account, 'bad-newest', fp) is None)
+for label, source in (
+        ('no high-water mark', {'cursor': '10'}),
+        ('an explicit null high-water mark',
+         {'cursor': '10', 'newest_scope_id': None}),
+        ('a text high-water mark',
+         {'cursor': '10', 'newest_scope_id': '4242'}),
+        ('a numeric high-water mark',
+         {'cursor': '10', 'newest_scope_id': 4242})):
+    write_raw('good-newest', {'version': 2, 'fingerprint': fp,
+                              'saved_at': time.time(), 'posts': posts,
+                              'source': source})
+    check('a snapshot with %s reads back' % label,
+          postcache.load(version_account, 'good-newest', fp) is not None)
+
+# Hidden candidates are the shape CandidatePool takes, or the file is a miss.
+entry = {'status': {'id': '9'}, 'origins': ['scope']}
+for label, hidden in (
+        ('not a list', {'id': '9'}),
+        ('text', 'scope'),
+        ('bare statuses with no entries', [{'id': '9'}]),
+        ('an entry that is not an object', ['9']),
+        ('an entry with no status', [{'origins': ['scope']}]),
+        ('an entry with no origins', [{'status': {'id': '9'}}]),
+        ('a status that is not an object',
+         [{'status': '9', 'origins': ['scope']}]),
+        ('a status with no id', [{'status': {}, 'origins': ['scope']}]),
+        ('a status with an empty id',
+         [{'status': {'id': ''}, 'origins': ['scope']}]),
+        ('a status with a boolean id',
+         [{'status': {'id': True}, 'origins': ['scope']}]),
+        ('a status with a float id',
+         [{'status': {'id': 1.5}, 'origins': ['scope']}]),
+        ('origins that are not a list',
+         [{'status': {'id': '9'}, 'origins': 'scope'}]),
+        ('an origin that is not text',
+         [{'status': {'id': '9'}, 'origins': [1]}]),
+        ('an empty origin',
+         [{'status': {'id': '9'}, 'origins': ['']}]),
+        ('a good entry before a damaged one',
+         [entry, {'status': {'id': '8'}, 'origins': 3}])):
+    write_raw('bad-hidden',
+              {'version': 2, 'fingerprint': fp, 'saved_at': time.time(),
+               'posts': posts,
+               'source': {'cursor': '2', 'hidden_candidates': hidden}})
+    check('hidden candidates that are %s are a cache miss' % label,
+          postcache.load(version_account, 'bad-hidden', fp) is None)
+for label, source in (
+        ('an empty hidden list', {'cursor': '2', 'hidden_candidates': []}),
+        ('an explicit null hidden list',
+         {'cursor': '2', 'hidden_candidates': None}),
+        ('a numeric status id and no origins',
+         {'cursor': '2',
+          'hidden_candidates': [{'status': {'id': 9}, 'origins': []}]}),
+        ('extra entry members and a boost wrapper',
+         {'cursor': '2',
+          'hidden_candidates': [{'status': {'id': '9002',
+                                            'reblog': {'id': '500'}},
+                                 'origins': ['focus'],
+                                 'note': 'ignored'}]})):
+    write_raw('good-hidden', {'version': 2, 'fingerprint': fp,
+                              'saved_at': time.time(), 'posts': posts,
+                              'source': source})
+    check('a snapshot with %s reads back' % label,
+          postcache.load(version_account, 'good-hidden', fp) is not None)
+
+# A save refuses candidate state this build would not read back, and the
+# snapshot it had stays.
+postcache.save(version_account, 'write-check', fp,
+               {'posts': posts, 'source': {'cursor': '3'}})
+for label, source in (
+        ('a boolean high-water mark',
+         {'cursor': '3', 'newest_scope_id': True}),
+        ('a damaged hidden entry',
+         {'cursor': '3',
+          'hidden_candidates': [{'status': {}, 'origins': []}]})):
+    try:
+        postcache.save(version_account, 'write-check', fp,
+                       {'posts': posts, 'source': source})
+    except ValueError:
+        refused = True
+    else:
+        refused = False
+    check('a save of %s raises and leaves the good snapshot before it' % label,
+          refused
+          and postcache.load(version_account, 'write-check', fp) is not None)
+
+# Expiry, forget and the epoch do not care which version a snapshot is.
+stale_v2 = postcache.save(version_account, 'stale-v2', fp,
+                          {'posts': posts, 'source': v2_source},
+                          saved_at=time.time() - postcache.TTL_SECONDS - 60)
+check('a version 2 snapshot past six hours is a miss and is removed',
+      postcache.load(version_account, 'stale-v2', fp) is None
+      and not os.path.exists(stale_v2))
+postcache.save(version_account, 'epochs', fp,
+               {'posts': posts, 'source': v2_source})
+before = postcache.epoch(version_account, 'epochs')
+postcache.forget(version_account, 'epochs')
+check('a version 2 snapshot forgets and moves its epoch like any other',
+      postcache.load(version_account, 'epochs', fp) is None
+      and postcache.epoch(version_account, 'epochs') != before)
+postcache.forget_account(version_account)
 
 if failures:
     print('%d failed' % len(failures))

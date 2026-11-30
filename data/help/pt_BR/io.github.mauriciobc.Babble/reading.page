@@ -81,6 +81,21 @@
       <gui>Timelines</gui> das Preferências quando não quiser que ele seja
       carregado.
     </p>
+    <p>
+      Recarregar a timeline de uma receita mantém as publicações que você
+      já tem: puxe a página para baixo no topo, ou use <key>Ctrl+R</key> e
+      <key>F5</key>, e o Feed Chef acrescenta o que é mais novo e ordena
+      tudo de novo pela receita. Uma publicação na tela continua, mesmo que
+      a receita agora a deixasse de fora por ser quieta ou parecida demais
+      com outra; a dieta e os seus próprios filtros continuam valendo. Um
+      recarregamento que falha deixa as publicações que você tem como
+      estavam.
+    </p>
+    <p>
+      A cada cinco minutos, enquanto a página estiver na tela, o Feed Chef
+      procura publicações novas; as que valem a pena esperam atrás de uma
+      pílula no topo da lista até você abri-la.
+    </p>
   </section>
 
   <section id="search">

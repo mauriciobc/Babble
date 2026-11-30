@@ -35,7 +35,9 @@ from gi.repository import Adw  # noqa: E402
 
 from . import appsettings, feedback, sysstate  # noqa: E402
 from .feedchefcontroller import PageController, guarded  # noqa: E402
+from .feedchef import candidates as candmod  # noqa: E402
 from .feedchef import smartmerge  # noqa: E402
+from .feedchefrefreshjournal import canonical_items  # noqa: E402
 from .feedchef.smartmerge import (PEEK_INTERVAL_S,  # noqa: E402
                                   PEEK_PAGE_BASE, ScoreCache)
 from .i18n import ngettext  # noqa: E402
@@ -111,6 +113,11 @@ class SourcePeek:
         held, self.peeked = self.peeked, None
         if held is not None:
             self._discard(held.logger)
+
+    def invalidate_peek(self):
+        """Drop what is held and what is out: a recomposition replaces the
+        list they were measured against."""
+        self._peek_forget()
 
     def _background(self, work):
         """Run *work* off the main thread: on the engine's worker, or, when
@@ -193,16 +200,54 @@ class SourcePeek:
     def refuse_peek(self):
         self._peek_forget()
 
+    def canonical_peek(self, held):
+        """Ingest the peek's posts now and take the pool's objects back
+        (N13): the rows the page inserts from them and their candidates are
+        the same objects, before any viewer state is made on a row."""
+        if held is None or not held.items:
+            return held
+        cap = min(self.candidates.cap, candmod.DEFAULT_CAP)
+        self.candidates.cap = len(self.candidates) + len(held.items)
+        try:
+            self.candidates.extend(held.items, 'peek')
+        except candmod.CandidateError:
+            _log.debug('feedchef: a peeked post is not a candidate')
+        finally:
+            self.candidates.cap = cap
+        held.items = canonical_items(self.candidates, held.items,
+                                     self.visible_ids)
+        return held
+
     def commit_merge(self, held, merge):
         """The reader has the peek's posts: its counts are the cook
-        session's now, its scores are cached, its page is a page of the
-        cook (outcome 'shown') and its file says so."""
+        session's now, its scores are cached, its rows are candidates
+        (finding F2b: a merged row must enter the pool before a refresh can
+        evict or forget it), its page is a page of the cook (outcome
+        'shown') and its file says so."""
         self.peeked = None
-        self.merged_peek_ids.update(merge.get('inserted') or ())
+        inserted = {str(value) for value in merge.get('inserted') or ()}
+        self.merged_peek_ids.update(inserted)
         self._rev += 1
         self._author_counts = dict(held.counts)
         self._instance_counts = dict(held.servers)
         self.fire_ids.update(held.fire_ids)
+        if held.items:
+            # Lifted for the ingest, so every inserted row enters before
+            # anything is cut; then hidden candidates are trimmed back to
+            # the fixed cap, never the inserted rows or the visible ones
+            # (finding F2b, the same bound as an older page).
+            cap = min(self.candidates.cap, candmod.DEFAULT_CAP)
+            self.candidates.cap = len(self.candidates) + len(held.items)
+            try:
+                self.candidates.extend(held.items, 'peek')
+            except candmod.CandidateError:
+                _log.debug('feedchef: a peeked post is not a candidate')
+            finally:
+                self.candidates.cap = cap
+            protect = set(self.visible_ids) | inserted | {
+                str(status.get('id') or '') for status in held.items}
+            self.candidates.trim(cap, protect)
+            self.journal_peek(held.items)
         self._remember(held.items, held.scores, held.relevance)
         logger = held.logger
         if logger is not None and logger.record is not None \
@@ -385,6 +430,15 @@ class PeekController(PageController):
         feedback.announce(page, label)
 
     @guarded
+    def invalidate(self):
+        """A refresh started: a held peek belongs to the list it replaces,
+        and the pill that announced it goes with it."""
+        page = self.owner
+        page.source.invalidate_peek()
+        page.set_pill_count(0)
+        page.new_posts_revealer.set_reveal_child(False)
+
+    @guarded
     def insert_peeked(self):
         """Put the held peek's posts on top and order the first
         ``RERANK_WINDOW_SIZE`` posts again by cached score, announcing only
@@ -414,6 +468,11 @@ class PeekController(PageController):
                          ', '.join(broken) or 'nothing new, or grouped')
             page.source.refuse_peek()
             return
+        # The accepted merge's rows are the pool's own payloads (N13), so
+        # engaging or translating one is the pool's and survives a refresh.
+        held = page.source.canonical_peek(held)
+        canonical = {str(s.get('id') or ''): s for s in held.items}
+        fresh = [canonical.get(str(s.get('id') or ''), s) for s in fresh]
         rank = {sid: i for i, sid in enumerate(after)}
         model.merge_head(
             fresh, lambda items: sorted(
@@ -422,5 +481,6 @@ class PeekController(PageController):
         page.source.commit_merge(held, smartmerge.merge_record(
             recipe, inserted=inserted, after=after, statuses=statuses,
             cache=cache))
+        page.note_visible()
         # The merged list is what the reader has now: remember it.
         page.cache.schedule()

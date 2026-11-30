@@ -57,6 +57,10 @@ The full feature inventory. The [README](../README.md) has the short version.
   improve a recipe. The audit logs stay on your computer, and you can clear
   them.
 - *More Like This* on a post focuses the timeline on its hashtags and words.
+- Refreshing a recipe keeps the posts already fetched, fetches what is newer,
+  and orders the combined set again. Posts already on screen stay through
+  heat, grouping and person/server caps; the diet, follow filter and your
+  account filters still apply.
 - Pin a recipe to the sidebar, and share it as a link or a QR code; opening a
   Feed Chef link asks before it imports the recipe into your account.
 - Turn it off in the Sidebar section of Preferences: it is then not loaded at all, and

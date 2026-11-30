@@ -65,6 +65,7 @@ src/feedchefquality.py
 src/feedchefqualityview.py
 src/feedchefpages.py
 src/feedchefpeek.py
+src/feedchefrefreshctl.py
 src/feedchefsource.py
 src/feedchefpreview.py
 src/filters.py

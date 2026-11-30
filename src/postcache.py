@@ -17,6 +17,20 @@ other edit cooks afresh. An empty list is never kept (it would show
 it would break the cursor that pages on from its end. The cache is best
 effort: every failure to read or write it degrades to a cook.
 
+A snapshot is version 2 (plan §8). Beside the visible posts in kitchen
+order and the source's paging state, its ``source`` object may carry the
+recomposition state as two optional members: ``newest_scope_id``, the
+high-water mark a newer-than request starts from, and
+``hidden_candidates``, the candidates the reader cannot see, each written
+as ``{'status': …, 'origins': […]}`` like ``CandidatePool.snapshot()``. The
+caller stores the visible posts once and writes only what is not on screen
+to ``hidden_candidates``; this module does not compare the two lists, and
+the pool does when it restores them. A version 1 snapshot, written before
+recomposition existed, still loads: it has no candidate state, and the
+first save after it writes version 2. The two optional members are checked
+for the shape the candidate pool will take, and anything else is a miss
+rather than a half-restored page.
+
 No widgets: every function here is safe on a worker thread.
 """
 
@@ -29,7 +43,10 @@ import time
 
 from . import privatefiles
 
-VERSION = 1
+VERSION = 2
+# What this build reads: 2 (its own) and 1 (written before recomposition,
+# upgraded by the next save).
+SUPPORTED_VERSIONS = (1, VERSION)
 TTL_SECONDS = 6 * 60 * 60
 # Catch Up's own cap: above it the list is forgotten, not truncated.
 MAX_POSTS = 1000
@@ -88,18 +105,78 @@ def _path(account_key, recipe_id):
                         + '.json')
 
 
+def _supported_version(value):
+    """Whether *value* is a snapshot version this build reads.
+
+    A boolean is not a version: ``True == 1`` in Python, and a JSON
+    ``true`` would otherwise pass for version 1."""
+    return (isinstance(value, int) and not isinstance(value, bool)
+            and value in SUPPORTED_VERSIONS)
+
+
+def _valid_id(value):
+    """Whether *value* can be a status id or a high-water mark: a
+    non-empty string, or an integer.
+
+    A boolean or a float is not an id (JSON can hold them, a Mastodon id
+    cannot), and neither is an empty string."""
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return False
+    return value != ''
+
+
+def _valid_hidden_candidate(entry):
+    """Whether *entry* has the shape ``CandidatePool`` takes for one
+    candidate this cache stores: ``{'status': …, 'origins': […]}``.
+
+    Judged no further than this module can: a duplicate id, the candidate
+    cap and what an origin means are the pool's rules when it restores,
+    and this module must not import it. Feed Chef is an optional
+    component, and the post cache is read even when it is switched off."""
+    if not isinstance(entry, dict):
+        return False
+    status = entry.get('status')
+    origins = entry.get('origins')
+    return (isinstance(status, dict) and _valid_id(status.get('id'))
+            and isinstance(origins, list)
+            and all(isinstance(origin, str) and origin for origin in origins))
+
+
+def _valid_source(source):
+    """Whether a snapshot's ``source`` object is one this build can read.
+
+    ``newest_scope_id`` and ``hidden_candidates`` are optional: version 2
+    writes them, version 1 never did, and a session that has not had a
+    successful scope delta has no high-water mark yet (``None``). When
+    present they must be the shape the candidate pool will take, so a
+    damaged candidate store is a miss and never reaches the source."""
+    if not isinstance(source, dict):
+        return False
+    newest = source.get('newest_scope_id')
+    if newest is not None and not _valid_id(newest):
+        return False
+    hidden = source.get('hidden_candidates')
+    return hidden is None or (isinstance(hidden, list)
+                              and all(_valid_hidden_candidate(entry)
+                                      for entry in hidden))
+
+
 def load(account_key, recipe_id, recipe_fp, now=None):
     """The fresh snapshot of this account/recipe, or None. An expired or
     mismatched one is dropped: keeping it would serve a list cooked from
-    another recipe or a day ago. A damaged file, or one with no posts, is a
-    miss as well."""
+    another recipe or a day ago. A damaged file, one with no posts, or one
+    whose optional candidate state is not the shape the pool takes, is a
+    miss as well. The version a snapshot was written as stays in the
+    returned dict, so a caller can tell a version 1 list (no candidate
+    state, so a refresh has no high-water mark yet) from a version 2
+    one."""
     try:
         with open(_path(account_key, recipe_id), encoding='utf-8') as handle:
             snapshot = privatefiles.read_posts_layout(handle.read())
     except (OSError, ValueError, TypeError):
         return None
     if (not isinstance(snapshot, dict)
-            or snapshot.get('version') != VERSION
+            or not _supported_version(snapshot.get('version'))
             or snapshot.get('fingerprint') != recipe_fp):
         return None
     posts = snapshot.get('posts')
@@ -107,7 +184,7 @@ def load(account_key, recipe_id, recipe_fp, now=None):
             or len(posts) > MAX_POSTS \
             or not all(isinstance(post, dict) and post.get('id')
                        for post in posts) \
-            or not isinstance(snapshot.get('source', {}), dict):
+            or not _valid_source(snapshot.get('source', {})):
         return None
     saved_at = snapshot.get('saved_at')
     if not isinstance(saved_at, (int, float)) or isinstance(saved_at, bool):
@@ -121,18 +198,23 @@ def load(account_key, recipe_id, recipe_fp, now=None):
 def save(account_key, recipe_id, recipe_fp, snapshot, saved_at=None,
          epoch=None):
     """Write *snapshot* (``posts`` and ``source``) atomically, with the
-    cache metadata around it, and return its path. An empty list, or one
-    past ``MAX_POSTS``, is forgotten instead and None is returned.
-    *saved_at* keeps the age of a list restored from the cache (saving it
-    again must not make it look fresher). *epoch* is the :func:`epoch`
-    the write was asked under: when something was forgotten since, the
-    write is skipped (a cleared folder is not made again), or, if it was
-    already done, undone, and None is returned. Raises OSError, and
-    TypeError or ValueError for something JSON cannot hold."""
+    cache metadata around it, as version 2, and return its path. An empty
+    list, or one past ``MAX_POSTS``, is forgotten instead and None is
+    returned. *saved_at* keeps the age of a list restored from the cache
+    (saving it again must not make it look fresher). *epoch* is the
+    :func:`epoch` the write was asked under: when something was forgotten
+    since, the write is skipped (a cleared folder is not made again), or,
+    if it was already done, undone, and None is returned. Raises OSError,
+    and TypeError or ValueError for something JSON cannot hold. A
+    ``source`` object with candidate state this build would not read back
+    (see :func:`_valid_source`) raises ValueError before anything is
+    written, so a damageable snapshot never replaces a good one."""
     posts = snapshot.get('posts') or ()
     if not posts or len(posts) > MAX_POSTS:
         forget(account_key, recipe_id)
         return None
+    if 'source' in snapshot and not _valid_source(snapshot['source']):
+        raise ValueError('the source state is not one this cache can read')
     meta = {'version': VERSION, 'fingerprint': recipe_fp,
             'saved_at': time.time() if saved_at is None else saved_at}
     rest = {key: value for key, value in snapshot.items()

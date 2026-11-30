@@ -489,10 +489,24 @@ check('replace: an empty id is False',
       model.replace_status({'content': 'x'}) is False)
 first, second = carousel(('20', '11')), boost_row('30', '11')
 model = build(first, second)
-check('replace: the first match wins',
+check('replace: every row that shows the post is updated (N5)',
       model.replace_status({'id': '11', 'content': 'edited'}) is True
-      and first.boosts[0]['content'] == 'edited'
-      and second.status['content'] == 'p11')
+      and any(boost.get('content') == 'edited' for boost in first.boosts)
+      and second.status['content'] == 'edited')
+
+# 8. an equal-text payload keeps the translation; new text clears it (N18)
+
+model = build(plain('11'))
+row = model.get_item(0)
+row.translation = {'content': '<p>traduzido</p>'}
+model.replace_ordered([dict(status('11'), favourites_count=7)])
+check('replace: a count-only payload keeps the row and its translation',
+      model.get_item(0) is row and row.translation is not None
+      and row.raw.get('favourites_count') == 7)
+model.replace_ordered([dict(status('11'), content='new text',
+                            favourites_count=8)])
+check('replace: changed text clears the translation (N18)',
+      row.translation is None and row.raw.get('content') == 'new text')
 
 if failures:
     print('%d failed' % len(failures))

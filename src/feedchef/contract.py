@@ -331,6 +331,10 @@ class ListFacts:
     # Whether the kitchen raised the page's freshness factors to the floor
     # because every score was zero (see ``fresh_fallback_wanted``).
     fresh_fallback: bool = False
+    # The wrapper ids visible when a recomposition began (D6). They count
+    # toward every cap below but are never the post a cap drops; None is
+    # an ordinary cook, whose guard is unchanged.
+    protected: frozenset[str] | None = None
 
 
 def _sid(status: dict[str, Any]) -> str:
@@ -449,8 +453,15 @@ def list_violations(recipe: FeedRecipe, ordered: list[dict[str, Any]],
     * ``fire_badge``: a post wears the Popular badge exactly when its score
       is above the 90th percentile of the scores of the page (and a page
       whose scores are all equal gives none); one that wears it without, or
-      lacks it with, breaks it (both directions)."""
+      lacks it with, breaks it (both directions).
+
+    A post in ``facts.protected`` (a recomposition, D6) still counts toward
+    ``cluster_cap`` and ``instance_cap`` but is never the post those caps
+    drop: only unprotected posts are reported. It breaks every other
+    promise (the hard filters ran earlier, and ordering and freshness are
+    not cuts)."""
     found: dict[str, list[str]] = {}
+    protected = facts.protected or frozenset()
 
     def add(status, promise):
         found.setdefault(_sid(status), []).append(promise)
@@ -488,7 +499,7 @@ def list_violations(recipe: FeedRecipe, ordered: list[dict[str, Any]],
             if group is None:
                 continue
             seen[group] += 1
-            if seen[group] > per:
+            if seen[group] > per and _sid(status) not in protected:
                 add(status, 'cluster_cap')
     if facts.fresh is not None and any(
             mod.type == 'freshness' for mod in recipe.kitchen.modifiers):
@@ -510,14 +521,16 @@ def list_violations(recipe: FeedRecipe, ordered: list[dict[str, Any]],
             if not server:
                 continue
             counts[server] = counts.get(server, 0) + 1
-            if counts[server] > cap and 'instance_cap' not in found.get(
-                    _sid(status), ()):
+            if counts[server] > cap and _sid(status) not in protected \
+                    and 'instance_cap' not in found.get(_sid(status), ()):
                 add(status, 'instance_cap')
     return found
 
 
 def heat_violations(recipe: FeedRecipe,
-                    rows: list[dict[str, Any]] | None) -> list[str]:
+                    rows: list[dict[str, Any]] | None,
+                    protected: frozenset[str] | set[str] | None = None
+                    ) -> list[str]:
     """The promises about the heat cut that a page breaks, from what each
     "Hide the Least Engaging" modifier asked for and did (``rows``, one per
     modifier, in order; None: nothing to judge):
@@ -527,10 +540,16 @@ def heat_violations(recipe: FeedRecipe,
     * ``heat_fallback``: the step asked for is the recipe's, and the step
       used is the first one, from it down, that leaves at least
       ``heat.MIN_LEFT`` posts, or Cool (the fallback was neither skipped
-      nor made without need)."""
+      nor made without need).
+
+    *protected* (a recomposition, D6) lets a row spare posts the cut would
+    have hidden: ``protected_kept`` is then the count it says it spared, and
+    the count plus the posts it did hide must still be the cut's number. An
+    ordinary page (None) may not claim any."""
     if rows is None:
         return []
     mods = [mod for mod in recipe.kitchen.modifiers if mod.type == 'heat']
+    protected = protected or frozenset()
     found: list[str] = []
     add = found.append
 
@@ -541,7 +560,9 @@ def heat_violations(recipe: FeedRecipe,
         if row['requested'] != wanted or row['used'] != heatmod.used(
                 row['requested'], row['before']):
             add('heat_fallback')
-        if row['before'] - row['after'] != heatmod.hidden_count(
-                row['used'], row['before']):
+        hidden = row['before'] - row['after']
+        claimed = int(row.get('protected_kept') or 0)
+        if claimed < 0 or hidden + claimed != heatmod.hidden_count(
+                row['used'], row['before']) or (claimed and not protected):
             add('heat_count')
     return list(dict.fromkeys(found))

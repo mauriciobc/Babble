@@ -21,7 +21,9 @@ from src.feedchef import langguess
 from src.feedchef import decisionlog, kitchen as kitchenmod
 from src.feedchef import network_reach as reachmod
 from src.feedchef import pantry as pantrymod
+from src.feedchef import refresh as refreshmod
 from src.feedchef.engine import FeedEngine
+from feedchefaudit import validate as validatemod
 from feedchefaudit.records import (LogError, Rebuilt, check_replayable,
                                    patched)
 
@@ -32,6 +34,31 @@ _FIELD_STAGE = (('origin', 'pantry'), ('also_in', 'pantry'),
                 ('sent', 'sentiment'), ('score', 'kitchen'),
                 ('cluster', 'kitchen'),
                 ('removal', 'removal'), ('rank', 'order'))
+# What a recomposition record says that a replay can compute again from
+# the recorded input: the derived caps and flags (``validate.derived``) as
+# well as the counts, protection and bound. The rest (what its fetches
+# returned, what the pool evicted, what failed softly) is history a replay
+# must not rerun, so it is normalized out of the comparison.
+_RECOMPOSITION_STABLE = ('mode', 'candidate_count', 'candidate_cap',
+                         'pool_cap', 'disk_cap', 'protected',
+                         'protected_ids', 'cursor', 'has_more',
+                         'cluster_limit', 'overflow', 'persistable',
+                         'committed_candidate_count', 'committed_overflow',
+                         'committed_persistable',
+                         'input', 'origin_counts')
+
+# What a replay reproduces from the record besides its pages: the account
+# id, the params and the recipe's id. A tampered one is a mismatch; the
+# merge stays out (the UI writes it after a peek is shown, and
+# ``record_violations`` judges it).
+_STABLE = ('account', 'params', 'recipe')
+# The derived facts a replay recomputes and writes into the record it makes,
+# so a coherent edit of any of them is a mismatch (``validate.derived``).
+# The eviction list and the reconciliation itself stay out: they are
+# history, and the committed facts are derived from them.
+_DERIVED = ('candidate_cap', 'pool_cap', 'disk_cap', 'overflow',
+            'persistable', 'committed_candidate_count', 'committed_overflow',
+            'committed_persistable')
 
 
 class Result:
@@ -98,15 +125,11 @@ def _versions(record):
     return ', '.join(found)
 
 
-# What a replay reproduces from the record: the account id (its instance
-# is not: the engine is keyed 'replay#<id>'), the params and the recipe's
-# id. The engine is built from the record's own account and params, so
-# these two guard against a regression of the replay, not against a
-# tampered record (``evaluate`` judges the account and the counts); the
-# recipe is rebuilt from its snapshot and does catch one. ``merge`` is not
-# here: the window writes it after a peek is shown, and
-# ``record_violations`` judges it.
-_STABLE = ('account', 'params', 'recipe')
+def _stable(record, key):
+    value = record.get(key)
+    if key in ('account', 'recipe'):
+        return (value or {}).get('id')
+    return value
 
 
 def _list_difference(ours, theirs):
@@ -124,13 +147,6 @@ def _list_difference(ours, theirs):
     index = next(at for at, pair in enumerate(zip(ours, theirs, strict=True))
                  if pair[0] != pair[1])
     return ours[index], 'moved: the lists differ at position %d' % index
-
-
-def _stable(record, key):
-    value = record.get(key)
-    if key in ('account', 'recipe'):
-        return (value or {}).get('id')
-    return value
 
 
 def first_difference(recorded, replayed, unreliable=()):
@@ -172,12 +188,33 @@ def first_difference(recorded, replayed, unreliable=()):
         return 'kitchen', '', 'fresh_fallback differs'
     if recorded.get('variant') != replayed.get('variant'):
         return 'summary', '', 'variant differs'
+    recomposition = _recomposition_difference(recorded, replayed)
+    if recomposition:
+        return 'summary', '', recomposition
     if _page_view(recorded) != _page_view(replayed):
         return 'kitchen', '', '%s differs' % _field(
             'cluster', _page_view(recorded), _page_view(replayed))
     if recorded['cursor_out'] != replayed['cursor_out']:
         return 'pantry', '', 'cursor_out differs'
     return None
+
+
+def _recomposition_difference(recorded, replayed):
+    """What differs in the recomposition facts a replay recomputes, or ''.
+
+    A record and its replay either both are a recomposition or neither is.
+    Only the stable fields are compared; the delta and retention history
+    is what the refresh fetched, which a replay deliberately does not."""
+    left = recorded.get('recomposition')
+    right = replayed.get('recomposition')
+    if left is None and right is None:
+        return ''
+    if left is None or right is None:
+        return 'recomposition differs (only one record has it)'
+    for key in _RECOMPOSITION_STABLE:
+        if left.get(key) != right.get(key):
+            return 'recomposition.%s differs' % key
+    return ''
 
 
 def _fetchers(rebuilt):
@@ -200,18 +237,16 @@ def _fetchers(rebuilt):
             search)
 
 
-def run(rebuilt):
-    """Cook the recorded page again; the record it writes."""
+def _engine(rebuilt):
+    """The engine of a replay: every fetch is what the record says, and
+    the clock, trends and follow list are its own."""
     record = rebuilt.record
-    recipe = rebuilt.recipe
     env = record['env']
     scope, hashtag, search = _fetchers(rebuilt)
     follows = sorted(rebuilt.follow_ids())
     trends = kitchenmod.ServerTrendContext(
         trending_hashtags=dict(env['trends']['tags']),
         trending_status_ids=set(env['trends']['status_ids']))
-    hidden = {entry['id'] for entry in rebuilt.entries()
-              if entry['viewer'] == 'hidden'}
     now = datetime.fromisoformat(record['clock']['now_utc'])
     engine = FeedEngine(
         account_key='replay#' + str(record['account']['id']),
@@ -226,10 +261,24 @@ def run(rebuilt):
     # The searches of More Like This are staggered to be kind to a
     # server; a replay asks no one.
     engine.search_stagger_ms = 0
+    return engine
+
+
+def _hidden(rebuilt):
+    return {entry['id'] for entry in rebuilt.entries()
+            if entry['viewer'] == 'hidden'}
+
+
+def run(rebuilt):
+    """Cook the recorded page again; the record it writes."""
+    record = rebuilt.record
+    env = record['env']
+    hidden = _hidden(rebuilt)
+    engine = _engine(rebuilt)
     try:
         engine.init_preload()
         result = engine.process_feed_sync(
-            recipe, max_id=record['cursor_in'],
+            rebuilt.recipe, max_id=record['cursor_in'],
             count=record['params']['count'],
             author_counts=record['params']['author_counts_in'],
             instance_counts=record['params'].get('instance_counts_in'),
@@ -237,6 +286,65 @@ def run(rebuilt):
             if env['viewer_filter'] else None,
             cook_id=record['cook_id'], page_index=record['page_index'],
             hop=record['hop'], variant=record.get('variant'))
+    finally:
+        engine.shutdown()
+        # The follow-list preload may still be writing its cache file.
+        engine._reach_executor.shutdown(wait=True)
+    return result.logger.record
+
+
+def _recorded_input(rebuilt):
+    """(statuses in the recorded order, origins) of a recomposition."""
+    metadata = rebuilt.record.get('recomposition') or {}
+    entries = metadata.get('input')
+    if not isinstance(entries, list) or not entries:
+        raise LogError('the recomposition record has no combined input')
+    statuses, origins = [], {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise LogError('the recomposition input is not a list of posts')
+        sid = str(entry.get('id') or '')
+        if sid not in rebuilt.statuses:
+            raise LogError('the recomposition input names a post (%s) that '
+                           'is not in the record' % sid[-6:])
+        if sid in origins:
+            raise LogError('the recomposition input names a post twice')
+        statuses.append(rebuilt.statuses[sid])
+        origins[sid] = list(entry.get('origins') or ())
+    if set(origins) != set(rebuilt.statuses):
+        raise LogError('the recomposition input is not every post of the '
+                       'record')
+    return statuses, origins
+
+
+def _run_recomposition(rebuilt):
+    """Rank the recorded union through the shared stages, fetching not."""
+    record = rebuilt.record
+    metadata = record['recomposition']
+    statuses, origins = _recorded_input(rebuilt)
+    hidden = _hidden(rebuilt)
+    engine = _engine(rebuilt)
+    try:
+        engine.init_preload()
+        # The derived facts are this build's and the input's, never the
+        # record's: a record that raised a cap, or its committed count, to
+        # excuse its own overflow (or one the disk cannot hold) is replayed
+        # with the real ones, and the comparison above then names the
+        # difference. The reconciliation is validated history a replay does
+        # not rerun, but the committed count is derived from it, and the
+        # evictions from the cuts the input implies.
+        derived = validatemod.derived(metadata, record.get('reconciliation'),
+                                     record['outputs']['order'])
+        replayed = refreshmod.recorded_metadata(statuses, origins, metadata)
+        replayed.update({key: derived[key] for key in _DERIVED})
+        result = refreshmod.recompose_recorded(
+            engine, rebuilt.recipe, statuses, origins=origins,
+            metadata=replayed,
+            count=record['params']['count'],
+            hide=(lambda status: str(status.get('id') or '') in hidden)
+            if record['env']['viewer_filter'] else None,
+            cook_id=record['cook_id'], page_index=record['page_index'],
+            variant=record.get('variant'))
     finally:
         engine.shutdown()
         # The follow-list preload may still be writing its cache file.
@@ -293,7 +401,8 @@ def _replay(record, loaded):
             decisionlog.set_root(tmp + '/logs')
             reachmod.set_root(tmp + '/reach')
             with patched(rebuilt), recorded_grouping(record):
-                again = run(rebuilt)
+                again = (_run_recomposition(rebuilt)
+                         if record.get('recomposition') else run(rebuilt))
     finally:
         decisionlog.set_root(old[0])
         reachmod.set_root(old[1])

@@ -24,6 +24,30 @@ _DECAY = math.log(2) / _HALF_LIFE_HOURS
 _SERVER_TAG_BOOST = 1.5
 _STATUS_TREND_BONUS = 5.0
 
+# D4: the most candidates a recomposition's similarity grouping runs on.
+# Above it the grouping sees a deterministic subset (protected first, then
+# candidate order) and every other post passes through ungrouped.
+CLUSTER_LIMIT = 500
+
+
+@dataclass(frozen=True)
+class Protection:
+    """What a recomposition must not lose, and how far it may group (D4/D6).
+
+    *ids* are the wrapper ids visible when the refresh began. The kitchen's
+    heat cut and diversity pass may remove only posts outside it, and the
+    final guard must not drop a protected post for either cap. Hard filters
+    run before the kitchen, so a protected post that arrives here is one the
+    recipe still lets in. *cluster_limit* bounds the posts the similarity
+    grouping sees; None means no bound, which is what an ordinary cook gets.
+    """
+
+    ids: frozenset[str] = frozenset()
+    cluster_limit: int | None = None
+
+    def holds(self, status: dict[str, Any]) -> bool:
+        return str(status.get('id') or '') in self.ids
+
 
 @dataclass
 class ServerTrendContext:
@@ -170,20 +194,33 @@ def trending_factor(status: dict[str, Any], tag_heat: dict[str, float],
 
 
 def apply_heat(statuses: list[dict[str, Any]], scores: dict[str, float],
-               mod: Modifier) -> list[dict[str, Any]]:
+               mod: Modifier, protected_ids: frozenset[str] | set[str] | None = None
+               ) -> list[dict[str, Any]]:
     """Hide exactly floor(P x n / 100) of the n posts: the ones with the
     lowest score, the older first among equals, and never all of them
-    (a batch of one is never emptied). The rest keep their order."""
+    (a batch of one is never emptied). The rest keep their order.
+
+    *protected_ids* (a recomposition, D6) counts toward n but is never
+    hidden: the cut takes the weakest unprotected posts, and stops when it
+    runs out of them. The row the caller records carries how many it spared
+    so the guard can accept the overrun."""
     total = len(statuses)
     hide = heatmod.hidden_count(mod.percentile_threshold, total)
     if hide <= 0 or not statuses:
+        return statuses
+    protected = protected_ids or frozenset()
+    candidates = [item for item in statuses
+                  if str(item.get('id') or '') not in protected] \
+        if protected else statuses
+    hide = min(hide, len(candidates))
+    if hide <= 0:
         return statuses
 
     def weakest(item):
         created = status_created_at(item, content=True) or _NO_DATE
         return (scores.get(str(item.get('id')), 0.0), created, _id_key(item))
 
-    hidden = {id(item) for item in sorted(statuses, key=weakest)[:hide]}
+    hidden = {id(item) for item in sorted(candidates, key=weakest)[:hide]}
     return [item for item in statuses if id(item) not in hidden]
 
 
@@ -210,15 +247,22 @@ def diversity_dimensions(mod: Modifier) -> tuple[bool, bool]:
 
 def diversity_pass(statuses: list[dict[str, Any]], mod: Modifier,
                    counts: dict[str, int] | None = None,
-                   instance_counts: dict[str, int] | None = None
+                   instance_counts: dict[str, int] | None = None,
+                   protected_ids: frozenset[str] | set[str] | None = None
                    ) -> tuple[list[dict[str, Any]], dict[int, str]]:
     """The posts the cap keeps, and the reason each of the others was
     removed for (``id(post)`` -> 'author_cap' or 'instance_cap'). A post
     is kept while its person, and its server when the modifier caps those,
     each have fewer than ``max_per_cluster`` kept posts, so only a kept
-    post is counted."""
+    post is counted.
+
+    A post in *protected_ids* (a recomposition, D6) is always kept and
+    counts toward both caps; only unprotected posts are removed. The
+    guarded recomposition allows the cap to be overrun that way, and the
+    guard is told which posts are protected."""
     max_per = max_per_value(mod.max_per_cluster)
     by_person, by_server = diversity_dimensions(mod)
+    protected = protected_ids or frozenset()
     people = dict(counts or {})
     servers = dict(instance_counts or {})
     kept = []
@@ -226,10 +270,11 @@ def diversity_pass(statuses: list[dict[str, Any]], mod: Modifier,
     for status in statuses:
         author = author_key(status)
         server = instance_key(status) if by_server else ''
-        if by_person and people.get(author, 0) >= max_per:
+        spared = str(status.get('id') or '') in protected
+        if not spared and by_person and people.get(author, 0) >= max_per:
             removed[id(status)] = 'author_cap'
             continue
-        if server and servers.get(server, 0) >= max_per:
+        if not spared and server and servers.get(server, 0) >= max_per:
             removed[id(status)] = 'instance_cap'
             continue
         if by_person:
@@ -309,7 +354,7 @@ class _Page:
     made so far (``working``, ``ordered``, ``scores``, ``meta``)."""
 
     def __init__(self, statuses, recipe, server, sentiment_by_id,
-                 author_counts, instance_counts, now, audit):
+                 author_counts, instance_counts, now, audit, protection):
         self.statuses = statuses
         self.recipe = recipe
         self.server = server
@@ -318,6 +363,7 @@ class _Page:
         self.instance_counts = instance_counts
         self.now = now
         self.audit = audit
+        self.protection = protection
         self.scores: dict[str, float] = {}
         self.meta: dict[str, Any] = {
             'heat_steps': [], 'fire': None, 'cluster': None,
@@ -378,13 +424,13 @@ def _similarity_cluster(page, mods):
     if mods:
         # Only the first one is applied.
         page.working = _group(page.working, mods[0], page.meta, page.audit,
-                              page.words)
+                              page.words, page.protection)
 
 
 def _heat_stage(page, mods):
     for mod in mods:
         page.working = _heat(page.working, page.scores, mod, page.meta,
-                             page.audit)
+                             page.audit, page.protection.ids)
 
 
 def _order(page, _mods):
@@ -419,8 +465,16 @@ def _diversity(page, mods):
     audit = page.audit
     for mod in mods:
         ordered = page.ordered
-        kept, removed = diversity_pass(
-            ordered, mod, page.author_counts, page.instance_counts)
+        # An ordinary page keeps the old call shape (a test can replace the
+        # stage with a four-argument function); only a recomposition has a
+        # protected set to hand it.
+        if page.protection.ids:
+            kept, removed = diversity_pass(
+                ordered, mod, page.author_counts, page.instance_counts,
+                page.protection.ids)
+        else:
+            kept, removed = diversity_pass(
+                ordered, mod, page.author_counts, page.instance_counts)
         if audit.enabled:
             for reason in ('author_cap', 'instance_cap'):
                 audit.kitchen_cut(reason, ordered, [
@@ -491,6 +545,7 @@ def score_statuses(
     instance_counts: dict[str, int] | None = None,
     now: datetime | None = None,
     audit=None,
+    protection: Protection | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, float], dict[str, Any]]:
     """Score, group, filter by heat, order, then cap each person.
 
@@ -504,11 +559,15 @@ def score_statuses(
     session.
 
     *now* is the one clock reading of the page (None: read it here); *audit*
-    only observes: the factors and the posts each cut removed."""
+    only observes: the factors and the posts each cut removed.
+    *protection* is what a recomposition must keep through heat, the
+    similarity grouping and diversity, and the D4 grouping bound; None is
+    an ordinary cook, unchanged."""
     page = _Page(statuses, recipe, server or EMPTY_TRENDS,
                  sentiment_by_id or {}, author_counts, instance_counts,
                  now or datetime.now(timezone.utc),
-                 NULL if audit is None else audit)
+                 NULL if audit is None else audit,
+                 protection or Protection())
     _prepare(page)
     _score_posts(page)
     page.working = list(statuses)
@@ -520,21 +579,33 @@ def score_statuses(
 
 
 def _heat(working: list[dict[str, Any]], scores: dict[str, float],
-          mod: Modifier, meta: dict[str, Any], audit
+          mod: Modifier, meta: dict[str, Any], audit,
+          protected_ids: frozenset[str] | None = None
           ) -> list[dict[str, Any]]:
     """The heat cut of one modifier, at the first step that leaves the page
     enough posts (see ``heat.used``); *meta* and the audit say which
-    step was asked for and which one cut."""
+    step was asked for and which one cut.
+
+    *protected_ids* (a recomposition) is counted in the page but never
+    hidden; the row's ``protected_kept`` says how many the cut spared, so
+    the final guard can accept and check the overrun."""
     before = len(working)
     requested = heatmod.whole(heatmod.clean(mod.percentile_threshold))
     percent = heatmod.used(requested, before)
     stepped = mod if percent == requested else dataclasses.replace(
         mod, percentile_threshold=percent)
-    kept = apply_heat(working, scores, stepped)
+    # The ordinary call shape is the one a test may have replaced.
+    kept = (apply_heat(working, scores, stepped, protected_ids)
+            if protected_ids else apply_heat(working, scores, stepped))
     if audit.enabled:
         audit.kitchen_cut('heat_cut', working, kept)
     row = {'requested': requested, 'used': percent, 'before': before,
            'after': len(kept)}
+    if protected_ids:
+        # Only a recomposition has anything to spare; an ordinary page
+        # keeps its row shape (the audit's schema checks it).
+        expected = heatmod.hidden_count(stepped.percentile_threshold, before)
+        row['protected_kept'] = max(0, expected - (before - len(kept)))
     meta['heat_steps'].append(row)
     return kept
 
@@ -553,21 +624,74 @@ def _fire(ordered: list[dict[str, Any]], scores: dict[str, float]
                     if threshold is not None and score > threshold]}
 
 
+def _cluster_subset(working: list[dict[str, Any]], limit: int,
+                    protection: Protection) -> list[dict[str, Any]]:
+    """The deterministic D4 subset: protected posts first, in page order,
+    then every other post in page order, up to *limit*."""
+    chosen = [status for status in working if protection.holds(status)][:limit]
+    if len(chosen) < limit:
+        seen = {id(status) for status in chosen}
+        for status in working:
+            if len(chosen) >= limit:
+                break
+            if id(status) not in seen:
+                chosen.append(status)
+                seen.add(id(status))
+    return chosen
+
+
 def _group(working: list[dict[str, Any]], mod: Modifier,
-           meta: dict[str, Any], audit,
-           words: relevancemod.WordCache) -> list[dict[str, Any]]:
+           meta: dict[str, Any], audit, words: relevancemod.WordCache,
+           protection: Protection) -> list[dict[str, Any]]:
     """Similarity grouping of the page (see ``cluster.py``): the posts
     each group keeps, or all of them when it did not run, which *meta* and
-    the audit then say and why."""
-    outcome = clustermod.run(working, mod, score_of=base_score,
+    the audit then say and why.
+
+    A recomposition bounds the posts the grouping sees (D4): above
+    ``protection.cluster_limit`` it groups a deterministic subset
+    (protected first, then page order) and every post outside keeps its
+    place ungrouped. Protected posts the grouping would have cut are kept
+    too; *meta* records both facts for the guard and the report.
+    """
+    limit = protection.cluster_limit
+    subset = working
+    ungrouped = 0
+    if limit is not None and len(working) > limit:
+        subset = _cluster_subset(working, limit, protection)
+        ungrouped = len(working) - len(subset)
+    outcome = clustermod.run(subset, mod, score_of=base_score,
                              tie_key=_tie_key, words=words)
-    meta['cluster'] = outcome.record()
+    record = outcome.record()
+    if limit is not None:
+        record['input'] = len(working)
+        record['limit'] = limit
+        record['clustered'] = len(subset)
+        record['ungrouped'] = ungrouped
+    subset_ids = {id(status) for status in subset}
+    if outcome.status == 'ok':
+        chosen = {id(status) for status in outcome.kept}
+        spared = 0
+        for status in subset:
+            if id(status) not in chosen and protection.holds(status):
+                chosen.add(id(status))
+                spared += 1
+        outcome.kept = [status for status in working
+                        if id(status) in chosen or id(status) not in subset_ids]
+        if protection.ids:
+            record['protected_kept'] = spared
+    elif ungrouped:
+        # The grouping did not run (too few posts, or no kmedoids): every
+        # post outside the subset must still pass through.
+        chosen = {id(status) for status in outcome.kept}
+        outcome.kept = [status for status in working
+                        if id(status) in chosen or id(status) not in subset_ids]
+    meta['cluster'] = record
     audit.cluster(outcome)
     if outcome.status == 'ok':
         meta['groups'] = {sid: group[0]
                           for sid, group in outcome.groups.items()}
     if outcome.status != 'ok':
-        return working
+        return outcome.kept if ungrouped else working
     if audit.enabled:
         audit.kitchen_cut('cluster_cap', working, outcome.kept)
     return outcome.kept

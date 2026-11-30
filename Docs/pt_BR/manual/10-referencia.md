@@ -222,6 +222,7 @@ O manual cita os rótulos como o código-fonte os define, em inglês. A tabela a
 | `Could not paste the files` | Não foi possível colar os arquivos |
 | `Could not paste the image` | Não foi possível colar a imagem |
 | `Could not pin post` | Não foi possível fixar a publicação |
+| `Could not refresh this recipe` | Não foi possível atualizar esta receita |
 | `Could not save media` | Não foi possível salvar a mídia |
 | `Could not save notification settings` | Não foi possível salvar as configurações de notificação |
 | `Could not save the recipe` | Não foi possível salvar a receita |
@@ -310,6 +311,7 @@ O manual cita os rótulos como o código-fonte os define, em inglês. A tabela a
 | `Go to Notifications` | Ir para Notificações |
 | `Go to Search` | Ir a Pesquisa |
 | `Group` | Grupo |
+| `Group Similar Posts` | Agrupar publicações semelhantes |
 | `Group by author` | Agrupar por autor |
 | `Groups` | Grupos |
 | `Hashtag` | Hashtag |
@@ -354,6 +356,7 @@ O manual cita os rótulos como o código-fonte os define, em inglês. A tabela a
 | `List Options` | Opções da lista |
 | `Lists` | Listas |
 | `Live Updates` | Atualizações ao vivo |
+| `Load Older Posts` | Carregar publicações mais antigas |
 | `Loading Notifications` | Carregando notificações |
 | `Loading Thread` | Carregando conversa |
 | `Local` | Local |
@@ -406,6 +409,7 @@ O manual cita os rótulos como o código-fonte os define, em inglês. A tabela a
 | `No Posts in This List` | Nenhuma publicação nesta lista |
 | `No Results` | Nenhum resultado |
 | `No messages` | Nenhuma mensagem |
+| `No new posts` | Nenhuma publicação nova |
 | `Nobody` | Ninguém |
 | `Normal` | Normal |
 | `Not on Metered Connections` | Não em conexões medidas |
@@ -417,6 +421,7 @@ O manual cita os rótulos como o código-fonte os define, em inglês. A tabela a
 | `Notifications` | Notificações |
 | `Off` | Desligado |
 | `On your profile` | No seu perfil |
+| `Only People I Follow` | Só pessoas que sigo |
 | `Only Posts with Content Warnings` | Somente publicações com aviso de conteúdo |
 | `Only Replies` | Somente respostas |
 | `Only me` | Somente eu |

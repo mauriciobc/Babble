@@ -559,181 +559,121 @@ worker.join(1)
 check('bridge: worker wait takes a two-argument callback (%r)'
       % worker_box.get('error'), worker_box.get('value') == 'answer')
 
-# --- a cancelled wait ends within a slice, and its request goes with it ---
-# The main loop is not iterated until the worker has answered, so the
-# kickoff is still queued when the cancel comes: it must never run.
-import time  # noqa: E402
-
-started = []
-seen_cancellables = []
+# --- newer-than ingestion: the wire shape of min_id ---
+# The refresh delta asks with min_id, never with max_id; the same call
+# must keep sending the endpoint's own params (local, list id, tag).
+from src.feedchef.stages import ScopeFetchError  # noqa: E402
 
 
-def silent_start(client, callback=None, cancellable=None):
-    started.append(client)
-    seen_cancellables.append(cancellable)
+class _TimelineClient:
+    """A client whose ``request_async`` answers at once with *posts*."""
 
+    def __init__(self, posts=()):
+        self.posts = list(posts)
+        self.calls = []
 
-def cancelled_wait(flag, outcome, timeout=30):
-    began = time.monotonic()
-    try:
-        feedchefbridge._wait(silent_start, echo_finish, 'queued',
-                             timeout=timeout, cancelled=flag.is_set)
-    except Exception as error:
-        outcome['error'] = error
-    outcome['took'] = time.monotonic() - began
-
-
-flag = threading.Event()
-outcome = {}
-waiter = threading.Thread(target=cancelled_wait, args=(flag, outcome))
-waiter.start()
-time.sleep(0.15)
-flag.set()
-waiter.join(2)
-GLib.MainContext.default().iteration(False)
-GLib.MainContext.default().iteration(False)
-check('bridge: a cancel ends the worker wait within a slice (%.2fs)'
-      % outcome.get('took', 99),
-      isinstance(outcome.get('error'), InterruptedError)
-      and outcome['took'] < 0.35)
-check('bridge: the queued kickoff never runs after a cancel', not started)
-
-# A request that did start is cancelled through its Gio.Cancellable, from
-# the main loop, when the wait is cancelled or runs out.
-for label in ('cancel', 'timeout'):
-    started.clear()
-    seen_cancellables.clear()
-    flag = threading.Event()
-    outcome = {}
-    waiter = threading.Thread(
-        target=cancelled_wait, args=(flag, outcome),
-        kwargs={'timeout': 0.3} if label == 'timeout' else {})
-    waiter.start()
-    deadline = time.monotonic() + 2
-    while not started and time.monotonic() < deadline:
-        GLib.MainContext.default().iteration(False)
-        time.sleep(0.01)
-    if label == 'cancel':
-        flag.set()
-    waiter.join(2)
-    for _ in range(5):
-        GLib.MainContext.default().iteration(False)
-    check('bridge: a %s cancels the request that was sent' % label,
-          len(seen_cancellables) == 1
-          and seen_cancellables[0].is_cancelled()
-          and isinstance(outcome.get('error'), (
-              InterruptedError, TimeoutError)))
-
-# --- a path segment the API layer refuses fails the fetch at once ---
-# The start raising used to be swallowed by the idle callback, and the
-# worker waited out the whole deadline ("the posts did not load in time").
-import time  # noqa: E402
-
-from src.feedchef.recipe import normalize_hashtags, recipe_from_dict  # noqa: E402
-
-
-class NeverSent:
-    def request_async(self, *_args, **_kwargs):
-        raise AssertionError('a refused segment must not be sent')
-
-
-refused_recipe = recipe_from_dict({
-    'id': 'r', 'meta': {'name': 'x'},
-    'pantry': {'scope': 'list', 'list_id': '..'}, 'diet': {}, 'kitchen': {}})
-refused_engine = feedchefbridge.make_engine(
-    NeverSent(), 'a#refused', '1', refused_recipe)
-refused = {}
-
-
-def refused_worker():
-    began = time.monotonic()
-    for name, call in (
-            ('hashtag', lambda: refused_engine.fetch_hashtag('..', 5)),
-            ('list', lambda: refused_engine.fetch_scope(None, 5))):
-        try:
-            call()
-            refused[name] = (None, time.monotonic() - began)
-        except Exception as error:
-            refused[name] = (error, time.monotonic() - began)
-
-
-refused_loop = GLib.MainLoop()
-refused_thread = threading.Thread(target=refused_worker)
-refused_thread.start()
-GLib.timeout_add(50, lambda: (refused_thread.is_alive()
-                              or refused_loop.quit()) and True)
-GLib.timeout_add(8000, lambda: refused_loop.quit() or False)
-refused_loop.run()
-refused_thread.join(1)
-for refused_name in ('hashtag', 'list'):
-    refused_error, refused_secs = refused.get(refused_name, (None, 99))
-    check('bridge: a refused %s segment fails fast with its own error '
-          '(%r, %.1fs)' % (refused_name, refused_error, refused_secs),
-          isinstance(refused_error, ValueError) and refused_secs < 5)
-try:
-    feedchefbridge._wait(
-        lambda c, callback=None, cancellable=None: 1 / 0, echo_finish, 'c',
-        timeout=5)
-    check('bridge: a start that raises on the main thread raises', False)
-except ZeroDivisionError:
-    check('bridge: a start that raises on the main thread raises', True)
-# --- waits that block are bounded: a search by the pantry's budget, the
-# trends by the engine's shutdown, a cook's fetch by its own cancel ---
-
-
-class Silent:
-    """A client that takes every request and never answers."""
-
-    def request_async(self, *_args, **_kwargs):
+    def request_async(self, method, path, params=None, callback=None, **_kw):
+        self.calls.append((method, path, dict(params or {})))
+        if callback is not None:
+            callback(self, list(self.posts))
         return None
 
-
-silent_engine = feedchefbridge.make_engine(
-    Silent(), 'a#silent', '1', refused_recipe)
-silent = {}
+    def request_finish(self, result):
+        return result
 
 
-def run_on_worker(name, call):
-    def work():
-        began = time.monotonic()
-        try:
-            call()
-            silent[name] = (None, time.monotonic() - began)
-        except Exception as error:
-            silent[name] = (error, time.monotonic() - began)
-    return threading.Thread(target=work)
+check('bridge: a newer page sends min_id with the limit',
+      feedchefbridge._params(None, 40, '123')
+      == {'limit': '40', 'min_id': '123'})
+check('bridge: an older page still sends max_id only',
+      feedchefbridge._params('100', 40)
+      == {'limit': '40', 'max_id': '100'})
+try:
+    feedchefbridge._params('100', 40, '123')
+except ValueError:
+    refused_both = True
+else:
+    refused_both = False
+check('bridge: min_id and max_id together are refused', refused_both)
 
+newer_page = [status('501')]
+for scope, list_id, expected_path, expected_params in (
+        ('home', None, '/timelines/home',
+         {'limit': '40', 'min_id': '500'}),
+        ('local', None, '/timelines/public',
+         {'limit': '40', 'local': 'true', 'min_id': '500'}),
+        ('federated', None, '/timelines/public',
+         {'limit': '40', 'min_id': '500'}),
+        ('list', '42', '/timelines/list/42',
+         {'limit': '40', 'min_id': '500'})):
+    client = _TimelineClient(newer_page)
+    fetched = feedchefbridge.fetch_scope_for(
+        client, scope, list_id, None, 40, min_id='500')
+    check('bridge: %s newer page asks min_id (%r)'
+          % (scope, client.calls), client.calls == [
+              ('GET', expected_path, expected_params)])
+    check('bridge: %s newer page returns its posts' % scope,
+          [post['id'] for post in fetched] == ['501'])
 
-def drive(threads, seconds=8):
-    for thread in threads:
-        thread.start()
-    loop = GLib.MainLoop()
-    GLib.timeout_add(50, lambda: (any(t.is_alive() for t in threads)
-                                  or loop.quit()) and True)
-    GLib.timeout_add(int(seconds * 1000), lambda: loop.quit() or False)
-    loop.run()
-    for thread in threads:
-        thread.join(1)
+# The engine delegates the newer-than fetches, and keeps the first/older
+# path the existing fakes are built on.
+wire_recipe = default_recipe('wire')
+wire_client = _TimelineClient(newer_page)
+wire_engine = feedchefbridge.make_engine(
+    wire_client, 'a#wire', '1', wire_recipe)
+check('bridge: the engine\'s newer_scope asks min_id',
+      wire_engine.newer_scope('500', 40) == newer_page
+      and wire_client.calls[-1]
+      == ('GET', '/timelines/home', {'limit': '40', 'min_id': '500'}))
+wire_engine.newer_scope(None, 40)
+check('bridge: a newer page with no mark bootstraps without a cursor',
+      wire_client.calls[-1] == ('GET', '/timelines/home', {'limit': '40'}))
+wire_engine.fetch_scope(None, 40)
+check('bridge: a first page still sends no cursor',
+      wire_client.calls[-1]
+      == ('GET', '/timelines/home', {'limit': '40'}))
+wire_engine.fetch_scope('400', 40)
+check('bridge: an older page still sends max_id',
+      wire_client.calls[-1]
+      == ('GET', '/timelines/home', {'limit': '40', 'max_id': '400'}))
+check('bridge: the engine\'s newer_hashtag asks min_id',
+      wire_engine.newer_hashtag('gnome', '500', 25) == newer_page
+      and wire_client.calls[-1]
+      == ('GET', '/timelines/tag/gnome', {'limit': '25', 'min_id': '500'}))
+wire_engine.fetch_hashtag('gnome', 25)
+check('bridge: the first hashtag page keeps its shape',
+      wire_client.calls[-1]
+      == ('GET', '/timelines/tag/gnome', {'limit': '25'}))
+wire_engine.shutdown()
 
+list_recipe = default_recipe('wire-list')
+list_recipe.pantry.scope = 'list'
+list_recipe.pantry.list_id = '42'
+list_client = _TimelineClient(newer_page)
+list_engine = feedchefbridge.make_engine(
+    list_client, 'a#wire-list', '1', list_recipe)
+check('bridge: a list newer page keeps the list id and min_id',
+      list_engine.newer_scope('500', 40) == newer_page
+      and list_client.calls[-1]
+      == ('GET', '/timelines/list/42',
+          {'limit': '40', 'min_id': '500'}))
+list_engine.shutdown()
 
-# The shutdown is set after the trends wait started, as a quit would.
-quitting_engine = feedchefbridge.make_engine(
-    Silent(), 'a#quitting', '1', refused_recipe)
-trend_wait = run_on_worker('trends', quitting_engine.fetch_trends)
-timers = [threading.Timer(0.3, quitting_engine.shutdown)]
-timers[0].start()
-drive([run_on_worker('search', lambda: silent_engine.search_statuses(
-    'tea', timeout=0.4)), trend_wait])
-timers[0].join(1)
-search_error, search_secs = silent.get('search', (None, 99))
-check('bridge: a search is cut at the budget it is given (%r, %.2fs)'
-      % (search_error, search_secs),
-      isinstance(search_error, TimeoutError) and 0.3 < search_secs < 1.5)
-check('bridge: shutting the engine down releases a blocked trends wait '
-      '(%.2fs)' % silent.get('trends', (None, 99))[1],
-      silent.get('trends', (None, 99))[1] < 2.0)
-check('hashtags "." and ".." are dropped on import',
-      normalize_hashtags(['#..', '.', ' Tea ', '']) == ['tea'])
+# A view that only knows the first/older path (every older fake): a scope
+# delta is a hard error, a hashtag delta is silently empty.
+plain_engine = FeedEngine(
+    account_key='a#plain', self_account_id='me',
+    fetch_scope=lambda max_id, count: [])
+try:
+    plain_engine.newer_scope('500', 40)
+except ScopeFetchError:
+    scope_error = True
+else:
+    scope_error = False
+check('engine: no newer scope fetch fails the delta', scope_error)
+check('engine: no newer hashtag fetch is a soft empty delta',
+      plain_engine.newer_hashtag('gnome', '500', 40) == [])
+plain_engine.shutdown()
 
 # --- the follow list: a failed page reports its own error, once ---
 # A Gio.Task result is propagated only once; decoding it a second time

@@ -30,8 +30,11 @@ It holds four things, all of them mechanical:
 * **The manual's label table is the catalogue's.** The table between
   ``<!-- label-table:start -->`` and ``<!-- label-table:end -->`` in
   chapter 10 is generated from po/pt_BR.po, never edited by hand, and
-  the test fails when it differs from what the catalogue produces.
-  Regenerate it with
+  the test fails when it differs from what the catalogue produces. The
+  catalogue is read the way ``msgfmt`` compiles it: a ``fuzzy`` entry is
+  not a translation the app loads, so it never reaches the table, and the
+  table is compared with the catalogue msgfmt actually emits when msgfmt
+  is installed. Regenerate it with
 
       python3 src/test-docs.py --write-table
 
@@ -312,30 +315,93 @@ CHAPTER_TEN = os.path.join(root, 'Docs', 'pt_BR', 'manual',
                            '10-referencia.md')
 
 
-def catalogue(path):
-    """The msgid -> msgstr map of a gettext catalogue."""
+def _po_text(line, prefix):
+    """The quoted text of a catalogue line, after *prefix*."""
+    rest = line[len(prefix):].strip()
+    if rest.startswith('"') and rest.endswith('"') and len(rest) >= 2:
+        return rest[1:-1]
+    return ''
+
+
+def _unescape(text):
+    """A catalogue string's escapes, as gettext reads them."""
+    return re.sub(r'\\(.)', lambda found: {
+        'n': '\n', 't': '\t', 'r': '\r', '"': '"', '\\': '\\',
+    }.get(found.group(1), '\\' + found.group(1)), text)
+
+
+def parse_catalogue(text):
+    """The msgid -> msgstr map a gettext runtime loads from *text*.
+
+    An entry flagged ``fuzzy`` is **not** loaded: ``msgfmt`` drops it, so
+    the app never shows it and the manual must not publish it as the
+    translation. That is the whole reason this parser exists rather than a
+    line-by-line grep: a fuzzy match is a translator's suggestion, not a
+    translation. A plural entry maps to its first form, which is what
+    ``gettext()`` returns for it.
+    """
     entries = {}
-    identifier = value = None
-    state = None
-    with open(path, encoding='utf-8') as handle:
-        for line in handle:
-            line = line.rstrip('\n')
-            if line.startswith('msgid '):
-                if identifier is not None:
-                    entries[identifier] = value
-                identifier = re.match(r'msgid "(.*)"$', line).group(1)
-                value = None
-                state = 'id'
-            elif line.startswith('msgstr '):
-                value = re.match(r'msgstr "(.*)"$', line).group(1)
-                state = 'str'
-            elif line.startswith('"') and state == 'id':
-                identifier += re.match(r'"(.*)"$', line).group(1)
-            elif line.startswith('"') and state == 'str':
-                value += re.match(r'"(.*)"$', line).group(1)
-    if identifier is not None:
-        entries[identifier] = value
+    for block in re.split(r'\n[ \t]*\n', text):
+        lines = block.splitlines()
+        if any(re.match(r'#,[^\n]*\bfuzzy\b', line) for line in lines):
+            continue
+        if lines and lines[0].startswith('#~'):
+            continue
+        identifier = value = None
+        plural = False
+        forms = {}
+        state = None
+        for line in lines:
+            if line.startswith('msgid "'):
+                identifier = _po_text(line, 'msgid ')
+                state = ('id',)
+            elif line.startswith('msgid_plural "'):
+                plural = True
+                state = None
+            elif line.startswith('msgstr "'):
+                value = _po_text(line, 'msgstr ')
+                state = ('str',)
+            elif re.match(r'msgstr\[\d+\] "', line):
+                index = int(line[line.index('[') + 1:line.index(']')])
+                forms[index] = _po_text(line, line[:line.index(']') + 2])
+                state = ('form', index)
+            elif line.startswith('"') and state is not None:
+                if state[0] == 'id':
+                    identifier += _po_text(line, '')
+                elif state[0] == 'str':
+                    value += _po_text(line, '')
+                else:
+                    forms[state[1]] += _po_text(line, '')
+        if identifier is None:
+            continue
+        entries[_unescape(identifier)] = _unescape(
+            forms.get(0, '') if plural else (value or ''))
     return entries
+
+
+def catalogue(path):
+    """The msgid -> msgstr map of a gettext catalogue, fuzzy entries
+    excluded, as ``msgfmt`` loads it."""
+    return parse_catalogue(read(path))
+
+
+def msgfmt_catalogue(path):
+    """The translation table msgfmt compiles for *path*, or None when
+    msgfmt is not installed (the ``po check`` tests and CI own it)."""
+    import gettext
+    import shutil
+    import subprocess
+    import tempfile
+    if shutil.which('msgfmt') is None:
+        return None
+    with tempfile.TemporaryDirectory(prefix='babble-po-') as folder:
+        archive = os.path.join(folder, 'check.mo')
+        run = subprocess.run(['msgfmt', '--check-format', '-o', archive, path],
+                             capture_output=True, text=True)
+        if run.returncode:
+            return None
+        with open(archive, 'rb') as handle:
+            return gettext.GNUTranslations(handle)
 
 
 def is_a_label(candidate):
@@ -402,8 +468,38 @@ def splice_table(text, table):
 entries = catalogue(os.path.join(root, 'po', 'pt_BR.po'))
 check('the pt_BR catalogue has entries (%d)' % len(entries), bool(entries))
 
+# The parser is proved on a catalogue whose answer is known: a fuzzy entry
+# is dropped exactly as msgfmt drops it.
+SAMPLE_PO = '''msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\\n"
+
+#, fuzzy
+msgid "First Load Window"
+msgstr "Ajustar à janela"
+
+msgid "Fit to Window"
+msgstr "Ajustar à janela"
+
+msgid "Last %d days"
+msgid_plural "Last %d days"
+msgstr[0] "Último %d dia"
+msgstr[1] "Últimos %d dias"
+'''
+sample = parse_catalogue(SAMPLE_PO)
+check('the catalogue parser drops a fuzzy entry (%r)'
+      % sample.get('First Load Window'),
+      'First Load Window' not in sample)
+check('and keeps the entry the fuzzy one was matched to (%r)'
+      % sample.get('Fit to Window'),
+      sample.get('Fit to Window') == 'Ajustar à janela')
+check('and reads a plural entry as its first form (%r)'
+      % sample.get('Last %d days'),
+      sample.get('Last %d days') == 'Último %d dia')
+
 chapter_ten = read(CHAPTER_TEN)
-fresh = splice_table(chapter_ten, render_table(entries))
+table = render_table(entries)
+fresh = splice_table(chapter_ten, table)
 if '--write-table' in sys.argv and fresh is not None:
     with open(CHAPTER_TEN, 'w', encoding='utf-8') as handle:
         handle.write(fresh)
@@ -413,11 +509,40 @@ check('splice_table needs both markers',
       splice_table('no markers', 'x') is None
       and splice_table('%s\nold\n%s' % (TABLE_START, TABLE_END), 'new')
       == '%s\nnew\n%s' % (TABLE_START, TABLE_END))
-check('the label table is not empty',
-      len(render_table(entries).splitlines()) > 2)
+check('the label table is not empty', len(table.splitlines()) > 2)
+CORRECT_ROW = '| `First Load Window` | Janela do primeiro carregamento |'
+OLD_ROW = '| `First Load Window` | Ajustar à janela |'
+check('the label table carries the translation the app loads',
+      CORRECT_ROW in table)
+check('a fuzzy translation cannot reach the label table', OLD_ROW not in table)
+stale = chapter_ten.replace(CORRECT_ROW, OLD_ROW)
+check('a chapter 10 still carrying the old fuzzy row is out of date',
+      CORRECT_ROW in chapter_ten and splice_table(stale, table) != stale)
 check('the manual label table is current '
       '(regenerate: python3 src/test-docs.py --write-table)',
       fresh is not None and fresh == chapter_ten)
+
+# What msgfmt loads is the guarantee the table is about. The `po check`
+# tests own msgfmt in CI and skip when it is absent, so this comparison
+# skips with them rather than failing a build without it.
+loaded = msgfmt_catalogue(os.path.join(root, 'po', 'pt_BR.po'))
+if loaded is None:
+    print('ok - (skipped: msgfmt is not installed, so the loaded '
+          'catalogue cannot be compared)')
+else:
+    cited = cited_labels()
+    differing = ['%s: %r vs %r' % (label, entries[label],
+                                   loaded.gettext(label))
+                 for label in sorted(entries)
+                 if entries[label] and label in cited
+                 and loaded.gettext(label) != entries[label]]
+    check('the catalogue this table is built from is the one msgfmt loads '
+          '(%d differ)' % len(differing), not differing)
+    for line in differing:
+        print('    %s' % line)
+    check('msgfmt loads the First Load Window translation',
+          loaded.gettext('First Load Window')
+          == 'Janela do primeiro carregamento')
 
 # --- the two documentation trees ----------------------------------------
 

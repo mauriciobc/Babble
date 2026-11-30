@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: babble\n"
 "Report-Msgid-Bugs-To: https://github.com/mauriciobc/Babble/issues\n"
-"POT-Creation-Date: 2026-11-29 14:01-0300\n"
+"POT-Creation-Date: 2026-11-30 07:03-0300\n"
 "PO-Revision-Date: 2026-10-10 00:00+0000\n"
 "Last-Translator: Babble contributors\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -1223,7 +1223,7 @@ msgstr "_Desbloquear"
 #: src/adminreports.py:422 src/catchup/page_controls.py:70
 #: src/composepost.py:372 src/collectionedit.py:41 src/feedback.py:120
 #: src/feedback.py:148 src/feedchefbuilder.py:98 src/feedchefexperiment.py:248
-#: src/feedchefpages.py:605 src/hashtags.py:452 src/lists.py:170
+#: src/feedchefpages.py:706 src/hashtags.py:452 src/lists.py:170
 #: src/notificationctrl.py:658 src/profiledialogs.py:57
 #: src/profiledialogs.py:85 src/profileedit.py:231 src/remotemedia.py:78
 #: src/scheduled.py:123 src/searchadvanced.py:28 src/statusactions.py:628
@@ -4790,7 +4790,7 @@ msgstr "conexões"
 msgid "New Recipe"
 msgstr "Nova receita"
 
-#: src/feedchefbuilder.py:82 src/feedchefpages.py:155 src/feedchefpages.py:349
+#: src/feedchefbuilder.py:82 src/feedchefpages.py:203 src/feedchefpages.py:405
 msgid "Edit Recipe"
 msgstr "Editar receita"
 
@@ -4926,16 +4926,16 @@ msgstr "_Continuar editando"
 msgid "Untitled Recipe"
 msgstr "Receita sem título"
 
-#. Deleted meanwhile: saving would bring it back.
 #. Deleted since (in another window, or under an Undo toast):
 #. saving would bring it back.
-#: src/feedchefbuilder.py:529 src/feedcheffocus.py:78 src/feedchefpages.py:455
-#: src/feedchefpages.py:540
+#: src/feedchefbuilder.py:529 src/feedcheffocus.py:78 src/feedchefpages.py:640
+#: src/feedchefrefreshctl.py:312 src/feedchefrefreshctl.py:355
 msgid "This recipe no longer exists"
 msgstr "Esta receita não existe mais"
 
-#: src/feedchefbuilder.py:532 src/feedcheffocus.py:74 src/feedchefpages.py:94
-#: src/feedchefpages.py:452 src/feedchefpages.py:534 src/feedchefpages.py:643
+#: src/feedchefbuilder.py:532 src/feedcheffocus.py:74 src/feedchefpages.py:95
+#: src/feedchefpages.py:634 src/feedchefpages.py:744
+#: src/feedchefrefreshctl.py:304 src/feedchefrefreshctl.py:352
 msgid "Could not save the recipe"
 msgstr "Não foi possível salvar a receita"
 
@@ -5270,103 +5270,103 @@ msgstr "Testar esta alteração?"
 msgid "_Start Test"
 msgstr "_Iniciar teste"
 
-#: src/feedchefexperiment.py:299
+#: src/feedchefexperiment.py:301
 msgid "Could not save the experiment"
 msgstr "Não foi possível salvar o experimento"
 
-#: src/feedchefexperiment.py:324
+#: src/feedchefexperiment.py:326
 msgid "The experiment ended because the recipe was changed"
 msgstr "O experimento terminou porque a receita foi alterada"
 
-#: src/feedchefexperiment.py:375
+#: src/feedchefexperiment.py:377
 msgid ""
 "Experiment finished: the change did not help, so your recipe stays as it was"
 msgstr ""
 "Experimento concluído: a alteração não ajudou, então sua receita continua "
 "como estava"
 
-#: src/feedchefexperiment.py:381
+#: src/feedchefexperiment.py:383
 msgid "Could not keep the change"
 msgstr "Não foi possível manter a alteração"
 
-#: src/feedchefexperiment.py:384
+#: src/feedchefexperiment.py:386
 msgid "Experiment finished: change kept"
 msgstr "Experimento concluído: alteração mantida"
 
 #. Edited since: nothing of the reader's is overwritten.
-#: src/feedchefexperiment.py:406
+#: src/feedchefexperiment.py:408
 msgid "Experiment stopped; your later edits were kept"
 msgstr "Experimento parado; suas edições posteriores foram mantidas"
 
-#: src/feedchefexperiment.py:408
+#: src/feedchefexperiment.py:410
 msgid "Experiment stopped; change undone"
 msgstr "Experimento parado; alteração desfeita"
 
-#: src/feedchefexperiment.py:411
+#: src/feedchefexperiment.py:413
 msgid "Experiment stopped; recipe unchanged"
 msgstr "Experimento parado; receita inalterada"
 
-#: src/feedchefexplain.py:82
+#: src/feedchefexplain.py:97
 msgid "Why This Post?"
 msgstr "Por que esta publicação?"
 
-#: src/feedchefexplain.py:86
+#: src/feedchefexplain.py:101
 msgid "No Record for This Post"
 msgstr "Sem registro desta publicação"
 
-#: src/feedchefexplain.py:87
+#: src/feedchefexplain.py:102
 msgid ""
 "This post isn’t in the record Feed Chef keeps while this timeline is open."
 msgstr ""
 "Esta publicação não está no registro que o Feed Chef mantém enquanto esta "
 "linha do tempo está aberta."
 
-#: src/feedchefexplain.py:105
+#: src/feedchefexplain.py:120
 msgid "Improve This Recipe"
 msgstr "Melhorar esta receita"
 
-#: src/feedchefexplain.py:106 src/feedchefpages.py:158
+#: src/feedchefexplain.py:121 src/feedchefpages.py:206
 msgid "Kitchen Report"
 msgstr "Relatório da cozinha"
 
-#: src/feedchefexplain.py:124
+#: src/feedchefexplain.py:139
 msgid "_Copy Report"
 msgstr "_Copiar relatório"
 
-#: src/feedchefexplain.py:129
+#: src/feedchefexplain.py:144
 msgid "Open _Logs Folder"
 msgstr "Abrir pasta de _logs"
 
-#: src/feedchefexplain.py:138
+#: src/feedchefexplain.py:153
 msgid "Clear _Audit Logs"
 msgstr "Limpar logs de _auditoria"
 
-#: src/feedchefexplain.py:147
+#: src/feedchefexplain.py:162
 msgid "No Report Yet"
 msgstr "Ainda sem relatório"
 
-#: src/feedchefexplain.py:148
+#: src/feedchefexplain.py:163
 msgid "Load some posts in this timeline, and a summary will appear here."
 msgstr ""
 "Carregue algumas publicações nesta linha do tempo e um resumo aparecerá aqui."
 
-#: src/feedchefexplain.py:156
+#: src/feedchefexplain.py:171
 msgid "Report copied"
 msgstr "Relatório copiado"
 
-#: src/feedchefexplain.py:161
+#: src/feedchefexplain.py:176
 msgid "There are no audit logs yet"
 msgstr "Ainda não há logs de auditoria"
 
-#: src/feedchefexplain.py:169
+#: src/feedchefexplain.py:184
 msgid "Could not open the folder"
 msgstr "Não foi possível abrir a pasta"
 
-#: src/feedchefexplain.py:173
+#: src/feedchefexplain.py:188
 msgid "Clear Audit Logs?"
 msgstr "Limpar logs de auditoria?"
 
-#: src/feedchefexplain.py:174
+#: src/feedchefexplain.py:189
 msgid ""
 "This deletes the audit history Feed Chef keeps on this computer, for all "
 "your recipes. Your recipes and timelines are not affected."
@@ -5375,15 +5375,15 @@ msgstr ""
 "computador, de todas as suas receitas. Suas receitas e linhas do tempo não "
 "são afetadas."
 
-#: src/feedchefexplain.py:177
+#: src/feedchefexplain.py:192
 msgid "_Clear Logs"
 msgstr "_Limpar logs"
 
-#: src/feedchefexplain.py:188
+#: src/feedchefexplain.py:203
 msgid "Some audit logs could not be deleted"
 msgstr "Alguns logs de auditoria não puderam ser removidos"
 
-#: src/feedchefexplain.py:190
+#: src/feedchefexplain.py:205
 msgid "Audit logs cleared"
 msgstr "Logs de auditoria limpos"
 
@@ -5450,7 +5450,7 @@ msgstr "_Copiar link de compartilhamento"
 msgid "Options for “%s”"
 msgstr "Opções de “%s”"
 
-#: src/feedcheflist.py:206 src/feedchefpages.py:556
+#: src/feedcheflist.py:206 src/feedchefpages.py:656
 msgid "Recipe saved"
 msgstr "Receita salva"
 
@@ -5678,20 +5678,20 @@ msgstr "Testar…"
 msgid "Applied"
 msgstr "Aplicado"
 
-#: src/feedchefpages.py:82
+#: src/feedchefpages.py:83
 msgid "The recipe no longer exists, so nothing was restored"
 msgstr "A receita não existe mais, então nada foi restaurado"
 
-#: src/feedchefpages.py:162 src/feedchefpreview.py:83
+#: src/feedchefpages.py:210 src/feedchefpreview.py:83
 msgid "Cooking Your Timeline"
 msgstr "Preparando sua linha do tempo"
 
-#: src/feedchefpages.py:163 src/feedchefpages.py:203 src/feedchefpages.py:205
+#: src/feedchefpages.py:211 src/feedchefpages.py:255 src/feedchefpages.py:257
 #: src/feedchefpreview.py:87
 msgid "Could Not Load This Recipe"
 msgstr "Não foi possível carregar esta receita"
 
-#: src/feedchefpages.py:201
+#: src/feedchefpages.py:253
 msgid "Could Not Check Who You Follow"
 msgstr "Não foi possível verificar quem você segue"
 
@@ -5699,113 +5699,144 @@ msgstr "Não foi possível verificar quem você segue"
 #. asks for, such as "Fire", and the second the cooler one the page
 #. used instead, such as "Hot" (or "every post"), because the page
 #. would have kept fewer than five posts.
-#: src/feedchefpages.py:221
+#: src/feedchefpages.py:273
 #, python-format
 msgid "Too few posts for %(asked)s. Showing %(used)s."
 msgstr "Poucas publicações para %(asked)s. Mostrando %(used)s."
 
-#: src/feedchefpages.py:233
+#: src/feedchefpages.py:285
 msgid "Popular"
 msgstr "Popular"
 
-#: src/feedchefpages.py:234
+#: src/feedchefpages.py:286
 msgid "Popular, among the most engaging posts"
 msgstr "Popular, entre as publicações mais engajadas"
 
-#: src/feedchefpages.py:330
+#: src/feedchefpages.py:386
 msgid "Load Older Posts"
 msgstr "Carregar publicações mais antigas"
 
-#: src/feedchefpages.py:379
+#: src/feedchefpages.py:436
 msgid "No Matching Posts Yet"
 msgstr "Ainda sem publicações correspondentes"
 
-#: src/feedchefpages.py:380
+#: src/feedchefpages.py:437
 msgid "Older posts may still match this recipe"
 msgstr "Publicações mais antigas ainda podem corresponder a esta receita"
 
-#: src/feedchefpages.py:382 src/feedchefpages.py:385 src/feedchefpreview.py:89
+#: src/feedchefpages.py:439 src/feedchefpages.py:442 src/feedchefpreview.py:89
 msgid "No Matching Posts"
 msgstr "Nenhuma publicação correspondente"
 
-#: src/feedchefpages.py:383
+#: src/feedchefpages.py:440
 msgid "The source has no posts yet"
 msgstr "A origem ainda não tem publicações"
 
-#: src/feedchefpages.py:386 src/feedchefpreview.py:91
+#: src/feedchefpages.py:443 src/feedchefpreview.py:91
 msgid "Try fewer filters or a wider scope"
 msgstr "Tente menos filtros ou um escopo mais amplo"
 
-#: src/feedchefpages.py:483 src/feedchefpreview.py:84
+#: src/feedchefpages.py:583 src/feedchefpreview.py:84
 msgid "Gathering posts…"
 msgstr "Reunindo publicações…"
 
-#: src/feedchefpages.py:486
+#: src/feedchefpages.py:586
 msgid "Applying your diet…"
 msgstr "Aplicando sua dieta…"
 
-#: src/feedchefpages.py:487
+#: src/feedchefpages.py:587
 msgid "Seasoning…"
 msgstr "Temperando…"
 
 #. Translators: post menu entries; the underscore marks the access
 #. key (L and W), which no other entry of that menu uses.
-#: src/feedchefpages.py:497
+#: src/feedchefpages.py:597
 msgid "More _Like This"
 msgstr "Mais _parecidas com esta"
 
-#: src/feedchefpages.py:498
+#: src/feedchefpages.py:598
 msgid "_Why This Post?"
 msgstr "Por _que esta publicação?"
 
-#: src/feedchefpages.py:592
+#: src/feedchefpages.py:693
 msgid "Replace Recipe?"
 msgstr "Substituir receita?"
 
-#: src/feedchefpages.py:593
+#: src/feedchefpages.py:694
 #, python-format
 msgid "This replaces your recipe “%s”."
 msgstr "Isto substitui a sua receita “%s”."
 
-#: src/feedchefpages.py:594
+#: src/feedchefpages.py:695
 msgid "_Replace"
 msgstr "_Substituir"
 
-#: src/feedchefpages.py:597
+#: src/feedchefpages.py:698
 msgid "Import Recipe?"
 msgstr "Importar receita?"
 
-#: src/feedchefpages.py:598
+#: src/feedchefpages.py:699
 #, python-format
 msgid "Import “%s” into this account?"
 msgstr "Importar “%s” para esta conta?"
 
-#: src/feedchefpages.py:599
+#: src/feedchefpages.py:700
 msgid "_Import"
 msgstr "_Importar"
 
-#: src/feedchefpages.py:606
+#: src/feedchefpages.py:707
 msgid "_Preview"
 msgstr "_Pré-visualizar"
 
-#: src/feedchefpages.py:647
+#: src/feedchefpages.py:748
 msgid "Recipe imported"
 msgstr "Receita importada"
 
 #. Translators: the label of the pill on a recipe's timeline when
 #. new posts that score well arrived; %d is how many.
-#: src/feedchefpeek.py:381
+#: src/feedchefpeek.py:426
 #, python-format
 msgid "%d New Post Worth Seeing"
 msgid_plural "%d New Posts Worth Seeing"
 msgstr[0] "%d nova publicação que vale ver"
 msgstr[1] "%d novas publicações que valem ver"
 
-#: src/feedchefsource.py:599
+#. Translators: the heading of a toast; the list is unchanged and
+#. the toast carries Try Again.
+#: src/feedchefrefreshctl.py:197 src/feedchefrefreshctl.py:206
+msgid "Could not refresh this recipe"
+msgstr "Não foi possível atualizar esta receita"
+
+#: src/feedchefrefreshctl.py:208 src/mediaviewerchrome.py:165 src/pages.py:666
+#: src/uihelpers.py:160
+msgid "_Try Again"
+msgstr "_Tentar novamente"
+
+#. Translators: spoken by screen readers when a recipe timeline
+#. starts recomposing. No ellipsis, no period.
+#: src/feedchefrefreshctl.py:237
+msgid "Refreshing posts"
+msgstr "Atualizando publicações"
+
+#. Translators: a toast; the refresh found nothing newer.
+#: src/feedchefrefreshctl.py:255
+msgid "No new posts"
+msgstr "Nenhuma publicação nova"
+
+#. Translators: spoken by screen readers when posts arrive at the
+#. top of a timeline; %d is how many.
+#: src/feedchefrefreshctl.py:257 src/timelinepage.py:361
+#, python-format
+msgid "%d new post"
+msgid_plural "%d new posts"
+msgstr[0] "%d nova postagem"
+msgstr[1] "%d novas postagens"
+
+#: src/feedchefsource.py:678
 msgid "The posts of this recipe did not load in time. Try again."
 msgstr "As publicações desta receita não carregaram a tempo. Tente de novo."
 
-#: src/feedchefsource.py:605
+#: src/feedchefsource.py:684
 msgid ""
 "Your list of follows could not be loaded, so nothing is shown rather than "
 "posts from people you do not follow."
@@ -6680,10 +6711,6 @@ msgstr "Mais ações"
 #: src/mediaviewerchrome.py:97
 msgid "Save As…"
 msgstr "Salvar como…"
-
-#: src/mediaviewerchrome.py:165 src/pages.py:666 src/uihelpers.py:160
-msgid "_Try Again"
-msgstr "_Tentar novamente"
 
 #: src/mediaviewerchrome.py:184
 msgid "Previous Attachment"
@@ -10378,15 +10405,6 @@ msgid "%d New Post"
 msgid_plural "%d New Posts"
 msgstr[0] "%d nova publicação"
 msgstr[1] "%d novas publicações"
-
-#. Translators: spoken by screen readers when posts arrive at the
-#. top of a timeline; %d is how many.
-#: src/timelinepage.py:361
-#, python-format
-msgid "%d new post"
-msgid_plural "%d new posts"
-msgstr[0] "%d nova postagem"
-msgstr[1] "%d novas postagens"
 
 #: src/webcolumn.py:196
 msgid "_Reload"

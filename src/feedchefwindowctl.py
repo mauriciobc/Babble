@@ -26,12 +26,23 @@ class WindowController(PageController):
         self.pending = None
 
     @guarded
+    def invalidate(self):
+        """A refresh started: the emission it was going to land belongs to
+        the list being replaced, so it is dropped with its pill. Its paging
+        was never committed (``drop_window``), so nothing is skipped."""
+        self.pending = None
+        page = self.owner
+        page.source.drop_window()
+        page.set_pill_count(0)
+        page.new_posts_revealer.set_reveal_child(False)
+
+    @guarded
     def on_emission(self, epoch, result, page_index):
         """The window cooked the list again over everything fetched so
         far. Its paging state is the source's to commit, and it does so
         only when the emission lands (``apply``): a held one has changed
         nothing yet, so the list, the cursor and the saved snapshot stay
-        in step."""
+        in step (finding F4b, #170)."""
         page = self.owner
         items = list(result.items)
         if page.scope_closed:
@@ -42,6 +53,7 @@ class WindowController(PageController):
             return
         if page.viewport.get_vadjustment().get_value() > TOP_SLACK:
             self.pending = (epoch, result, page_index)
+            page.source.hold_window(epoch)
             unseen = len(page.model.unseen(items))
             if unseen:
                 # The pill of a held window emission counts emitted posts,
@@ -78,6 +90,7 @@ class WindowController(PageController):
         page.model.replace_ordered(items)
         if page.stack.get_visible_child_name() in ('empty', 'loading'):
             page.stack.set_visible_child_name('list')
+        page.note_visible()
         page._sync_empty()
         page.cache.schedule()
 
@@ -101,6 +114,8 @@ class WindowController(PageController):
     def apply_pending(self):
         """The emission the reader asked for (the pill, the top of the
         list), if one is held."""
+        if not self.live():
+            return
         held, self.pending = self.pending, None
         if held is not None:
             self.apply(*held)

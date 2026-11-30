@@ -23,9 +23,12 @@ sys.path.insert(0, srcdir)
 
 from src.testkit.feedchefkit import (  # noqa: E402
     Batch, Client, FakeEngine, bootstrap, check, finish, find, pump,
-    pump_until)
+    pump_until, register_app)
 
 _TMP = bootstrap('babble-feedchef-audit-ui-')
+# The real app's setup (the bundled icons the report pages may fall back to
+# when the desktop theme has no properties icon), as the other UI tests do.
+_BUNDLES, _APP = register_app()
 
 import gc  # noqa: E402
 import random  # noqa: E402
@@ -288,7 +291,7 @@ check('why: a post with no record shows a status page',
       and statuses[0].get_description()
       == 'This post isn’t in the record Feed Chef keeps while this '
          'timeline is open.'
-      and statuses[0].get_icon_name() == 'document-properties-symbolic'
+      and statuses[0].get_icon_name() == feedchefexplain.status_icon()
       and not find(dialog, Adw.PreferencesGroup))
 number = MADE[-1]
 dialog.force_close()
@@ -380,10 +383,14 @@ check('report: guessing that is unavailable is said, for a recipe that '
 check('report: the header has a Kitchen Report button with a real icon',
       page.report_button in page.header_widgets
       and page.report_button.get_icon_name()
-      == 'document-properties-symbolic'
+      == feedchefexplain.status_icon()
       and Gtk.IconTheme.get_for_display(window.get_display()).has_icon(
-          'document-properties-symbolic')
+          feedchefexplain.status_icon())
       and page.report_button.get_tooltip_text() == 'Kitchen Report')
+check('report: the theme\'s properties icon is preferred when it exists',
+      not Gtk.IconTheme.get_for_display(window.get_display()).has_icon(
+          feedchefexplain.STATUS_ICON)
+      or feedchefexplain.status_icon() == feedchefexplain.STATUS_ICON)
 page.report_button.emit('clicked')
 pump()
 dialog = last_dialog()
@@ -414,7 +421,7 @@ check('report: Copy Report, Open Logs Folder and Clear Audit Logs',
 icons = Gtk.IconTheme.get_for_display(window.get_display())
 check('report: the icons the dialogs use resolve in the theme',
       all(icons.has_icon(name) for name in (
-          'document-properties-symbolic', 'folder-symbolic',
+          feedchefexplain.status_icon(), 'folder-symbolic',
           'user-trash-symbolic', 'edit-copy-symbolic')))
 check('report: Clear sits in a group of its own with a trash icon, '
       'Open Logs Folder has a folder icon',
@@ -575,7 +582,7 @@ check('report: with no cook it is a status page "No Report Yet"',
       statuses and statuses[0].get_title() == 'No Report Yet'
       and statuses[0].get_description()
       == 'Load some posts in this timeline, and a summary will appear here.'
-      and statuses[0].get_icon_name() == 'document-properties-symbolic'
+      and statuses[0].get_icon_name() == feedchefexplain.status_icon()
       and not find(dialog, Adw.ButtonRow))
 dialog.force_close()
 pump()

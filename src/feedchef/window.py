@@ -13,9 +13,9 @@ full-window only when ``timeWindowHours != null``).
 The loop stops by the PRD's stop conditions: an empty page, the cutoff
 (the last entry of a page is older than the window), the page cap
 (``max(5, min(100, hours × 10))``), a page timeout or a fetch error —
-the last two keep the posts collected so far. A new cook (a refresh, a
-page of older posts, or ``engine.cancel()``) stops it; its next
-emission never lands.
+the last two keep the posts collected so far. A page of older posts or
+``engine.cancel()`` stops it; a refresh keeps it filling and reconciles
+its emissions; a stopped fetch's next emission never lands.
 """
 
 from __future__ import annotations
@@ -259,5 +259,9 @@ class WindowFetcher:
             # The running page cursor, not the pantry's min over the
             # whole accumulated set (same under snowflake ids; the next
             # max_id must be the last page's).
-            scope_oldest_id=args.max_id)
+            scope_oldest_id=args.max_id,
+            # The raw scope posts fetched so far, so the source keeps the
+            # window's older pages as candidates (D1). The kitchen already
+            # ranked ``pantry.items``; this field changes no order.
+            scope_items=list(self.scope_posts))
         engine.ui_idle(lambda: on_page(result, args.page_index))

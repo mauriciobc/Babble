@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -19,6 +21,25 @@ class Cancelled(InterruptedError):
     """The cook was cancelled while it waited between two searches. Only
     this stops a search sequence: any other ``InterruptedError`` (a search
     callback's own) is a failed search like any other."""
+
+
+class CancelAfter:
+    """A cancel test that is also true once the pantry's budget is spent.
+
+    A fetch already inside the bridge waits in short slices on the event
+    bound to its thread; binding this instead makes a hung request end at
+    the deadline, not at the transport's own (much longer) timeout
+    (finding F6a). ``is_set`` is all the bridge asks of it."""
+
+    def __init__(self, cancel: Any, deadline: float | None) -> None:
+        self.cancel = cancel
+        self.deadline = deadline
+
+    def is_set(self) -> bool:
+        if self.cancel is not None and self.cancel.is_set():
+            return True
+        return self.deadline is not None \
+            and time.monotonic() >= self.deadline
 
 SearchFn = Callable[[str], list[dict[str, Any]]]
 
@@ -140,6 +161,79 @@ def merge_pantry(
     return merged
 
 
+def takes_timeout(search: SearchFn) -> bool:
+    """Whether *search* can be given what is left of a budget."""
+    try:
+        return 'timeout' in inspect.signature(search).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def cancel_binder(engine: Any):
+    """A binder that gives a search thread the asking transaction's own
+    cancel (and the pantry deadline), as the scope and hashtag fetches get
+    (N16): a superseded refresh then ends its transport request at once,
+    not at the transport's own timeout. None for an engine without
+    ``bind_cancel`` (a fake)."""
+    bind = getattr(engine, 'bind_cancel', None)
+    if bind is None:
+        return None
+    return lambda deadline, cancel: bind(CancelAfter(cancel, deadline))
+
+
+def budgeted(search: SearchFn, deadline: float | None,
+             cancel: Any, *, bind: Any = None) -> SearchFn:
+    """*search* held to what is left of *deadline* (``time.monotonic()``).
+
+    A search that takes a ``timeout`` (the bridge's does, and cancels its
+    request) is given what is left of the budget; either way it runs on a
+    helper thread that is waited for until the deadline: past it the wait
+    raises ``TimeoutError`` and the helper is left to end on its own (it is
+    a daemon, so it cannot hold the process at quit). A search that ignores
+    its timeout therefore cannot hold a cook or a refresh past the budget
+    (N16). *bind*, when given, is called on the helper thread before the
+    search with ``(deadline, cancel)`` so the transport sees that
+    transaction's cancel (``cancel_binder``). A *cancel* ends the wait with
+    ``InterruptedError``. This is what puts More Like This inside the
+    pantry's declared budget (finding F6b)."""
+    takes = takes_timeout(search)
+
+    def held(query):
+        left = None if deadline is None else max(
+            0.05, deadline - time.monotonic())
+        box: dict[str, Any] = {}
+
+        def work():
+            try:
+                if bind is not None:
+                    bind(deadline, cancel)
+                box['value'] = (search(query, timeout=left) if takes
+                                else search(query))
+            except BaseException as error:
+                box['error'] = error
+
+        helper = threading.Thread(target=work, daemon=True,
+                                  name='feedchef-search')
+        helper.start()
+        if left is not None:
+            end = time.monotonic() + left
+            while helper.is_alive():
+                if cancel is not None and cancel.is_set():
+                    raise InterruptedError('cancelled')
+                if time.monotonic() >= end:
+                    raise TimeoutError('the search did not answer in time')
+                helper.join(0.05)
+        else:
+            while helper.is_alive():
+                if cancel is not None and cancel.is_set():
+                    raise InterruptedError('cancelled')
+                helper.join(0.05)
+        if 'error' in box:
+            raise box['error']
+        return box['value']
+    return held
+
+
 def fetch_more_like_this(
     recipe: FeedRecipe,
     search: SearchFn,
@@ -153,16 +247,16 @@ def fetch_more_like_this(
     expired: list[bool] | None = None,
 ) -> list[dict[str, Any]]:
     # *scope*: whose search it is (the account key): the cache is shared by
-    # the process, and one account's results are never another's.
+    # the process, and one account's results are never another's (F6b).
     # *pause*: called between two searches (Java staggers them, to stay
     # under the servers' rate limit for search); it may raise
     # ``Cancelled`` to stop, which is not a failed search and is not
     # caught here. *terms*: an optional out-map, post id -> the focus terms it was
     # found by (for the audit); a cache hit fills it too. *sequences*
     # likewise: term -> the posts its search gave, in order.
-    # *deadline* (``time.monotonic()``): no search is issued once it has
-    # passed; what was found by then is returned, *expired* gets a True,
-    # and the partial answer is not cached.
+    # *deadline*: no search is issued once it has passed; what was found by
+    # then is returned, *expired* gets a True, and the partial answer is
+    # not cached.
     hashtags = normalize_hashtags(recipe.kitchen.active_focus_hashtags or [])
     keywords = [str(item).strip().lower()
                 for item in (recipe.kitchen.active_focus_keywords or [])
@@ -217,10 +311,14 @@ def _search_focus(hashtags, keywords, search, pause, deadline=None):
     except Cancelled:
         raise
     except InterruptedError as error:
-        # A search the cook's cancel cut short: a soft failure (the cook
-        # notices its own cancel at its next checkpoint), not a warning.
+        # A search the cook's cancel or the pantry deadline cut short: a
+        # soft failure (the cook notices its own cancel at its next
+        # checkpoint), not a warning. It is marked *late* so the empty (or
+        # partial) answer is never cached: a cut is not a completed search,
+        # and a 60 s cache entry of it would hide the focus from the next
+        # cook (finding F6b).
         log.debug('feedchef: MLT search interrupted: %s', error)
-        return [], {}, {}, False
+        return collected, found_by, by_term, True
     except TimeoutError:
         # The pantry's budget ran out inside a search: what came before it
         # stays, and the cut is reported like one between searches.

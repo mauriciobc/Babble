@@ -39,15 +39,36 @@ Open a recipe from the Feed Chef list, or from its pinned place in the sidebar.
 
 - Posts among the most engaging can show a `Popular` badge.
 - A **heat level** (`Heat Level`: `Cool`, `Warm`, `Hot`, `Fire`) hides a share of the quieter posts so the feed stays sharper.
-- New posts that score well can wait behind a pill instead of jumping the page.
+- Every five minutes, while the timeline is on screen, Feed Chef looks for newer posts: ones worth seeing wait behind a pill (such as `3 New Posts Worth Seeing`) instead of moving the page.
 - With a **first-load window** set in the recipe's pantry, opening the timeline reaches back over the window: the newest posts show at once, and older ones arrive in the background as they are cooked, in the recipe's order. If you have scrolled down, the cooked feed waits behind the new-posts pill until you ask for it.
 - `_Why This Post?` on a post opens `Why This Post?` and explains why it was kept or removed for this cook.
 - `Kitchen Report` summarizes recent cooks for that recipe.
 - `More _Like This` on a post focuses the timeline on its hashtags and words (`Showing more like %s`).
+- Opening a recipe again shows the list you saw last, from a copy Babble keeps on your computer for up to six hours.
 
 Everything Feed Chef records for those explanations stays **on your computer**. You can clear that audit history from Feed Chef without deleting the recipes themselves.
 
-## 13.4 Pinning, sharing and importing
+## 13.4 Refreshing a recipe timeline
+
+**Objective:** bring in what is newer without losing the posts already on screen.
+
+**Pre-conditions:** a recipe timeline is open.
+
+1. Pull the page down at the top, or press **Ctrl+R** or **F5**.
+2. Wait: the posts you have stay where they are, with a spinner over the top of the list.
+3. Read the list that comes back: the posts you had and the posts that arrived are ordered together by the recipe.
+
+**Result:** the timeline holds the posts it held before, plus the ones that passed the recipe since, in the order the recipe gives them now. A post the recipe had no room for on an earlier cook can come back, because every post it has fetched is ranked again. A post that was on screen stays in the list even when the heat level, the grouping of similar posts or the limit per person or server would now leave it out; the diet, `Only People I Follow` and the filters of your account still apply, so a post they reject is removed. A refresh with nothing newer still orders the list again, because the recipe may order the same posts differently. When you refresh it yourself, Babble says `No new posts`; a retained hidden post coming back into view is not counted as a new post. `Load Older Posts` goes on from the same place as before the refresh, not from the top of the new order.
+
+`Automatic Refresh` in Preferences → Timelines does not apply to a recipe timeline. Its own five-minute check only offers newer posts behind the pill; it never reorders the list. Only a refresh of your own does that.
+
+A refresh keeps up to 1,000 posts in its saved cache. When space is needed, posts that are not on screen leave the saved set first, oldest first. If all 1,000 are on screen and newer posts arrive, Babble keeps the old ones in memory and ranks the newer ones with them; it does not evict a post the reader can see, and it waits to save the larger list until it is back within 1,000. `Group Similar Posts` looks at up to 500 posts of a refresh: the posts on screen first, then the rest in the order the list has them; a post the grouping did not look at is never hidden by it.
+
+A recipe you leave and open again starts from the copy Babble kept on your computer. A list more than five minutes old is refreshed quietly as soon as it opens, so an old copy does not stay on screen as it was: the spinner may appear, but Babble does not announce or toast an outcome you did not request. A newer list opens as it is. Editing the recipe cooks from the start and forgets that copy, except when the edit is a rename.
+
+**If it goes wrong:** the posts you have stay exactly as they were, and a message (`Could not refresh this recipe`) offers `_Try Again`; nothing is removed, nothing is reordered, and `Load Older Posts` goes on from the place it had. When only an included hashtag or the More Like This search fails, the rest of the refresh lands, and the failure is recorded in that cook's log.
+
+## 13.5 Pinning, sharing and importing
 
 **Pin.** On a recipe timeline, use `Pin to Sidebar` / `Unpin from Sidebar` like any other place.
 
@@ -55,7 +76,7 @@ Everything Feed Chef records for those explanations stays **on your computer**. 
 
 **Import.** Opening a Feed Chef link asks before anything is written: `Import Recipe?` / `Import “%s” into this account?`, with `_Import`. If a recipe of the same identity already exists, Babble asks `Replace Recipe?` first. Nothing is imported until you confirm.
 
-## 13.5 Turning Feed Chef off
+## 13.6 Turning Feed Chef off
 
 **Objective:** stop Feed Chef from using memory or the network.
 
@@ -64,11 +85,12 @@ Everything Feed Chef records for those explanations stays **on your computer**. 
 
 **Result:** Feed Chef leaves the sidebar, its open pages close, and it makes no further requests. After you restart Babble, its code is no longer kept in memory either.
 
-## 13.6 Summary
+## 13.7 Summary
 
 | Question | Answer |
 |---|---|
 | How is this different from Catch Up? | Catch Up is a ranked look-back over Home, frozen as a snapshot. Feed Chef is a live recipe you design. |
 | Where do I turn it off? | Preferences → Timelines → Sidebar → `Feed Chef`. |
+| Does a refresh lose the posts I already have? | No. It keeps them and adds what is newer; only your diet, `Only People I Follow` and your own filters can remove one. |
 | Does sharing upload my recipe to Babble’s servers? | No. The share link encodes the recipe; import asks before writing it into an account. |
 | Where are the “why this post” logs kept? | On your computer only. |

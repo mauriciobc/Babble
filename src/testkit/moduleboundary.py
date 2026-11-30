@@ -51,10 +51,79 @@ FEEDCHEF_FORBIDDEN = frozenset({
 # (`importlib.import_module('...feedchef...')`, `__import__`).
 FEEDCHEF_IMPORTERS = frozenset({'navigation', 'main'})
 
-BENCH = ('rank_eval.py', 'ranked_stall.py')
+BENCH_ALLOWED_HTTP = {
+    # Bench sources that may open a transport themselves, and why. Each is
+    # named with the import it needs; any other HTTP import in bench/ fails.
+    # A harness that talks to a Mastodon server does so through
+    # `src/mastodon.py` (one token path, the client's rate-limit care), so a
+    # new file has to be added here on purpose.
+    'bench/v2/timeline_bench2.py': {
+        'urllib.request':
+            'reads /__stats from the fixture server it started itself'},
+    'bench/nareal_canary.py': {
+        'urllib.request':
+            'fetches a public HTML page; no token and no Mastodon API'},
+}
 
-HTTP_PATHS = frozenset({'http', 'http.client', 'urllib.request', 'requests',
+# A transport to a server. `http.server` is deliberately absent: it is a
+# server, and a fixture that binds a local port sends nothing anywhere.
+HTTP_PATHS = frozenset({'http.client', 'urllib.request', 'requests',
                         'httpx', 'aiohttp', 'socket', 'ssl'})
+
+
+def _http_path(name):
+    """The transport *name* opens, or None: the longest dotted prefix that
+    is a known HTTP path (`urllib.request.urlopen` -> `urllib.request`)."""
+    parts = [part for part in str(name or '').split('.') if part]
+    for at in range(len(parts), 0, -1):
+        prefix = '.'.join(parts[:at])
+        if prefix in HTTP_PATHS:
+            return prefix
+    return None
+
+
+def http_imports(tree):
+    """(name, line) of every import that opens a network transport.
+
+    `from urllib import request` and `import urllib.request` reach the same
+    transport, so a matcher on the first dotted part alone (which passed the
+    deleted volumetry harness) is not enough.
+    """
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                target = _http_path(alias.name)
+                if target:
+                    found.append((target, node.lineno))
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            base = node.module or ''
+            for alias in node.names:
+                target = _http_path(
+                    base + '.' + alias.name if base else alias.name)
+                if target:
+                    found.append((target, node.lineno))
+            if not node.names:
+                target = _http_path(base)
+                if target:
+                    found.append((target, node.lineno))
+    return found
+
+
+def authorization_headers(tree):
+    """The lines that build an Authorization header themselves.
+
+    The value is what carries a token; a bench source that sets the header
+    owns a second credential path, outside the client that stores it.
+    """
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            text = node.value.strip().strip('"\'').strip().lower()
+            if text == 'authorization':
+                found.append(node.lineno)
+    return found
+
 
 def stem(path):
     """The module name of a source path, without its directory or suffix."""
@@ -118,6 +187,7 @@ def source_imports(tree):
                 found.append((module, node.lineno))
     return found
 
+
 def all_imports(tree):
     """(module, line, relative) for every import a syntax tree makes.
 
@@ -133,6 +203,7 @@ def all_imports(tree):
             relative = node.level > 0
             found.append((node.module or '', node.lineno, relative))
     return found
+
 
 def module_name(path):
     """The dotted name of a source under `src/` (`catchup.page`, `pages`,
@@ -171,6 +242,42 @@ def feedchef_import_lines(tree):
                 found.append((node.lineno, parts[0], id(node) in load))
                 break
     return found
+
+def postcache_import_lines(tree):
+    """The line of every import that names ``postcache``, in any form.
+
+    The engine package (R14) is the pure core: the post cache and its disk
+    policy belong to the page's controller (`src/feedchefcache.py`), which
+    hands the engine the bound it needs. So `import src.postcache`,
+    `from .. import postcache` and `from src import postcache` all count,
+    as does a function-body import — the rule is about the dependency, not
+    where it runs. An import by name (`importlib.import_module`) is not
+    seen, as in R10.
+    """
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ''
+            # `from .. import postcache` names it in the alias and
+            # `from ..postcache` names it in the module; both spellings
+            # reach the same package, and both count.
+            names = [base] + [base + '.' + alias.name
+                              if base else alias.name
+                              for alias in node.names]
+        else:
+            continue
+        for name in names:
+            parts = [part for part in name.split('.') if part]
+            # The app is imported as `src` by the tests, `babble` installed.
+            if parts and parts[0] in ('src', 'babble'):
+                parts = parts[1:]
+            if parts and parts[0] == 'postcache':
+                found.append(node.lineno)
+                break
+    return found
+
 
 def load_time_imports(tree):
     """The import statements that run when the module loads: everything
@@ -592,12 +699,52 @@ def violations(sources: dict[str, str]) -> list[str]:
             # R4: the harness talks to the server through the shared
             # client, and only through it. A second HTTP path inside the
             # harness would be a second way for a bearer token to reach
-            # the network, with none of the client's care.
-            for name, line, _relative in all_imports(tree):
-                if name.split('.')[0] in HTTP_PATHS:
-                    found.append('R4: %s:%d imports %s: the server is'
-                                 ' reached through src/mastodon.py'
-                                 % (path, line, name))
+            # the network, with none of the client's care. Every bench
+            # source is judged, not a named pair, and a from-import is
+            # resolved to the transport it reaches.
+            allowed = BENCH_ALLOWED_HTTP.get(path, {})
+            for name, line in http_imports(tree):
+                if name in allowed:
+                    continue
+                found.append('R4: %s:%d imports %s: the server is reached '
+                             'through src/mastodon.py' % (path, line, name))
+            for line in authorization_headers(tree):
+                found.append('R4: %s:%d builds an Authorization header: the '
+                             'client owns the token' % (path, line))
+        if path.startswith('src/feedchef/'):
+            # R13: the engine package is display-free (a cook runs on a
+            # worker; a test imports it with no display). PyGObject may be
+            # imported inside a function that needs it, never when the
+            # module loads.
+            for node in load_time_imports(tree):
+                if isinstance(node, ast.ImportFrom) and node.level:
+                    # A relative import reaches a module of this package,
+                    # never PyGObject.
+                    continue
+                names = ([alias.name for alias in node.names]
+                         if isinstance(node, ast.Import)
+                         else [node.module or '']
+                         + [((node.module + '.') if node.module else '')
+                            + alias.name for alias in node.names])
+                for name in names:
+                    if name.split('.')[0] == 'gi':
+                        found.append(
+                            'R13: %s:%d imports %s at load time: '
+                            'src/feedchef is display-free, so PyGObject '
+                            'belongs to the UI glue or inside a function'
+                            % (path, node.lineno, name or 'gi'))
+                        break
+        if path.startswith('src/feedchef/'):
+            # R14: the engine package imports no post cache. The cache and
+            # its disk policy belong to the page's controller
+            # (`src/feedchefcache.py`), which passes the engine the bound it
+            # needs; an import here loads the reader's cache into the pure
+            # core and makes a cook depend on the cache layout.
+            for line in postcache_import_lines(tree):
+                found.append(
+                    'R14: %s:%d imports postcache: the engine package must '
+                    'not reach the post cache, so its caller injects the '
+                    'disk bound' % (path, line))
         if path.startswith('src/api/'):
             # R8: the api package is pure Python on the standard library
             # and its own core. No GObject, no gettext, no widgets, no

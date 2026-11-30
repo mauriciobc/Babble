@@ -29,10 +29,11 @@ def _wait(start, finish, client, timeout=60, cancelled=None):
     On a worker, schedule the start with ``idle_add`` and wait on an Event
     so the UI thread alone iterates the default MainContext.
 
-    *start* is given a ``Gio.Cancellable`` as ``cancellable=``. On a worker
-    the wait runs in slices of 0.1 s and asks *cancelled* (a callable) each
-    time; on a cancel or the timeout the kickoff is removed when it has not
-    run yet, and the request is cancelled from the main loop.
+    *start* is given a ``Gio.Cancellable`` as ``cancellable=``; *cancelled*
+    is a zero-argument callable asked in short slices, so a page close or
+    quit ends the wait at once even when the transport never answers. A
+    kickoff that raises ends the wait with that error instead of leaving it
+    to the deadline (finding F6a, #167).
     """
     box = {'done': False, 'value': None, 'error': None, 'abandoned': False,
            'ran': False}
@@ -71,6 +72,9 @@ def _wait(start, finish, client, timeout=60, cancelled=None):
         guard = GLib.timeout_add(int(timeout * 1000),
                                  lambda: expired.append(True) or False)
         while not box['done'] and not expired:
+            if cancelled is not None and cancelled():
+                expired.append(True)
+                break
             context.iteration(True)
         if not expired:
             GLib.source_remove(guard)
@@ -110,10 +114,20 @@ def _abandon(box, cancellable, source_id):
     GLib.idle_add(cancel)
 
 
-def _params(max_id, count):
+def _params(max_id, count, min_id=None):
+    """The paging params of one timeline read.
+
+    *max_id* asks for an older page, *min_id* for posts newer than it (a
+    refresh delta), and the API takes one direction at a time: asking
+    for both is a caller's bug, not a request to send.
+    """
+    if min_id is not None and max_id is not None:
+        raise ValueError('min_id and max_id are mutually exclusive')
     params = {'limit': str(count)}
     if max_id:
         params['max_id'] = max_id
+    if min_id:
+        params['min_id'] = min_id
     return params
 
 
@@ -131,19 +145,29 @@ def _as_list(data):
     return data if isinstance(data, list) else []
 
 
-def fetch_scope_for(client, scope, list_id, max_id, count, cancelled=None):
-    params = _params(max_id, count)
+def fetch_scope_for(client, scope, list_id, max_id, count, min_id=None,
+                    cancelled=None, timeout=60):
+    """One page of the recipe's scope.
+
+    *min_id* is the refresh delta: the posts newer than the last scope
+    high-water mark. *max_id* is the older-page cursor; the two are never
+    sent together (``_params`` refuses it).
+    """
+    params = _params(max_id, count, min_id)
     if scope == 'list' and list_id:
         data = _call(api_timelines.list_async, api_timelines.list_finish,
-                     client, list_id, params=params, cancelled=cancelled)
+                     client, list_id, params=params, cancelled=cancelled,
+                     timeout=timeout)
     elif scope in ('local', 'federated'):
         if scope == 'local':
             params['local'] = 'true'
         data = _call(api_timelines.public_async, api_timelines.public_finish,
-                     client, params=params, cancelled=cancelled)
+                     client, params=params, cancelled=cancelled,
+                     timeout=timeout)
     else:
         data = _call(api_timelines.home_async, api_timelines.home_finish,
-                     client, params=params, cancelled=cancelled)
+                     client, params=params, cancelled=cancelled,
+                     timeout=timeout)
     return _as_list(data)
 
 
@@ -160,28 +184,40 @@ def make_engine(client, account_key, account_id, recipe,
     able to read the choices of later (the unsaved preview)."""
     scope = recipe.pantry.scope
     list_id = recipe.pantry.list_id
-
+    # The engine is built below; the fetches close over this holder so they
+    # can ask its thread-bound cancel and its shutdown flag.
     holder = []
 
     def current_cancel():
-        """The cancel test of the cook running now: the engine swaps its
-        event for each cook, so a cook's fetches carry the one bound to
-        them. Only a cook's own fetches take it: the follow list and the
-        trends are shared by the cooks that come after, and end only when
-        the engine is shut down."""
-        return holder[0].fetch_cancel().is_set
+        """The cancel test of the fetch running on this thread (the
+        engine's own when nothing is bound)."""
+        engine = holder[0] if holder else None
+        if engine is None:
+            return None
+        return engine.fetch_cancel().is_set
 
     def shutting_down():
-        return holder[0].shut_down.is_set()
+        engine = holder[0] if holder else None
+        return engine is not None and engine.shut_down.is_set()
 
     def fetch_scope(max_id, count):
         return fetch_scope_for(client, scope, list_id, max_id, count,
-                               current_cancel())
+                               cancelled=current_cancel())
+
+    def fetch_newer_scope(min_id, count):
+        return fetch_scope_for(client, scope, list_id, None, count,
+                               min_id=min_id, cancelled=current_cancel())
 
     def fetch_hashtag(tag, count):
         return _as_list(_call(
             api_timelines.tag_async, api_timelines.tag_finish, client, tag,
             params=_params(None, count), cancelled=current_cancel()))
+
+    def fetch_newer_hashtag(tag, min_id, count):
+        return _as_list(_call(
+            api_timelines.tag_async, api_timelines.tag_finish, client, tag,
+            params=_params(None, count, min_id),
+            cancelled=current_cancel()))
 
     def search_statuses(query, timeout=None):
         """*timeout*: what is left of the pantry's budget."""
@@ -192,8 +228,9 @@ def make_engine(client, account_key, account_id, recipe,
             return []
 
         return _call(api_search.search_async, finish, client, query,
-                     type='statuses', limit=20, cancelled=current_cancel(),
-                     timeout=timeout or 60)
+                     type='statuses', limit=20,
+                     cancelled=current_cancel(),
+                     timeout=60 if timeout is None else max(0.05, timeout))
 
     def fetch_trends():
         tags, ids = {}, {}
@@ -229,13 +266,16 @@ def make_engine(client, account_key, account_id, recipe,
             return data or [], next_max
 
         return _call(api_accounts.following_async, finish, client,
-                     account_id, params=params, cancelled=shutting_down)
+                     account_id, params=params,
+                     cancelled=shutting_down)
 
     engine = FeedEngine(
         account_key=account_key,
         self_account_id=account_id,
         fetch_scope=fetch_scope,
         fetch_hashtag=fetch_hashtag,
+        fetch_newer_scope=fetch_newer_scope,
+        fetch_newer_hashtag=fetch_newer_hashtag,
         search_statuses=search_statuses,
         fetch_trends=fetch_trends,
         fetch_following_page=fetch_following_page,

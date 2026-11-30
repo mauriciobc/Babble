@@ -104,7 +104,22 @@ v1.
     Its `RequestScope` supersedes a request in flight (the source answers
     CANCELLED and stops the engine), so no request gate of its own is kept.
     Older pages use the scope cursor of the last result, not TimelinePage's
-    id cursor. A refresh cooks again and replaces the list in kitchen order.
+    id cursor. A refresh fetches newer scope pages with `min_id` until a
+     short/empty page, the pantry deadline or the page cap, and pages each
+     included hashtag through the same bounded pager. The source keeps a
+     monotonic resume mark per hashtag, so a truncated hashtag gap continues
+     on the next accepted pull without moving the scope high-water mark.
+     The refresh reruns active More Like This searches and recomposes the
+     retained candidates plus the
+    deltas through the full funnel. It applies the new kitchen order without
+    clearing the list; posts visible at refresh start are protected from heat,
+    grouping and diversity cuts, while hard filters still apply. The committed
+     pool keeps the fixed 1,000-candidate cap: hidden candidates are trimmed
+     oldest-first, and only visible rows alone may overflow in memory and skip
+     disk persistence. Stream/window changes that land during the refresh are
+     journaled and replayed with delete > edit > insert precedence, including
+     boost wrappers; the audit carries the additive reconciliation delta. Every
+     fetch is cancellable end to end.
 
 12. **"Only People I Follow" fails closed.** Java let everyone in while the
     follow list was loading or empty. Here the content author (the boosted
@@ -207,13 +222,16 @@ v1.
     reads too, with the native Bluesky setting asked once per cook).
 18. **A scope that fails is an error, a page is never cut, a refresh keeps
     the session.** A scope fetch that raises or misses its deadline fails the
-    cook (`ScopeFetchError` for the deadline), on every page: the page shows
-    its error page with Try Again, because an empty page with `has_more`
-    false ended the paging for good while older posts existed. This holds on
-    page one even when hashtag or More Like This posts arrived: without the
-    scope there is no cursor to continue from, so returning only those would
-    show a partial feed that looks complete; Try Again is the honest answer.
-    A hashtag or More Like This fetch that fails stays soft (logged). The
+    cook (`ScopeFetchError` for the deadline). On first load or an older-page
+    request the page shows its error page with Try Again, because an empty
+    page with `has_more` false would end paging while older posts existed.
+    This holds on page one even when hashtag or More Like This posts arrived:
+    without the scope there is no cursor to continue from, so returning only
+    those would show a partial feed that looks complete. A refresh's newer
+    scope delta is also a hard failure, but it is non-destructive: the posts,
+    cursor, counts, candidates and focus already on screen stay unchanged and
+    the reader gets a refresh error with Try Again. A hashtag or More Like This
+    fetch that fails stays soft (logged). The
     engine never truncates a page to `count`: the scope's cursor has already
     moved past every post it returned, so a post cut after the merge (page one
     holds the scope's page plus hashtag and More Like This posts) would be
@@ -324,8 +342,13 @@ v1.
     the reader asks for while a focus is active, every focus weight is
     multiplied by `focus_decay` (a keyword with no weight counts as 1.0); a
     keyword whose weight is then below 0.1 is dropped; when none is left the
-    focus clears (hashtags too). The recipe is saved and the banner follows.
-    A value of 1.0 or more never decays. Every weight is multiplied by the same
+    focus clears (hashtags too). The faded copy is what the refresh worker
+    ranks; only the four focus fields are applied to the recipe as it is
+    stored at commit time, under the storage lock, and the banner follows
+    only after an accepted recomposition. A concurrent rename or blocklist
+    edit survives; a recipe deleted meanwhile stays deleted. A failed,
+    cancelled or superseded refresh leaves the committed focus unchanged. A
+    value of 1.0 or more never decays. Every weight is multiplied by the same
     number, so the order does not change while keywords remain: the decay is the
     focus's lifetime (22 refreshes at 0.9 from equal weights), and a keyword
     imported with a smaller weight goes first. A hashtag has no weight: it
@@ -344,10 +367,10 @@ v1.
     largest weight and relevances are rounded to 12 significant digits
     (deviation 6), so a uniform fade cannot reorder a page (400 random pages, 0
     reordered). The engine cooks a **copy** of the recipe taken when the cook
-    starts, and a refresh cancels the cook in flight before it fades the focus,
-    so a record always shows the weights the page was cooked with. Known and
-    left as it is: a wheel pull at the top of the page is a refresh, and fades
-    the focus too.
+    starts, and a refresh cancels the cook in flight before it prepares the
+    faded copy, so a record always shows the weights the page was cooked with.
+    Known and left as it is: a wheel pull at the top of the page is a refresh,
+    and fades the focus too.
 24. **The 450 ms stagger is Java's, for the searches of More Like This.** Java
     pauses 450 ms between the *searches* of its More Like This (the hashtag
     searches, then the keyword one); the hashtag *timelines* of the pantry are
@@ -417,7 +440,9 @@ v1.
       supersedes when it is not a peek (a peek supersedes nothing, and the
       source refuses one while a cook or the window runs — `FeedChefSource.busy`),
       so the auto-refresh poll cannot cut an hour-long backfill short. A
-      refresh or an older page cancels it as the PRD says.
+      refresh also keeps the filling fetcher alive: its emissions are
+       transactional and are reconciled if they land during recomposition. A
+       new cook, an older page or page close cancels it as the PRD says.
     - **An experiment's arm does not backfill:** the arms are compared page
       for page; the reader's recipe cooks alone when it is shown.
     - **One sentiment judge for the whole fetch**, so the emissions do not
@@ -918,7 +943,8 @@ the two halves that touch the page (`SourcePeek` for `FeedChefSource`,
   shown, so the cache grows with the list. A merge whose window has a post
   with no score is refused (`merge_unscored`).
   The relevance to a focus is kept beside the score and leaves with it. A
-  refresh clears the cache (a new recipe or focus makes old scores wrong).
+  recomposition clears and rebuilds this score cache from the full result
+  (the combined candidates have just been ranked again).
 - **Peek.** `FeedEngine.process_feed(..., peek=True, exclude=ids)`: a cook of
   page one on the engine worker (never the main thread), started with the
   cook session's person and server counts, so "Limit Posts per Person" and
@@ -935,8 +961,11 @@ the two halves that touch the page (`SourcePeek` for `FeedChefSource`,
   (`TimelineModel.unseen`); a peek with none is dropped.
 - **The timer is the poll timer of `TimelinePage`.** `_peek_sync` sets it to
   300 s (`PEEK_INTERVAL_S`) and `_on_auto_refresh` peeks instead of
-  refreshing. It exists only while a recipe page is mapped and is the
-  visible page of its navigation view (a page pushed over it covers it; the
+  refreshing. Separately, reopening a saved list older than that interval
+  starts a quiet recomposition: the spinner may show, but no unsolicited
+  announcement or completion toast is made. The timer itself exists only while
+  a recipe page is mapped and is the visible page of its navigation view (a
+  page pushed over it covers it; the
   page follows `notify::visible-page`), the window is visible, Feed Chef is on
   (it follows `changed::feed-chef-enabled`), and the system is neither in power saver nor on a
   metered connection (read from `sysstate`; it is removed, not just ignored,
@@ -1293,17 +1322,23 @@ hash.
 fragment, mashdon `sentiment_words.json` (replaced by VADER/LeIA),
 freshness blend 0.4, synonyms and trigram expansion,
 federated 8 h manual QA. The pantry time window arrived in v1.1
-(deviation 26) without `RequestMode` (the reader's requests still mean
-first page, refresh and older page; the engine keys on `max_id` and
-`peek`) and without `LocalPostRepository` (deviation 26 says how each scope
-backfills; deviation 27 is the post cache the recipe page keeps instead).
+(deviation 26) without a recipe-facing `RequestMode`. Internally the engine
+names first page, older page, peek and recomposition explicitly; older
+pages use `max_id`, refresh deltas use `min_id`, and recomposition ranks the
+retained candidate union without clearing the visible list.
+`LocalPostRepository` stays out (deviation 26 says how each scope backfills;
+the candidate pool and post cache are the recipe page's retained state).
 
 ## Module boundary
 
 Package `src/feedchef/` may use the standard library, `api`, `statustext`
 and `quoteline` (display-free). It must not import Catch Up UI/fetch/store/tiles,
 `navigation`, or `catchup.rank*`. Catch Up must not import `feedchef`.
-Enforced by prefix rules in `testkit/moduleboundary.py`.
+PyGObject may be imported lazily inside a function that needs it, never at
+module load; source/page glue that needs `Gio.Task` lives in the root module
+`feedchefrefreshsource.py`. Enforced by prefix rules in
+`testkit/moduleboundary.py` (R12 optional-import boundary and R13 no load-time
+`gi` in the engine package).
 
 **The engine (display-free, `src/feedchef/`).** `engine.py` (the worker, the
 cancellation and the `process_feed` entry) runs the stages of `stages.py`; the

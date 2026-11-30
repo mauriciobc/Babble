@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
 from testkit import moduleboundary as kit  # noqa: E402
-from testkit.moduleboundary import (BENCH, check,  # noqa: E402
+from testkit.moduleboundary import (check,  # noqa: E402
                                    pages_name_violations, violations)
 
 # Catch Up's own modules are package submodules; the source parser records
@@ -113,6 +113,30 @@ self_check('R4 catches the harness opening its own HTTP path',
 self_check('R4 catches the harness importing a request library',
            {'bench/rank_eval.py': 'import requests\n'},
            'R4: bench/rank_eval.py:1 imports requests')
+self_check('R4 catches a dotted urllib.request import',
+           {'bench/feedchefaudit/fuzz.py': 'import urllib.request\n'},
+           'R4: bench/feedchefaudit/fuzz.py:1 imports urllib.request')
+self_check('R4 catches a from-import of the transport',
+           {'bench/new_tool.py': 'from urllib import request\n'},
+           'R4: bench/new_tool.py:1 imports urllib.request')
+self_check('R4 catches a nested from-import of the transport',
+           {'bench/new_tool.py': 'from urllib.request import urlopen\n'},
+           'R4: bench/new_tool.py:1 imports urllib.request')
+self_check('R4 catches a bench source building an Authorization header',
+           {'bench/new_tool.py':
+            'headers = {}\nheaders["Authorization"] = "Bearer " + token\n'},
+           'R4: bench/new_tool.py:2 builds an Authorization header')
+check('R4 accepts urllib.parse, a local fixture server and a reviewed '
+      'transport',
+      not [line for line in violations({
+          'bench/feedchefaudit/uikit.py': 'import urllib.parse\n',
+          'bench/fixture_server.py': 'import http.server\n',
+          'bench/v2/timeline_bench2.py': 'import urllib.request\n'})
+          if line.startswith('R4')])
+self_check('R4 refuses a transport in a bench file not reviewed',
+           {'bench/fixture_server.py': 'import http.server\n',
+            'bench/v2/timeline_bench2.py': 'import socket\n'},
+           'R4: bench/v2/timeline_bench2.py:1 imports socket')
 self_check('R5 rejects affinity importing the ranker',
            {'src/affinity.py': 'import src.catchup.rank_model\n'},
            'R5: src/affinity.py:1 imports rank module rank_model')
@@ -160,6 +184,56 @@ self_check('R12 rejects from babble.feedchefpages at load time',
 self_check('R12 rejects import babble.feedchef in another module',
            {'src/window.py': 'def f():\n    import babble.feedchef\n'},
            'R12: src/window.py:2 imports feedchef: only')
+self_check('R13 rejects a load-time PyGObject import in the engine package',
+           {'src/feedchef/engine.py': 'import gi\n'},
+           'R13: src/feedchef/engine.py:1 imports gi at load time')
+self_check('R13 rejects a load-time gi.repository import',
+           {'src/feedchef/refreshtask.py':
+            'from gi.repository import Gio, GLib, GObject\n'},
+           'R13: src/feedchef/refreshtask.py:1 imports gi.repository at '
+           'load time')
+self_check('R13 rejects a class-body PyGObject import',
+           {'src/feedchef/window.py': 'class A:\n    import gi\n'},
+           'R13: src/feedchef/window.py:2 imports gi at load time')
+check('R13 accepts the lazy, guarded import decisionlog makes',
+      not [line for line in violations({
+          'src/feedchef/decisionlog.py':
+              'def log_dir():\n    try:\n'
+              '        from gi.repository import GLib\n'
+              '    except Exception:\n        pass\n'})
+          if line.startswith('R13')])
+check('R13 accepts a TYPE_CHECKING import and a relative import',
+      not [line for line in violations({
+          'src/feedchef/engine.py':
+              'from typing import TYPE_CHECKING\n'
+              'if TYPE_CHECKING:\n    from gi.repository import Gio\n'
+              'from . import gi_helpers\n'})
+          if line.startswith('R13')])
+check('R13 does not judge the root modules or a test',
+      not [line for line in violations({
+          'src/feedchefrefreshsource.py': 'from gi.repository import Gio\n',
+          'src/test-feedchef-ui.py': 'from gi.repository import Gtk\n'})
+          if line.startswith('R13')])
+self_check('R14 rejects the engine package importing the post cache',
+           {'src/feedchef/refresh.py': 'from .. import postcache\n'},
+           'R14: src/feedchef/refresh.py:1 imports postcache')
+self_check('R14 rejects a parenthesised post-cache import',
+           {'src/feedchef/candidates.py':
+            'from ..postcache import MAX_POSTS\n'},
+           'R14: src/feedchef/candidates.py:1 imports postcache')
+self_check('R14 rejects from src import postcache',
+           {'src/feedchef/engine.py': 'from src import postcache\n'},
+           'R14: src/feedchef/engine.py:1 imports postcache')
+self_check('R14 rejects a post-cache import inside a function',
+           {'src/feedchef/engine.py':
+            'def persist():\n    import src.postcache\n'},
+           'R14: src/feedchef/engine.py:2 imports postcache')
+check('R14 accepts the post cache outside the engine package',
+      not [line for line in violations({
+          'src/feedchefcache.py': 'from . import postcache\n',
+          'src/test-feedchef-cache.py': 'from src import postcache\n',
+          'src/feedchef/engine.py': 'from .. import audit\n'})
+          if line.startswith('R14')])
 check('R12 accepts a function-body import in an allowed module',
       not [line for line in violations({
           'src/navigation.py': 'def f():\n    from .feedchefpages import X\n',
@@ -387,19 +461,23 @@ def tree_sources():
             relative = os.path.relpath(absolute, root)
             with open(absolute, encoding='utf-8') as module:
                 sources[relative] = module.read()
-    for name in BENCH:
-        path = os.path.join(root, 'bench', name)
-        if os.path.exists(path):
-            with open(path, encoding='utf-8') as module:
-                sources['bench/' + name] = module.read()
+    # Every bench source, not a named pair: the transport rule is about the
+    # harness as a whole (a new tool may not open its own HTTP path).
+    for directory, _dirs, names in os.walk(os.path.join(root, 'bench')):
+        for name in sorted(names):
+            if not name.endswith('.py'):
+                continue
+            absolute = os.path.join(directory, name)
+            with open(absolute, encoding='utf-8') as module:
+                sources[os.path.relpath(absolute, root)] = module.read()
     return sources
 
 
 def extra_sources():
-    """plugins/ and bench/ in full, for R11 only: R4 judges the harness
-    files alone, and the fixture server legitimately speaks HTTP."""
+    """plugins/ in full, for R11 only: bench/ is judged by every rule and
+    is already in ``tree_sources``."""
     sources = {}
-    for top in ('plugins', 'bench'):
+    for top in ('plugins',):
         for directory, _dirs, names in os.walk(os.path.join(root, top)):
             for name in sorted(names):
                 if name.endswith('.py'):
@@ -432,6 +510,9 @@ RULES = (
     ('R9', 'no import cycle among src modules at load time'),
     ('R10', 'the page toolkit imports no plugin or web-column module'),
     ('R11', 'nothing uses a name pages.py does not define'),
+    ('R12', 'nothing outside Feed Chef imports it at load time'),
+    ('R13', 'the Feed Chef package imports no PyGObject at load time'),
+    ('R14', 'the Feed Chef package imports no post cache'),
 )
 for rule, label in RULES:
     hits = [line for line in FOUND if line.startswith(rule + ':')]

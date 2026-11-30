@@ -13,6 +13,11 @@ the scores exactly.
 Schema 2, stored under the ``audit`` key of a decision log. The visible text
 of each post is *not* in it: it goes to a private sidecar
 (``<log>.text.json``, mode 0600) that is never exported.
+
+A recomposition (``stages.recompose``) adds the top-level ``recomposition``
+object and a ``cache`` origin; both are additive, so the schema stays 2 and
+``ENGINE_REV`` stays 5. No stage ranks differently than before, which is
+what the revision names.
 """
 
 from __future__ import annotations
@@ -48,7 +53,7 @@ PANTRY_REASONS = ('pantry_excluded_tag', 'pantry_missing_included_tag')
 FIXED_REASONS = frozenset(PANTRY_REASONS + (
     'reach_not_followed', 'viewer_hide', 'heat_cut', 'author_cap',
     'cluster_cap', 'instance_cap'))
-_RANK = {'focus': 0, 'hashtag': 1, 'scope': 2}
+_RANK = {'focus': 0, 'hashtag': 1, 'scope': 2, 'cache': 3}
 _NO_FOLLOW = {'status': 'none', 'count': 0, 'fingerprint': ''}
 
 
@@ -64,23 +69,25 @@ def is_reason(reason: str) -> bool:
 
 
 _URL_QUERY = re.compile(r'(https?://[^\s?#]*)[?#]\S*')
-_BEARER = re.compile(r'(?i)\bbearer\s+\S+')
 # A quoted value: double or single quotes, a backslash escaping inside, and
 # the whole thing optionally itself escaped (a JSON string inside a string).
 _DQ = r'\\?"(?:[^"\\]|\\.)*"'
 _SQ = r"\\?'(?:[^'\\]|\\.)*'"
 _QUOTED = _DQ + '|' + _SQ
 # A credential header: the key may be quoted. A quoted value is consumed
-# whole; an unquoted one (a scheme word and its credential, such as
-# `Digest username=x, response=y`) is consumed to the end of the line on
-# purpose, because its credential can sit anywhere in it.
+# whole only when it is a complete scalar (followed by a delimiter or the
+# end of the line); otherwise — a Digest challenge whose own parameters are
+# quoted, or any free text — the whole value is consumed to the end of the
+# line, because the credential can sit anywhere in it.
 _AUTH = re.compile(
     r'''(?i)\b(authorization)\b(\\?["']?)\s*[=:]\s*'''
-    r'(?:' + _QUOTED + r'|[^\r\n]*)')
+    r'(?:' + _DQ + r'''(?=\s*[,}\]]|$)|''' + _SQ
+    + r'''(?=\s*[,}\]]|$)|[^\r\n]*)''')
 # A secret's key may be quoted, and a quoted value is consumed whole.
 _SECRET = re.compile(
     r'''(?i)\b(access_token|refresh_token|token|client_secret|password)\b'''
     r'''(\\?["']?)\s*[=:]\s*(?:''' + _QUOTED + r'|[^\s&;,}]+)')
+_BEARER = re.compile(r'(?i)\bbearer\s+\S+')
 
 
 def _hidden(match):
@@ -93,7 +100,10 @@ def _hidden(match):
 
 def redact(text: str, limit: int = 300) -> str:
     """*text* without what must not reach a log that may be shared: a
-    URL's query string and fragment, and the value of a token or secret."""
+    URL's query string and fragment, the value of a token or secret
+    (however it is quoted, a JSON string included), and the whole value
+    of an ``Authorization`` header — Basic, Bearer or Digest, whose
+    credential can sit anywhere in it."""
     text = _URL_QUERY.sub(r'\1', str(text or ''))
     text = _AUTH.sub(_hidden, text)
     text = _BEARER.sub('bearer …', text)
@@ -101,7 +111,33 @@ def redact(text: str, limit: int = 300) -> str:
 
 
 def _rank_of(label: str) -> int:
-    return _RANK[label.partition(':')[0]]
+    """How strong an origin is for ``origin``/``also_in`` (lower first).
+
+    ``cache`` ranks after ``scope``: a retained candidate that a delta did
+    not touch is *from the cache*, never a newly fetched scope post. An
+    origin a future caller adds still sorts, after the known four."""
+    return _RANK.get(str(label).partition(':')[0], len(_RANK))
+
+
+def origin_labels(values) -> list[str]:
+    """The deduplicated origin labels of one candidate, strongest first.
+
+    A ``CandidatePool`` origin is a plain ``scope``, ``hashtag``,
+    ``focus`` or ``cache``, happily with a ``:name`` suffix (the pantry
+    already names a hashtag ``hashtag:gnome`` and a focus
+    ``focus:coffee``). Ordering is the audit's own: focus, hashtag,
+    scope, then cache."""
+    if values is None:
+        return []
+    if isinstance(values, str):
+        values = (values,)
+    labels: list[str] = []
+    for value in values:
+        label = str(value or '').strip()
+        if label and label not in labels:
+            labels.append(label)
+    labels.sort(key=_rank_of)
+    return labels
 
 
 def _removed(before, after) -> list[str]:
@@ -134,8 +170,8 @@ class PantryTrace:
         self.focus_seq: dict[str, list[dict]] = {}
 
     def _labels(self, bucket: str, sid: str) -> list[str]:
-        if bucket == 'scope':
-            return ['scope']
+        if bucket in ('scope', 'cache'):
+            return [bucket]
         found = (self.focus_of if bucket == 'focus' else self.tag_of
                  ).get(sid) or ['?']
         prefix = 'focus:' if bucket == 'focus' else 'hashtag:'
@@ -166,6 +202,24 @@ class PantryTrace:
         labels = sorted(self.labels.get(sid, ['scope']), key=_rank_of)
         origin = self.winner.get(sid) or labels[0]
         return origin, [label for label in labels if label != origin]
+
+    def relabel(self, origins) -> None:
+        """Replace this trace's labels with a candidate pool's origins.
+
+        A recomposition ranks a union that was fetched by several earlier
+        requests, so the pantry's single "everything is scope" label is
+        wrong for it. *origins* maps a wrapper status id to its
+        ``CandidatePool`` origins; the strongest one wins the ``origin``
+        and the rest become ``also_in``. Removal reasons are untouched."""
+        for raw_sid, values in (origins or {}).items():
+            sid = str(raw_sid or '')
+            if not sid:
+                continue
+            labels = origin_labels(values)
+            if not labels:
+                continue
+            self.labels[sid] = labels
+            self.winner[sid] = labels[0]
 
 
 class NullAudit:
@@ -284,6 +338,36 @@ class Recorder:
 
     def pantry(self, items) -> None:
         self.merged = list(items)
+
+    def recomposition_inputs(self, statuses, origins) -> None:
+        """Record a recomposition's combined input, not a fake page fetch.
+
+        *raw* is every candidate in the order the kitchen received; the
+        ``sources`` section groups that same input by each post's
+        strongest origin (``scope``/``hashtag``/``focus`` and the new
+        ``cache`` list), so no retained post is labelled as freshly
+        fetched scope. *origins* maps a wrapper id to its
+        ``CandidatePool`` origins. The delta counts live in
+        ``recomposition.delta``; this hook replaces the union-as-scope
+        sources ``preset_pantry`` had to build to run the pantry."""
+        self.raw = list(statuses)
+        self.sources = {'scope': [], 'hashtag': {}, 'focus': {}, 'cache': []}
+        for status in statuses:
+            sid = str(status.get('id') or '')
+            labels = origin_labels((origins or {}).get(sid) or ('scope',))
+            origin = labels[0] if labels else 'scope'
+            slot = self._slot(status)
+            kind, _sep, name = origin.partition(':')
+            if kind == 'scope':
+                self.sources['scope'].append(slot)
+            elif kind in ('hashtag', 'focus'):
+                self.sources[kind].setdefault(name or kind, []).append(slot)
+            elif kind == 'cache':
+                self.sources['cache'].append(slot)
+            else:
+                # An origin this revision does not know: keep it in the
+                # scope list rather than inventing a source shape.
+                self.sources['scope'].append(slot)
 
     def counts(self, counts, instances=None) -> None:
         self.counts_in = dict(counts or {})
@@ -409,6 +493,7 @@ class Recorder:
         raises: a page the hooks or this method could not capture is a
         record that says so (outcome failed, no posts), and the cook,
         which never reads it, is not affected."""
+        self._redact_recomposition()
         try:
             record, sidecar = auditbuild.build_record(self)
         except Exception as error:
@@ -417,6 +502,25 @@ class Recorder:
             record, sidecar = auditbuild.build_record(self)
         self.sidecar.update(sidecar)
         return record
+
+    def _redact_recomposition(self) -> None:
+        """Hide the secrets a refresh's soft errors may quote, before the
+        record is built or any writer holds it.
+
+        ``stages.recompose`` puts the recomposition facts in ``identity``
+        (the record spreads them in); the metadata itself is the engine's
+        and is not changed, so the caller still reads what failed. A soft
+        error is a server's message, and a refused request comes back with
+        its ``Authorization`` header and URLs in it: the record is a file
+        a reader may export, so every message is redacted here."""
+        value = self.identity.get('recomposition')
+        if not isinstance(value, dict):
+            return
+        errors = value.get('soft_errors')
+        if not isinstance(errors, (list, tuple)):
+            return
+        self.identity['recomposition'] = {
+            **value, 'soft_errors': [redact(error) for error in errors]}
 
 
 def _guarded(method):
@@ -433,7 +537,8 @@ def _guarded(method):
 # Every hook the engine calls: none may raise into a cook (the audit is
 # observation only), so a post the recorder cannot read costs the record,
 # never the page.
-for _name in ('clock', 'fetched', 'hashtag_fetched', 'pantry', 'counts',
+for _name in ('clock', 'fetched', 'hashtag_fetched', 'pantry',
+              'recomposition_inputs', 'counts',
               'follow_state', 'diet_decisions', 'reach_removed',
               'viewer_checked', 'trends_seen', 'judged_scores', 'heat_map',
               'factor', 'fresh_floor', 'fresh_fallback', 'relevance',
