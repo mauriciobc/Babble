@@ -93,6 +93,7 @@ if HAVE_KMEDOIDS:
     clustermod.fit = spy
     engine = FeedEngine(
         account_key='cluster#1', self_account_id='me',
+        ui_idle=lambda cb: cb(),
         fetch_scope=lambda max_id, count: [dict(p) for p in posts40],
         search_statuses=lambda q: [])
     done = threading.Event()
@@ -390,6 +391,7 @@ engine.shutdown()
 calls.clear()
 engine = FeedEngine(
     account_key='stagger#2', self_account_id='me',
+    ui_idle=lambda cb: cb(),
     fetch_scope=lambda max_id, count: [],
     search_statuses=lambda q: (calls.append(q), [])[1])
 engine.search_stagger_ms = 5000

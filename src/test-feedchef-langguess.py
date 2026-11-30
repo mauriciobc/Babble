@@ -104,6 +104,7 @@ if HAVE:
     guessed.diet.hard_filters.positive_only = True
     engine = FeedEngine(
         account_key='g#1', self_account_id='me',
+        ui_idle=lambda cb: cb(),
         fetch_scope=lambda m, c: [post(EN, sid='1'), post(NEG, sid='2')],
         search_statuses=lambda q: [])
     done, box = threading.Event(), []

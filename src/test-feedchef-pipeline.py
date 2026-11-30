@@ -342,6 +342,7 @@ tone_recipe.diet.hard_filters.positive_only = True
 tone_done = threading.Event()
 tone_engine = FeedEngine(
     account_key='a#tone', self_account_id='me',
+    ui_idle=lambda cb: cb(),
     fetch_scope=lambda max_id, count: [
         dict(status('t1', content='<p>I am so happy and grateful!</p>'),
              language='en')],
@@ -508,7 +509,11 @@ stuck.fetch_scope = lambda max_id, count: [status('z')]
 stuck.process_feed(default_recipe('x'), max_id=None, count=40,
                    on_stage=None, on_done=lambda r: second.update(ok=True),
                    on_error=lambda e: None)
+from gi.repository import GLib as _GLib  # noqa: E402  (default delivery)
+_ctx = _GLib.MainContext.default()
 for _i in range(40):
+    while _ctx.iteration(False):
+        pass
     if second:
         break
     time.sleep(0.05)

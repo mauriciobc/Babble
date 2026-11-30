@@ -213,6 +213,7 @@ world = {'scope': [post('p1', 'a1', 4), post('p2', 'a2', 3),
                    post('p3', 'a3', 2)]}
 engine = FeedEngine(
     account_key='h#me', self_account_id='me',
+    ui_idle=lambda cb: cb(),
     fetch_scope=lambda max_id, count: list(world['scope']),
     fetch_trends=lambda: kitchenmod.ServerTrendContext(
         trending_hashtags={}, trending_status_ids=set()),

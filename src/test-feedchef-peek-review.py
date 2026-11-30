@@ -269,6 +269,7 @@ check('discard: work for a shut-down engine still runs (a thread does it)',
 review_world['scope'] = [post('q3', 'b3', 9), post('q4', 'b4', 8)]
 engine2 = FeedEngine(
     account_key='h#1', self_account_id='me',
+    ui_idle=lambda cb: cb(),
     fetch_scope=lambda max_id, count: list(review_world['scope']),
     fetch_trends=lambda: kitchenmod.ServerTrendContext(
         trending_hashtags={}, trending_status_ids=set()),

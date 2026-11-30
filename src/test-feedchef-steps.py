@@ -380,7 +380,8 @@ class Answers:
         return got
 
 
-live = LiveCook(make_engine)
+live = LiveCook(make_engine,
+                    deliver=lambda callback: callback())
 base = default_recipe('Live')
 base.kitchen.modifiers = []
 answers = Answers()
@@ -430,7 +431,8 @@ check('a change of scope fetches again, from the new scope',
       live.fetches == 4 and FETCHES[-1] == ('scope', 'local'))
 # A slow fetch: newer requests supersede it and only the last is answered.
 SLOW['seconds'] = 0.4
-slow = LiveCook(make_engine)
+slow = LiveCook(make_engine,
+                    deliver=lambda callback: callback())
 answers = Answers()
 for number in range(4):
     again = default_recipe('Live')
@@ -442,12 +444,14 @@ check('a burst of requests is answered once, by the last one',
       and slow.fetches == 1)
 slow.close()
 SLOW['seconds'] = 0.0
-closed = LiveCook(make_engine)
+closed = LiveCook(make_engine,
+                     deliver=lambda callback: callback())
 answers = Answers()
 closed.close()
 closed.request(base, answers.done, answers.error)
 check('a closed worker answers nothing', not answers.wait(0.3))
-broken = LiveCook(lambda recipe: (_ for _ in ()).throw(RuntimeError('boom')))
+broken = LiveCook(lambda recipe: (_ for _ in ()).throw(RuntimeError('boom')),
+                  deliver=lambda callback: callback())
 answers = Answers()
 broken.request(base, answers.done, answers.error)
 check('a pantry that cannot be fetched is an error answer, not a crash',
@@ -506,7 +510,8 @@ def made_engine(seconds):
     return bool(made)
 
 
-blocked = LiveCook(blocking_make)
+blocked = LiveCook(blocking_make,
+                     deliver=lambda callback: callback())
 answers = Answers()
 blocked.request(reach_recipe, answers.done, answers.error)
 making.wait(5)
@@ -528,7 +533,8 @@ def racing_make(_recipe):
     return engine
 
 
-cook = LiveCook(racing_make)
+cook = LiveCook(racing_make,
+                 deliver=lambda callback: callback())
 answers = Answers()
 cook.request(reach_recipe, answers.done, answers.error)
 check('close during the fetch: the engine is shut down, not leaked',
