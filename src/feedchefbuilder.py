@@ -85,6 +85,7 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         self.account = account
         self.storage = storage_for(account)
         self.recipe = copy.deepcopy(recipe)
+        self._is_new = is_new
         self._lists = None
         self._lists_loading = False
         self._initial_list_id = (str(recipe.pantry.list_id)
@@ -521,7 +522,12 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
     def _on_save(self, _button):
         recipe = self._collect()
         try:
-            self.storage.save_recipe(recipe)
+            # An edit never brings back a recipe deleted meanwhile.
+            if self._is_new:
+                self.storage.save_recipe(recipe)
+            elif not self.storage.update_recipe(recipe):
+                self.toast(_('This recipe no longer exists'))
+                return
         except Exception as error:
             self.error(_('Could not save the recipe'), error)
             return

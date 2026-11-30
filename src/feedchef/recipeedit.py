@@ -94,7 +94,10 @@ def current(recipe: FeedRecipe, field: str) -> Any:
         mod = recipe.kitchen.modifiers[index]
         if field == 'heat':
             return heatmod.whole(heatmod.clean(mod.percentile_threshold))
-        return int(mod.decay_minutes or 360)
+        try:
+            return int(mod.decay_minutes or 360)
+        except (TypeError, ValueError, OverflowError):
+            return 360  # a stored value that is not a number
     if field == 'base_sort':
         return recipe.kitchen.base_sort
     if field == 'scope':

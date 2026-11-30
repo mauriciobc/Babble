@@ -89,7 +89,7 @@ class ScoreCache:
         """Take back the entries written by :meth:`entries`."""
         # Checked whole before anything changes: a damaged row leaves the
         # cache as it was, and raises.
-        rows = [(str(row[0]), float(row[1]), row[2])
+        rows = [(str(row[0]), _finite(row[1]), _relevance(row[2]))
                 for row in entries or ()
                 if isinstance(row, (list, tuple)) and len(row) == 3]
         self.clear()
@@ -111,6 +111,22 @@ class ScoreCache:
 
     def __len__(self) -> int:
         return len(self._scores)
+
+
+def _finite(value) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError('a score must be a finite number')
+    return number
+
+
+def _relevance(value) -> float | None:
+    """None, or a finite number (a bool, text or NaN is a damaged row)."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError('a relevance must be a number or None')
+    return _finite(value)
 
 
 def threshold(visible_scores: list[float]) -> float:

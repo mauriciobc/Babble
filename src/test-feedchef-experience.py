@@ -345,6 +345,94 @@ check('undo: a recipe deleted meanwhile is not brought back, and the '
       and TOASTS[-1].text == 'The recipe no longer exists, so nothing was '
       'restored')
 
+# The delete lands between Undo's read and its write.
+racy = default_recipe('Raced Undo')
+racy.diet.hard_filters.must_have_media = True
+store.save_recipe(racy)
+racy_before = copy.deepcopy(racy)
+racy.diet.hard_filters.must_have_media = False
+store.save_recipe(racy)
+real_get = store.get_recipe_by_id
+
+
+def get_then_delete(recipe_id):
+    found = real_get(recipe_id)
+    store.delete_recipe(recipe_id)
+    return found
+
+
+store.get_recipe_by_id = get_then_delete
+TOASTS.clear()
+try:
+    undo_relax(gone, window, store, account, racy_before, rule)
+finally:
+    del store.get_recipe_by_id
+check('undo: a recipe deleted between the read and the write stays '
+      'deleted, and the reader is told',
+      real_get(racy.id) is None and TOASTS
+      and TOASTS[-1].text == 'The recipe no longer exists, so nothing was '
+      'restored')
+
+# --- a stale writer never brings a deleted recipe back (update_recipe)
+
+def stale_page(name):
+    recipe = default_recipe(name)
+    recipe.kitchen.active_focus_keywords = ['cats']
+    recipe.kitchen.focus_decay = 0.5
+    store.save_recipe(recipe)
+    page = open_page(recipe, Batch([status(1)], False, None),
+                     Batch([status(2)], False, None))
+    pump_until(lambda: page.model.get_n_items() == 1)
+    store.delete_recipe(recipe.id)
+    TOASTS.clear()
+    return page, recipe
+
+
+page, gone_recipe = stale_page('Stale Focus')
+page.focus_ctl._set(['dogs'], [])
+check('stale: setting a focus on a deleted recipe does not bring it back',
+      store.get_recipe_by_id(gone_recipe.id) is None and TOASTS
+      and TOASTS[-1].text == 'This recipe no longer exists')
+page, gone_recipe = stale_page('Stale Decay')
+page.refresh()
+pump()
+check('stale: the focus decay of a refresh does not bring it back',
+      store.get_recipe_by_id(gone_recipe.id) is None and TOASTS
+      and TOASTS[-1].text == 'This recipe no longer exists')
+page, gone_recipe = stale_page('Stale Switch')
+changed = copy.deepcopy(gone_recipe)
+changed.meta.name = 'Changed'
+check('stale: switch_to refuses a deleted recipe and says so',
+      page.switch_to(changed) is False
+      and store.get_recipe_by_id(gone_recipe.id) is None and TOASTS
+      and TOASTS[-1].text == 'This recipe no longer exists')
+mine = default_recipe('Stale Builder')
+store.save_recipe(mine)
+dialog = feedchefbuilder.FeedChefBuilderDialog(client, account, mine,
+                                               is_new=False)
+dialog.present(window)
+pump()
+saved = []
+dialog.connect('saved', lambda *_a: saved.append(True))
+store.delete_recipe(mine.id)
+dialog._on_save(None)
+pump()
+check('stale: editing a deleted recipe and saving does not bring it back, '
+      'nor close the builder',
+      store.get_recipe_by_id(mine.id) is None and not saved)
+dialog.force_close()
+fresh_new = default_recipe('Fresh Builder')
+dialog = feedchefbuilder.FeedChefBuilderDialog(client, account, fresh_new,
+                                               is_new=True)
+dialog.present(window)
+pump()
+dialog._on_save(None)
+pump()
+check('a new recipe still saves', store.get_recipe_by_id(fresh_new.id)
+      is not None)
+dialog = None
+page = None
+
 # --- a recipe opened from the list has a back button
 
 host = Adw.Window(default_width=900, default_height=700)

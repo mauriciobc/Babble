@@ -328,6 +328,26 @@ evalmod._note_unmarked_peeks(plain_tally, [
 check('audit: a peek nobody built on is not noted',
       not plain_tally.notes)
 
+# --- C5: a snapshot with a non-finite score or relevance is a miss --------
+for label, rows in (
+        ('a NaN score', [['1', float('nan'), None]]),
+        ('an infinite score', [['1', float('inf'), None]]),
+        ('a NaN relevance', [['1', 1.0, float('nan')]]),
+        ('a text relevance', [['1', 1.0, 'high']]),
+        ('a bool relevance', [['1', 1.0, True]])):
+    kept = smartmerge.ScoreCache()
+    kept.put('keep', 2.0, 0.5)
+    try:
+        kept.restore(rows)
+        check('restore refuses ' + label, False)
+    except (ValueError, TypeError):
+        check('restore refuses ' + label + ' and leaves the cache as it was',
+              kept.ids() == ['keep'])
+good_cache = smartmerge.ScoreCache()
+good_cache.restore([['1', 1.5, None], ['2', 2, 0.25]])
+check('restore keeps finite rows', good_cache.ids() == ['1', '2']
+      and good_cache.relevance('2') == 0.25)
+
 print()
 print('%d failure(s)' % len(failures) if failures else 'all passed')
 sys.exit(1 if failures else 0)

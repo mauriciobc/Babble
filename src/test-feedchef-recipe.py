@@ -147,4 +147,231 @@ with tempfile.TemporaryDirectory() as tmp:
     check('deleting A does not wipe B',
           [item.id for item in b.load_recipes()] == ['bob-only'])
 
+# --- C1: the import schema ------------------------------------------------
+import copy  # noqa: E402
+import random  # noqa: E402
+
+sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
+from feedchefaudit import fuzz  # noqa: E402
+from src.feedchef import cluster as clustermod  # noqa: E402
+from src.feedchef import recipeedit, recipeschema, templates  # noqa: E402
+
+
+def base_dict():
+    return recipe_to_dict(default_recipe('schema'))
+
+
+def refused(mutate, label):
+    data = base_dict()
+    mutate(data)
+    try:
+        validate_for_import(data)
+        check('import refuses ' + label, False)
+    except ValueError:
+        check('import refuses ' + label, True)
+
+
+refused(lambda d: d['diet'].setdefault('hard_filters', {}).update(
+    must_have_media='false'), "must_have_media='false'")
+refused(lambda d: d['kitchen'].update(active_focus_keywords='cats'),
+        'a scalar active_focus_keywords')
+refused(lambda d: d['pantry'].update(network_reach={
+    'enabled': True, 'max_degrees': 'x'}), "max_degrees='x'")
+refused(lambda d: d['kitchen'].update(modifiers=[
+    {'type': 'freshness', 'decay_minutes': 'soon'}]), 'a text decay')
+refused(lambda d: d['kitchen'].update(modifiers=[
+    {'type': 'sentiment_boost', 'sentiment_boost': float('nan')}]),
+    'a NaN sentiment boost')
+refused(lambda d: d['kitchen'].update(modifiers=[
+    {'type': 'freshness', 'decay_minutes': True}]), 'a bool decay')
+refused(lambda d: d['kitchen'].update(modifiers=[
+    {'type': 'similarity_cluster', 'similarity_threshold': 3}]),
+    'a similarity over 1')
+refused(lambda d: d['kitchen'].update(modifiers=[
+    {'type': 'diversity', 'diversity_dimensions': 'author'}]),
+    'scalar diversity_dimensions')
+refused(lambda d: d['kitchen'].update(modifiers='heat'), 'modifiers as text')
+refused(lambda d: d['kitchen'].update(modifiers=['heat']),
+        'a modifier that is not an object')
+refused(lambda d: d['kitchen'].update(base_sort='random'), 'an unknown sort')
+refused(lambda d: d['pantry'].update(scope='everywhere'),
+        'an unknown scope')
+refused(lambda d: d['diet'].update(keyword_blocklist=[1, 2]),
+        'a blocklist of numbers')
+refused(lambda d: d['kitchen'].update(focus_decay=float('inf')),
+        'an infinite focus decay')
+refused(lambda d: d['kitchen'].update(active_focus_weights=['a']),
+        'text focus weights')
+refused(lambda d: d['diet'].setdefault('hard_filters', {}).update(
+    min_content_length=-3), 'a negative minimum length')
+refused(lambda d: d['pantry'].update(network_reach={
+    'enabled': 'yes'}), "enabled='yes'")
+refused(lambda d: d['pantry'].update(network_reach='all'),
+        'network_reach as text')
+
+check('schema enums follow the engine',
+      recipeschema.SCOPES == recipeedit.SCOPES
+      and recipeschema.SORTS == tuple(recipeedit.SORTS)
+      and set(recipeschema.STRATEGIES)
+      == set(clustermod.STRATEGIES) | set(clustermod._ALIASES))
+
+# What the app itself makes still imports: the default recipe, every
+# template, and the fuzz seeds' recipes (which also cook in the contract
+# test), each through the dict form a share or an edit goes through.
+makers = [('default', default_recipe('d'))]
+for template_id in templates.TEMPLATE_IDS:
+    makers.append((template_id, templates.new_recipe(
+        template_id, topic='cats' if template_id == 'topic' else None)))
+for seed in range(60):
+    makers.append(('fuzz %d' % seed, fuzz.random_recipe(random.Random(seed))))
+bad = []
+for label, made in makers:
+    try:
+        validate_for_import(recipe_to_dict(made))
+        validate_for_import(copy.deepcopy(recipe_to_dict(made)))
+    except ValueError as error:
+        bad.append('%s: %s' % (label, error))
+check('every template, the default and the fuzz recipes import',
+      not bad)
+if bad:
+    print('  ' + '; '.join(bad[:3]))
+
+# --- C4: a corrupt file is never overwritten without its backup ----------
+with tempfile.TemporaryDirectory() as tmp:
+    storemod.set_root(tmp)
+    store = storemod.FeedRecipeStorage('https://example.com#corrupt')
+    path = storemod._path('https://example.com#corrupt')
+    store.save_recipe(fresh)
+    with open(path, 'wb') as handle:
+        handle.write(b'{not-json')
+    # The backup cannot be made (patched, not a read-only folder: a root
+    # user writes anywhere).
+    real_replace = os.replace
+
+    def refuse(*_args):
+        raise PermissionError(13, 'Permission denied')
+
+    os.replace = refuse
+    try:
+        try:
+            store.save_recipe(default_recipe('x'))
+            check('a save without a backup raises', False)
+        except OSError:
+            check('a save without a backup raises', True)
+        with open(path, 'rb') as handle:
+            check('the corrupt file is untouched when it cannot be kept',
+                  handle.read() == b'{not-json')
+    finally:
+        os.replace = real_replace
+    store.save_recipe(default_recipe('y'))
+    check('with the folder writable the file is kept as a backup',
+          any('.corrupt-' in name for name in os.listdir(os.path.dirname(path))))
+
+    # A read error is not corruption: the file stays, and a writer that
+    # cannot read the file a second time does not write over it.
+    good = storemod.FeedRecipeStorage('https://example.com#readerr')
+    good.save_recipe(fresh)
+    gpath = storemod._path('https://example.com#readerr')
+    with open(gpath, 'rb') as handle:
+        before_bytes = handle.read()
+
+    def failing_reads(after):
+        """A ``open`` for storage.py that raises on the read number
+        *after* of the recipes file (1 = the first)."""
+        count = [0]
+
+        def fake(file, *args, **kwargs):
+            if file == gpath and (not args or 'r' in args[0]):
+                count[0] += 1
+                if count[0] >= after:
+                    raise OSError(5, 'Input/output error')
+            return open(file, *args, **kwargs)
+        return fake
+
+    for after, label in ((1, 'the first read'), (2, 'the second read')):
+        storemod.open = failing_reads(after)
+        try:
+            for name, act in (
+                    ('a save', lambda: good.save_recipe(default_recipe('z'))),
+                    ('an update', lambda: good.update_recipe(fresh)),
+                    ('a delete', lambda: good.delete_recipe(fresh.id))):
+                try:
+                    act()
+                    check('a read error on %s propagates from %s'
+                          % (label, name), False)
+                except OSError:
+                    check('a read error on %s propagates from %s'
+                          % (label, name), True)
+        finally:
+            del storemod.open
+        with open(gpath, 'rb') as handle:
+            check('the file is untouched after a read error on %s' % label,
+                  handle.read() == before_bytes)
+    check('no backup was made of a file that was only unreadable',
+          not any(n.startswith(os.path.basename(gpath) + '.corrupt-')
+                  for n in os.listdir(os.path.dirname(gpath))))
+    check('the file still holds its recipe',
+          [r.id for r in good.load_recipes()] == [fresh.id])
+
+    # An item this version cannot read survives a save of another recipe.
+    odd = storemod.FeedRecipeStorage('https://example.com#odd')
+    opath = storemod._path('https://example.com#odd')
+    strange = {'id': 'from-the-future', 'meta': 'not an object',
+               'extra': [1, 2]}
+    with open(opath, 'w', encoding='utf-8') as handle:
+        json.dump([strange, 'junk'], handle)
+    odd.save_recipe(default_recipe('mine'))
+    with open(opath, encoding='utf-8') as handle:
+        stored = json.load(handle)
+    check('an unreadable item is written back unchanged by a save',
+          stored[0] == strange and stored[1] == 'junk' and len(stored) == 3)
+    odd.update_recipe(odd.load_recipes()[0])
+    odd.delete_recipe(odd.load_recipes()[0].id)
+    with open(opath, encoding='utf-8') as handle:
+        check('and by an update and a delete of another recipe',
+              json.load(handle) == [strange, 'junk'])
+    check('deleting the unreadable one removes only it',
+          odd.delete_recipe('from-the-future') is True
+          and json.load(open(opath, encoding='utf-8')) == ['junk'])
+
+    # --- C3: update_recipe never brings back a deleted recipe ------------
+    store3 = storemod.FeedRecipeStorage('https://example.com#update')
+    kept = default_recipe('kept')
+    store3.save_recipe(kept)
+    kept.meta.name = 'Renamed'
+    check('update_recipe saves an existing recipe',
+          store3.update_recipe(kept) is True
+          and store3.get_recipe_by_id(kept.id).meta.name == 'Renamed')
+    store3.delete_recipe(kept.id)
+    check('update_recipe refuses a deleted recipe',
+          store3.update_recipe(kept) is False)
+    check('and the file still lacks it', store3.load_recipes() == [])
+
+# --- C6: a link the decoder would refuse is never built (no segno needed) ---
+from src.feedchef import sharecodec  # noqa: E402
+
+compressible = default_recipe('Inflates')
+compressible.diet.keyword_blocklist = ['a' * (sharecodec.MAX_INFLATED + 10)]
+try:
+    sharecodec.encode_recipe_compact(compressible)
+    check('a recipe that inflates past MAX_INFLATED has no compact blob',
+          False)
+except ValueError:
+    check('a recipe that inflates past MAX_INFLATED has no compact blob',
+          True)
+rng = random.Random(9)
+longlink = default_recipe('Long link')
+longlink.diet.keyword_blocklist = [
+    ''.join(rng.choice('abcdefghijklmnopqrstuvwxyz') for _n in range(9))
+    for _m in range(3000)]
+try:
+    sharecodec.recipe_share_uri(longlink)
+    check('a link over MAX_LINK_CHARS is never built', False)
+except ValueError:
+    check('a link over MAX_LINK_CHARS is never built', True)
+check('an ordinary recipe still has a link that reads back',
+      sharecodec.parse_feedchef_uri(
+          sharecodec.recipe_share_uri(default_recipe('ok'))) is not None)
+
+
 sys.exit(1 if failures else 0)

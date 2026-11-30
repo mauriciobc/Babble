@@ -33,6 +33,9 @@ from .window import BabbleWindow, ISSUES_URL, PROJECT_URL
 # them). Each is turned into something opened inside the window; none of
 # them is ever passed on to another handler.
 WEB_SCHEMES = ('web+ap', 'web+mastodon')
+# Links held before a session exists, and Feed Chef links waiting to be
+# read: past this the oldest are dropped.
+MAX_PENDING_LINKS = 8
 
 # A server name has a dot (``javascript``, ``localhost`` name no
 # instance), or is a bracketed IPv6 literal.
@@ -381,6 +384,11 @@ class BabbleApplication(Adw.Application):
         # held weakly, so a link read after it closed opens nothing.
         with self._link_lock:
             self._link_jobs.append((win.weak_ref(), uri))
+            if len(self._link_jobs) > MAX_PENDING_LINKS:
+                self._link_jobs.popleft()
+                logging.getLogger(__name__).debug(
+                    'links: more than %d waiting, dropped the oldest',
+                    MAX_PENDING_LINKS)
             if self._link_busy:
                 return
             self._link_busy = True
@@ -462,6 +470,11 @@ class BabbleApplication(Adw.Application):
         new = entry not in self._after_sign_in
         if new:
             self._after_sign_in.append(entry)
+            if len(self._after_sign_in) > MAX_PENDING_LINKS:
+                del self._after_sign_in[0]
+                logging.getLogger(__name__).debug(
+                    'links: more than %d waiting for a session, dropped '
+                    'the oldest', MAX_PENDING_LINKS)
         stack = win.main_stack
         waiting = self._after_sign_in_handler
         if waiting is not None and waiting[0] is not stack:

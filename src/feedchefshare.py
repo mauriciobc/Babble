@@ -80,7 +80,11 @@ class FeedChefShareDialog(CloseWhenFeedChefOff, ToastDialog):
 
     def __init__(self, recipe, account):
         super().__init__(_('Share Recipe'), width=440, height=620)
-        self.link = recipe_share_uri(recipe, author=handle_of(account))
+        try:
+            self.link = recipe_share_uri(recipe, author=handle_of(account))
+        except ValueError:
+            # Longer than a link the app itself would read back.
+            self.link = None
         shared = attributed(recipe, handle_of(account))
         self.qr_picture = None
         # The pixels the code was drawn from (one byte a module), for a test.
@@ -101,10 +105,11 @@ class FeedChefShareDialog(CloseWhenFeedChefOff, ToastDialog):
         # text.
         group = Adw.PreferencesGroup(description=GLib.markup_escape_text(
             ' '.join(part for part in (
-                _('Scan the code or copy the link to share this recipe.'),
+                (_('Scan the code or copy the link to share this recipe.')
+                 if self.link is not None else ''),
                 chef_line(shared, WORDS)) if part)))
         self.link_row = Adw.ActionRow(
-            title=_('Share Link'), subtitle=GLib.markup_escape_text(self.link),
+            title=_('Share Link'), subtitle=GLib.markup_escape_text(self.link or ''),
             subtitle_lines=1, subtitle_selectable=True)
         self.too_large_row = Adw.ActionRow(
             title=_('This recipe is too large for a QR code. Copy the link '
@@ -120,6 +125,14 @@ class FeedChefShareDialog(CloseWhenFeedChefOff, ToastDialog):
         self.page.add(group)
         self.watch_feed_chef_key()
         connect_weak(self, 'closed', self._on_closed)
+        if self.link is None:
+            self.qr_group.set_visible(False)
+            self.link_row.set_visible(False)
+            self.copy_row.set_visible(False)
+            self.too_large_row.set_title(
+                _('This recipe is too large to share as a link'))
+            self.too_large_row.set_visible(True)
+            return
         self._start_qr()
 
     def _start_qr(self):

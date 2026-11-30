@@ -88,24 +88,62 @@ class FeedRecipeStorage:
                 return recipe
         return None
 
-    def save_recipe(self, recipe: FeedRecipe) -> None:
+    def _read_raw(self) -> list[Any]:
+        """The stored items as they are, for a writer (call under the lock,
+        after ``_quarantine_corrupt``). Unlike ``load_recipes`` it never
+        pretends: a read error, text that does not parse or a root that is
+        not a list raises, so a write cannot replace what it could not
+        read. An item that is not a recipe this version reads is kept."""
+        path = _path(self.account_key)
+        if not os.path.isfile(path):
+            return []
+        with open(path, 'r', encoding='utf-8') as handle:
+            raw = json.load(handle)
+        if not isinstance(raw, list):
+            raise ValueError('the recipes file is not a list')
+        return raw
+
+    @staticmethod
+    def _is(item: Any, recipe_id: str) -> bool:
+        return isinstance(item, dict) and item.get('id') == recipe_id
+
+    def _upsert(self, recipe: FeedRecipe, must_exist: bool) -> bool:
         recipe = validate_for_save(recipe)
         with self._lock:
             self._quarantine_corrupt()
-            by_id: dict[str, dict[str, Any]] = {}
-            for existing in self.load_recipes():
-                by_id[existing.id] = recipe_to_dict(existing)
-            by_id[recipe.id] = recipe_to_dict(recipe)
-            self._write(list(by_id.values()))
+            items = self._read_raw()
+            present = any(self._is(item, recipe.id) for item in items)
+            if must_exist and not present:
+                return False
+            payload = recipe_to_dict(recipe)
+            out, placed = [], False
+            for item in items:
+                if not self._is(item, recipe.id):
+                    out.append(item)
+                elif not placed:
+                    out.append(payload)
+                    placed = True
+            if not placed:
+                out.append(payload)
+            self._write(out)
+            return True
+
+    def save_recipe(self, recipe: FeedRecipe) -> None:
+        self._upsert(recipe, must_exist=False)
+
+    def update_recipe(self, recipe: FeedRecipe) -> bool:
+        """Save *recipe* only while it still exists: False when it was
+        deleted meanwhile (a stale writer must not bring it back)."""
+        return self._upsert(recipe, must_exist=True)
 
     def delete_recipe(self, recipe_id: str) -> bool:
         with self._lock:
             self._quarantine_corrupt()
-            recipes = self.load_recipes()
-            kept = [recipe for recipe in recipes if recipe.id != recipe_id]
-            if len(kept) == len(recipes):
+            items = self._read_raw()
+            kept = [item for item in items if not self._is(item, recipe_id)]
+            if len(kept) == len(items):
                 return False
-            self._write([recipe_to_dict(recipe) for recipe in kept])
+            self._write(kept)
             self.save_optimizer(recipe_id, None)
             return True
 
@@ -160,12 +198,14 @@ class FeedRecipeStorage:
         path = _path(self.account_key)
         if not os.path.isfile(path):
             return
+        # Only text that does not parse, or parses to a non-list, is
+        # corrupt; an OSError on the read propagates (the file may be fine).
         try:
             with open(path, 'r', encoding='utf-8') as handle:
                 raw = json.load(handle)
             if isinstance(raw, list):
                 return
-        except (OSError, ValueError, TypeError):
+        except (ValueError, TypeError):
             pass
         backup = '%s.corrupt-%d' % (path, int(time.time()))
         n = 1
@@ -174,11 +214,16 @@ class FeedRecipeStorage:
             n += 1
         try:
             os.replace(path, backup)
-            os.chmod(backup, 0o600)
         except OSError as error:
+            # Without a backup the write that follows would destroy the
+            # file: the save fails and the file stays as it is.
             log.error('feedchef: could not keep corrupt file %s: %s',
                       path, error)
-            return
+            raise
+        try:
+            os.chmod(backup, 0o600)
+        except OSError as error:
+            log.warning('feedchef: could not restrict %s: %s', backup, error)
         log.error('feedchef: unreadable recipes for %s kept as %s',
                   self.account_key, backup)
 

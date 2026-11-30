@@ -646,6 +646,58 @@ for name in ('feedchefbuilder.py', 'feedcheflist.py', 'feedchefpages.py',
         check('style: %s does not use dim-label' % name,
               'dim-label' not in handle.read())
 
+# --- the builder opens and collects every recipe the import accepts, and a
+# stored one holding a bad modifier value (it predates the import schema)
+
+import random  # noqa: E402
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(srcdir)),
+                                'bench'))
+from feedchefaudit import fuzz  # noqa: E402
+
+
+def collected(recipe):
+    dialog = feedchefbuilder.FeedChefBuilderDialog(
+        client, account, recipe, is_new=False)
+    dialog.present(window)
+    pump()
+    try:
+        return dialog._collect()
+    finally:
+        dialog.force_close()
+        pump()
+
+
+broke = []
+for seed in range(25):
+    try:
+        collected(fuzz.random_recipe(random.Random(seed)))
+    except Exception as error:  # noqa: BLE001
+        broke.append('seed %d: %r' % (seed, error))
+check('the builder collects the fuzz recipes%s'
+      % (' -- ' + '; '.join(broke[:3]) if broke else ''), not broke)
+
+for field, bad_value in (('decay_minutes', 'soon'),
+                         ('decay_minutes', float('nan')),
+                         ('growth_threshold', 'fast'),
+                         ('sentiment_boost', [1]),
+                         ('max_per_cluster', 'many'),
+                         ('max_per_cluster', float('inf'))):
+    recipe = default_recipe('Stored bad %s' % field)
+    recipe.kitchen.modifiers = [
+        Modifier(type='freshness'), Modifier(type='trending'),
+        Modifier(type='sentiment_boost'), Modifier(type='diversity'),
+        Modifier(type='similarity_cluster')]
+    for mod in recipe.kitchen.modifiers:
+        setattr(mod, field, bad_value)
+    try:
+        collected(recipe)
+        check('the builder opens a stored recipe with %s=%r'
+              % (field, bad_value), True)
+    except Exception as error:  # noqa: BLE001
+        check('the builder opens a stored recipe with %s=%r (%r)'
+              % (field, bad_value, error), False)
+
 window.destroy()
 pump()
 

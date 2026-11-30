@@ -16,6 +16,7 @@ import html
 import math
 import os
 import unicodedata
+import copy
 import random
 import re
 import sys
@@ -462,6 +463,90 @@ check('the seeded focus cases bind included hashtags (%d posts)'
       seen.get('include hashtags with focus', 0) > 0)
 
 
+# --- two freshness modifiers: the page keeps the product of their factors
+def two_fresh_cook(trending=False):
+    recipe = default_recipe('two fresh')
+    recipe.kitchen.modifiers = [
+        Modifier(type='freshness', decay_minutes=600),
+        Modifier(type='freshness', decay_minutes=1200)]
+    if trending:
+        recipe.kitchen.modifiers.append(
+            Modifier(type='trending', growth_threshold=0.3))
+    world = World(random.Random(78), recipe)
+    return cook(world, recipe, 9002, pages=1, now=NOW)[0], recipe
+
+
+for with_trending in (False, True):
+    page, two_recipe = two_fresh_cook(with_trending)
+    rows = page.kitchen_meta['fresh']
+    wanted = {str(item['id']): contractmod.expected_fresh_factor(
+        item, two_recipe, NOW, with_trending) for item in page.items}
+    mismatched = [sid for sid, (factor, _l) in rows.items()
+                  if wanted.get(sid) is not None
+                  and abs(factor - wanted[sid]) > 1e-12]
+    check('two freshness modifiers (trending %s): the page keeps the '
+          'product of both factors (%d posts, %d differ)'
+          % (with_trending, len(rows), len(mismatched)),
+          rows and not mismatched)
+    check('and the guard does not reject them for it (%r)'
+          % page.guard['dropped'],
+          not page.guard['dropped'].get('fresh_floor', 0))
+
+
+# --- every recipe the import accepts cooks (the schema's property check) ----
+from src.feedchef.recipe import (  # noqa: E402
+    recipe_to_dict, validate_for_import)
+
+_MUTATIONS = [
+    (('kitchen', 'focus_decay'), [0, 0.5, 2, 1000]),
+    (('kitchen', 'active_focus_strength'), [0, 1000]),
+    (('kitchen', 'active_focus_weights'), [[], [0], [-1.0, 1e6]]),
+    (('kitchen', 'active_focus_keywords'), [[], [''], ['cats', 'dogs']]),
+    (('kitchen', 'active_focus_hashtags'), [[], ['a', '#b']]),
+    (('pantry', 'network_reach'), [
+        {'enabled': True, 'max_degrees': 0},
+        {'enabled': True, 'max_degrees': 10, 'include_self': None}]),
+    (('pantry', 'hashtags_include'), [[''], ['#a', 'A']]),
+    (('pantry', 'hashtags_exclude'), [['x', 'x']]),
+    (('pantry', 'scope'), ['list', 'local', 'federated']),
+    (('diet', 'keyword_blocklist'), [[''], ['the']]),
+    (('kitchen', 'modifiers'), [
+        [{'type': 'freshness', 'decay_minutes': 0}],
+        [{'type': 'freshness', 'decay_minutes': 1}],
+        [{'type': 'sentiment_boost', 'sentiment_boost': 0}],
+        [{'type': 'trending', 'growth_threshold': 0}],
+        [{'type': 'heat', 'percentile_threshold': 100}],
+        [{'type': 'heat', 'percentile_threshold': 0.5}],
+        [{'type': 'diversity', 'max_per_cluster': 10 ** 9}],
+        [{'type': 'similarity_cluster', 'similarity_threshold': 0,
+          'cluster_strategy': 'CENTROID', 'max_per_cluster': 1}],
+        [{'type': 'unheard_of', 'decay_minutes': 5}]]),
+]
+accepted, cooked_ok, broke = 0, 0, []
+for seed in range(40):
+    base = recipe_to_dict(random_recipe(random.Random(seed)))
+    for pick in range(3):
+        rng = random.Random(seed * 10 + pick)
+        data = copy.deepcopy(base)
+        for path, values in rng.sample(_MUTATIONS, 2):
+            node = data
+            for key in path[:-1]:
+                node = node.setdefault(key, {})
+            node[path[-1]] = copy.deepcopy(rng.choice(values))
+        try:
+            mutated = validate_for_import(data)
+        except ValueError:
+            continue
+        accepted += 1
+        try:
+            cook(World(random.Random(seed), mutated), mutated, 8000 + seed,
+                 pages=1, now=NOW)
+            cooked_ok += 1
+        except Exception as error:  # noqa: BLE001
+            broke.append('seed %d/%d: %r' % (seed, pick, error))
+check('every accepted mutation of a fuzz recipe cooks (%d of %d)%s'
+      % (cooked_ok, accepted, ' -- ' + '; '.join(broke[:3]) if broke
+         else ''), accepted > 20 and not broke)
 
 # --- the heat fallback and the Hot badge, each with a stage broken on purpose
 

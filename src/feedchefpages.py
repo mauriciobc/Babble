@@ -78,17 +78,23 @@ def undo_relax(ref, anchor, storage, account, before, rule):
     if its page (weak reference *ref*) is still there. A recipe that was
     deleted meanwhile stays deleted and the reader is told; the page being
     gone is no reason to do nothing else. *anchor* is a widget to toast on."""
+    gone = feedchefexplain.WORDS.gettext(
+        'The recipe no longer exists, so nothing was restored')
     current = storage.get_recipe_by_id(before.id)
     if current is None:
-        feedback.show_toast(anchor, feedchefexplain.WORDS.gettext(
-            'The recipe no longer exists, so nothing was restored'))
+        feedback.show_toast(anchor, gone)
         return
     relax.restore(current, before, rule)
     try:
-        storage.save_recipe(current)
+        # Not save_recipe: a delete between the read and the write must
+        # not bring the recipe back.
+        kept = storage.update_recipe(current)
     except Exception as error:
         feedback.report_error(anchor, feedchefexplain.WORDS.gettext(
             'Could not save the recipe'), error)
+        return
+    if not kept:
+        feedback.show_toast(anchor, gone)
         return
     page = ref()
     if page is not None and not page._scope.closed:
@@ -439,10 +445,15 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
             self.source.close()
         if decay_focus(self.recipe.kitchen):
             try:
-                self.storage.save_recipe(self.recipe)
+                kept = self.storage.update_recipe(self.recipe)
             except Exception as error:
+                kept = True
                 feedback.report_error(
                     self, _('Could not save the recipe'), error)
+            if not kept:
+                # Deleted meanwhile: saving would bring it back.
+                feedback.show_toast(self, _('This recipe no longer exists'))
+                return
             self.focus_ctl.update_ui()
         self.cook()
 
@@ -517,16 +528,16 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
     def switch_to(self, recipe):
         """Store *recipe* and cook it; False (and the reader told) when it
         could not be stored."""
-        if self.storage.get_recipe_by_id(recipe.id) is None:
-            # Deleted since (in another window, or under an Undo toast):
-            # saving would bring it back.
-            feedback.show_toast(self, _('This recipe no longer exists'))
-            return False
         try:
-            self.storage.save_recipe(recipe)
+            kept = self.storage.update_recipe(recipe)
         except Exception as error:
             feedback.report_error(self, _('Could not save the recipe'),
                                   error)
+            return False
+        if not kept:
+            # Deleted since (in another window, or under an Undo toast):
+            # saving would bring it back.
+            feedback.show_toast(self, _('This recipe no longer exists'))
             return False
         self.use_recipe(recipe)
         recipe_stored(self, self.account, recipe, skip=self)

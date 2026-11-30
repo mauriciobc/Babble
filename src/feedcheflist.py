@@ -224,8 +224,13 @@ class FeedChefListPage(Adw.Bin):
         display = self.get_display()
         if recipe is None or display is None:
             return
-        display.get_clipboard().set(recipe_share_uri(
-            recipe, author=handle_of(self.account)))
+        try:
+            link = recipe_share_uri(recipe, author=handle_of(self.account))
+        except ValueError:
+            feedback.show_toast(
+                self, _('This recipe is too large to share as a link'))
+            return
+        display.get_clipboard().set(link)
         feedback.show_toast(self, _('Share link copied'))
 
     def _on_delete(self, _action, parameter):

@@ -344,7 +344,11 @@ def _freshness(page, status, sid, mod):
     if lifted:
         page.audit.fresh_floor(sid)
     if factor is not None:
-        page.meta['fresh'][sid] = (factor, bool(lifted))
+        # Scoring multiplies every freshness modifier's factor: the page
+        # keeps the product (and whether any of them was lifted).
+        before, was_lifted = page.meta['fresh'].get(sid, (1.0, False))
+        page.meta['fresh'][sid] = (before * factor,
+                                   was_lifted or bool(lifted))
     return 'fresh', factor
 
 

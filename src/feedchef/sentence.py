@@ -14,7 +14,7 @@ translation module.
 from __future__ import annotations
 
 from .words import ENGLISH, Words
-from .recipe import FeedRecipe
+from .recipe import FeedRecipe, max_per
 
 # Hashtags the sentence names before "and N more".
 TAGS_SHOWN = 3
@@ -110,14 +110,14 @@ def _modifier(mod, words: Words) -> str:
     if mod.type == 'heat' and (mod.percentile_threshold or 0) > 0:
         return _('hiding the least engaging')
     if mod.type == 'diversity':
-        count = max(1, int(mod.max_per_cluster or 1))
+        count = max_per(mod.max_per_cluster)
         if 'author' not in (mod.diversity_dimensions or ['author']):
             return ngettext('up to %d post per server',
                             'up to %d posts per server', count) % count
         return ngettext('up to %d post per person',
                         'up to %d posts per person', count) % count
     if mod.type == 'similarity_cluster':
-        count = max(1, int(mod.max_per_cluster or 1))
+        count = max_per(mod.max_per_cluster)
         return ngettext('up to %d post per group of similar ones',
                         'up to %d posts per group of similar ones',
                         count) % count

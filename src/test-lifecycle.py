@@ -248,6 +248,44 @@ finally:
 check('F1 opens the online docs when help cannot resolve',
       opened == [DOCS_URL], repr(opened))
 
+# --- pending links are capped, the oldest dropped ----------------------
+import types  # noqa: E402
+from gi.repository import Gtk  # noqa: E402
+
+stack = Gtk.Stack()
+stack.add_named(Gtk.Label(), 'login')
+stack.set_visible_child_name('login')
+told = []
+fake = types.SimpleNamespace(main_stack=stack, show_toast=told.append)
+for number in range(babble_main.MAX_PENDING_LINKS + 1):
+    app._queue_after_sign_in(fake, ('feedchef', 'babble://feedchef?r=%d'
+                                    % number))
+check('a ninth link waiting for a session drops the first',
+      len(app._after_sign_in) == babble_main.MAX_PENDING_LINKS == 8
+      and app._after_sign_in[0] == ('feedchef', 'babble://feedchef?r=1')
+      and app._after_sign_in[-1] == ('feedchef', 'babble://feedchef?r=8'),
+      repr(app._after_sign_in))
+# Leave nothing behind for the checks below.
+app._after_sign_in.clear()
+if app._after_sign_in_handler is not None:
+    app._after_sign_in_handler[0].disconnect(app._after_sign_in_handler[1])
+    app._after_sign_in_handler = None
+
+fake_win = types.SimpleNamespace(
+    settings=types.SimpleNamespace(get_boolean=lambda _key: True),
+    client=object(), account={'id': '1'}, show_toast=told.append,
+    weak_ref=lambda: (lambda: None))
+app._link_busy = True  # a worker is "running": the jobs only queue
+for number in range(babble_main.MAX_PENDING_LINKS + 1):
+    app._open_feedchef_uri(fake_win, 'babble://feedchef?r=2.%d' % number)
+check('a ninth Feed Chef link waiting to be read drops the first',
+      len(app._link_jobs) == 8
+      and app._link_jobs[0][1] == 'babble://feedchef?r=2.1'
+      and app._link_jobs[-1][1] == 'babble://feedchef?r=2.8',
+      repr([job[1] for job in app._link_jobs]))
+app._link_jobs.clear()
+app._link_busy = False
+
 # --- links open in a column without loading WebKit ---------------------
 # The web column is opt-in and WebKit is large, so nothing on the
 # startup path may import it; it is loaded on the first link opened in
