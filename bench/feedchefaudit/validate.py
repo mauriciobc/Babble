@@ -231,9 +231,14 @@ def consistency(record):
     status = record['outcome']['status']
     posts = record['posts']
     order = record['outputs']['order']
+    # Both are written from the one account id the engine was built with
+    # (the account key's id, or self_id when the key has none); a replay
+    # is built from the record's own account and cannot tell.
+    if str(record['account'].get('id')) != record['env']['self_id']:
+        problems.append('account.id is not env.self_id')
     if status == 'failed' and (order or any(
             entry['rank'] >= 0 for entry in posts)):
-        return ['failed cook with output']
+        return problems + ['failed cook with output']
     if status not in auditmod.FINISHED:
         return problems
     by_id = {}

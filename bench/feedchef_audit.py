@@ -28,7 +28,8 @@ installed; it runs from the source tree and reads only those files.
 * ``collect [--recipe ID] [--since DATE] [--json PATH]`` replays and
   evaluates a folder of logs and prints a report per recipe and cook.
   ``--json`` writes counts, verdicts, the recipe hash and dates only: no
-  post id, handle or text.
+  post id, handle or text. A run with a skipped replay exits 1 unless
+  ``--allow-skipped`` is given.
 * ``quality [LOG...] [--recipe ID] [--since DATE] [--json PATH]`` reports how
   each recipe's cooks did, per stage (pantry, diet, kitchen): the posts'
   engagement bands and percentiles, the recipe score, the recipe's health and

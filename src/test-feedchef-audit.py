@@ -377,7 +377,7 @@ class Fixed:
 
     def engine(self, **extra):
         engine = FeedEngine(
-            account_key='h#1', self_account_id='me',
+            account_key='h#me', self_account_id='me',
             fetch_scope=lambda max_id, count: list(self.scope),
             fetch_hashtag=lambda tag, count: list(self.tags.get(tag, [])),
             search_statuses=lambda query: list(self.focus),

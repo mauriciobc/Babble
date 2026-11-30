@@ -258,14 +258,17 @@ def allowed_orders(recipe: FeedRecipe) -> set[str]:
 
 
 def record_violations(merge: Any, order: list[str],
-                      recipe: FeedRecipe | None = None) -> list[str]:
+                      recipe: FeedRecipe | None = None,
+                      created: dict[str, Any] | None = None) -> list[str]:
     """The promises a recorded merge (``merge_record``) breaks, judged from
     the record alone: *order* is the ``outputs.order`` of the peek page it
     names, *recipe* the snapshot's (when given, the recorded order must be
     one the recipe can make). The full order rule (ties included) is
     checked live, where the posts are at hand; here a head ordered by a
     number must not rise, and a window is exactly the first
-    ``RERANK_WINDOW_SIZE`` posts of a list of the recorded size."""
+    ``RERANK_WINDOW_SIZE`` posts of a list of the recorded size. *created*
+    maps a post id to the datetime the record holds for it (the page's own
+    posts only): a chronological head must not rise in it."""
     found: list[str] = []
     add = found.append
 
@@ -305,4 +308,12 @@ def record_violations(merge: Any, order: list[str],
             add('merge_order')
     elif keys:
         add('merge_shape')
+    if kind == 'chronological' and created:
+        # Newest first, judged on the posts whose date the record holds
+        # (the page's own; older posts of the list are not in it).
+        dates = [created[sid] for sid in head
+                 if isinstance(sid, str) and created.get(sid) is not None]
+        if any(later > earlier
+               for earlier, later in zip(dates, dates[1:], strict=False)):
+            add('merge_order')
     return list(dict.fromkeys(found))

@@ -48,6 +48,10 @@ def build_parser():
     collected.add_argument('--force', action='store_true')
     collected.add_argument('--allow-partial', action='store_true',
                            help='accept posts whose text is unverified')
+    collected.add_argument('--allow-skipped', action='store_true',
+                           help='accept replays that were skipped (a '
+                                'library version differs, a text the '
+                                'sidecar does not hold); exit 1 otherwise')
     scored = commands.add_parser(
         'quality',
         help='how each recipe\'s cooks did: per-stage metrics, health and '
@@ -132,7 +136,8 @@ def main(argv=None):
     if args.command == 'collect':
         return collect(args.paths, recipe_id=args.recipe, since=args.since,
                        json_path=args.json_path, force=args.force,
-                       allow_partial=args.allow_partial)
+                       allow_partial=args.allow_partial,
+                       allow_skipped=args.allow_skipped)
     if args.command == 'quality':
         return quality_run(args.paths, recipe_id=args.recipe,
                            since=args.since, json_path=args.json_path)
