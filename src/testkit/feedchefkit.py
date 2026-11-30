@@ -153,6 +153,23 @@ def ids(page):
             for i in range(page.model.get_n_items())]
 
 
+def window_result(items, cursor=None, has_more=False):
+    """What the time window's emission hands the source: the page's cooked
+    result, with only what the source's bookkeeping reads."""
+    return SimpleNamespace(
+        items=list(items), scope_oldest_id=cursor, has_more=has_more,
+        author_counts={}, instance_counts={}, score_map={},
+        kitchen_meta={}, logger=None)
+
+
+def emit_window(page, items, cursor=None, has_more=False, page_index=1):
+    """Hand a page a window emission as the source would, under the
+    source's current epoch."""
+    page._on_window_emission(
+        page.source.window_epoch,
+        window_result(items, cursor, has_more), page_index)
+
+
 class Client:
     token = None
     instance_info = None

@@ -144,7 +144,13 @@ class FeedRecipeStorage:
             if len(kept) == len(items):
                 return False
             self._write(kept)
-            self.save_optimizer(recipe_id, None)
+            try:
+                self.save_optimizer(recipe_id, None)
+            except OSError as error:
+                # The recipe is gone, which is what was asked; an orphan
+                # experiment is ended by the identity check when loaded.
+                log.warning('feedchef: could not forget the experiment of '
+                            'a deleted recipe: %s', error)
             return True
 
     # -- the A/B optimizer's state (see feedchef.optimizer) ---------------

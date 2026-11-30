@@ -491,6 +491,102 @@ builder.force_close()
 pump()
 
 
+from src import feedchefexperiment  # noqa: E402
+
+# Two refreshes before the first score is in are one trial, not two: the
+# score of the first is held on the worker until the second has cooked.
+gate = threading.Event()
+real_score_of = optimizer.score_of
+
+
+def gated_score_of(records, tag):
+    gate.wait(10)
+    return real_score_of(records, tag)
+
+
+optimizer.score_of = gated_score_of
+feedchefexperiment.forget_session()   # an earlier check declined a change
+history.analyze = watch('analyze', stub_analyze)
+page, original = new_experiment({'A': 'good', 'B': 'good'})
+start_experiment(page)
+del CALLS[:]
+page.refresh()
+pump_until(lambda: len(CALLS) == 1 and page.experiment._landed)
+page.refresh()
+pump_until(lambda: len(CALLS) == 2 and page.model.get_n_items() > 0)
+check('concurrent: a refresh while a trial is unscored cooks the recipe '
+      'with no variant',
+      CALLS[0].variant is not None and CALLS[1].variant is None)
+gate.set()
+settle()
+pump_until(lambda: optimizer.done(page.experiment.opt_state) >= 1)
+settle()
+check('concurrent: the experiment advanced by exactly one trial',
+      optimizer.done(page.experiment.opt_state) == 1
+      and page.experiment._outstanding is None)
+refresh_once(page)
+check('concurrent: the next refresh is the second trial',
+      [c.variant['n'] for c in CALLS if c.variant] == [0, 1])
+page = None
+
+# A tagged cook that is superseded is never scored and does not stall it.
+gate.clear()
+page, original = new_experiment({'A': 'good', 'B': 'good'})
+start_experiment(page)
+del CALLS[:]
+page.refresh()
+page.refresh()
+pump_until(lambda: len(CALLS) == 2 and page.model.get_n_items() > 0)
+gate.set()
+settle()
+check('concurrent: a refresh that supersedes a tagged cook plans again, '
+      'tagged (the first can never be scored)',
+      CALLS[0].variant is not None and CALLS[1].variant is not None
+      and CALLS[1].variant['n'] == 0)
+settle()
+check('concurrent: ... and one trial counted, not two',
+      optimizer.done(page.experiment.opt_state) == 1)
+refresh_once(page)
+check('concurrent: a superseded tagged cook does not stall the experiment',
+      CALLS[-1].variant is not None and CALLS[-1].variant['n'] == 1
+      and optimizer.done(page.experiment.opt_state) == 2)
+optimizer.score_of = real_score_of
+history.analyze = real_analyze
+page = None
+
+# A sidecar the disk refuses is reported, and the banner says what is
+# stored, not what was meant.
+feedchefexperiment.forget_session()
+history.analyze = watch('analyze', stub_analyze)
+page, original = new_experiment({'A': 'good', 'B': 'good'})
+start_experiment(page)
+real_save = page.storage.save_optimizer
+
+
+def refuse_save(*_args, **_kwargs):
+    raise OSError(28, 'No space left on device')
+
+
+page.storage.save_optimizer = refuse_save
+del TOASTS[:]
+raised = []
+try:
+    page.experiment.stop_experiment()
+except OSError as error:
+    raised.append(error)
+check('write failure: Stop does not let the error escape, and says so',
+      not raised and any(
+          t.text.startswith('Could not save the experiment')
+          and 'No space left' in t.text for t in TOASTS))
+check('write failure: the banner and the state are what is stored (still '
+      'running)',
+      optimizer.phase(page.experiment.opt_state) == optimizer.RUNNING
+      and page.experiment.opt_state == storage.load_optimizer('opt-1')
+      and page.experiment.experiment_banner.get_revealed())
+page.storage.save_optimizer = real_save
+page = None
+history.analyze = real_analyze
+
 names = [t.name for t in threading.enumerate()]
 check('threads: the quality worker is one daemon thread',
       names.count('feedchef-quality') == 1

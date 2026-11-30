@@ -432,7 +432,15 @@ eng = FeedEngine(account_key='k10', self_account_id='me',
 recipe_ = windowed(1)
 source = FeedChefSource(eng, recipe_)
 emissions = []
-source.window_listener = lambda items: emissions.append(list(items))
+
+
+def land(epoch, result, page_index):
+    """A list at the top of the page: the emission lands at once."""
+    if source.commit_window(epoch, result, page_index):
+        emissions.append(list(result.items))
+
+
+source.window_listener = land
 
 scope = SourceScope()
 # Page one: 2 fresh posts. The window: one page inside the window, one

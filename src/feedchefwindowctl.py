@@ -26,14 +26,22 @@ class WindowController(PageController):
         self.pending = None
 
     @guarded
-    def on_emission(self, items):
+    def on_emission(self, epoch, result, page_index):
         """The window cooked the list again over everything fetched so
-        far."""
+        far. Its paging state is the source's to commit, and it does so
+        only when the emission lands (``apply``): a held one has changed
+        nothing yet, so the list, the cursor and the saved snapshot stay
+        in step."""
         page = self.owner
-        if not items or page.scope_closed:
+        items = list(result.items)
+        if page.scope_closed:
+            return
+        if not items:
+            # Nothing to show, but the fetch did move on.
+            page.source.commit_window(epoch, result, page_index)
             return
         if page.viewport.get_vadjustment().get_value() > TOP_SLACK:
-            self.pending = list(items)
+            self.pending = (epoch, result, page_index)
             unseen = len(page.model.unseen(items))
             if unseen:
                 # The pill of a held window emission counts emitted posts,
@@ -42,15 +50,19 @@ class WindowController(PageController):
                 page.set_pill_count(0)
                 TimelinePage._show_new_pill(page, unseen)
             return
-        self.apply(items)
+        self.apply(epoch, result, page_index)
 
     @guarded
-    def apply(self, items):
+    def apply(self, epoch, result, page_index):
         """Put the emission in the list in the kitchen's order, keeping
         every StatusItem that is still there so the rows do not unbind
-        between cooks (a clear + refill blinks the timeline)."""
+        between cooks (a clear + refill blinks the timeline). One that a
+        later cook or a close has made stale is dropped."""
         page = self.owner
         self.pending = None
+        if not page.source.commit_window(epoch, result, page_index):
+            return
+        items = list(result.items)
         # Only rows the reader merged with Smart New Posts may survive an
         # emission that does not contain them: any other row it left out
         # was dropped by the cook and must not come back at the head.
@@ -70,9 +82,25 @@ class WindowController(PageController):
         page.cache.schedule()
 
     @guarded
+    def live(self):
+        """Whether a held emission is still to be had. One a later cook or
+        a close made stale is forgotten here, with its pill, so it cannot
+        keep a peek from the pill."""
+        held = self.pending
+        if held is None:
+            return False
+        page = self.owner
+        if held[0] == page.source.window_epoch:
+            return True
+        self.pending = None
+        page.set_pill_count(0)
+        page.new_posts_revealer.set_reveal_child(False)
+        return False
+
+    @guarded
     def apply_pending(self):
         """The emission the reader asked for (the pill, the top of the
         list), if one is held."""
         held, self.pending = self.pending, None
         if held is not None:
-            self.apply(held)
+            self.apply(*held)
