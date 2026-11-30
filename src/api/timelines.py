@@ -19,7 +19,6 @@ so the release is in ``mastodon_version`` and nothing here changes what the
 app asks of an instance.
 """
 
-import urllib.parse
 
 from . import core, lists
 
@@ -67,10 +66,10 @@ LINK_PAGED = ('favourites', 'bookmarks')
 
 def list_path(kind, *ids):
     """The path of a timeline read for a source that takes a path rather
-    than sending a call; *ids* fill the placeholders (a tag name, which is
-    percent-encoded here and so is one path segment, or a list id)."""
-    if kind == 'tag':
-        ids = tuple(urllib.parse.quote(i, safe='') for i in ids)
+    than sending a call; *ids* fill the placeholders (a tag name or a list
+    id). Every string id goes through ``core.segment``, so it is one
+    percent-encoded path segment, and ``.``, ``..`` and '' raise."""
+    ids = tuple(core.segment(i) for i in ids)
     return LISTS[kind].path % ids
 
 
@@ -94,8 +93,7 @@ def public_finish(client, result):
 
 def tag_async(client, name, params=None, callback=None, cancellable=None):
     """GET ``/timelines/tag/:name``; *name* is percent-encoded like ``list_path``."""
-    encoded = urllib.parse.quote(name, safe='')
-    return core.send(client, TAG, encoded, params=params, callback=callback,
+    return core.send(client, TAG, name, params=params, callback=callback,
                      cancellable=cancellable)
 
 

@@ -198,7 +198,6 @@ check('finish_paged returns the body and the parsed Link parameters',
       core.finish_paged(client, 'r') == (['r'], {'max_id': '1'}, None))
 
 
-
 class MultipartClient:
     def multipart_async(self, method, path, **kwargs):
         self.sent = (method, path, kwargs)
@@ -335,6 +334,49 @@ if '--write-table' in sys.argv and fresh is not None:
         handle.write(fresh)
     print('wrote %s' % COMPAT)
     compat_text = fresh
+
+
+# --- send encodes path arguments ---------------------------------------
+class RecordingClient:
+    """Records the path of the one call a send makes."""
+
+    def __init__(self):
+        self.paths = []
+
+    def request_async(self, method, path, **kwargs):
+        self.paths.append(path)
+
+
+def sent_path(*args, endpoint=lists.TIMELINE):
+    client = RecordingClient()
+    core.send(client, endpoint, *args)
+    return client.paths[0]
+
+
+check('send encodes a "../" argument into one segment',
+      sent_path('../x') == '/timelines/list/..%2Fx')
+check('send encodes a "?" argument so it starts no query',
+      sent_path('x?y=1') == '/timelines/list/x%3Fy%3D1')
+check('send leaves a real id alone',
+      sent_path('42') == '/timelines/list/42'
+      and sent_path(42) == '/timelines/list/42')
+for bad_segment in ('..', '.', ''):
+    try:
+        sent_path(bad_segment)
+        check('send refuses the segment %r' % bad_segment, False)
+    except ValueError:
+        check('send refuses the segment %r' % bad_segment, True)
+check('a tag name is encoded once, by send',
+      sent_path('a b/é', endpoint=timelines.TAG)
+      == '/timelines/tag/a%20b%2F%C3%A9'
+      and timelines.list_path('tag', 'a b/é')
+      == '/timelines/tag/a%20b%2F%C3%A9'
+      and sent_path('a b', endpoint=tags.GET) == '/tags/a%20b')
+check('list_path encodes a list id too',
+      timelines.list_path('list', '../x') == '/timelines/list/..%2Fx')
+
+
+# --- the generated table of Docs/mastodon-compat.md ---
 check('splice_table needs both markers',
       splice_table('no markers', 'x') is None
       and splice_table('%s\nold\n%s' % (TABLE_START, TABLE_END), 'new')

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 import unicodedata
 import uuid
 from dataclasses import asdict, dataclass, field, fields
@@ -23,7 +24,9 @@ def _norm_tag(tag: str) -> str:
 
 
 def normalize_hashtags(tags: list[str] | None) -> list[str]:
-    return [_norm_tag(tag) for tag in (tags or ()) if _norm_tag(tag)]
+    # '.' and '..' are not hashtags and cannot be a path segment.
+    return [_norm_tag(tag) for tag in (tags or ())
+            if _norm_tag(tag) not in ('', '.', '..')]
 
 
 @dataclass
@@ -328,6 +331,22 @@ def _check_percentiles(data: dict[str, Any]) -> None:
                              'to be a number from 0 to 100')
 
 
+_LIST_ID = re.compile(r'[A-Za-z0-9_-]{1,64}')
+
+
+def _check_list_id(data: dict[str, Any]) -> None:
+    """Reject a pantry list id that could change the request path (an
+    imported recipe is text from a stranger). Not decimal-only: some
+    servers use ULIDs."""
+    value = (data.get('pantry') or {}).get('list_id')
+    if value is None:
+        return
+    if not isinstance(value, str) or not _LIST_ID.fullmatch(value):
+        raise ValueError(
+            'the pantry list id may hold only letters, digits, - and _, '
+            'up to 64 characters')
+
+
 def plain_text(value: Any, limit: int = 200) -> str:
     """*value* as one line of plain text for a name shown to the reader: no
     control or formatting characters, whitespace squashed, at most *limit*
@@ -370,6 +389,7 @@ def _import_checked(data: dict[str, Any]) -> FeedRecipe:
     _check_caps(data)
     _check_percentiles(data)
     _check_window(data)
+    _check_list_id(data)
     recipe = recipe_from_dict(data)
     recipe.meta.author = plain_text(recipe.meta.author)
     recipe.meta.name = plain_text(recipe.meta.name)

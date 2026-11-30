@@ -83,6 +83,25 @@ imported = validate_for_import({
 })
 check('import empty id gets uuid', bool(imported.id))
 
+
+def import_with_list(list_id):
+    return validate_for_import({
+        'meta': {'name': 'L'}, 'pantry': {'scope': 'list', 'list_id': list_id},
+        'diet': {}, 'kitchen': {'modifiers': []}})
+
+
+for bad_id in ('../../bookmarks', 'a/b', 'x?y=1', '', '..', 'a' * 65, 12):
+    try:
+        import_with_list(bad_id)
+        check('import refuses list_id %r' % (bad_id,), False)
+    except ValueError:
+        check('import refuses list_id %r' % (bad_id,), True)
+check('import keeps a decimal and a ULID list_id',
+      import_with_list('42').pantry.list_id == '42'
+      and import_with_list('01H8XGJWBWBAQ4Z4Z4Z4Z4Z4Z4').pantry.list_id
+      == '01H8XGJWBWBAQ4Z4Z4Z4Z4Z4Z4')
+check('import accepts no list_id', imported.pantry.list_id is None)
+
 try:
     validate_for_save(recipe_from_dict({
         'id': '', 'meta': {'name': 'x'}, 'pantry': {}, 'diet': {},

@@ -177,11 +177,14 @@ class KitchenReportDialog(feedback.ToastDialog):
             _('_Clear Logs'), weak_method(self._clear_confirmed))
 
     def _clear_confirmed(self):
-        decisionlog.clear()
+        _removed, failed = decisionlog.clear()
         # A cached list carries the audit records of its cook: they are
         # part of the history the reader just asked to delete.
         postcache.forget_all()
         # The counts above are gone with the logs: show none.
         self.report = auditreport.cook_report([], WORDS)
         self._show_empty()
-        self.toast(_('Audit logs cleared'))
+        if failed:
+            self.toast(_('Some audit logs could not be deleted'))
+        else:
+            self.toast(_('Audit logs cleared'))

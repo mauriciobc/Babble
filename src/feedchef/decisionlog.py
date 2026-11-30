@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 import uuid
 from collections import defaultdict
@@ -22,6 +23,11 @@ log = logging.getLogger('babble.feedchef')
 
 _SAFE = re.compile(r'[^a-zA-Z0-9._-]+')
 _root = None
+# Clear Audit Logs bumps the generation under the lock: a logger made
+# before it must not write again (a late flush, a writer job on the worker
+# or a prune would bring a deleted log back).
+_lock = threading.RLock()
+_generation = 0
 
 
 def set_root(path: str | None) -> None:
@@ -55,6 +61,13 @@ def _write_json(path: str, payload: Any) -> None:
         payload, ensure_ascii=False, separators=(',', ':')) + '\n')
 
 
+def _write_if(generation: int, path: str, payload: Any) -> bool:
+    """``_write`` that does nothing once the logs were cleared since
+    *generation*."""
+    with _lock:
+        return generation == _generation and _write(path, payload)
+
+
 def _write(path: str, payload: Any) -> bool:
     """``_write_json`` that only warns: the log observes the cook."""
     try:
@@ -69,6 +82,9 @@ class FeedDecisionLogger:
     def __init__(self, recipe_id: str, audit=None,
                  cook_id: str | None = None):
         self.recipe_id = recipe_id
+        # Read without the lock: a plain int read is atomic, and a logger
+        # made while a clear runs is either before it (stopped) or after.
+        self._generation = _generation
         self.audit = NULL if audit is None else audit
         self.cook_id = cook_id or uuid.uuid4().hex[:12]
         self.timestamp = time.time()
@@ -104,6 +120,20 @@ class FeedDecisionLogger:
             return None
 
     def _persist(self) -> str | None:
+        # Build the record before taking the lock: it can be slow, and
+        # Clear Audit Logs waits on the lock on the main thread.
+        payload = {'session_id': self.session_id,
+                   'recipe_id': self.recipe_id, 'timestamp': self.timestamp}
+        record = self._record()
+        if record is not None:
+            payload['audit'] = record
+        with _lock:
+            if self._generation != _generation:
+                return None
+            return self._write_log(payload, record)
+
+    def _write_log(self, payload: dict[str, Any],
+                   record: dict[str, Any] | None) -> str | None:
         directory = log_dir()
         os.makedirs(directory, mode=0o700, exist_ok=True)
         if os.stat(directory).st_mode & 0o077:
@@ -117,18 +147,14 @@ class FeedDecisionLogger:
         if not canonical_path.startswith(canonical_dir + os.sep):
             name = 'session_%d_safe.json' % int(time.time() * 1000)
             path = os.path.join(directory, name)
-        payload = {'session_id': self.session_id,
-                   'recipe_id': self.recipe_id, 'timestamp': self.timestamp}
-        record = self._record()
         if record is not None:
-            payload['audit'] = record
             # Floats go out as repr: json writes them so, and they come
             # back bit for bit. The visible text goes to a private sidecar.
             _write_json(sidecar_path(path), self.audit.sidecar)
         _write_json(path, payload)
         if record is not None:
             self._payload, self._path = payload, path
-        prune(directory)
+        prune(directory, self._generation)
         return path
 
     def _record(self) -> dict[str, Any] | None:
@@ -175,11 +201,13 @@ class FeedDecisionLogger:
         path, payload = self._path, self._payload
         if path is None or payload is None or self.record is None:
             return lambda: False
-        return partial(_write, path, {**payload, 'audit': {**self.record}})
+        return partial(_write_if, self._generation, path,
+                       {**payload, 'audit': {**self.record}})
 
     def flush(self) -> bool:
         """Write the record as it is now, on the calling thread."""
-        return self._path is not None and _write(self._path, self._payload)
+        return self._path is not None and _write_if(
+            self._generation, self._path, self._payload)
 
     def discard(self) -> None:
         """Delete this page's files: a peek nobody saw and a newer one
@@ -235,15 +263,22 @@ def _by_recipe(directory: str, only=None) -> dict[str, list[dict[str, Any]]]:
     return found
 
 
-def _remove_files(files: list[str]) -> None:
+def _remove_files(files: list[str]) -> int:
+    """Remove *files*; how many could not be (one already gone is none)."""
+    failed = 0
     for path in files:
-        with contextlib.suppress(OSError):
+        try:
             os.remove(path)
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            log.warning('feedchef: could not delete %s: %s', path, error)
+            failed += 1
+    return failed
 
 
-def _remove(cook: dict[str, Any]) -> None:
-    for page in cook['pages'].values():
-        _remove_files(page['files'])
+def _remove(cook: dict[str, Any]) -> int:
+    return sum(_remove_files(page['files']) for page in cook['pages'].values())
 
 
 def _trim_pages(cook: dict[str, Any], limit: int) -> int:
@@ -258,11 +293,18 @@ def _trim_pages(cook: dict[str, Any], limit: int) -> int:
     return total
 
 
-def prune(directory: str) -> None:
+def prune(directory: str, generation: int | None = None) -> None:
     """Keep the last ``MAX_COOKS`` cooks of each recipe (a busy recipe never
     evicts another one's history), then evict the oldest cooks overall
     while the folder is over ``MAX_BYTES``; the one cook left is trimmed
-    page by page, oldest first. The newest page always stays."""
+    page by page, oldest first. The newest page always stays. Does nothing
+    when *generation* is given and the logs were cleared since."""
+    with _lock:
+        if generation is None or generation == _generation:
+            _prune(directory)
+
+
+def _prune(directory: str) -> None:
     kept = []
     for cooks in _by_recipe(directory).values():
         cooks.sort(key=lambda row: row['mtime'], reverse=True)
@@ -302,15 +344,20 @@ def recent_cooks_many(recipe_ids, limit: int = MAX_COOKS
     return found
 
 
-def clear(recipe_id: str | None = None) -> int:
-    """Delete every audit log and sidecar (or those of one recipe); the
-    number of cooks removed."""
-    directory = log_dir()
-    if not os.path.isdir(directory):
-        return 0
-    recipe = None if recipe_id is None else _sanitize_recipe_id(recipe_id)
-    cooks = [cook for cook in _cooks(directory)
-             if recipe is None or cook['recipe'] == recipe]
-    for cook in cooks:
-        _remove(cook)
-    return len(cooks)
+def clear(recipe_id: str | None = None) -> tuple[int, int]:
+    """Delete every audit log and sidecar (or those of one recipe);
+    ``(cooks removed, files that could not be deleted)``. Any clear, even
+    of one recipe, stops every older logger (there is one generation; no
+    production caller passes an id), so a logger made before it never
+    writes again."""
+    global _generation
+    with _lock:
+        _generation += 1
+        directory = log_dir()
+        if not os.path.isdir(directory):
+            return 0, 0
+        recipe = None if recipe_id is None else _sanitize_recipe_id(recipe_id)
+        cooks = [cook for cook in _cooks(directory)
+                 if recipe is None or cook['recipe'] == recipe]
+        failed = sum(_remove(cook) for cook in cooks)
+    return len(cooks), failed

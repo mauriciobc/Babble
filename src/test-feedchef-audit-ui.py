@@ -545,6 +545,17 @@ check('clear: the report is swapped for "No Report Yet", no stale counts',
       and not find(dialog, Adw.ButtonRow)
       and not find(dialog, Adw.PreferencesGroup)
       and dialog.report.pages == 0)
+TOASTED = []
+dialog.toast = TOASTED.append
+dialog._clear_confirmed()
+check('clear: a clean clear toasts "Audit logs cleared"',
+      TOASTED == ['Audit logs cleared'])
+del TOASTED[:]
+logmod.clear = lambda: (3, 2)
+dialog._clear_confirmed()
+check('clear: files that could not be deleted toast the failure, '
+      'not success',
+      TOASTED == ['Some audit logs could not be deleted'])
 logmod.clear = real_clear
 
 number = MADE[-1]

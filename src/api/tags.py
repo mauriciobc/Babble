@@ -17,7 +17,6 @@ asks of an instance.
 Not used, from the docs: ``POST /tags/:id/feature`` (4.4.0).
 """
 
-import urllib.parse
 
 from . import core
 
@@ -77,12 +76,8 @@ def list_path(kind, *ids):
     return LISTS[kind].path % ids
 
 
-def _quote(name):
-    return urllib.parse.quote(name, safe='')
-
-
 def get_async(client, name, callback=None, cancellable=None):
-    return core.send(client, GET, _quote(name), callback=callback,
+    return core.send(client, GET, name, callback=callback,
                      cancellable=cancellable)
 
 
@@ -94,7 +89,7 @@ def action_async(client, name, operation, callback=None, cancellable=None):
     """Send *operation* (``follow`` or ``unfollow``, a key of ``ACTIONS``)
     on a tag; the answer is the tag. An unknown operation raises
     KeyError."""
-    return core.send(client, ACTIONS[operation], _quote(name),
+    return core.send(client, ACTIONS[operation], name,
                      callback=callback, cancellable=cancellable)
 
 

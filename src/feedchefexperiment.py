@@ -182,8 +182,9 @@ class ExperimentController(PageController):
         text = advice.describe(rec, self._words)
         # Translators: a toast after a suggestion was applied; %s is the
         # setting it changed, such as "Favor Fresh Posts".
+        message = _('Applied “%s”') % text.title
         feedback.show_toast(
-            anchor, _('Applied “%s”') % text.title,
+            anchor, message,
             undo=partial(weak_method(self._undo_applied), done.undo, undone))
         return True
 

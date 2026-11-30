@@ -218,9 +218,10 @@ check('a busy recipe keeps its last 20 cooks (%d), all their pages'
               and not n.endswith('.text.json')) == 40)
 check('a busy recipe never evicts another one (%d cooks of 5)' % len(quiet),
       len(quiet) == 5)
-removed = logmod.clear('quiet')
+removed, undeleted = logmod.clear('quiet')
 check('clear(id) removes one recipe only (%d cooks)' % removed,
-      removed == 5 and not cooks_of('quiet') and cooks_of('busy'))
+      removed == 5 and not undeleted and not cooks_of('quiet')
+      and cooks_of('busy'))
 logmod.MAX_BYTES = 300 * 1024
 for number in range(12):
     persist('big', '%012x' % (200 + number), pad=60 * 1024)
@@ -230,9 +231,9 @@ check('the folder stays under its size cap (%d of %d bytes), oldest first'
       and '%012x' % 211 in cooks_of('big') and '%012x' % 200 not in
       cooks_of('big'))
 logmod.MAX_BYTES = 50 * 1024 * 1024
-removed = logmod.clear()
+removed, undeleted = logmod.clear()
 check('clear removes every log and sidecar (%d cooks)' % removed,
-      removed > 0 and not [n for n in os.listdir(root)
+      removed > 0 and not undeleted and not [n for n in os.listdir(root)
                            if n.startswith('session_')])
 
 # --- the source: one cook id per refresh session, the audit of a post ------
