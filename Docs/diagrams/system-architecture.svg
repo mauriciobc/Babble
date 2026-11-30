@@ -53,7 +53,7 @@
 <rect x="472" y="276" width="212" height="52" rx="6" fill="none" stroke="#c9cdd2"/>
 <text x="480" y="291" font-size="10.5" font-weight="600" fill="#1f2328">Subsystems</text>
 <use href="#lock" x="546" y="281" width="10" height="12"/>
-<text x="560" y="291" font-size="8" font-weight="600" fill="#1f2328">module boundary R1–R11</text>
+<text x="560" y="291" font-size="8" font-weight="600" fill="#1f2328">module boundary R1–R13</text>
 <text x="480" y="305" font-size="8.6" fill="#5f6368">catchup/* (15 modules) · thread</text>
 <text x="480" y="317" font-size="8.6" fill="#5f6368">mediaviewer · blueskythread · wrapped</text>
 <rect x="20" y="354" width="690" height="170" rx="10" fill="#ffffff" stroke="#c9cdd2"/>

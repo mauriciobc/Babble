@@ -103,6 +103,10 @@ install_data(
   'feedchefquality.py',
   'feedchefqualityview.py',
   'feedchefrefreshctl.py',
+  # The refresh's source half moved out of the display-free package: it
+  # imports PyGObject (finding F10). Its pure journal rules stay beside it.
+  'feedchefrefreshjournal.py',
+  'feedchefrefreshsource.py',
   'feedchefshare.py',
   'feedchefsource.py',
   'feedchefwindowctl.py',
@@ -273,7 +277,6 @@ install_data(
   'feedchef/recipeschema.py',
   'feedchef/recipeedit.py',
   'feedchef/refresh.py',
-  'feedchef/refreshtask.py',
   'feedchef/relax.py',
   'feedchef/relevance.py',
   'feedchef/sentence.py',
@@ -936,6 +939,45 @@ test('feedchef refresh ui', python,
   args: [files('test-feedchef-refresh-ui.py')],
   env: fatal_test_env,
   timeout: 90,
+)
+# Needs no display: the fixed candidate cap over 52 refreshes, older-page
+# and peek admission, the live-mutation journal, long min_id gaps,
+# cancellation, the pantry budget, the recipe transaction, window
+# continuity and the held-emission transaction.
+test('feedchef refresh state', python,
+  args: [files('test-feedchef-refresh-state.py')],
+  env: test_env,
+  timeout: 180,
+)
+# Needs no display: min_id paging across a long gap, cancellation and the
+# pantry deadline on a hung transport, quit, and the More Like This budget
+# and account-scoped cache.
+test('feedchef refresh transport', python,
+  args: [files('test-feedchef-refresh-transport.py')],
+  env: test_env,
+  timeout: 120,
+)
+# Needs no display: the focus fade's field-level transaction and failure
+# path, and the time-window transaction (kept, restarted, held emission).
+test('feedchef refresh transaction', python,
+  args: [files('test-feedchef-refresh-transaction.py')],
+  env: test_env,
+  timeout: 60,
+)
+# The page-level half: restore identity and viewer state, the bounded
+# cache over 52 refreshes, stream mutations during a refresh, a held
+# window emission, quiet stale recomposition and the delta count.
+test('feedchef refresh lifecycle', python,
+  args: [files('test-feedchef-refresh-lifecycle.py')],
+  env: fatal_test_env,
+  timeout: 150,
+)
+# Needs no display: what a cache flush costs the main thread with 1,000
+# candidates, and that the hidden half is built on the worker.
+test('feedchef cache cost', python,
+  args: [files('test-feedchef-cache-cost.py')],
+  env: test_env,
+  timeout: 60,
 )
 # Needs no display: a seeded fuzz of recipes and statuses through the real
 # engine, every promise of the builder checked on the combined pages.

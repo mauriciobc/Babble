@@ -314,8 +314,8 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
     def has_window_pending(self):
         return self.window_ctl.pending is not None
 
-    def _on_window_emission(self, items):
-        self.window_ctl.on_emission(items)
+    def _on_window_emission(self, epoch, result, page_index):
+        self.window_ctl.on_emission(epoch, result, page_index)
 
     def on_scroll_position(self, adjustment):
         if adjustment.get_value() <= 0.0:
@@ -456,11 +456,13 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
 
     # Cooking
 
-    def refresh(self):
+    def refresh(self, automatic=False):
         """The reader's refresh (the pull, Ctrl+R/F5, a stale cached list):
         the retained list is recomposed with what is newer. The work and its
-        surface are ``feedchefrefreshctl.RefreshController``'s."""
-        self.refresh_ctl.refresh()
+        surface are ``feedchefrefreshctl.RefreshController``'s. *automatic*
+        is the stale-cache recomposition nobody asked for: it keeps the
+        spinner but announces and toasts nothing (finding F14)."""
+        self.refresh_ctl.refresh(automatic=automatic)
 
     def cook(self):
         """Cook again: the list is replaced, in kitchen order."""
@@ -470,7 +472,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         self.model.loading = False
         self._older_pending = False
         self._loading_older = False
-        self.window_ctl.pending = None
+        self.window_ctl.invalidate()
         self._release_bottom()
         self.model.clear()
         self._reset_stage_hint()

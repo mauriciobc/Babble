@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Title** | Feed Chef cache volumetry — how much timeline a cap really holds |
-| **Identifier / version** | `BABBLE-STUDY-FC-VOL-001` — v1.0 |
+| **Identifier / version** | `BABBLE-STUDY-FC-VOL-001` — v1.1 |
 | **Date** | 2026-11-29 |
 | **Author** | AI-assisted study for the Babble maintainer |
 | **Approved by** | Pending maintainer review; the pull request is the approval record |
 | **Software baseline** | Babble working tree at 2026-11-29; `src/postcache.py` snapshot version 2; `src/catchup/store.py` snapshot version 1 |
-| **References** | [Refresh recomposition plan](feed-chef-refresh-recomposition-plan.md), [Feed Chef ADR](feed-chef-adr.md), `src/postcache.py`, `src/catchup/store.py`, `src/privatefiles.py`, `bench/feedchef_volumetry.py` |
+| **References** | [Refresh recomposition plan](feed-chef-refresh-recomposition-plan.md), [review remediation plan](feed-chef-refresh-review-fix-plan.md), [Feed Chef ADR](feed-chef-adr.md), `src/postcache.py`, `src/catchup/store.py`, `src/privatefiles.py` |
 | **Scope** | Cache volumetry and retention only. Ranking quality, CPU latency and network throughput are out of scope except where a cap affects them. |
 | **Purpose** | Size the Feed Chef candidate/post cache against observed post volumes, separate in-session retention from six-hour disk reopen coverage, and recommend caps and telemetry without inventing data. |
 
@@ -49,12 +49,13 @@ qualification:
   1,000 to 500 can at most halve the post payload; it does not remove the
   source state. The candidate cache must bound audits, scores and other
   source state separately.
-- **The approved overflow rule stays.** Old visible posts may push the
-  in-memory pool over 1,000. They are not evicted; `overflow` becomes true
-  and the approved rule skips disk persistence while the pool is over the
-  cap. The source publishes `candidate_count` and `overflow`, and the
-  recomposition result also carries `persistable`; the cache-write skip
-  is the remaining integration obligation, not a reason to cut the pool.
+- **The approved overflow rule stays, with a fixed committed cap.** Hidden
+  candidates are trimmed oldest-first; old visible or returned posts may
+  push the in-memory pool over 1,000 and are not evicted. `overflow` becomes
+  true and disk persistence is skipped while that visible-only overflow
+  holds. The source publishes `candidate_count`/`overflow`, the recomposition
+  result carries committed `persistable`, and `CacheController.flush()`
+  implements the skip rather than cutting the pool.
 
 The local Catch Up snapshot and the fresh tag samples independently
 reproduced the baseline figures. The local Feed Chef post-cache snapshot
@@ -64,28 +65,34 @@ again in §8.
 
 ## 2. What was measured, and how
 
-### 2.1 Instrument
+### 2.1 Instrument (removed from this pull request)
 
-`bench/feedchef_volumetry.py` is a display-free, aggregate-only command.
-It imports only the standard library plus
-`src/privatefiles.read_posts_layout`, the same layout reader the app uses
-for both cache formats. It does not import GTK, libadwaita, Gio or the
-Mastodon client.
+The measurements were taken with a display-free, aggregate-only command,
+`bench/feedchef_volumetry.py`. **That harness is not in the tree.** The
+PR review found it unrelated to the refresh work, 938 lines long, opening
+its own `urllib.request` transport and building its own `Authorization`
+header instead of going through `src/mastodon.py`, with no registered test
+and no boundary coverage. It was removed in favour of the measurements
+below, which are the decision record. A live sampler is deferred to a
+separate tool pull request, and that tool **must** route every server call
+through `src/mastodon.py` (one token path, the client's rate-limit care,
+no header of its own), carry a registered test, and obey the benchmark
+transport rule (`module boundary`, R4).
 
-Two modes:
+What the removed harness did, recorded here so the study is reproducible
+in method even though its commands are gone:
 
-| Mode | What it does |
+| Mode | What it did |
 |---|---|
-| `snapshot` | Discovers `post-cache` and `catch-up` snapshots under `${XDG_CACHE_HOME:-~/.cache}/babble`, or takes explicit files/directories with `--path`. Parses each snapshot and reports counts, spans, rates, window counts, cap coverage, author/boost/reply/media counts, file size and posts-versus-source JSON size. |
-| `live` | Pages a public hashtag timeline (or the public timeline) over unauthenticated HTTP, and optionally the home timeline when a bearer token is present in `BABBLE_VOLUMETRY_TOKEN`. Pages are bounded and paced. Reports the same aggregate metrics plus requests, pages, response bytes and rate-limit state. |
+| `snapshot` | Discovered `post-cache` and `catch-up` snapshots under `${XDG_CACHE_HOME:-~/.cache}/babble`, or took explicit files/directories. Parsed each snapshot and reported counts, spans, rates, window counts, cap coverage, author/boost/reply/media counts, file size and posts-versus-source JSON size. |
+| `live` | Paged a public hashtag timeline (or the public timeline) over unauthenticated HTTP, and optionally the home timeline with a bearer token from the environment. Pages were bounded and paced. Reported the same aggregate metrics plus requests, pages, response bytes and rate-limit state. |
 
-The tool never prints post text, handles, account ids, tokens, or a
-discovered snapshot path. Snapshot labels are ordinals (`feedchef-1`,
-`catchup-1`); the JSON carries a short path digest only. Error messages
-are categories (`unreadable`, `network error`, `rate limited`), never an
-exception string that could contain a path or URL. The token, when used,
-goes only into the `Authorization` header; it is never put in a URL,
-report, file or log. The script writes no files.
+It never printed post text, handles, account ids, tokens, or a discovered
+snapshot path: labels were ordinals (`feedchef-1`, `catchup-1`) and the
+JSON carried a short path digest only. Error messages were categories
+(`unreadable`, `network error`, `rate limited`), never an exception string
+that could contain a path or URL. Those privacy properties are
+requirements of the deferred sampler too.
 
 ### 2.2 Definitions
 
@@ -108,9 +115,9 @@ report, file or log. The script writes no files.
 
 | Observation | Status in this study |
 |---|---|
-| Local Catch Up home snapshot: 800 posts, 121.14 h, ~6.6/h, cap 500 ~72.14 h, cap 800 ~121.14 h | **Verified.** The snapshot was on disk and was parsed by the tool. |
+| Local Catch Up home snapshot: 800 posts, 121.14 h, ~6.6/h, cap 500 ~72.14 h, cap 800 ~121.14 h | **Verified.** The snapshot was on disk and was parsed by the harness. |
 | Fresh mastodon.social tag samples, 400 posts each, rates for `gnome`, `linux`, `python`, `mastodon`, `art` | **Verified within 1.5%.** A new live sample was taken on 2026-11-29. |
-| Unauthenticated full public timeline returns 422 | **Verified.** The tool reports `unprocessable (authentication may be required)` and stops cleanly. |
+| Unauthenticated full public timeline returns 422 | **Verified.** The harness reported `unprocessable (authentication may be required)` and stopped cleanly. |
 | Local Feed Chef snapshot: 466 posts, 465 within ~3 h, 17.84/h over 26.13 h, 28,542,823-byte file, ~2.26 MB posts JSON, ~23.87 MB source JSON | **Reported, not re-measured.** No `post-cache` directory or matching snapshot existed at measurement time. The numbers are used only as reported baseline evidence, never as a measured cap table. |
 
 The Catch Up snapshot is not the Feed Chef cache. It is a digest snapshot
@@ -205,7 +212,7 @@ It also means no Feed Chef cap-coverage table is reported as measured.
 ### 3.3 Fresh mastodon.social tag samples
 
 Run on 2026-11-29 at 20:37:59 UTC, 400 posts per tag, 10 pages per tag,
-one second between requests. The tool made 50 requests total; no 429 was
+one second between requests. The harness made 50 requests total; no 429 was
 returned; the instance's remaining rate limit fell from 246 to 210 across
 the five sources.
 
@@ -246,11 +253,11 @@ averages are lower.
 ### 3.4 Public full timeline
 
 An unauthenticated request to `/api/v1/timelines/public` on
-mastodon.social returned HTTP 422. The tool made one request, reported
+mastodon.social returned HTTP 422. The harness made one request, reported
 `unprocessable (authentication may be required)`, and exited 1 with no
 traceback. This reproduces the baseline observation that the full public
 timeline needs authentication on this instance. Hashtag timelines did not
-need it for the sample above. The tool never treats a 422 as an empty
+need it for the sample above. The harness never treated a 422 as an empty
 timeline with zero posts as if that were a measured rate.
 
 ## 4. Storage evidence
@@ -411,17 +418,17 @@ The plan and the source data model express that wording:
 - `CandidatePool` normally evicts hidden candidates first and visible
   candidates last (`src/feedchef/candidates.py`).
 - `SourceRefresh.snapshot_candidate_state()` writes `candidate_count` and
-  `overflow = count > postcache.MAX_POSTS` (`src/feedchef/refreshtask.py`).
-- `recomposition_metadata()` writes `persistable = count <= disk_cap`
-  (`src/feedchef/refresh.py`), so a pool of 1,005 candidates can be
-  `overflow: true` and `persistable: false` while remaining fully usable
-  for the session.
-- The approved behavior is for the cache controller to skip persistence
-  while the pool is over the cap; it must never cut an old visible post
-  to make the file fit. `FeedChefSource` publishes the facts the decision
-  needs. The current `FeedChefCache.flush()` path is part of the S4/S5
-  integration work; this study records the rule, not a claim that the
-  controller already reads the flag.
+  `overflow = count > postcache.MAX_POSTS`
+  (`src/feedchefrefreshsource.py`).
+- `recomposition_metadata()` records ranked-input `persistable` and the
+  separate committed-pool facts (`src/feedchef/refresh.py`), so a temporary
+  union of 1,005 can be ranked while the committed pool is trimmed to 1,000
+  and remains persistable; a visible-only 1,005 pool stays in memory with
+  committed `overflow: true` and `persistable: false`.
+- The cache controller skips persistence while committed `candidate_count`
+  is over the cap or `overflow` is true; it never cuts an old visible or
+  returned post to make the file fit. This is implemented in
+  `src/feedchefcache.py`, not a remaining integration obligation.
 - `postcache.save()` checks the visible `posts` length, not the combined
   visible-plus-hidden candidate count. A pool with 1,000 visible posts
   and a few hidden candidates can therefore pass that length check; the
@@ -565,7 +572,7 @@ state:
    `created_at` as a counterfactual newest-N view. The real cap is applied
    to candidates before ranking, so a ranked snapshot cannot replay the
    exact retained set.
-7. **JSON sizes are normalized.** The tool reserializes compact JSON; the
+7. **JSON sizes are normalized.** The harness reserialized compact JSON; the
    on-disk file writes one post per line and has its own separators. File
    size is exact, but the posts/source split is a close approximation, not
    a byte slice. The Feed Chef 2.26 MB / 23.87 MB split is reported to two
@@ -579,55 +586,44 @@ state:
 9. **No CPU, memory or network latency was measured here.** The plan's
    E5/E6 cover those. This study only supplies volume and storage
    evidence.
-10. **No production code was changed.** The script and this document are
-    the only deliverables; the approved plan, cache format and cap
-    defaults are untouched.
+10. **The harness was removed from this pull request.** The measurements
+    and this document are the deliverable; the approved plan, cache
+    format and cap defaults are untouched. Without the harness the numbers
+    cannot be re-measured from this tree, which is why the method is
+    recorded in §2 and the sampler is deferred to its own tool pull
+    request.
 
-## 9. Reproduction
+## 9. Re-measuring later (deferred tool)
 
-From the repository root. `ruff check bench/feedchef_volumetry.py` passed,
-and the snapshot run was also made with `DISPLAY` and `WAYLAND_DISPLAY`
-unset, confirming that the tool does not need a display:
+There are no reproduction commands in this pull request: the harness that
+produced the tables (`bench/feedchef_volumetry.py`) was removed by the
+review, and a command that names a file the tree does not hold would be a
+broken instruction. The study stands as a **measured decision record**:
+the cap and TTL decisions in §7 rest on the numbers above, not on a tool
+that ships.
 
-```sh
-ruff check bench/feedchef_volumetry.py
+Re-measuring is a separate tool pull request, with these requirements:
 
-# Local snapshots under ${XDG_CACHE_HOME:-~/.cache}/babble
-python3 bench/feedchef_volumetry.py snapshot
-python3 bench/feedchef_volumetry.py snapshot --json
-
-# A specific snapshot or directory (paths are never printed)
-python3 bench/feedchef_volumetry.py snapshot --path /tmp/snapshot.json
-
-# A Flatpak install's cache, if that is where the snapshots are
-python3 bench/feedchef_volumetry.py snapshot \
-  --cache-root "$HOME/.var/app/io.github.mauriciobc.Babble/cache/babble"
-
-# Five fresh tag samples, 400 posts each, paced
-python3 bench/feedchef_volumetry.py live \
-  --tag gnome --tag linux --tag python --tag mastodon --tag art \
-  --max-posts 400 --max-pages 12 --pause 1
-
-# Home timeline, only with a token in the environment
-BABBLE_VOLUMETRY_TOKEN=... python3 bench/feedchef_volumetry.py live \
-  --scope home --max-posts 200 --max-pages 10 --pause 1
-```
-
-The script exits 0 when it parsed at least one snapshot or a live source
-produced at least one post; it exits 1 when it found no snapshots, when a
-live run produced no posts, or when every live source failed, and 2 on a
-usage or configuration error. A 422, 429 or network failure is reported
-as a stop reason and does not print a traceback. A long `Retry-After`
-stops the source rather than blocking indefinitely.
-
-The tool was also exercised against a local HTTP harness for a 429 with
-`Retry-After: 0` (it retried once and succeeded), a 422, a 429 with a
-120-second `Retry-After` (it stopped), a network failure, and a home
-request with a test token (the token appeared in the request header but
-not in stdout or stderr).
+- Every server call goes through `src/mastodon.py` — the client owns the
+  token, the `Authorization` header and the rate-limit handling. The tool
+  must not open `urllib.request`, `http.client`, a socket or an
+  `Authorization` header of its own; `module boundary` (R4) fails a bench
+  source that does, and the deleted harness failed it three ways.
+- It is snapshot-reading by default: the local `post-cache` and
+  `catch-up` files under `${XDG_CACHE_HOME:-~/.cache}/babble`, parsed
+  with `src/privatefiles` so both cache formats are read as the app reads
+  them, and no display is needed.
+- A live mode stays bounded and paced, reports aggregate counts only,
+  never prints post text, handles, account ids, a token or a discovered
+  path, and treats 422/429/network failures as stop reasons rather than
+  tracebacks.
+- It registers a `meson test` (a `bench/…` self-test like `feedchef
+  audit` or `rank eval`) so its aggregate-only output, the v1/v2 snapshot
+  parsing and the cap/TTL arithmetic are checked without a network.
 
 ## 10. Change history
 
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 1.0 | 2026-11-29 | AI-assisted study for the Babble maintainer | Initial study: local Catch Up and live tag measurements, reported Feed Chef baseline, cap/TTL/storage analysis, 24 h/48 h table and recommendation. |
+| 1.1 | 2026-11-29 | AI-assisted remediation for the PR #172 review | Removed the reproduction commands and the harness references: `bench/feedchef_volumetry.py` left the pull request (review finding F18), this document stays as the measured decision record, and the live sampler is deferred to a separate tool PR that must route through `src/mastodon.py` and carry a registered test. |

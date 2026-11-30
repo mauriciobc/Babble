@@ -5,14 +5,18 @@ anything reads it.
 ``structure`` is the shape (keys and types), checked first so that nothing
 downstream indexes into a record that is not one. ``consistency`` is what
 the record claims about its own numbers: every post is selected or removed
-once, and the summary adds up. Both return the problems found, as lines a
+once, the summary adds up, and the recomposition's caps and flags are the
+ones the input and this build produce (``derived``) rather than the ones
+the record would like to have. Both return the problems found, as lines a
 person can read; an empty list is a sound record. Neither needs the engine,
 the recipe or the sidecar.
 """
 
 from datetime import datetime
 
+from src import postcache
 from src.feedchef import audit as auditmod
+from src.feedchef import candidates as candmod
 
 _NONE = type(None)
 _NUM = (int, float)
@@ -44,16 +48,30 @@ SCORE = {'base': _NUM, 'fresh': _NUM, 'sent': _NUM, 'trend': _NUM,
          'final': (*_NUM, _NONE)}
 # The additive facts of a refresh (stages.recompose). Stable fields are
 # recomputed by a replay; the rest are what this refresh's fetches saw.
+# ``candidate_*``/``overflow``/``persistable`` describe the ranked input;
+# ``committed_*`` describe the pool the source kept after the trim, derived
+# from that input plus the trim's evictions and the journal's
+# reconciliation. ``reconciliation`` is optional: it exists only when a
+# live change landed while the worker ranked the snapshot.
 RECOMPOSITION = {
     'mode': str, 'retained': int, 'delta': dict, 'candidate_count': int,
     'candidate_cap': int, 'pool_cap': int, 'disk_cap': int,
     'overflow': bool, 'persistable': bool,
+    'committed_candidate_count': int, 'committed_overflow': bool,
+    'committed_persistable': bool,
     'previous_scope_id': (str, _NONE), 'newest_scope_id': (str, _NONE),
     'protected': int, 'protected_ids': list, 'cursor': (str, _NONE),
     'has_more': bool, 'cluster_limit': int, 'evicted': int,
     'evicted_ids': list, 'soft_errors': list, 'input': list,
     'origin_counts': dict}
 RECOMPOSITION_INPUT = {'id': str, 'origins': list}
+# What the candidate journal reconciled into the commit: the requested
+# delete target, the ids an edit replaced, the rows that arrived (a stream
+# insert, a peek or window emission) and every candidate id a delete
+# actually removed (the target and any boost wrapper showing it, hence
+# ``deleted`` and ``removed`` may overlap).
+RECONCILIATION = {'deleted': list, 'edited': list, 'inserted': list,
+                  'removed': list}
 
 
 def _typed(value, kinds):
@@ -123,6 +141,35 @@ def _sources(problems, sources):
         problems.append('sources.cache has the wrong type')
 
 
+def _reconciliation(problems, where, value):
+    """The shape of a reconciliation, and the one thing its buckets must
+    not do: a row that arrived is not also a row this transaction deleted,
+    edited or removed. ``deleted`` and ``removed`` may overlap on purpose
+    (``removed`` names every candidate id a delete took, the boost wrappers
+    included, and the delete target is one of them)."""
+    if not _need(problems, where, value, RECONCILIATION):
+        return
+    found = {}
+    for key in RECONCILIATION:
+        ids = value[key]
+        if not all(isinstance(sid, str) and sid for sid in ids):
+            problems.append('%s.%s has an id that is not text'
+                            % (where, key))
+            continue
+        if len(set(ids)) != len(ids):
+            problems.append('%s.%s names a post twice' % (where, key))
+        found[key] = set(ids)
+    if 'inserted' not in found:
+        return
+    overlap = found['inserted'] & (
+        found.get('deleted', set()) | found.get('edited', set())
+        | found.get('removed', set()))
+    if overlap:
+        problems.append('%s.inserted names a post the same transaction '
+                        'deleted, edited or removed (%s)'
+                        % (where, ', '.join(sorted(overlap)[:3])))
+
+
 def _recomposition(problems, value):
     """The shape of the additive recomposition object, when there is one."""
     if not _need(problems, 'recomposition', value, RECOMPOSITION):
@@ -130,7 +177,8 @@ def _recomposition(problems, value):
     if value['mode'] != 'recompose':
         problems.append('recomposition.mode is not recompose')
     if value['retained'] < 0 or value['candidate_count'] < 0 \
-            or value['protected'] < 0 or value['evicted'] < 0:
+            or value['protected'] < 0 or value['evicted'] < 0 \
+            or value['committed_candidate_count'] < 0:
         problems.append('recomposition has a negative count')
     if value['cluster_limit'] < 1:
         problems.append('recomposition.cluster_limit is not positive')
@@ -176,10 +224,130 @@ def _recomposition(problems, value):
     if not all(isinstance(sid, str) and sid for sid in value['evicted_ids']):
         problems.append('recomposition.evicted_ids has an id that is not '
                         'text')
+    elif len(set(value['evicted_ids'])) != len(value['evicted_ids']):
+        problems.append('recomposition.evicted_ids names a post twice')
+    if 'reconciliation' in value:
+        _reconciliation(problems, 'recomposition.reconciliation',
+                        value['reconciliation'])
     if 'cap' in value and (not isinstance(value['cap'], int)
                            or isinstance(value['cap'], bool)
                            or value['cap'] < 1):
         problems.append('recomposition.cap is not a positive integer')
+
+
+def _trim(order, cap, protected):
+    """The ids ``CandidatePool.trim`` removes from *order*, in its order.
+
+    The pool keeps *protected*; every other id is a candidate for removal,
+    oldest first by the same numeric-aware key as pagination
+    (``candidates.id_key``), and protected rows alone over *cap* leave the
+    pool over it instead of being cut. The audit may not trust the
+    eviction list the record states, so it makes this same cut.
+    """
+    overflow = len(order) - cap if cap > 0 else len(order)
+    if overflow <= 0:
+        return []
+    kept = set(protected)
+    unprotected = [sid for sid in order if sid not in kept]
+    return sorted(unprotected, key=candmod.id_key)[:overflow]
+
+
+def derived(value, reconciliation=None, ranked=None):
+    """The caps and flags a recomposition record must have, from its input.
+
+    ``candidate_cap`` is the pool's fixed cap (``candidates.DEFAULT_CAP``)
+    and ``disk_cap`` the post cache's bound (``postcache.MAX_POSTS``): both
+    are this build's constants, not something a record may choose, or a
+    record could raise a cap and make its own overflow or unpublishability
+    disappear. ``overflow`` and ``persistable`` follow from the candidate
+    count against them, and ``pool_cap`` from the merge the record says it
+    made: the working pool is never smaller than the retained candidates
+    plus the deltas it merged (``refresh.recompose``), nor than the
+    candidates it ranks or the posts it protected.
+
+    Only the *input*, the ranked rows and the reconciliation are read: the
+    candidates' ids in order, the ids the kitchen returned, the counts, the
+    retained count, the delta per source, the protected ids and what the
+    journal changed. Nothing here trusts a fact the record states about its
+    own pool — least of all ``evicted_ids``, which is checked rather than
+    believed: a record could add a real hidden candidate to it and lower its
+    committed count to excuse the difference.
+
+    The committed pool is derived by *making the cuts the source makes*:
+    the ranked union is trimmed to the fixed cap with the protected ids and
+    the returned rows kept (``refresh.recompose``), the reconciliation's
+    removals and insertions are applied, and the result is trimmed once
+    more with the protected ids and the rows now on screen
+    (``feedchefrefreshsource``). The first cut's and the second cut's ids
+    are the evictions the record may name; the surviving count and its two
+    flags are the committed facts. A retained hidden candidate that
+    resurfaces in ``inserted`` is deduplicated by the set, not counted
+    twice.
+    """
+    def count(key, source=value):
+        found = source.get(key) if isinstance(source, dict) else None
+        return found if isinstance(found, int) and not isinstance(
+            found, bool) and found > 0 else 0
+
+    def ids(key, source):
+        values = source.get(key) if isinstance(source, dict) else None
+        return [str(value) for value in values or ()
+                if isinstance(value, (str, int))
+                and not isinstance(value, bool) and str(value)]
+
+    candidate_count = count('candidate_count')
+    rows = value.get('input') if isinstance(value, dict) else None
+    if isinstance(rows, list):
+        # The input is what was ranked: a count the record states is not
+        # evidence about the pool.
+        candidate_count = len(rows)
+    retained = count('retained')
+    protected = count('protected')
+    delta = value.get('delta') if isinstance(value, dict) else None
+    delta = delta if isinstance(delta, dict) else {}
+    fetched = sum(count(label, delta)
+                  for label in ('scope', 'hashtag', 'focus'))
+    candidate_cap = candmod.DEFAULT_CAP
+    disk_cap = postcache.MAX_POSTS
+    # The reconciliation may be nested (the source writes it beside the
+    # committed facts) or top-level (a record from before it was nested).
+    if not isinstance(reconciliation, dict):
+        reconciliation = value.get('reconciliation')
+        reconciliation = reconciliation if isinstance(
+            reconciliation, dict) else {}
+    removed = set(ids('removed', reconciliation))
+    inserted = ids('inserted', reconciliation)
+    inputs = [str(row.get('id') or '') for row in rows or ()
+              if isinstance(row, dict) and str(row.get('id') or '')]
+    returned = [str(sid) for sid in (ranked or ()) if str(sid)]
+    protected_ids = set(ids('protected_ids', value))
+    # The cut the worker makes before it writes the record.
+    first = _trim(inputs, candidate_cap, protected_ids | set(returned))
+    evicted = set(first)
+    ranked_pool = [sid for sid in inputs if sid not in evicted]
+    # The journal's transaction, then the cut the source makes at commit.
+    pool = [sid for sid in ranked_pool if sid not in removed]
+    seen = set(pool)
+    for sid in inserted:
+        if sid not in removed and sid not in seen:
+            pool.append(sid)
+            seen.add(sid)
+    on_screen = (set(returned) | set(inserted)) - removed
+    second = _trim(pool, candidate_cap, protected_ids | on_screen)
+    committed = len(pool) - len(second)
+    return {
+        'candidate_cap': candidate_cap,
+        'pool_cap': max(candidate_cap, candidate_count, protected,
+                        retained + fetched),
+        'disk_cap': disk_cap,
+        'overflow': candidate_count > candidate_cap,
+        'persistable': candidate_count <= disk_cap,
+        'committed_candidate_count': committed,
+        'committed_overflow': committed > candidate_cap,
+        'committed_persistable': committed <= disk_cap,
+        'evicted_ids': first + second,
+        'first_evicted': first,
+    }
 
 
 def _recomposition_consistent(record, problems):
@@ -188,17 +356,24 @@ def _recomposition_consistent(record, problems):
     if value is None:
         return
     input_ids = [entry['id'] for entry in value['input']]
+    known = set(input_ids)
     post_ids = [entry['id'] for entry in record['posts']]
     if value['candidate_count'] != len(input_ids):
         problems.append('recomposition.candidate_count is %d, the input '
                         'has %d posts' % (value['candidate_count'],
                                           len(input_ids)))
-    if set(input_ids) != set(post_ids):
-        problems.append('the recomposition input is not every post of the '
-                        'record')
+    # The combined input is the pool that was ranked; the record's posts
+    # are the page it produced. A hidden candidate is a candidate without
+    # being a post, so a post must be one of the input, never a stranger.
+    extra = [sid for sid in post_ids if sid not in known]
+    if extra:
+        problems.append('the record has %d post(s) that are not in the '
+                        'recomposition input (e.g. %s)'
+                        % (len(extra), extra[0][-6:]))
     if value['candidate_count'] != record['summary']['pantry_in']:
-        problems.append('recomposition.candidate_count is not the posts of '
-                        'the pantry')
+        problems.append('summary.pantry_in is %r, the combined input has %d '
+                        'posts' % (record['summary']['pantry_in'],
+                                   value['candidate_count']))
     protected = set(value['protected_ids'])
     kept = sum(1 for sid in input_ids if sid in protected)
     if value['protected'] != kept:
@@ -210,21 +385,69 @@ def _recomposition_consistent(record, problems):
     if value['retained'] > value['candidate_count']:
         problems.append('recomposition.retained is more than the candidates '
                         'it ranked')
-    if value['pool_cap'] < value['candidate_count'] \
-            or value['pool_cap'] < value['candidate_cap']:
-        problems.append('recomposition.pool_cap is smaller than what it '
-                        'merged')
-    if value['overflow'] != (
-            value['candidate_count'] > value['candidate_cap']):
+    top = record.get('reconciliation')
+    nested = value.get('reconciliation')
+    if isinstance(top, dict) and isinstance(nested, dict) and top != nested:
+        problems.append('the record and its recomposition do not carry the '
+                        'same reconciliation')
+    expected = derived(value, top if isinstance(top, dict) else nested,
+                       record['outputs']['order'])
+    if value['candidate_cap'] != expected['candidate_cap']:
+        problems.append('recomposition.candidate_cap is %r, not the fixed '
+                        'pool cap (%d)' % (value['candidate_cap'],
+                                           expected['candidate_cap']))
+    if value['pool_cap'] != expected['pool_cap']:
+        problems.append('recomposition.pool_cap is %r, not what the merge '
+                        'of the input needs (%d)'
+                        % (value['pool_cap'], expected['pool_cap']))
+    if value['disk_cap'] != expected['disk_cap']:
+        problems.append('recomposition.disk_cap is %r, not the cache bound '
+                        '(%d)' % (value['disk_cap'], expected['disk_cap']))
+    if value['overflow'] != expected['overflow']:
         problems.append('recomposition.overflow is not the candidate count '
-                        'past the pool cap')
-    if value['persistable'] != (
-            value['candidate_count'] <= value['disk_cap']):
+                        'past the fixed pool cap')
+    if value['persistable'] != expected['persistable']:
         problems.append('recomposition.persistable is not the candidate '
                         'count against the disk cap')
+    if value['committed_candidate_count'] != expected[
+            'committed_candidate_count']:
+        problems.append('recomposition.committed_candidate_count is %r, the '
+                        'cuts the ranked union and its history make leave %d'
+                        % (value['committed_candidate_count'],
+                           expected['committed_candidate_count']))
+    if value['committed_overflow'] != expected['committed_overflow']:
+        problems.append('recomposition.committed_overflow is not the '
+                        'committed count past the fixed cap')
+    if value['committed_persistable'] != expected['committed_persistable']:
+        problems.append('recomposition.committed_persistable is not the '
+                        'committed count against the disk cap')
     if value['evicted'] != len(value['evicted_ids']):
         problems.append('recomposition.evicted is not the ids it says it '
                         'evicted')
+    # The evictions are checked against the cuts the input and the history
+    # imply, never believed: an eviction the cuts do not make is a way to
+    # lower the committed count after the fact.
+    claimed = list(value['evicted_ids'])
+    allowed = expected['evicted_ids']
+    reconciled = isinstance(top, dict) or isinstance(nested, dict)
+    if not set(claimed) <= set(allowed):
+        problems.append('recomposition.evicted_ids names a post the fixed '
+                        'cap and the protected rows do not evict (%s)'
+                        % ', '.join(sorted(set(claimed) - set(allowed),
+                                           key=candmod.id_key)[:3]))
+    elif reconciled and claimed != allowed:
+        # With a reconciliation, the source also trims after the journal,
+        # and a live change may have trimmed once without recording it; the
+        # worker's own cut must still be there, and nothing outside the two
+        # cuts may be. A record whose pool could not have been trimmed
+        # without a journal (below) must name the cut exactly.
+        if not set(expected['first_evicted']) <= set(claimed):
+            problems.append('recomposition.evicted_ids does not name the '
+                            'posts the ranked union evicted')
+    elif claimed != allowed:
+        problems.append('recomposition.evicted_ids is not the evictions of '
+                        'the ranked union (%d claimed, %d derived)'
+                        % (len(claimed), len(allowed)))
     if 'retained' in value['delta'] \
             and value['delta']['retained'] != value['retained']:
         problems.append('recomposition.delta.retained is not the retained '
@@ -288,6 +511,10 @@ def structure(record):
         return problems
     if 'recomposition' in record:
         _recomposition(problems, record['recomposition'])
+        if len(problems) > 8:
+            return problems
+    if 'reconciliation' in record:
+        _reconciliation(problems, 'reconciliation', record['reconciliation'])
         if len(problems) > 8:
             return problems
     if record['outcome']['status'] not in STATUSES:
@@ -398,14 +625,22 @@ def consistency(record):
             entry['viewer'] is not None for entry in posts):
         problems.append('a post has a viewer verdict but there was no '
                         'viewer filter')
-    if summary['pantry_in'] != len(posts):
-        problems.append('summary.pantry_in is %d, the record has %d posts'
-                        % (summary['pantry_in'], len(posts)))
+    # A recomposition's ``pantry_in`` is the combined input it ranked, which
+    # is not the page it recorded: `_recomposition_consistent` holds it to
+    # the input's count instead. An ordinary cook records every post it
+    # merged, so there the two are the same.
+    recomposition = record.get('recomposition')
+    if not isinstance(recomposition, dict):
+        if summary['pantry_in'] != len(posts):
+            problems.append('summary.pantry_in is %d, the record has %d posts'
+                            % (summary['pantry_in'], len(posts)))
+        if summary['pantry_in'] != len(order) + sum(
+                summary['by_reason'].values()):
+            problems.append('summary.pantry_in is not selected plus the '
+                            'removals')
     if summary['selected'] != len(order):
         problems.append('summary.selected is %d, outputs.order has %d'
                         % (summary['selected'], len(order)))
-    if summary['pantry_in'] != len(order) + sum(summary['by_reason'].values()):
-        problems.append('summary.pantry_in is not selected plus the removals')
     if summary['by_reason'] != counted:
         problems.append('summary.by_reason is not the removals counted')
     if counted.get('cluster_cap') and (record.get('cluster') or {}).get(
@@ -428,8 +663,15 @@ def consistency(record):
     if summary['raw_fetched'] != len(slots):
         problems.append('summary.raw_fetched is %d, the sources list %d'
                         % (summary['raw_fetched'], len(slots)))
+    # The sources name the combined input, so a recomposition may list a
+    # hidden candidate that is not one of the recorded posts.
+    known = set(by_id)
+    if isinstance(recomposition, dict):
+        known |= {str(row.get('id') or '')
+                  for row in recomposition.get('input') or ()
+                  if isinstance(row, dict)}
     for slot in slots:
-        if isinstance(slot, str) and slot not in by_id:
+        if isinstance(slot, str) and slot not in known:
             problems.append('a source lists a post (%s) that is not in '
                             'posts' % slot[-6:])
             break

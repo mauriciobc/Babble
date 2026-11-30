@@ -119,6 +119,10 @@ class CandidatePool:
                                  'integer')
         self.cap = cap
         self._entries: dict[str, _Entry] = {}
+        # O(1) token of the pool's mutations: the cache flush decision
+        # compares it instead of walking every hidden payload (finding F9).
+        # Every public mutation bumps it, a payload update included.
+        self.revision = 0
 
     def __len__(self) -> int:
         return len(self._entries)
@@ -141,6 +145,7 @@ class CandidatePool:
         else:
             entry.status = status
             entry.origins.add(origin)
+        self.revision += 1
         return self.evict(visible_ids)
 
     def extend(self, statuses: Any, origin: str, *,
@@ -161,6 +166,8 @@ class CandidatePool:
             else:
                 entry.status = status
                 entry.origins.add(origin)
+        if batch:
+            self.revision += 1
         return self.evict(visible_ids)
 
     def discard(self, status_id: Any) -> bool:
@@ -168,7 +175,10 @@ class CandidatePool:
         text = _id_text(status_id)
         if text is None:
             return False
-        return self._entries.pop(text, None) is not None
+        found = self._entries.pop(text, None) is not None
+        if found:
+            self.revision += 1
+        return found
 
     def ordered_statuses(self) -> list[dict[str, Any]]:
         """The raw payloads in insertion order, for the kitchen."""
@@ -203,6 +213,35 @@ class CandidatePool:
         for status_id in order[:overflow]:
             del self._entries[status_id]
             evicted.append(status_id)
+        if evicted:
+            self.revision += 1
+        return evicted
+
+    def trim(self, cap: int, protected_ids: Any = None) -> list[str]:
+        """Cut the pool to *cap* without ever removing a protected id.
+
+        *protected_ids* is a set of ids that must stay (the rows on screen
+        and the rows the refresh returns). Unprotected ids are evicted
+        oldest-first by the same numeric-aware key as pagination; when the
+        protected ids alone are past *cap* the pool stays over it, which is
+        the visible-only overflow the cache refuses to persist (D3). The
+        returned ids are the ones removed, in removal order."""
+        if isinstance(cap, bool) or not isinstance(cap, int) or cap < 1:
+            raise CandidateError('the candidate cap must be a positive '
+                                 'integer')
+        protected = _visible(protected_ids)
+        overflow = len(self._entries) - cap
+        if overflow <= 0:
+            return []
+        unprotected = [status_id for status_id in self._entries
+                       if status_id not in protected]
+        order = sorted(unprotected, key=id_key)
+        evicted = []
+        for status_id in order[:overflow]:
+            del self._entries[status_id]
+            evicted.append(status_id)
+        if evicted:
+            self.revision += 1
         return evicted
 
     def snapshot(self) -> list[dict[str, Any]]:
@@ -222,10 +261,25 @@ class CandidatePool:
         common case (plan §8.1). A restore combines these entries with the
         visible posts' entries and calls :meth:`restore`, which replaces the
         whole pool."""
+        return [_entry_snapshot(status, set(origins))
+                for status, origins in self.capture_hidden(visible_ids)[1]]
+
+    def capture_hidden(self, visible_ids: Any):
+        """The hidden candidates and the revision they belong to, captured
+        together on one thread: ``(revision, [(status, origins tuple)])``.
+
+        This is the coherence boundary of a cache write: the encoded
+        snapshot names the revision its payloads came from, so a mutation
+        that lands while the worker encodes cannot mix two generations (a
+        newer count with an older payload). The status dicts are the pool's
+        own, as everywhere else: a pool mutation replaces an entry, it does
+        not edit one in place, so the captured tuple stays the generation it
+        named (finding F9)."""
         visible = _visible(visible_ids)
-        return [_entry_snapshot(entry.status, entry.origins)
-                for status_id, entry in self._entries.items()
-                if status_id not in visible]
+        entries = [(entry.status, tuple(sorted(entry.origins)))
+                   for status_id, entry in self._entries.items()
+                   if status_id not in visible]
+        return self.revision, entries
 
     def restore(self, entries: Any) -> None:
         """Replace the pool with a snapshot from ``snapshot()``.
@@ -259,6 +313,7 @@ class CandidatePool:
                                          {_origin(origin)
                                           for origin in origins})
         self._entries = restored
+        self.revision += 1
 
 
 def newest_scope_id(statuses: Any) -> str | None:

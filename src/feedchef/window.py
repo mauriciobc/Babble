@@ -13,9 +13,9 @@ full-window only when ``timeWindowHours != null``).
 The loop stops by the PRD's stop conditions: an empty page, the cutoff
 (the last entry of a page is older than the window), the page cap
 (``max(5, min(100, hours × 10))``), a page timeout or a fetch error —
-the last two keep the posts collected so far. A new cook (a refresh, a
-page of older posts, or ``engine.cancel()``) stops it; its next
-emission never lands.
+the last two keep the posts collected so far. A page of older posts or
+``engine.cancel()`` stops it; a refresh keeps it filling and reconciles
+its emissions; a stopped fetch's next emission never lands.
 """
 
 from __future__ import annotations

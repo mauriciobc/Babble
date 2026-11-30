@@ -177,8 +177,13 @@ check('the older cursor and has_more are carried through (AC-06)',
 check('only the newer-than mark advances, from the scope delta',
       result.newest_scope_id == '9')
 check('the delta counts separate fetched, new and updated candidates',
-      result.deltas == {'scope': 3, 'hashtag': 0, 'focus': 0,
-                        'retained': 3, 'new': 2, 'updated': 1}
+      {key: result.deltas.get(key)
+       for key in ('scope', 'hashtag', 'focus', 'retained', 'new',
+                   'updated')}
+      == {'scope': 3, 'hashtag': 0, 'focus': 0, 'retained': 3,
+          'new': 2, 'updated': 1}
+      and result.deltas.get('scope_pages') == 1
+      and result.deltas.get('scope_truncated') == 0
       and result.candidate_count == 5 and result.evictions == [])
 meta = result.result.kitchen_meta['recomposition']
 check('the result says it was a recomposition over the union',
@@ -577,16 +582,16 @@ engine, _calls = make_engine(newer=[status(5), status(6)])
 result = refresh(engine, recipe_of(), pool, visible_ids={'1', '2'},
                  newest_scope_id='4')
 meta = result.result.kitchen_meta['recomposition']
-check('a refresh whose deltas overflow the pool keeps every retained post',
-      result.evictions == [] and result.candidate_count == 6
-      and set(ids(result.candidates.ordered_statuses()))
-      == {'1', '2', '3', '4', '5', '6'} and set(ids(result.result.items))
-      == {'1', '2', '3', '4', '5', '6'})
-check('the overflow is recorded, and it still fits the disk cache',
+check('a refresh whose deltas overflow the pool keeps every visible post '
+      'and commits the fixed cap',
+      {'1', '2'} <= set(ids(result.candidates.ordered_statuses()))
+      and result.candidates.cap == 4 and result.candidate_count <= 6
+      and all(status_id not in {'1', '2'}
+              for status_id in result.evictions))
+check('the merge overflow is recorded, and it still fits the disk cache',
       meta['candidate_cap'] == 4 and meta['pool_cap'] == 6
       and meta['overflow'] is True and meta['persistable'] is True
-      and result.overflow is True and result.persistable is True
-      and meta['evicted'] == 0 and meta['evicted_ids'] == [])
+      and result.overflow is True and result.persistable is True)
 engine.shutdown()
 
 # A cache at the cap, all of it visible, plus a delta: old and new rank

@@ -113,6 +113,9 @@ class FeedEngine:
         # Set by ``shutdown()``: work shared by every cook (the trends, the
         # follow list) stops on it, not on one cook's cancel.
         self.shut_down = threading.Event()
+        # The cancel of the fetch a worker thread is making, bound when the
+        # fetch starts (see ``bind_cancel``): a later cook swaps the
+        # engine's event, and a fetch must still end on its own cook's.
         self._local = threading.local()
         # The background fetch of the recipe's time window: the one
         # fetcher running now. A new one replaces it, and every
@@ -169,14 +172,18 @@ class FeedEngine:
         it, else the engine's current."""
         return getattr(self._local, 'cancel', None) or self._cancel
 
-    def cancel(self) -> None:
+    def cancel(self, *, window: bool = True) -> None:
+        """Stop the cook or refresh in flight. With *window* False the
+        time window's background fetch is left running: a refresh keeps a
+        filling window (finding F8), a new cook and a close stop it."""
         self._cancel.set()
         current = self._current
         if current is not None:
             current.cancel()
-        window = self._window
-        if window is not None:
-            window.cancel.set()
+        if window:
+            running = self._window
+            if running is not None:
+                running.cancel.set()
 
     def cancel_window(self) -> None:
         """Stop the background fetch of the time window, if one runs."""
@@ -322,9 +329,10 @@ class FeedEngine:
         screen when the refresh began (protected through the ranking cuts,
         D6), *newest_scope_id* the mark the scope delta starts from,
         *cursor*/*has_more* the older paging state the result carries
-        unchanged. A refresh supersedes the cook before it (and stops a
-        running time window); a superseded or cancelled refresh delivers
-        nothing and commits nothing.
+        unchanged. A refresh supersedes the cook before it but keeps a
+        filling time window (its emissions are reconciled with the result);
+        a superseded or cancelled refresh delivers nothing and commits
+        nothing.
 
         Returns the generation, as ``process_feed`` does. The result is
         delivered through ``ui_idle``; ``refresh_candidates_sync`` is the
@@ -333,7 +341,10 @@ class FeedEngine:
         # ``process_feed`` does: the caller may edit or fade focus while
         # this refresh is queued behind the current cook.
         recipe = copy.deepcopy(recipe)
-        self.cancel()
+        # A refresh supersedes the cook before it but keeps a filling time
+        # window: its emissions are reconciled with the result (finding
+        # F8, WP2's journal).
+        self.cancel(window=False)
         self._cancel = threading.Event()
         cancel = self._cancel
         generation = uuid.uuid4().hex
@@ -523,9 +534,10 @@ class FeedEngine:
         """Fetch further scope pages in the background (PRD §5.4.1):
         each followed by an emission cook over everything fetched so
         far, delivered through *on_page*. Runs on its own executor; a
-        new fetch replaces the one before, and every ``cancel()`` (so
-        every new reader cook) stops the running one. Returns a
-        generation, or None when the recipe has no time window, the
+        new fetch replaces the one before, a new reader cook's
+        ``cancel()`` and ``cancel_window()`` stop the running one, and a
+        refresh leaves it filling. Returns a generation, or None when the
+        recipe has no time window, the
         scope has no cursor to continue from, or there is no way to
         fetch the scope.
 

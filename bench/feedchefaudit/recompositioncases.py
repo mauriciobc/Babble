@@ -7,13 +7,18 @@ tamper cases live together here so ``selfcases`` stays a readable module.
 """
 
 import copy
+import json
+import os
 import random
+import subprocess
+import sys
 
 from feedchefaudit import evaluate as evalmod
 from feedchefaudit import fuzz
 from feedchefaudit import replay as replaymod
 from feedchefaudit import validate as validatemod
 from feedchefaudit.records import Loaded, LogError, expand, load
+from src.feedchef import audit as auditmod
 from src.feedchef import candidates as candmod
 from src.feedchef import deps
 from src.feedchef import kitchen as kitchenmod
@@ -31,6 +36,22 @@ def _copy(loaded, mutate):
     mutate(record)
     return Loaded(loaded.path, {**loaded.payload, 'audit': record}, record,
                   loaded.sidecar)
+
+
+def _write(folder, name, loaded, record=None):
+    """A log file of *loaded* (its record replaced by *record*) with its
+    sidecar, for a check that has to go through the files and the command."""
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, name)
+    payload = {**loaded.payload,
+               'audit': loaded.record if record is None else record}
+    with open(path, 'w', encoding='utf-8') as handle:
+        json.dump(payload, handle)
+    if loaded.sidecar is not None:
+        with open(auditmod.sidecar_path(path), 'w',
+                  encoding='utf-8') as handle:
+            json.dump(loaded.sidecar, handle)
+    return path
 
 
 def _recomposition_recipe():
@@ -64,10 +85,9 @@ def _status(sid, *, fav=0, author='a1', content='post'):
 
 
 def _cook_pool(recipe, retained, folder, cook_id, *, delta=(),
-               visible=None, cap=None):
+               visible=None):
     """Cook one recomposition over *retained* (a cache) and *delta*."""
-    pool = candmod.CandidatePool(
-        cap=candmod.DEFAULT_CAP if cap is None else cap)
+    pool = candmod.CandidatePool()
     pool.extend(retained, 'cache')
     if visible is None:
         visible = {str(status.get('id') or '') for status in retained}
@@ -86,7 +106,7 @@ def _cook_pool(recipe, retained, folder, cook_id, *, delta=(),
     return result, load(after.pop())
 
 
-def _cook_recomposition(seed, folder, *, cap=None):
+def _cook_recomposition(seed, folder):
     """A recomposition whose pool is a cache and whose delta touches one
     retained post. Returns (retained, delta, cursor, visible, result, log)."""
     rng = random.Random(seed)
@@ -101,15 +121,115 @@ def _cook_recomposition(seed, folder, *, cap=None):
     visible = {str(status.get('id') or '') for status in retained}
     result, loaded = _cook_pool(
         recipe, retained, folder, 'recomposition%d' % seed, delta=delta,
-        visible=visible, cap=cap)
+        visible=visible)
     cursor = str(retained[-1].get('id') or '')
     return retained, delta, cursor, visible, result, loaded
+
+
+def _page_recipe(name):
+    """A recipe whose page is small: one author, ten rows of it. The
+    retained visible rows are protected through the cap, so a refresh over
+    a full pool shows those plus the ten the cap keeps."""
+    recipe = _recomposition_recipe()
+    recipe.id = name
+    recipe.kitchen.modifiers = [
+        Modifier(type='diversity', max_per_cluster=10,
+                 diversity_dimensions=['author'])]
+    return recipe
+
+
+def _cook_overflow(folder):
+    """A recomposition over a full pool plus a delta, with a page.
+
+    999 retained candidates and 3 new ones rank as 1,002; the recipe's cap
+    shows 40 rows (the 30 visible posts are protected through it); the
+    committed pool trims the two hidden candidates past the fixed cap, so
+    it is 1,000 and persistable while the ranked union it came from is not.
+    """
+    recipe = _page_recipe('overflow')
+    visible = {str(number) for number in range(970, 1000)}
+    retained = [_status(number, fav=0 if str(number) in visible else 100)
+                for number in range(1, candmod.DEFAULT_CAP)]
+    delta = [_status(number) for number in range(10001, 10004)]
+    result, loaded = _cook_pool(
+        recipe, retained, folder, 'overflow', delta=delta, visible=visible)
+    return retained, delta, visible, result, loaded
+
+
+def _cook_all_visible_overflow(folder):
+    """The other overflow the fixed cap permits: every candidate is a row
+    the reader can see, so nothing is trimmed and the committed pool itself
+    is past the cap (and not persisted)."""
+    recipe = _page_recipe('visible overflow')
+    retained = [_status(number) for number in range(1, candmod.DEFAULT_CAP)]
+    delta = [_status(number) for number in range(10001, 10004)]
+    visible = {str(status.get('id') or '') for status in (*retained, *delta)}
+    result, loaded = _cook_pool(
+        recipe, retained, folder, 'visible-overflow', delta=delta,
+        visible=visible)
+    return retained, delta, visible, result, loaded
+
+
+def _shipped(*argv):
+    """(exit code, output) of the audit command as it ships: a subprocess
+    running ``bench/feedchef_audit.py``, not a call into its library."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    shipped = os.path.join(here, 'feedchef_audit.py')
+    env = {**os.environ, 'GSETTINGS_BACKEND': 'memory'}
+    env.setdefault('BABBLE_SRCDIR', os.path.join(here, 'src'))
+    run = subprocess.run([sys.executable, shipped, *argv],
+                         capture_output=True, text=True, env=env,
+                         timeout=120)
+    return run.returncode, run.stdout + run.stderr
 
 
 def _tamper_recomposition(change):
     def mutate(record):
         change(record['recomposition'], record)
     return mutate
+
+
+def verifier_cases(checks, loaded):
+    """What a replay compares before it projects the pages by id: a
+    duplicated, missing, extra or reordered post, and another recipe id
+    (the replay rebuilds the recipe from its snapshot, so it catches one)."""
+    base = loaded.record
+    checks('a record equals itself',
+           replaymod.first_difference(base, base) is None)
+
+    def duplicate(record):
+        record['posts'].append(copy.deepcopy(record['posts'][0]))
+
+    def reorder(record):
+        record['posts'][0], record['posts'][1] = (record['posts'][1],
+                                                  record['posts'][0])
+
+    def missing(record):
+        record['posts'].pop(0)
+
+    def extra(record):
+        record['posts'].append({**copy.deepcopy(record['posts'][0]),
+                                'id': '1'})
+
+    for label, change, word in (('a duplicated post', duplicate, 'times'),
+                                ('a missing post', missing, 'missing'),
+                                ('an extra post', extra, 'extra'),
+                                ('a pure reorder', reorder, 'moved')):
+        other = copy.deepcopy(base)
+        change(other)
+        found = replaymod.first_difference(base, other)
+        checks('%s is a replay difference (%s)'
+               % (label, found and found[2]),
+               found is not None and found[0] == 'pantry'
+               and word in found[2])
+    other = copy.deepcopy(base)
+    other['merge'] = {'window': 50}
+    checks('a merge is not compared by a replay (the UI writes it later)',
+           replaymod.first_difference(base, other) is None)
+    result = replaymod.replay(_copy(
+        loaded, lambda record: record['recipe'].update(id='other-recipe')))
+    checks('another recipe id is a replay mismatch (%s)' % result.status,
+           result.status == 'mismatch')
 
 
 def _replay_not_identical(loaded):
@@ -165,20 +285,76 @@ def recomposition_cases(checks, folder):
           % tally.overall(), tally.ok())
     checks('and replays identically',
           replaymod.replay(loaded).status == 'identical')
+    verifier_cases(checks, loaded)
 
-    # A small pool plus a delta overflows; the retained posts stay and the
-    # overflow is recorded (the disk cap still holds here).
-    retained, delta, _cursor, _visible, result, overflowed = (
-        _cook_recomposition(78, folder, cap=6))
-    page = overflowed.record['recomposition']
-    checks('an overflowing pool keeps its retained posts and records why',
-          page['candidate_count'] > page['candidate_cap']
-          and page['overflow'] is True and page['pool_cap'] >= 9
-          and set(str(s.get('id') or '') for s in retained)
-          <= {entry['id'] for entry in overflowed.record['posts']}
-          and result.candidate_count == page['candidate_count'])
+    # A full pool plus a delta ranks past the fixed cap. The page it shows
+    # is the recipe's 40 rows (the 30 visible posts protected through the
+    # person cap), and the committed pool trims only the hidden candidates
+    # past the cap: 1,000, which is not the 1,002 the kitchen ranked.
+    _retained, _delta, visible, result, overflowed = _cook_overflow(folder)
+    record = overflowed.record
+    page = record['recomposition']
+    shown = set(record['outputs']['order'])
+    checks('a refresh ranks the 1,002 candidates and shows its page of 40 '
+           '(%d ranked, %d shown, %d protected)'
+           % (page['candidate_count'], len(shown), len(shown & visible)),
+           page['candidate_count'] == 1002 and len(shown) == 40
+           and len(shown & visible) == 30)
+    checks('every post visible before the refresh survives in the page (%d)'
+           % len(visible), visible <= shown)
+    checks('the ranked union is past the disk cap and not persistable '
+           '(%r/%r)' % (page['candidate_count'], page['persistable']),
+           page['candidate_count'] > page['candidate_cap']
+           and page['candidate_cap'] == candmod.DEFAULT_CAP
+           and page['overflow'] is True and page['persistable'] is False
+           and page['pool_cap'] >= page['candidate_count'])
+    checks('the committed pool is the fixed cap and is persistable '
+           '(%r/%r/%r)' % (page['committed_candidate_count'],
+                          page['committed_overflow'],
+                          page['committed_persistable']),
+           page['committed_candidate_count'] == candmod.DEFAULT_CAP
+           and page['committed_overflow'] is False
+           and page['committed_persistable'] is True)
+    checks('the result states the committed facts, not the ranked ones',
+           result.candidate_count == page['committed_candidate_count']
+           and result.overflow is page['committed_overflow']
+           and result.persistable is page['committed_persistable']
+           and len(result.candidates) == page['committed_candidate_count'])
     checks('an overflowing recomposition still replays identically',
-          replaymod.replay(overflowed).status == 'identical')
+           replaymod.replay(overflowed).status == 'identical')
+    facts = validatemod.derived(page, None, record['outputs']['order'])
+    checks('the caps of a record are the code\'s, not the record\'s',
+           all(facts.get(key) == page[key] for key in (
+               'candidate_cap', 'pool_cap', 'disk_cap', 'overflow',
+               'persistable', 'committed_candidate_count',
+               'committed_overflow', 'committed_persistable', 'evicted_ids')))
+    checks('the cut evicts exactly the two hidden candidates past the cap '
+           '(%r)' % (facts['evicted_ids'],),
+           len(facts['evicted_ids']) == 2
+           and facts['evicted_ids'] == page['evicted_ids']
+           and not set(facts['evicted_ids']) & (visible | shown)
+           and set(facts['evicted_ids']) <= {
+               row['id'] for row in page['input']})
+
+    # The other overflow the fixed cap permits: every candidate is visible,
+    # so nothing is trimmed and the committed pool itself is over the cap.
+    _retained, _delta, visible, result, all_visible = (
+        _cook_all_visible_overflow(folder))
+    page = all_visible.record['recomposition']
+    checks('a pool whose candidates are all visible is not trimmed and is '
+           'not persisted (%d)' % page['committed_candidate_count'],
+           page['candidate_count'] == 1002
+           and page['committed_candidate_count'] == 1002
+           and page['committed_overflow'] is True
+           and page['committed_persistable'] is False
+           and page['evicted_ids'] == []
+           and result.candidate_count == 1002)
+    checks('and still replays identically',
+           replaymod.replay(all_visible).status == 'identical')
+    checks('and is sound and PASSes evaluation',
+           validatemod.structure(all_visible.record) == []
+           and validatemod.consistency(all_visible.record) == []
+           and evalmod.evaluate_record(all_visible).ok())
 
     cases = (
         ('a candidate count that is not the input',
@@ -238,8 +414,79 @@ def recomposition_cases(checks, folder):
         bad = _copy(loaded, _tamper_recomposition(change))
         checks('%s is not replayed as identical' % label,
               _replay_not_identical(bad))
+    derived_cap_cases(checks, loaded, overflowed)
     protected_heat_cases(checks, folder)
     d4_grouping_cases(checks, folder)
+
+
+def _raise_candidate_cap(value, _record):
+    """A coherent edit: the cap is raised past the count, so the overflow
+    flag and the persisted flag become legitimate on the record's face."""
+    value['candidate_cap'] = value['candidate_count'] + 1
+    value['overflow'] = False
+    value['persistable'] = value['candidate_count'] <= value['disk_cap']
+
+
+def _raise_disk_cap(value, _record):
+    """Another coherent edit: the disk bound is raised so a pool past the
+    real bound reads as publishable."""
+    value['disk_cap'] = value['candidate_count'] + 1
+    value['persistable'] = True
+
+
+def _raise_pool_cap(value, _record):
+    value['pool_cap'] = value['pool_cap'] + 1
+
+
+def _raise_candidate_cap_only(value, _record):
+    value['candidate_cap'] = value['candidate_cap'] + 1
+
+
+def _tampered_log(loaded, change, folder, name):
+    record = copy.deepcopy(loaded.record)
+    change(record['recomposition'], record)
+    return _write(folder, name, loaded, record=record)
+
+
+def derived_cap_cases(checks, loaded, overflowed):
+    """The caps and flags are the code's and the input's, not the record's:
+    a coherent cap edit fails the library and the shipped command alike.
+
+    The raised cap is edited on the overflowing record, where raising it
+    past the count makes ``overflow`` false and ``persistable`` true on the
+    record's face — a coherent story the verifier must still refuse.
+    """
+    cases = (
+        ('a raised candidate cap that clears the overflow',
+         _raise_candidate_cap, overflowed),
+        ('a disk cap past the cache bound', _raise_disk_cap, loaded),
+        ('a candidate cap past the fixed pool cap', _raise_candidate_cap_only,
+         loaded),
+        ('a pool cap that is not the merge', _raise_pool_cap, loaded),
+    )
+    for label, change, target in cases:
+        bad = _copy(target, _tamper_recomposition(change))
+        tally = evalmod.evaluate_record(bad)
+        checks('%s fails the record check (%s)'
+              % (label, ' '.join(tally.examples['record'])[:70]),
+              tally.verdict('record') == 'FAIL')
+        checks('%s is not replayed as identical' % label,
+              _replay_not_identical(bad))
+        path = _tampered_log(
+            target, change, os.path.join(os.path.dirname(target.path),
+                                         'tampered'), 'session_0_t.json')
+        code, printed = _shipped('replay', path)
+        checks('the shipped replay refuses %s (exit %d)'
+              % (label, code), code == 1 and 'mismatch' in printed)
+        code, printed = _shipped('evaluate', path)
+        checks('the shipped evaluate refuses %s (exit %d)'
+              % (label, code), code == 1 and 'FAIL' in printed)
+    original, printed = _shipped('replay', overflowed.path)
+    checks('the shipped replay accepts the original overflow (exit %d)'
+          % original, original == 0 and 'identical' in printed)
+    original, printed = _shipped('evaluate', overflowed.path)
+    checks('the shipped evaluate accepts the original overflow (exit %d)'
+          % original, original == 0 and 'overall: PASS' in printed)
 
 
 def protected_heat_cases(checks, folder):

@@ -395,8 +395,8 @@ check('window: the on_done facts say the same',
       and out['facts'].complete and out['facts'].pages_fetched == 3)
 
 # The window facts must be on disk, not just in the in-memory record.
-_cooks = logmod.recent_cooks_many([window_recipe.id], account_key='k9')
-with open(_cooks[window_recipe.id][-1][-1]) as _handle:
+with open(logmod.recent_cooks_many([window_recipe.id])[window_recipe.id]
+          [-1][-1]) as _handle:
     _persisted = json.load(_handle)['audit']['window']
 check('window: the persisted decision log carries the window facts',
       _persisted['cache_window_stopped_reason'] == 'hit_cutoff')
@@ -434,13 +434,14 @@ source = FeedChefSource(eng, recipe_)
 emissions = []
 
 
-def land(epoch, result, page_index):
-    """A list at the top of the page: the emission lands at once."""
-    if source.commit_window(epoch, result, page_index):
-        emissions.append(list(result.items))
+def on_emission(epoch, result, page_index):
+    """What the page's WindowController does at the top of the list: take
+    the rows and commit the emission's paging."""
+    emissions.append(list(result.items))
+    source.commit_window(epoch, result, page_index)
 
 
-source.window_listener = land
+source.window_listener = on_emission
 
 scope = SourceScope()
 # Page one: 2 fresh posts. The window: one page inside the window, one

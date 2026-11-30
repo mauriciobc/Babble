@@ -19,6 +19,7 @@ applies the result with ``TimelineModel.replace_ordered()``, never
 """
 
 import logging
+import time
 import uuid
 from functools import partial
 
@@ -27,8 +28,9 @@ from gi.repository import Gio, GLib
 from .feedchef import candidates as candmod
 from .feedchef.engine import ScopeFetchError
 from .feedchef.network_reach import FollowListError
-from .feedchef.refreshtask import (COOK_COUNT, SourceRefresh, _Cook,
-                                   _batch, viewer_hides)
+from .feedchefrefreshsource import (COOK_COUNT, WINDOW_RESTART_GUARD_S,
+                                    SourceRefresh, _Cook, _WindowEmission,
+                                    _batch, viewer_hides)
 from .feedchef.smartmerge import ScoreCache
 from .feedchef.stages import CookMode
 from .feedchefpeek import SourcePeek
@@ -140,13 +142,15 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         self.window_facts = None
         self._peek_init()
 
-    def snapshot_state(self, visible_ids=None):
+    def snapshot_state(self, visible_ids=None, *, include_hidden=True):
         """The cook session a restored list continues from, with its pool.
 
         The candidate keys (``newest_scope_id``, ``hidden_candidates``,
         ``candidate_count`` and ``overflow``) come from ``SourceRefresh``:
         the cache controller must skip persistence while ``overflow`` is
-        true rather than cut old visible posts (maintainer, 2026-11-29)."""
+        true rather than cut old visible posts (maintainer, 2026-11-29).
+        With *include_hidden* False the O(pool) half is left to the cache
+        worker (finding F9)."""
         state = {
             'cursor': self._cursor,
             'has_more': bool(self._has_more),
@@ -163,7 +167,8 @@ class FeedChefSource(SourceRefresh, SourcePeek):
             'shown': sorted(self.shown),
             'merged_peek_ids': sorted(self.merged_peek_ids),
         }
-        state.update(self.snapshot_candidate_state(visible_ids))
+        state.update(self.snapshot_candidate_state(
+            visible_ids, include_hidden=include_hidden))
         return state
 
     @property
@@ -314,6 +319,11 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         # forever, and peeks would be refused for the rest of the page.
         self._window_token = None
         self._window_running = False
+        self._window_staged = None
+        self._window_held = False
+        self._window_dropped = False
+        self._window_late_facts = None
+        self.window_epoch += 1
         self._start(cook, self._cursor if older else None, 0)
 
     def finish(self, result):
@@ -341,6 +351,11 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         # emissions must not land on a closed page.
         self._window_token = None
         self._window_running = False
+        self._window_staged = None
+        self._window_held = False
+        self._window_dropped = False
+        self._window_late_facts = None
+        self.window_epoch += 1
         cook, self._active = self._active, None
         self.engine.cancel()
         if cook is not None and not cook.done:
@@ -431,12 +446,25 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         are fetched and cooked as emissions (``feedchef.window``). No
         window on the recipe means no backfill — older posts come from
         scroll pagination. An experiment's arm does not backfill: its
-        arms are compared page for page."""
-        recipe = cook.recipe
-        if (cook.tag is not None
+        arms are compared page for page.
+
+        A refresh over a restored list calls this too, so a window that
+        never started (or one whose fetch already ended) has a backfill. A
+        running fetch is never replaced, and a burst of refreshes does not
+        restart it again and again (finding F8)."""
+        recipe = cook.recipe if cook.recipe is not None else self.recipe
+        if (recipe is None or cook.tag is not None
                 or not recipe.pantry.time_window_hours
                 or self._cursor is None):
             return
+        if self._window_running:
+            return
+        if getattr(self.engine, '_window', None) is not None:
+            return
+        now = time.monotonic()
+        if now - self._last_window_start < WINDOW_RESTART_GUARD_S:
+            return
+        self._last_window_start = now
         has_more = bool(result.has_more and self._cursor)
         # Token before submit: a sync ui_idle (tests) or a fast first
         # page must not land before the guard is armed, or every
@@ -461,8 +489,46 @@ class FeedChefSource(SourceRefresh, SourcePeek):
             self._window_running = False
 
     def _on_window_page(self, token, result, page_index):
+        """A page of the window fetch, cooked over everything so far.
+
+        Nothing is committed here: the listener (the page's
+        ``WindowController``) applies the rows now or holds them behind the
+        pill, and ``commit_window`` moves the cursor with them. With no
+        listener there is no list to wait for, so it commits at once
+        (finding F4b, #170)."""
         if token is not self._window_token:
             return
+        staged = _WindowEmission(self.window_epoch, result, page_index)
+        self._window_staged = staged
+        listener = self.window_listener
+        if listener is None:
+            self.commit_window(staged.epoch, result, page_index)
+            return
+        listener(staged.epoch, result, page_index)
+
+    def hold_window(self, epoch):
+        """The list holds the emission behind the pill: its paging waits."""
+        if epoch == self.window_epoch:
+            self._window_held = True
+
+    def drop_window(self):
+        """Forget an emission the list will never show. Nothing was
+        committed for it, so the cursor stays where the rows ended."""
+        if self._window_staged is not None:
+            self._window_dropped = True
+        self._window_staged = None
+        self._window_held = False
+        self._window_late_facts = None
+
+    def commit_window(self, epoch, result, page_index):
+        """Make a window emission the session's paging state, as its items
+        land in the list. False (and nothing changed) when a later cook or
+        a close has made it stale."""
+        if epoch != self.window_epoch:
+            return False
+        self._window_staged = None
+        self._window_held = False
+        self._window_dropped = False
         self._cursor = result.scope_oldest_id
         self._has_more = bool(result.has_more and result.scope_oldest_id)
         self._author_counts = dict(result.author_counts or {})
@@ -470,11 +536,19 @@ class FeedChefSource(SourceRefresh, SourcePeek):
             getattr(result, 'instance_counts', None) or {})
         self._page_index = page_index
         self._absorb_result(result)
+        # The fetch's final paging outranks an emission that was held past
+        # its end.
+        facts, self._window_late_facts = self._window_late_facts, None
+        if facts is not None and facts.cursor:
+            self._cursor = facts.cursor
+            self._has_more = bool(facts.has_more and self._cursor)
         # The list grows in the kitchen's order: not a pause.
         self.stalled = False
-        listener = self.window_listener
-        if listener is not None:
-            listener(list(result.items))
+        self._journal_add('window', items=list(result.items),
+                          cursor=self._cursor, has_more=self._has_more,
+                          counts=dict(self._author_counts),
+                          servers=dict(self._instance_counts))
+        return True
 
     def _on_window_error(self, token, error):
         if token is not self._window_token:
@@ -495,13 +569,22 @@ class FeedChefSource(SourceRefresh, SourcePeek):
             return
         self._window_running = False
         self.window_facts = facts
-        # Always apply the fetch's final paging, even when a race or a
-        # cancel dropped the last emission: hit_cutoff / max_pages leave
-        # older posts below the window, and a short fast path alone
-        # would have left has_more False.
-        if facts.cursor:
-            self._cursor = facts.cursor
-        self._has_more = bool(facts.has_more and self._cursor)
+        # Apply the fetch's final paging only when every page it fetched
+        # has landed in the list: while an emission is held (or one was
+        # dropped) the cursor must not run ahead of the rows, or paging on
+        # skips them (finding F4b). A held one applies the facts when it
+        # commits; a dropped one leaves the committed cursor alone and its
+        # pages are fetched again.
+        if self._window_staged is not None:
+            self._window_late_facts = facts
+        elif self._window_dropped:
+            _log.debug('feedchef: a window page was dropped; keeping the '
+                       'committed cursor %r', self._cursor)
+            self._window_dropped = False
+        else:
+            if facts.cursor:
+                self._cursor = facts.cursor
+            self._has_more = bool(facts.has_more and self._cursor)
         self._window_ended()
 
     def _keep_audit(self, cook, result):
@@ -522,8 +605,10 @@ class FeedChefSource(SourceRefresh, SourcePeek):
             self._peek_serial = 0
             self.merged_peek_ids.clear()
             self.window_facts = None
+            # A new cook session starts at the fixed cap: an in-memory
+            # overflow from a refresh is never inherited (finding F1).
             self.candidates = candmod.CandidatePool(
-                cap=self.candidates.cap)
+                cap=candmod.DEFAULT_CAP)
             # A first page is a successful scope fetch: the next refresh
             # asks from its newest entry instead of refetching the same
             # page. An older page and a window emission never move it,

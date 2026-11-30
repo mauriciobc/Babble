@@ -67,6 +67,8 @@ def enable_recomposition(engine, order=(), *, newest=None):
             engine.fail_refresh = False
             on_error(RuntimeError('boom'))
             return 'gen'
+        known = {str(status.get('id') or '')
+                 for status in candidates.ordered_statuses()}
         if engine.refresh_order:
             for item in engine.refresh_order:
                 candidates.upsert(item, 'scope')
@@ -85,6 +87,9 @@ def enable_recomposition(engine, order=(), *, newest=None):
             result=result, candidates=candidates,
             newest_scope_id=(newest_scope_id if engine.refresh_newest is None
                              else engine.refresh_newest),
+            deltas={'scope': len(items),
+                    'new': sum(1 for item in items
+                               if str(item.get('id') or '') not in known)},
             cursor=cursor, has_more=bool(has_more)))
         return 'gen'
 
@@ -495,6 +500,9 @@ kitchen.active_focus_keywords = ['coffee', 'tea']
 kitchen.active_focus_hashtags = ['python']
 kitchen.focus_decay = 0.5
 page.focus_ctl.update_ui()
+# The builder stores the recipe with the new decay; the refresh's fade then
+# writes only the focus fields of that stored recipe (finding F7).
+store.save_recipe(page.recipe)
 enable_recomposition(engine, [status(3)])
 count = len(engine.calls)
 page.refresh()

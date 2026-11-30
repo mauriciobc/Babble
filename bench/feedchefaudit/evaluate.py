@@ -304,13 +304,8 @@ def _check_merge(tally, record, recipe):
     merge = record.get('merge')
     if merge is None:
         return
-    # The date the reader sees (the content's) of each post of the page,
-    # the one a chronological order is made by.
-    created = {entry['id']: parse_created_at(
-        (entry.get('facts') or {}).get('created_c'))
-        for entry in record['posts']}
     problems = smartmerge.record_violations(
-        merge, record['outputs']['order'], recipe, created)
+        merge, record['outputs']['order'], recipe)
     tally.add('merge', 1, bool(problems), ', '.join(problems))
 
 
@@ -582,13 +577,12 @@ def _check_kitchen(tally, rebuilt, selected):
         mine = {}
         for entry in selected:
             mine[_person(entry)] = mine.get(_person(entry), 0) + 1
-        before = record['params'].get('author_counts_in', {})
-        out = record['outputs']['author_counts_out']
-        for person, count in mine.items():
-            total = before.get(person, 0) + count
-            tally.add('cap', 1, total > min(caps) or out.get(person) !=
-                      total, '%s has %d, cap %d' % (
-                          _tail(person), total, min(caps)))
+        _check_cap(
+            tally, record, selected, mine, record['params']['author_counts_in'],
+            record['outputs']['author_counts_out'], min(caps), _person,
+            lambda person, count, spared, cap: '%s has %d%s, cap %d' % (
+                _tail(person), count,
+                ' (+%d protected)' % spared if spared else '', cap))
     _check_instance_cap(tally, rebuilt, selected)
 
 
@@ -620,6 +614,38 @@ def _check_fire(tally, selected):
                      'above' if wanted else 'not above'))
 
 
+def _protected(record):
+    """The ids a recomposition spared through its ranking cuts (D6).
+
+    They count toward the caps but are never removed for them, so a page
+    may legitimately hold more than ``max_per`` of a person or a server.
+    An ordinary cook has none."""
+    meta = record.get('recomposition')
+    if not isinstance(meta, dict):
+        return frozenset()
+    return frozenset(str(sid) for sid in meta.get('protected_ids') or ()
+                     if sid)
+
+
+def _check_cap(tally, record, selected, mine, before, out, cap,
+               key_of, describe):
+    """One cap dimension, for one page: the unprotected posts selected here
+    fit what the cap leaves (``cap - before``); protected posts are the only
+    way over it, and the counts the record publishes must still be the ones
+    selected."""
+    spared = {}
+    for entry in selected:
+        key = key_of(entry)
+        if key and entry['id'] in _protected(record):
+            spared[key] = spared.get(key, 0) + 1
+    for key, count in mine.items():
+        total = before.get(key, 0) + count
+        budget = max(0, cap - before.get(key, 0))
+        unprotected = count - spared.get(key, 0)
+        tally.add('cap', 1, unprotected > budget or out.get(key) != total,
+                  describe(key, unprotected, spared.get(key, 0), cap))
+
+
 def _check_instance_cap(tally, rebuilt, selected):
     cap = contract.instance_cap(rebuilt.recipe)
     if cap is None:
@@ -629,12 +655,12 @@ def _check_instance_cap(tally, rebuilt, selected):
     for entry in selected:
         if _host(entry):
             mine[_host(entry)] = mine.get(_host(entry), 0) + 1
-    before = record['params'].get('instance_counts_in', {})
-    out = record['outputs'].get('instance_counts_out', {})
-    for host, count in mine.items():
-        total = before.get(host, 0) + count
-        tally.add('cap', 1, total > cap or out.get(host) != total,
-                  'a server has %d, cap %d' % (total, cap))
+    _check_cap(
+        tally, record, selected, mine,
+        record['params'].get('instance_counts_in', {}),
+        record['outputs'].get('instance_counts_out', {}), cap, _host,
+        lambda host, count, spared, cap: 'a server has %d%s, cap %d' % (
+            count, ' (+%d protected)' % spared if spared else '', cap))
 
 
 def dedupe_pages(pages):
@@ -662,6 +688,8 @@ def evaluate_cook(pages):
     recipe = None
     per_person = {}
     per_host = {}
+    per_spared = {}
+    per_host_spared = {}
     for loaded in dedupe_pages(pages):
         mine = evaluate_record(loaded)
         tally.merge(mine)
@@ -677,21 +705,34 @@ def evaluate_cook(pages):
             if entry['removal'] is None:
                 person = _person(entry)
                 per_person[person] = per_person.get(person, 0) + 1
+                if entry['id'] in _protected(record):
+                    per_spared[person] = per_spared.get(person, 0) + 1
                 if _host(entry):
                     per_host[_host(entry)] = per_host.get(
+                        _host(entry), 0) + 1
+                if entry['id'] in _protected(record) and _host(entry):
+                    per_host_spared[_host(entry)] = per_host_spared.get(
                         _host(entry), 0) + 1
     _note_unmarked_peeks(tally, dedupe_pages(pages))
     caps = _caps(recipe) if recipe else []
     for person, count in per_person.items():
         if caps:
-            tally.add('cap', 1, count > min(caps),
-                      '%s has %d over the cook, cap %d' % (
-                          _tail(person), count, min(caps)))
+            unprotected = count - per_spared.get(person, 0)
+            spared = per_spared.get(person, 0)
+            tally.add('cap', 1, unprotected > min(caps),
+                      '%s has %d%s over the cook, cap %d' % (
+                          _tail(person), unprotected,
+                          ' (+%d protected)' % spared if spared else '',
+                          min(caps)))
     cap = contract.instance_cap(recipe) if recipe else None
-    for count in per_host.values():
+    for host, count in per_host.items():
         if cap is not None:
-            tally.add('cap', 1, count > cap,
-                      'a server has %d over the cook, cap %d' % (count, cap))
+            unprotected = count - per_host_spared.get(host, 0)
+            spared = per_host_spared.get(host, 0)
+            tally.add('cap', 1, unprotected > cap,
+                      'a server has %d%s over the cook, cap %d' % (
+                          unprotected,
+                          ' (+%d protected)' % spared if spared else '', cap))
     return tally
 
 

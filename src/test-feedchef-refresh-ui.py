@@ -38,8 +38,8 @@ from gi.repository import Adw, Gio, GLib  # noqa: E402
 from src import feedback, feedchefbuilder, feedchefpages  # noqa: E402
 from src.feedchef import candidates as candmod  # noqa: E402
 from src.feedchef import decisionlog, stages  # noqa: E402
-from src.feedchef import refreshtask as taskmod  # noqa: E402
 from src.feedchef import storage as storagemod  # noqa: E402
+from src import feedchefrefreshsource as taskmod  # noqa: E402
 from src.feedchef.recipe import default_recipe  # noqa: E402
 from src.feedchef.refresh import RefreshResult  # noqa: E402
 from src.feedchefsource import FeedChefSource  # noqa: E402
@@ -185,11 +185,12 @@ def pool_of(*batches):
 
 
 def refresh_result(items, *, candidates, cursor, has_more, newest,
-                   counts=None, record=None, fire=(), hidden=()):
+                   counts=None, record=None, fire=(), hidden=(), new=0):
     """The ``RefreshResult`` the engine worker would hand the source.
 
     The pool is the retained one with the delta merged (the engine returns
-    a merged copy), so the candidates of this refresh are the union."""
+    a merged copy), so the candidates of this refresh are the union.
+    *new* is the accepted delta count the completion message reads."""
     for status_ in list(items) + list(hidden):
         candidates.upsert(status_, 'scope')
     record = record if record is not None else {
@@ -205,7 +206,7 @@ def refresh_result(items, *, candidates, cursor, has_more, newest,
         scope_items=list(items))
     return RefreshResult(
         result=result, candidates=candidates, newest_scope_id=newest,
-        deltas={'scope': 0, 'new': 0, 'updated': 0},
+        deltas={'scope': 0, 'new': new, 'updated': 0},
         candidate_count=len(candidates), cursor=cursor, has_more=has_more)
 
 
@@ -295,7 +296,7 @@ record = {'schema': 2, 'posts': [], 'summary': {'raw_fetched': 5}}
 engine.result = refresh_result(
     ranked, candidates=union, cursor='00001', has_more=True,
     newest='00009', counts={'u1': 2, 'u3': 1}, record=record,
-    fire=['00009'], hidden=[post(5)])
+    fire=['00009'], hidden=[post(5)], new=2)
 
 before_items = {item.status_id: item for item in page.model}
 cleared = []
@@ -421,7 +422,7 @@ check('supersede: the spinner stays up across the hand-over (R17)',
       and page.refresh_revealer.get_reveal_child())
 engine.result = refresh_result(
     [post(20), post(2), post(1)], candidates=union, cursor='00001',
-    has_more=True, newest='00020', counts={'u20': 1})
+    has_more=True, newest='00020', counts={'u20': 1}, new=1)
 engine.release()
 stale = refresh_result(
     [post(99), post(98)], candidates=union, cursor='00002',
@@ -449,7 +450,7 @@ engine.hold = True
 page.refresh()
 engine.result = refresh_result(
     [post(21), post(20)], candidates=union, cursor='00001', has_more=True,
-    newest='00021', counts={'u21': 1}, record=arm_record)
+    newest='00021', counts={'u21': 1}, record=arm_record, new=1)
 engine.release()
 check('experiment: the planner arm and its tag reach the engine',
       pump_until(lambda: ids(page) == ['00021', '00020'])
@@ -592,10 +593,14 @@ after_stream = len(overflowing.candidates)
 overflowing._ingest_candidates(SimpleNamespace(
     scope_items=[post(number) for number in range(3000, 3050)],
     hashtag_posts=[], more_like_this=[]))
-check('overflow: a cook-page ingest does not evict a visible candidate',
-      len(overflowing.candidates) == after_stream + 50
-      and '00001' in overflowing.candidates
-      and '03049' in overflowing.candidates)
+visible_all = set(overflowing.visible_ids)
+check('overflow: a cook-page ingest never evicts a visible candidate and '
+      'commits the protected bound (len %d)'
+      % len(overflowing.candidates),
+      visible_all <= set(item['id'] for item in
+                         overflowing.candidates.ordered_statuses())
+      and len(overflowing.candidates)
+      <= max(candmod.DEFAULT_CAP, len(visible_all)))
 
 copy_engine = RefreshEngine()
 copy_engine.hold = True
@@ -688,7 +693,7 @@ engine.hold = True
 page.refresh()
 engine.result = refresh_result(
     [post(30), post(31), post(2)], candidates=union, cursor='00001',
-    has_more=True, newest='00031')
+    has_more=True, newest='00031', new=2)
 before = len(completions())
 engine.release()
 pump_until(lambda: len(completions()) > before)

@@ -23,6 +23,7 @@ from src.feedchef import network_reach as reachmod
 from src.feedchef import pantry as pantrymod
 from src.feedchef import refresh as refreshmod
 from src.feedchef.engine import FeedEngine
+from feedchefaudit import validate as validatemod
 from feedchefaudit.records import (LogError, Rebuilt, check_replayable,
                                    patched)
 
@@ -34,13 +35,30 @@ _FIELD_STAGE = (('origin', 'pantry'), ('also_in', 'pantry'),
                 ('cluster', 'kitchen'),
                 ('removal', 'removal'), ('rank', 'order'))
 # What a recomposition record says that a replay can compute again from
-# the recorded input. The rest (what its fetches returned, what the pool
-# evicted, what failed softly) is history a replay must not rerun, so it
-# is normalized out of the comparison.
-_RECOMPOSITION_STABLE = ('mode', 'candidate_count', 'protected',
+# the recorded input: the derived caps and flags (``validate.derived``) as
+# well as the counts, protection and bound. The rest (what its fetches
+# returned, what the pool evicted, what failed softly) is history a replay
+# must not rerun, so it is normalized out of the comparison.
+_RECOMPOSITION_STABLE = ('mode', 'candidate_count', 'candidate_cap',
+                         'pool_cap', 'disk_cap', 'protected',
                          'protected_ids', 'cursor', 'has_more',
                          'cluster_limit', 'overflow', 'persistable',
+                         'committed_candidate_count', 'committed_overflow',
+                         'committed_persistable',
                          'input', 'origin_counts')
+
+# What a replay reproduces from the record besides its pages: the account
+# id, the params and the recipe's id. A tampered one is a mismatch; the
+# merge stays out (the UI writes it after a peek is shown, and
+# ``record_violations`` judges it).
+_STABLE = ('account', 'params', 'recipe')
+# The derived facts a replay recomputes and writes into the record it makes,
+# so a coherent edit of any of them is a mismatch (``validate.derived``).
+# The eviction list and the reconciliation itself stay out: they are
+# history, and the committed facts are derived from them.
+_DERIVED = ('candidate_cap', 'pool_cap', 'disk_cap', 'overflow',
+            'persistable', 'committed_candidate_count', 'committed_overflow',
+            'committed_persistable')
 
 
 class Result:
@@ -107,15 +125,11 @@ def _versions(record):
     return ', '.join(found)
 
 
-# What a replay reproduces from the record: the account id (its instance
-# is not: the engine is keyed 'replay#<id>'), the params and the recipe's
-# id. The engine is built from the record's own account and params, so
-# these two guard against a regression of the replay, not against a
-# tampered record (``evaluate`` judges the account and the counts); the
-# recipe is rebuilt from its snapshot and does catch one. ``merge`` is not
-# here: the window writes it after a peek is shown, and
-# ``record_violations`` judges it.
-_STABLE = ('account', 'params', 'recipe')
+def _stable(record, key):
+    value = record.get(key)
+    if key in ('account', 'recipe'):
+        return (value or {}).get('id')
+    return value
 
 
 def _list_difference(ours, theirs):
@@ -133,13 +147,6 @@ def _list_difference(ours, theirs):
     index = next(at for at, pair in enumerate(zip(ours, theirs, strict=True))
                  if pair[0] != pair[1])
     return ours[index], 'moved: the lists differ at position %d' % index
-
-
-def _stable(record, key):
-    value = record.get(key)
-    if key in ('account', 'recipe'):
-        return (value or {}).get('id')
-    return value
 
 
 def first_difference(recorded, replayed, unreliable=()):
@@ -319,10 +326,20 @@ def _run_recomposition(rebuilt):
     engine = _engine(rebuilt)
     try:
         engine.init_preload()
+        # The derived facts are this build's and the input's, never the
+        # record's: a record that raised a cap, or its committed count, to
+        # excuse its own overflow (or one the disk cannot hold) is replayed
+        # with the real ones, and the comparison above then names the
+        # difference. The reconciliation is validated history a replay does
+        # not rerun, but the committed count is derived from it, and the
+        # evictions from the cuts the input implies.
+        derived = validatemod.derived(metadata, record.get('reconciliation'),
+                                     record['outputs']['order'])
+        replayed = refreshmod.recorded_metadata(statuses, origins, metadata)
+        replayed.update({key: derived[key] for key in _DERIVED})
         result = refreshmod.recompose_recorded(
             engine, rebuilt.recipe, statuses, origins=origins,
-            metadata=refreshmod.recorded_metadata(
-                statuses, origins, metadata),
+            metadata=replayed,
             count=record['params']['count'],
             hide=(lambda status: str(status.get('id') or '') in hidden)
             if record['env']['viewer_filter'] else None,

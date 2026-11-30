@@ -52,6 +52,13 @@ log = logging.getLogger('babble.feedchef')
 # included hashtags (the same bound the first page uses).
 DELTA_HASHTAGS = 3
 
+# A scope delta pages on from its newest fetched id until a short or empty
+# page, the pantry deadline, or this many pages: the last two record a
+# truncation so the next pull continues from where this one stopped
+# (finding F5). 20 pages of the cook's page size cover a long gap; the
+# deadline is the real bound.
+SCOPE_PAGE_CAP = 20
+
 
 @dataclass
 class RefreshResult:
@@ -130,30 +137,110 @@ def _batch_count(batch: list[dict[str, Any]], known: set[str]
     return new, updated
 
 
+def _scope_pages(engine, min_id: str | None, count: int,
+                 cancel: threading.Event, deadline: float,
+                 progress: dict[str, int]) -> list[dict[str, Any]]:
+    """The scope's newer posts, page by page, until it is current.
+
+    Mastodon's ``min_id`` answers the page immediately above the cursor,
+    oldest first, so a 100-post gap is three pages, not one. The loop
+    advances the mark through every page fetched and stops on a short or
+    empty page (the gap is closed), the pantry *deadline*, or
+    ``SCOPE_PAGE_CAP``; the last two set ``progress['truncated']`` and the
+    mark stays the newest fetched, so the next pull continues with no
+    skip. Ids are deduplicated while counted (finding F5)."""
+    pages: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    mark = min_id
+    progress['pages'] = 0
+    progress['truncated'] = 0
+    while True:
+        if cancel.is_set():
+            raise InterruptedError('cancelled')
+        if progress['pages'] >= SCOPE_PAGE_CAP:
+            progress['truncated'] = 1
+            break
+        if time.monotonic() >= deadline:
+            progress['truncated'] = 1
+            break
+        try:
+            page = list(engine.newer_scope(mark, count) or [])
+        except InterruptedError:
+            if cancel.is_set():
+                raise
+            # The pantry's deadline ended the in-flight request: what was
+            # fetched before it is the delta, and the mark stays there.
+            progress['truncated'] = 1
+            break
+        progress['pages'] += 1
+        for status in page:
+            status_id = str(status.get('id') or '') \
+                if isinstance(status, dict) else ''
+            if status_id and status_id in seen:
+                continue
+            if status_id:
+                seen.add(status_id)
+            pages.append(status)
+        newest = candmod.newest_scope_id(page)
+        if not page or newest is None:
+            break
+        if mark is not None \
+                and candmod.id_key(newest) <= candmod.id_key(mark):
+            # A server that answered the same page again cannot make
+            # progress; asking once more would loop forever.
+            break
+        mark = newest
+        if len(page) < count:
+            break
+    return pages
+
+
 def gather_deltas(engine, recipe, *, min_id: str | None, count: int,
                   cancel: threading.Event, logger
                   ) -> tuple[list[dict[str, Any]], list[dict[str, Any]],
-                             list[dict[str, Any]], list[str]]:
+                             list[dict[str, Any]], list[str], dict[str, int]]:
     """The newer scope, hashtag and More Like This posts of one refresh.
 
-    Returns ``(scope, hashtags, focus, soft_errors)``. A scope failure
-    (including its deadline) raises ``ScopeFetchError``; a hashtag failure
-    or deadline is recorded in *soft_errors* and skipped. More Like This
-    runs on this worker while the fetches run, as the first page does, and
-    its search failures are soft (``pantry`` catches them; the wrapper here
-    records them). Cancellation, by the event or by a stagger, raises.
+    Returns ``(scope, hashtags, focus, soft_errors, progress)``, where
+    *progress* says how many scope pages were fetched and whether a page
+    cap or the deadline truncated the delta. A scope failure (including its
+    deadline) raises ``ScopeFetchError``; a hashtag failure or deadline is
+    recorded in *soft_errors* and skipped. More Like This runs on this
+    worker while the fetches run, inside the same budget, and its search
+    failures are soft. Cancellation, by the event or by a stagger, raises.
     """
     tags = list(recipe.pantry.hashtags_include[:DELTA_HASHTAGS])
+    soft: list[str] = []
+    focus: list[dict[str, Any]] = []
+    progress = {'pages': 0, 'truncated': 0}
+    timeout = (engine.pantry_timeout_base
+               + engine.pantry_timeout_per_tag * len(tags))
+    # The budget covers the whole refresh pantry, including the searches
+    # and every scope page: starting it after More Like This would let a
+    # slow search or a long gap exceed the declared deadline before the
+    # wait below even begins.
+    deadline = time.monotonic() + timeout
+
+    def bound(fetch):
+        def run(*args):
+            bind = getattr(engine, 'bind_cancel', None)
+            if bind is not None:
+                # The cook's cancel or the pantry deadline, whichever
+                # comes first: a hung page must not outlive the budget.
+                bind(pantrymod.CancelAfter(cancel, deadline))
+            return fetch(*args)
+        return run
+
     pool = ThreadPoolExecutor(
         max_workers=1 + len(tags), thread_name_prefix='feedchef-refresh')
-    scope_future = pool.submit(engine.newer_scope, min_id, count)
+    scope_future = pool.submit(
+        bound(_scope_pages), engine, min_id, count, cancel, deadline,
+        progress)
     tag_futures = [
-        (tag, pool.submit(engine.newer_hashtag, tag, min_id, count))
+        (tag, pool.submit(bound(engine.newer_hashtag), tag, min_id, count))
         for tag in tags]
     pool.shutdown(wait=False)
     futures = [scope_future] + [future for _tag, future in tag_futures]
-    soft: list[str] = []
-    focus: list[dict[str, Any]] = []
 
     def watched(query):
         try:
@@ -163,34 +250,39 @@ def gather_deltas(engine, recipe, *, min_id: str | None, count: int,
             logger.add_error('refresh:focus:%s' % error)
             raise
 
-    timeout = (engine.pantry_timeout_base
-               + engine.pantry_timeout_per_tag * len(tags))
-    # The budget covers the whole refresh pantry, including the searches;
-    # starting it only after More Like This would let a slow search exceed
-    # the declared deadline before the wait below even begins.
-    deadline = time.monotonic() + timeout
     try:
         if _focus_wanted(recipe) and engine.search_statuses is not None:
+            expired: list[bool] = []
             focus = pantrymod.fetch_more_like_this(
-                recipe, watched, pause=engine.stagger(cancel))
-        if time.monotonic() >= deadline:
-            logger.add_error('refresh:pantry:timed out')
-            logger.persist()
-            raise ScopeFetchError('the newer posts did not load in time')
+                recipe,
+                pantrymod.budgeted(watched, deadline, cancel),
+                pause=engine.stagger(cancel),
+                scope=engine.account_key, deadline=deadline,
+                expired=expired)
+            if expired:
+                soft.append('focus:timed out')
+                logger.add_error('refresh:focus: timed out')
         pending = set(futures)
         while pending and not cancel.is_set():
             left = deadline - time.monotonic()
+            _done, pending = wait(pending, timeout=max(0.0, min(0.1, left)))
             if left <= 0:
                 break
-            _done, pending = wait(pending, timeout=min(0.1, left))
         if cancel.is_set():
             raise InterruptedError('cancelled')
+        if pending:
+            # The deadline cancelled the in-flight requests in their own
+            # threads; give them one short slice to unwind and report what
+            # they fetched, rather than declaring the page lost.
+            _done, pending = wait(pending, timeout=0.3)
         if scope_future in pending:
-            logger.add_error('refresh:scope:timed out')
+            logger.add_error('refresh:scope: timed out')
             logger.persist()
             raise ScopeFetchError('the newer posts did not load in time')
         try:
             scope = list(scope_future.result() or [])
+        except InterruptedError:
+            raise
         except Exception as error:
             logger.add_error('refresh:scope:%s' % error)
             logger.persist()
@@ -208,7 +300,7 @@ def gather_deltas(engine, recipe, *, min_id: str | None, count: int,
                     error = str(found)
             soft.append('hashtag:%s:%s' % (tag, error))
             logger.add_error('refresh:hashtag:%s:%s' % (tag, error))
-        return scope, hashtags, focus, soft
+        return scope, hashtags, focus, soft, progress
     finally:
         for future in futures:
             if not future.done():
@@ -235,7 +327,9 @@ def recomposition_metadata(statuses, origins, *, retained=0, deltas=None,
                            protected_ids=(), cursor=None, has_more=False,
                            evictions=(), soft_errors=(), cluster_limit=None,
                            candidate_cap=None, pool_cap=None,
-                           disk_cap=None) -> dict[str, Any]:
+                           disk_cap=None, committed_count=None,
+                           committed_overflow=None,
+                           committed_persistable=None) -> dict[str, Any]:
     """The additive top-level facts of one recomposition.
 
     Stable fields (the combined input order and origins, the candidate
@@ -275,6 +369,18 @@ def recomposition_metadata(statuses, origins, *, retained=0, deltas=None,
     candidate_cap = count if candidate_cap is None else int(candidate_cap)
     pool_cap = count if pool_cap is None else int(pool_cap)
     disk_cap = postcache.MAX_POSTS if disk_cap is None else int(disk_cap)
+    # The ranked input and the committed pool are two different facts. The
+    # input fields (``candidate_count``, ``overflow``, ``persistable``)
+    # describe what the kitchen ranked; the committed ones describe the
+    # pool the source keeps after trimming and what the cache may write.
+    # A replay carries both from the record.
+    committed = count if committed_count is None else int(committed_count)
+    committed_over = (committed > candidate_cap
+                      if committed_overflow is None
+                      else bool(committed_overflow))
+    committed_storable = (committed <= disk_cap
+                          if committed_persistable is None
+                          else bool(committed_persistable))
     metadata = {
         'mode': CookMode.RECOMPOSE,
         'retained': int(retained),
@@ -286,6 +392,9 @@ def recomposition_metadata(statuses, origins, *, retained=0, deltas=None,
         'disk_cap': disk_cap,
         'overflow': count > candidate_cap,
         'persistable': count <= disk_cap,
+        'committed_candidate_count': committed,
+        'committed_overflow': committed_over,
+        'committed_persistable': committed_storable,
         'previous_scope_id': previous_scope_id,
         'newest_scope_id': newest_scope_id,
         'protected': protected_count,
@@ -305,7 +414,7 @@ def recomposition_metadata(statuses, origins, *, retained=0, deltas=None,
 
 def _rank_union(engine, recipe, statuses, *, origins, metadata, count,
                 hide, cook_id, page_index, variant, on_stage,
-                cancel) -> stages.FeedResult:
+                cancel, before_finish=None) -> stages.FeedResult:
     """Run the shared stages over a union whose provenance is *origins*.
 
     Both a live refresh and a replay use this tail; neither fetches here.
@@ -327,7 +436,7 @@ def _rank_union(engine, recipe, statuses, *, origins, metadata, count,
     return stages.recompose(
         ctx, list(statuses), cursor=metadata.get('cursor'),
         has_more=bool(metadata.get('has_more')), recomposition=metadata,
-        origins=origins)
+        origins=origins, before_finish=before_finish)
 
 
 def recompose(engine, recipe, candidates: candmod.CandidatePool, *,
@@ -377,7 +486,7 @@ def recompose(engine, recipe, candidates: candmod.CandidatePool, *,
                        cancel=cancel)
     # A failed or cancelled refresh raises here and leaves the source
     # untouched: only the pool copy above was ever written to.
-    scope, hashtags, focus, soft = gather_deltas(
+    scope, hashtags, focus, soft, progress = gather_deltas(
         engine, recipe, min_id=newest_scope_id, count=count,
         cancel=cancel, logger=ctx.logger)
     if cancel.is_set():
@@ -391,7 +500,9 @@ def recompose(engine, recipe, candidates: candmod.CandidatePool, *,
         len(visible))
     known = set(retained_ids)
     deltas = {'scope': len(scope), 'hashtag': len(hashtags),
-              'focus': len(focus), 'retained': len(retained)}
+              'focus': len(focus), 'retained': len(retained),
+              'scope_pages': int(progress.get('pages') or 0),
+              'scope_truncated': int(progress.get('truncated') or 0)}
     new = updated = 0
     evictions: list[str] = []
 
@@ -426,19 +537,52 @@ def recompose(engine, recipe, candidates: candmod.CandidatePool, *,
         protected_ids=protected, cursor=cursor, has_more=has_more,
         evictions=evictions, soft_errors=soft,
         cluster_limit=kitchenmod.CLUSTER_LIMIT,
-        candidate_cap=candidates.cap, pool_cap=working.cap,
-        disk_cap=postcache.MAX_POSTS)
+        candidate_cap=min(candidates.cap, candmod.DEFAULT_CAP),
+        pool_cap=working.cap, disk_cap=postcache.MAX_POSTS)
+    # The fixed committed cap (F1) lands before the audit record is built:
+    # the union above was a temporary ranking input; hidden candidates the
+    # page will not show are cut oldest-first, and the visible rows and the
+    # ranked output are never cut. A pool whose protected rows alone are
+    # past the cap keeps them in memory (visible overflow) and is not
+    # persisted. The record therefore carries both the ranked-input facts
+    # (``candidate_count``/``overflow``/``persistable``) and the committed
+    # ones (``committed_*``), and can never say "not persistable" while the
+    # snapshot is written.
+    committed_cap = min(candidates.cap, candmod.DEFAULT_CAP)
+    committed: dict[str, Any] = {}
+
+    def before_finish(_ctx, ordered, _score_map):
+        returned = frozenset(str(status.get('id') or '')
+                             for status in ordered
+                             if str(status.get('id') or ''))
+        evicted = working.trim(committed_cap, protected | returned)
+        working.cap = committed_cap
+        evictions.extend(evicted)
+        metadata['evicted'] = len(evictions)
+        metadata['evicted_ids'] = list(evictions)
+        committed_count = len(working)
+        committed['count'] = committed_count
+        committed['overflow'] = committed_count > committed_cap
+        committed['persistable'] = committed_count <= postcache.MAX_POSTS
+        metadata['committed_candidate_count'] = committed_count
+        metadata['committed_overflow'] = committed['overflow']
+        metadata['committed_persistable'] = committed['persistable']
+
     result = _rank_union(
         engine, recipe, statuses, origins=origins, metadata=metadata,
         count=count, hide=hide, cook_id=cook_id, page_index=page_index,
-        variant=variant, on_stage=on_stage, cancel=cancel)
+        variant=variant, on_stage=on_stage, cancel=cancel,
+        before_finish=before_finish)
+    committed_count = committed.get('count', len(working))
+    overflow = committed.get('overflow', committed_count > committed_cap)
+    persistable = committed.get('persistable',
+                                committed_count <= postcache.MAX_POSTS)
     return RefreshResult(
         result=result, candidates=working, newest_scope_id=mark,
-        deltas=deltas, candidate_count=len(working), evictions=evictions,
-        soft_errors=soft, protected=protected, cursor=cursor,
-        has_more=bool(has_more), pool_cap=working.cap,
-        overflow=metadata['overflow'],
-        persistable=metadata['persistable'])
+        deltas=deltas, candidate_count=committed_count,
+        evictions=evictions, soft_errors=soft, protected=protected,
+        cursor=cursor, has_more=bool(has_more), pool_cap=committed_cap,
+        overflow=overflow, persistable=persistable)
 
 
 def recorded_metadata(statuses, origins, record: dict[str, Any]) -> dict:
@@ -463,7 +607,10 @@ def recorded_metadata(statuses, origins, record: dict[str, Any]) -> dict:
         cluster_limit=record.get('cluster_limit'),
         candidate_cap=record.get('candidate_cap'),
         pool_cap=record.get('pool_cap'),
-        disk_cap=record.get('disk_cap'))
+        disk_cap=record.get('disk_cap'),
+        committed_count=record.get('committed_candidate_count'),
+        committed_overflow=record.get('committed_overflow'),
+        committed_persistable=record.get('committed_persistable'))
 
 
 def recompose_recorded(engine, recipe, statuses, *, origins, metadata,

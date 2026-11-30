@@ -4,8 +4,9 @@
 from __future__ import annotations
 
 import threading
+import time
 
-from gi.repository import GLib
+from gi.repository import Gio, GLib
 
 from . import appsettings
 from .api import accounts as api_accounts
@@ -18,15 +19,26 @@ from .feedchef.engine import FeedEngine
 from .feedchef.kitchen import ServerTrendContext
 
 
-def _wait(start, finish, client, timeout=60):
+_SLICE = 0.1
+
+
+def _wait(start, finish, client, timeout=60, cancelled=None):
     """Run a Gio.Task start/finish pair and wait.
 
     On the main thread, pump the default context (tests / sync callers).
     On a worker, schedule the start with ``idle_add`` and wait on an Event
     so the UI thread alone iterates the default MainContext.
+
+    *start* is given a ``Gio.Cancellable`` as ``cancellable=``; *cancelled*
+    is a zero-argument callable asked in short slices, so a page close or
+    quit ends the wait at once even when the transport never answers. A
+    kickoff that raises ends the wait with that error instead of leaving it
+    to the deadline (finding F6a, #167).
     """
-    box = {'done': False, 'value': None, 'error': None}
+    box = {'done': False, 'value': None, 'error': None, 'abandoned': False,
+           'ran': False}
     done = threading.Event()
+    cancellable = Gio.Cancellable()
 
     def callback(_source, result, *_user_data):
         try:
@@ -37,7 +49,17 @@ def _wait(start, finish, client, timeout=60):
         done.set()
 
     def kickoff():
-        start(client, callback=callback)
+        box['ran'] = True
+        if box['abandoned']:
+            return GLib.SOURCE_REMOVE
+        # A start that raises (a path segment the API layer refuses) must
+        # end the wait with that error, not leave it to the deadline.
+        try:
+            start(client, callback=callback, cancellable=cancellable)
+        except Exception as error:
+            box['error'] = error
+            box['done'] = True
+            done.set()
         return GLib.SOURCE_REMOVE
 
     main = threading.current_thread() is threading.main_thread()
@@ -50,18 +72,46 @@ def _wait(start, finish, client, timeout=60):
         guard = GLib.timeout_add(int(timeout * 1000),
                                  lambda: expired.append(True) or False)
         while not box['done'] and not expired:
+            if cancelled is not None and cancelled():
+                expired.append(True)
+                break
             context.iteration(True)
         if not expired:
             GLib.source_remove(guard)
+        else:
+            cancellable.cancel()
     else:
-        GLib.idle_add(kickoff)
-        if not done.wait(timeout):
-            raise TimeoutError('feedchef API wait timed out')
+        source_id = GLib.idle_add(kickoff)
+        end = time.monotonic() + timeout
+        while not done.wait(_SLICE):
+            if cancelled is not None and cancelled():
+                _abandon(box, cancellable, source_id)
+                raise InterruptedError('cancelled')
+            if time.monotonic() >= end:
+                _abandon(box, cancellable, source_id)
+                raise TimeoutError('feedchef API wait timed out')
     if not box['done']:
         raise TimeoutError('feedchef API wait timed out')
     if box['error'] is not None:
         raise box['error']
     return box['value']
+
+
+def _abandon(box, cancellable, source_id):
+    """Give up a wait from a worker: the kickoff does not start if it has
+    not (its source goes), and a request that did start is cancelled on
+    the main loop, where its Gio.Task lives."""
+    box['abandoned'] = True
+    if not box['ran']:
+        source = GLib.MainContext.default().find_source_by_id(source_id)
+        if source is not None:
+            source.destroy()
+
+    def cancel():
+        cancellable.cancel()
+        return GLib.SOURCE_REMOVE
+
+    GLib.idle_add(cancel)
 
 
 def _params(max_id, count, min_id=None):
@@ -81,17 +131,22 @@ def _params(max_id, count, min_id=None):
     return params
 
 
-def _call(fn, finish, client, *args, **kwargs):
-    """``_wait`` for the api accessor *fn*, with its arguments after the client."""
-    return _wait(lambda c, callback=None: fn(c, *args, callback=callback,
-                                             **kwargs), finish, client)
+def _call(fn, finish, client, *args, cancelled=None, timeout=60, **kwargs):
+    """``_wait`` for the api accessor *fn*, with its arguments after the
+    client; *cancelled* and *timeout* end the wait early (see ``_wait``)."""
+    def start(c, callback=None, cancellable=None):
+        return fn(c, *args, callback=callback, cancellable=cancellable,
+                  **kwargs)
+
+    return _wait(start, finish, client, timeout=timeout, cancelled=cancelled)
 
 
 def _as_list(data):
     return data if isinstance(data, list) else []
 
 
-def fetch_scope_for(client, scope, list_id, max_id, count, min_id=None):
+def fetch_scope_for(client, scope, list_id, max_id, count, min_id=None,
+                    cancelled=None, timeout=60):
     """One page of the recipe's scope.
 
     *min_id* is the refresh delta: the posts newer than the last scope
@@ -101,15 +156,18 @@ def fetch_scope_for(client, scope, list_id, max_id, count, min_id=None):
     params = _params(max_id, count, min_id)
     if scope == 'list' and list_id:
         data = _call(api_timelines.list_async, api_timelines.list_finish,
-                     client, list_id, params=params)
+                     client, list_id, params=params, cancelled=cancelled,
+                     timeout=timeout)
     elif scope in ('local', 'federated'):
         if scope == 'local':
             params['local'] = 'true'
         data = _call(api_timelines.public_async, api_timelines.public_finish,
-                     client, params=params)
+                     client, params=params, cancelled=cancelled,
+                     timeout=timeout)
     else:
         data = _call(api_timelines.home_async, api_timelines.home_finish,
-                     client, params=params)
+                     client, params=params, cancelled=cancelled,
+                     timeout=timeout)
     return _as_list(data)
 
 
@@ -126,25 +184,43 @@ def make_engine(client, account_key, account_id, recipe,
     able to read the choices of later (the unsaved preview)."""
     scope = recipe.pantry.scope
     list_id = recipe.pantry.list_id
+    # The engine is built below; the fetches close over this holder so they
+    # can ask its thread-bound cancel and its shutdown flag.
+    holder = []
+
+    def current_cancel():
+        """The cancel test of the fetch running on this thread (the
+        engine's own when nothing is bound)."""
+        engine = holder[0] if holder else None
+        if engine is None:
+            return None
+        return engine.fetch_cancel().is_set
+
+    def shutting_down():
+        engine = holder[0] if holder else None
+        return engine is not None and engine.shut_down.is_set()
 
     def fetch_scope(max_id, count):
-        return fetch_scope_for(client, scope, list_id, max_id, count)
+        return fetch_scope_for(client, scope, list_id, max_id, count,
+                               cancelled=current_cancel())
 
     def fetch_newer_scope(min_id, count):
         return fetch_scope_for(client, scope, list_id, None, count,
-                               min_id=min_id)
+                               min_id=min_id, cancelled=current_cancel())
 
     def fetch_hashtag(tag, count):
         return _as_list(_call(
             api_timelines.tag_async, api_timelines.tag_finish, client, tag,
-            params=_params(None, count)))
+            params=_params(None, count), cancelled=current_cancel()))
 
     def fetch_newer_hashtag(tag, min_id, count):
         return _as_list(_call(
             api_timelines.tag_async, api_timelines.tag_finish, client, tag,
-            params=_params(None, count, min_id)))
+            params=_params(None, count, min_id),
+            cancelled=current_cancel()))
 
-    def search_statuses(query):
+    def search_statuses(query, timeout=None):
+        """*timeout*: what is left of the pantry's budget."""
         def finish(c, result):
             payload = api_search.search_finish(c, result)
             if isinstance(payload, dict):
@@ -152,7 +228,9 @@ def make_engine(client, account_key, account_id, recipe,
             return []
 
         return _call(api_search.search_async, finish, client, query,
-                     type='statuses', limit=20)
+                     type='statuses', limit=20,
+                     cancelled=current_cancel(),
+                     timeout=60 if timeout is None else max(0.05, timeout))
 
     def fetch_trends():
         tags, ids = {}, {}
@@ -187,7 +265,8 @@ def make_engine(client, account_key, account_id, recipe,
             return data or [], next_max
 
         return _call(api_accounts.following_async, finish, client,
-                     account_id, params=params)
+                     account_id, params=params,
+                     cancelled=shutting_down)
 
     engine = FeedEngine(
         account_key=account_key,
@@ -204,6 +283,7 @@ def make_engine(client, account_key, account_id, recipe,
             'bluesky-native'),
         app_version=app_version(),
     )
+    holder.append(engine)
     engine.audit = audit
     # A view with no audit leaves no decision log either.
     engine.persist_log = audit

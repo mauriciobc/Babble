@@ -58,13 +58,18 @@ class RefreshController(PageController):
         self._pending_recipe = self._pending_before = None
         # The ticket that owns the spinner, and the recomposition in flight.
         self._recompose_ticket = self._spinner_ticket = None
+        # True for the stale-cache recomposition: no announcement or toast
+        # nobody asked for (finding F14).
+        self._automatic = False
 
     # The request
 
     @guarded
-    def refresh(self):
+    def refresh(self, automatic=False):
         """The reader's refresh: recompose the retained list with what is
-        newer, fading the focus one step for the worker only."""
+        newer, fading the focus one step for the worker only. *automatic*
+        is set by the stale-cache restore: the spinner still shows, the
+        outcome is not announced."""
         page = self.owner
         if page._scope.closed:
             return
@@ -85,7 +90,7 @@ class RefreshController(PageController):
             faded = copy.deepcopy(page.recipe)
             if not decay_focus(faded.kitchen):
                 faded = None
-        self.recompose(faded)
+        self.recompose(faded, automatic=automatic)
 
     @staticmethod
     def _fading(recipe):
@@ -97,11 +102,12 @@ class RefreshController(PageController):
             and kitchen.focus_decay < 1.0
 
     @guarded
-    def recompose(self, faded=None):
+    def recompose(self, faded=None, automatic=False):
         """Refresh in place (R1): the rows stay while the source fetches the
         newer delta and reranks the union; the result is applied with
         ``replace_ordered()``, never ``clear()``."""
         page = self.owner
+        self._automatic = bool(automatic)
         if page._scope.closed:
             return
         if getattr(page.engine, 'refresh_candidates', None) is None:
@@ -153,9 +159,10 @@ class RefreshController(PageController):
 
     def _apply(self, statuses):
         page = self.owner
-        before = page._visible_wrapper_ids()
-        added = sum(1 for status in statuses
-                    if str(status.get('id') or '') not in before)
+        # The count the accepted refresh reported, never a difference of
+        # visible ids: a retained hidden post that resurfaces is a reorder,
+        # not a new post (finding F15).
+        added = int((page.source.last_deltas or {}).get('new') or 0)
         page.model.loading = False
         page.model.replace_ordered(statuses)
         page.model.exhausted = not bool(
@@ -171,6 +178,7 @@ class RefreshController(PageController):
         page.cache.recomposed()
         self._end_ui()
         self._say_done(added)
+        self._automatic = False
 
     def failed(self, error):
         """A refresh failed: rows and state stay (R14, R15). With a list the
@@ -180,6 +188,7 @@ class RefreshController(PageController):
         page.model.loading = False
         self.abandon_pending()
         self._end_ui()
+        self._automatic = False
         if page.model.get_n_items() == 0:
             page.error_page.set_title(_('Could not refresh this recipe'))
             page.error_page.set_description(error.message)
@@ -200,6 +209,7 @@ class RefreshController(PageController):
             return
         page = self.owner
         self._recompose_ticket = None
+        self._automatic = False
         self.abandon_pending()
         if self._spinner_ticket is ticket:
             self._spinner_ticket = None
@@ -215,7 +225,7 @@ class RefreshController(PageController):
         page.refresh_revealer.set_reveal_child(True)
         page.set_pill_count(0)
         page.new_posts_revealer.set_reveal_child(False)
-        if page.get_mapped():
+        if page.get_mapped() and not self._automatic:
             # Translators: spoken by screen readers when a recipe timeline
             # starts recomposing. No ellipsis, no period.
             feedback.announce(page, _('Refreshing posts'))
@@ -229,8 +239,11 @@ class RefreshController(PageController):
         page._pull_done()
 
     def _say_done(self, added):
-        """R11: exactly one completion message, and only one."""
+        """R11: exactly one completion message, and only one — and none for
+        the stale-cache recomposition nobody asked for."""
         page = self.owner
+        if self._automatic:
+            return
         if not added:
             # Translators: a toast; the refresh found nothing newer.
             feedback.show_toast(page, _('No new posts'))
@@ -251,10 +264,49 @@ class RefreshController(PageController):
         page.source.recipe = faded
 
     def commit_pending(self):
-        pending, self._pending_recipe = self._pending_recipe, None
-        self._pending_before = None
-        if pending is not None:
+        """The accepted refresh's faded focus lands on the recipe as it is
+        stored *now*: only the four focus fields are written, under the
+        storage lock, and only while the recipe still exists (finding F7,
+        #169). A concurrent rename or blocklist edit survives; a recipe
+        deleted meanwhile stays deleted; a write that fails restores the
+        page and its source from the committed recipe (UX-R07)."""
+        pending = self._pending_recipe
+        before = self._pending_before
+        self._pending_recipe = self._pending_before = None
+        if pending is None:
+            return
+        page = self.owner
+        storage = getattr(page, 'storage', None)
+        update = getattr(storage, 'update_recipe_focus', None)
+        if update is None:
             self._save(pending)
+            return
+        kitchen = pending.kitchen
+        try:
+            current = update(
+                pending.id,
+                active_focus_strength=kitchen.active_focus_strength,
+                active_focus_weights=kitchen.active_focus_weights,
+                active_focus_keywords=kitchen.active_focus_keywords,
+                active_focus_hashtags=kitchen.active_focus_hashtags)
+        except Exception as error:
+            # The fade never landed: the page and its source go back to the
+            # committed recipe before the failure is shown.
+            if before is not None:
+                page.recipe = page.source.recipe = before
+            page.focus_ctl.update_ui()
+            feedback.report_error(page, _('Could not save the recipe'), error)
+            return
+        if current is None:
+            # Deleted since: the committed recipe stays the page's, and the
+            # reader is told through the existing path.
+            if before is not None:
+                page.recipe = page.source.recipe = before
+            page.focus_ctl.update_ui()
+            feedback.show_toast(page, _('This recipe no longer exists'))
+            return
+        page.recipe = page.source.recipe = current
+        page.focus_ctl.update_ui()
 
     def abandon_pending(self):
         pending, self._pending_recipe = self._pending_recipe, None
@@ -272,18 +324,32 @@ class RefreshController(PageController):
     def _commit_recipe_now(self, recipe):
         """The first-page fallback's fade: nothing to defer it to."""
         page = self.owner
+        if not self._save(recipe):
+            return
         page.recipe = page.source.recipe = recipe
-        self._save(recipe)
         page.focus_ctl.update_ui()
 
     def _save(self, recipe):
+        """Store *recipe* only while it exists: a stale refresh must not
+        bring a deleted recipe back. True when it was written."""
         page = self.owner
+        storage = getattr(page, 'storage', None)
         try:
-            page.storage.save_recipe(recipe)
+            update = getattr(storage, 'update_recipe', None)
+            if update is not None:
+                kept = update(recipe)
+            else:
+                storage.save_recipe(recipe)
+                kept = True
         except Exception as error:
             feedback.report_error(
                 page, _('Could not save the recipe'), error)
+            return False
+        if not kept:
+            feedback.show_toast(page, _('This recipe no longer exists'))
+            return False
         page.focus_ctl.update_ui()
+        return True
 
     def close(self):
         """The page is going away: end the spinner, drop a fade that was

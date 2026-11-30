@@ -65,6 +65,18 @@ def open_page(recipe, *batches):
     return page
 
 
+def emit_window(page, items):
+    """Hand the page a window emission the source staged for this epoch."""
+    result = stages.FeedResult(
+        items=list(items), next_page_max_id=None, has_more=False,
+        scope_oldest_id=None, scope_items=list(items),
+        score_map={str(item.get('id') or ''): 1.0 for item in items},
+        kitchen_meta={'heat_steps': [], 'fire': {'ids': []}},
+        logger=SimpleNamespace(record={'schema': 2, 'posts': []}),
+        author_counts={}, instance_counts={})
+    page._on_window_emission(page.source.window_epoch, result, 1)
+
+
 def enable_recomposition(engine, items, *, steps=(), newest=None):
     """Give the first-page fake the recomposition entry point, so a page
     takes the real refresh path instead of the obsolete first-page cook.
@@ -74,6 +86,8 @@ def enable_recomposition(engine, items, *, steps=(), newest=None):
     def refresh_candidates(_recipe, *, candidates, visible_ids=(),
                            newest_scope_id=None, cursor=None, has_more=False,
                            on_done=None, on_error=None, **_kwargs):
+        known = {str(status.get('id') or '')
+                 for status in candidates.ordered_statuses()}
         for item in items:
             candidates.upsert(item, 'scope')
         result = stages.FeedResult(
@@ -87,6 +101,9 @@ def enable_recomposition(engine, items, *, steps=(), newest=None):
         on_done(RefreshResult(
             result=result, candidates=candidates,
             newest_scope_id=(newest_scope_id if newest is None else newest),
+            deltas={'scope': len(items),
+                    'new': sum(1 for item in items
+                               if str(item.get('id') or '') not in known)},
             cursor=cursor, has_more=bool(has_more)))
         return 'gen'
     engine.refresh_candidates = refresh_candidates

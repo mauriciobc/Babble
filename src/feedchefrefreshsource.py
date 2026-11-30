@@ -15,10 +15,20 @@ and under the file-size limit:
   and commits its result only while the request is still current;
 * ``_Cook``, the per-request record both a page and a refresh use.
 
-A refresh may keep more candidates in memory than the disk cache's cap: a
-post the reader can see is never evicted for the disk (maintainer,
-2026-11-29), and ``snapshot_candidate_state`` tells the cache controller to
-skip persistence while that overflow holds.
+Two transactions keep the reviewed defects out:
+
+* **The committed cap.** A refresh may rank a temporary union larger than
+  ``candidates.DEFAULT_CAP``, but it commits the fixed cap: after ranking,
+  hidden candidates the page will not show are trimmed oldest-first, the
+  posts visible when the refresh began and the rows it returns are never
+  cut, and a pool whose protected rows alone exceed the cap stays in memory
+  and skips disk persistence (``snapshot_candidate_state`` says so).
+
+* **The journal.** Stream inserts, edits and deletes and the time window's
+  emissions are numbered as they land. A refresh replays the suffix at
+  commit, so a live change always wins over the snapshot the worker ranked.
+It lives outside ``src/feedchef/`` because it imports PyGObject: the engine
+package is display-free at load time (finding F10).
 """
 
 from __future__ import annotations
@@ -32,15 +42,27 @@ from typing import Any
 
 from gi.repository import Gio, GLib, GObject
 
-from .. import filterrules
-from .. import postcache
-from . import candidates as candmod
-from .stages import CookMode
+from . import filterrules
+from . import postcache
+from .entities import lift
+from .feedchef import candidates as candmod
+from .feedchef.stages import CookMode
+from .feedchefrefreshjournal import (drop_family, edited as _edited, is_new,
+                                     keep, precedence, replay_state,
+                                     shows as _shows)
 
 _log = logging.getLogger('babble.feedchef')
 
 # Posts asked of the engine for one page.
 COOK_COUNT = 40
+
+# How many mutations the journal keeps: a refresh lasts seconds, and the
+# oldest entries are only needed by a refresh that started that long ago.
+JOURNAL_LIMIT = 512
+
+# A refresh after a restored list starts the backfill it never had. This
+# keeps a burst of refreshes from restarting it again and again.
+WINDOW_RESTART_GUARD_S = 5.0
 
 
 def _batch(items):
@@ -76,7 +98,8 @@ class _Cook:
     starts from (none for a refresh); ``cook_id`` is the session (a refresh
     starts one), ``recipe``/``tag`` what it cooks and the variant the audit
     records. ``mode`` is the ``CookMode``; ``visible_ids`` are the wrapper
-    ids on screen when a recomposition began (D6's protected set)."""
+    ids on screen when a recomposition began (D6's protected set), and
+    ``journal_seq`` the mutation sequence it started from."""
 
     task: object
     cancellable: object
@@ -88,8 +111,32 @@ class _Cook:
     recipe: object = None
     tag: object = None
     visible_ids: tuple = ()
+    journal_seq: int = 0
     handler: int = 0
     done: bool = False
+
+
+@dataclass(slots=True)
+class _WindowEmission:
+    """A window page handed to the list but not committed yet."""
+
+    epoch: int
+    result: Any
+    page_index: int
+
+
+@dataclass(slots=True)
+class _Mutation:
+    """One live change the journal replays over a refresh result."""
+
+    seq: int
+    op: str
+    payload: Any = None
+    items: list = field(default_factory=list)
+    cursor: str | None = None
+    has_more: bool = False
+    counts: dict = field(default_factory=dict)
+    servers: dict = field(default_factory=dict)
 
 
 def _wrapper_ids(statuses):
@@ -106,13 +153,18 @@ def _wrapper_ids(statuses):
 def _candidate_entries(visible_statuses, hidden):
     """The pool a cache hit restores: the visible posts as ``cache`` origin,
     then the snapshot's hidden candidates, a visible id winning a duplicate
-    (plan §8.1). A repeated visible id keeps its first entry. Returns
-    ``(entries, visible_count)``; the pool validates every entry."""
+    (plan §8.1). A repeated visible id keeps its first entry.
+
+    Each status is lifted exactly once here, so the restored row and its
+    candidate are the same object downstream (finding F3): a favourite made
+    on the row is the pool's payload, and the next refresh cannot revert it.
+    Returns ``(entries, visible_count)``; the pool validates every entry."""
     entries, seen = [], set()
     for status in visible_statuses or ():
         if not isinstance(status, dict) or not str(status.get('id') or ''):
             raise candmod.CandidateError(
                 'a visible post in the snapshot needs a status and an id')
+        status = lift(status)
         wrapper = str(status['id'])
         if wrapper not in seen:
             entries.append({'status': status, 'origins': ['cache']})
@@ -120,6 +172,8 @@ def _candidate_entries(visible_statuses, hidden):
     visible_count = len(entries)
     for entry in hidden:
         status = entry.get('status') if isinstance(entry, dict) else None
+        if isinstance(status, dict):
+            entry = dict(entry, status=lift(status))
         wrapper = str(status.get('id') or '') if status else ''
         if not wrapper or wrapper not in seen:
             entries.append(entry)
@@ -170,10 +224,25 @@ class SourceRefresh:
         # evicts (D3) and the ones a snapshot leaves out of
         # hidden_candidates (the cache's ``posts`` hold them).
         self.visible_ids = set()
+        # What the last accepted recomposition fetched and counted: the
+        # completion message is its ``new``, never a visible-set diff (F15).
+        self.last_deltas = {}
+        # The live changes a refresh replays over its snapshot (F4a).
+        self._journal = []
+        self._journal_seq = 0
+        # The window transaction (#170): an emission commits its paging only
+        # when its rows land, and a refresh never invalidates the fetch.
+        self.window_epoch = 0
+        self._window_staged = None
+        self._window_held = False
+        self._window_dropped = False
+        self._window_late_facts = None
+        self._last_window_start = 0.0
 
     # Snapshot and restore
 
-    def snapshot_candidate_state(self, visible_ids=None) -> dict[str, Any]:
+    def snapshot_candidate_state(self, visible_ids=None, *,
+                                 include_hidden=True) -> dict[str, Any]:
         """The candidate part of ``FeedChefSource.snapshot_state``.
 
         *visible_ids* are the wrapper ids on screen; without it the source
@@ -182,16 +251,36 @@ class SourceRefresh:
         twice, plan §8.1). ``candidate_count`` and ``overflow`` say whether
         the pool is past ``postcache.MAX_POSTS``: a refresh keeps old
         visible posts past it on purpose, so the cache controller must skip
-        persistence while ``overflow`` is true, never cut the pool."""
+        persistence while ``overflow`` is true, never cut the pool.
+
+        *include_hidden* False leaves the hidden half out: a cache flush on
+        the main thread takes the scalars only and lets its worker build and
+        encode the candidates (finding F9)."""
         if visible_ids is None:
             visible_ids = self.visible_ids or self.shown
         count = len(self.candidates)
-        return {
+        state = {
             'newest_scope_id': self.newest_scope_id,
-            'hidden_candidates': self.candidates.hidden_snapshot(visible_ids),
             'candidate_count': count,
             'overflow': count > postcache.MAX_POSTS,
         }
+        if include_hidden:
+            state['hidden_candidates'] = self.candidates.hidden_snapshot(
+                visible_ids)
+        return state
+
+    def snapshot_candidates_for_cache(self, visible_ids=None):
+        """The cache write's main-thread capture: ``(state, revision,
+        entries)`` taken in one go. *state* is the scalar paging and count,
+        *entries* the hidden candidates as ``(status, origins)``
+        references, and *revision* the pool generation they belong to; the
+        worker encodes exactly that generation, so a mutation cannot mix a
+        newer count with an older payload (finding F9)."""
+        if visible_ids is None:
+            visible_ids = self.visible_ids or self.shown
+        state = self.snapshot_state(visible_ids, include_hidden=False)
+        revision, entries = self.candidates.capture_hidden(visible_ids)
+        return state, revision, entries
 
     def restore_candidate_state(self, state, visible_statuses=None):
         """Validate and set the candidate part of a cache hit.
@@ -225,6 +314,137 @@ class SourceRefresh:
         self.newest_scope_id = None if newest is None else str(newest)
         self.visible_ids = _wrapper_ids(visible_statuses)
 
+    # The journal
+
+    def _journal_add(self, op, payload=None, **extra):
+        """Number and keep one live change for a refresh in flight."""
+        self._journal_seq += 1
+        self._journal.append(_Mutation(self._journal_seq, op, payload,
+                                       **extra))
+        if len(self._journal) > JOURNAL_LIMIT:
+            del self._journal[:-JOURNAL_LIMIT]
+
+    def _journal_since(self, seq):
+        return [entry for entry in self._journal if entry.seq > seq]
+
+    def _journal_compact(self, seq):
+        """Drop what a commit replayed; later live changes stay."""
+        self._journal = [entry for entry in self._journal if entry.seq > seq]
+
+    def _replay(self, entry, items, state, protected):
+        """Apply one live change over the pool and rows; delete/edit win
+        over a later stale window/peek copy (``_precedence``)."""
+        pool = self.candidates
+        if entry.op == 'delete':
+            target = str(entry.payload or '')
+            state['deleted'].add(target)
+            removed = drop_family(pool, target)
+            state['removed'].update(removed)
+            state['applied'].difference_update(removed | {target})
+            # A delete outranks an edit of its removed family.
+            state['edited'].pop(target, None)
+            for status_id in removed:
+                state['edited'].pop(status_id, None)
+            items[:] = [status for status in items
+                        if not _shows(status, target)]
+            return
+        if entry.op in ('insert', 'peek'):
+            added = list(entry.items or ())
+            present = {str(status.get('id') or '') for status in items}
+            keep_ids = protected | _wrapper_ids(added)
+            applied = []
+            for status in added:
+                fresh = precedence(status, state)
+                if fresh is None:
+                    continue
+                try:
+                    keep(pool, fresh, 'stream', keep_ids)
+                except candmod.CandidateError:
+                    continue
+                applied.append(fresh)
+            new = [status for status in applied
+                   if is_new(status, present, state)]
+            state['inserted'].update(_wrapper_ids(new))
+            state['applied'].update(_wrapper_ids(applied))
+            items[:0] = new
+            return
+        if entry.op == 'edit':
+            edited = entry.payload
+            target = str(edited.get('id') or '')
+            if target in state['deleted']:
+                return
+            state['edited'][target] = edited
+            for position, status in enumerate(items):
+                found = _edited(status, target, edited)
+                if found is not None:
+                    items[position] = found
+                    break
+            for status in list(pool.ordered_statuses()):
+                found = _edited(status, target, edited)
+                if found is not None:
+                    try:
+                        keep(pool, found, 'stream', protected | {target})
+                    except candmod.CandidateError:
+                        pass
+            return
+        if entry.op == 'window':
+            present = {str(status.get('id') or '') for status in items}
+            keep_ids = protected | _wrapper_ids(entry.items)
+            applied = []
+            for status in entry.items or ():
+                fresh = precedence(status, state)
+                if fresh is None:
+                    continue
+                try:
+                    keep(pool, fresh, 'window', keep_ids)
+                except candmod.CandidateError:
+                    continue
+                applied.append(fresh)
+            new = [status for status in applied
+                   if is_new(status, present, state)]
+            state['inserted'].update(_wrapper_ids(new))
+            state['applied'].update(_wrapper_ids(applied))
+            items.extend(new)
+            self._author_counts = dict(entry.counts or {})
+            self._instance_counts = dict(entry.servers or {})
+            if entry.cursor and (
+                    self._cursor is None
+                    or candmod.id_key(entry.cursor)
+                    < candmod.id_key(self._cursor)):
+                self._cursor = entry.cursor
+            self._has_more = bool(entry.has_more and self._cursor)
+
+    def _visible_protect(self):
+        return set(self.visible_ids)
+
+    def _note_reconciliation(self, logger, metadata, reconciliation):
+        """Put the additive ``reconciliation`` delta on the accepted record
+        (and rewrite its file with it), so a stream/window change that
+        landed after the worker ranked the snapshot is not silent."""
+        delta = {key: sorted(set(values))
+                 for key, values in reconciliation.items()}
+        if isinstance(metadata, dict):
+            metadata['reconciliation'] = delta
+        record = getattr(logger, 'record', None)
+        if not isinstance(record, dict):
+            return
+        record['reconciliation'] = delta
+        rec_meta = record.get('recomposition')
+        if isinstance(rec_meta, dict):
+            rec_meta['reconciliation'] = delta
+            if isinstance(metadata, dict):
+                for key in ('committed_candidate_count',
+                            'committed_overflow', 'committed_persistable',
+                            'evicted', 'evicted_ids'):
+                    if key in metadata:
+                        rec_meta[key] = metadata[key]
+        writer = getattr(logger, 'writer', None)
+        if writer is None:
+            return
+        # The record as it is now, off the main thread: the file a reader
+        # exports carries the reconciliation too.
+        self._background(writer())
+
     # The request
 
     def recompose(self, callback, cancellable=None, visible_ids=()):
@@ -241,7 +461,12 @@ class SourceRefresh:
         the audits and the session when the result lands, and only then; a
         failed, cancelled or superseded refresh leaves all of it as it was.
         The pool is copied here, on the main thread: the worker never reads
-        the one the page may still change."""
+        the one the page may still change.
+
+        A filling time window is *not* cancelled (finding F8): its token and
+        running flag stay, and its emissions that land during the refresh
+        are replayed by the journal. Only an emission already held behind
+        the pill is dropped, so its paging was never committed."""
         task = Gio.Task.new(None, cancellable, callback, None)
         if cancellable is not None and cancellable.is_cancelled():
             task.return_error_if_cancelled()
@@ -263,7 +488,7 @@ class SourceRefresh:
             str(value) for value in visible_ids or () if value))
         cook = _Cook(
             task, cancellable, CookMode.RECOMPOSE, {}, uuid.uuid4().hex[:12],
-            0, {}, recipe, tag, visible)
+            0, {}, recipe, tag, visible, self._journal_seq)
         # One engine, one worker: the recomposition supersedes the cook,
         # the peek and the window fetch before it.
         previous, self._active = self._active, cook
@@ -274,8 +499,9 @@ class SourceRefresh:
         self.error_kind = None
         self._peek_token = None
         self._peek_forget()
-        self._window_token = None
-        self._window_running = False
+        # The emission was held behind the pill and its paging never moved;
+        # the running window itself keeps going.
+        self.drop_window()
         # The worker gets its own copy: the candidate pool is main-thread
         # state and the reader may keep scrolling while the refresh runs.
         # The copy is never smaller than what it holds: a refresh may have
@@ -307,9 +533,11 @@ class SourceRefresh:
         Everything below is one transaction: the candidate pool, the
         newer-than mark, the older cursor and ``has_more`` (carried through
         unchanged), the counts, the audit records, scores and Hot badges,
-        and the session recipe all come from the full result. A refresh
-        that failed, was cancelled, or was superseded never reaches here
-        with a current cook, so none of it is touched."""
+        and the session recipe all come from the full result. The journal's
+        suffix is replayed first, so a stream edit/delete/insert that landed
+        while the worker ranked the snapshot is not lost, and the committed
+        pool is then trimmed to the fixed cap without cutting a visible or
+        returned row."""
         if cook.done or cook is not self._active:
             return
         if cook.cancellable is not None and cook.cancellable.is_cancelled():
@@ -339,15 +567,63 @@ class SourceRefresh:
         self.shown.clear()
         self._peek_serial = 0
         self.merged_peek_ids.clear()
-        self.window_facts = None
+        items = list(result.items)
+        # Everything the refresh already showed or is about to show is
+        # protected through the replay and the one final trim: a hidden
+        # candidate the worker returned must not be evicted while a live
+        # insert/window row is added (finding: shown row lost from pool).
+        protected = set(cook.visible_ids) | set(self.visible_ids) \
+            | _wrapper_ids(items)
+        state = replay_state()
+        for entry in self._journal_since(cook.journal_seq):
+            self._replay(entry, items, state, protected)
+        reconciliation = {
+            'deleted': sorted(state['deleted']),
+            'edited': sorted(state['edited']),
+            'inserted': sorted(state['inserted'] - state['deleted']
+                               - state['removed'] - set(state['edited'])),
+            'removed': sorted(state['removed'])}
+        protected |= _wrapper_ids(items) | state['applied']
+        committed_cap = min(self.candidates.cap, candmod.DEFAULT_CAP)
+        evicted = self.candidates.trim(committed_cap, protected)
+        self.candidates.cap = committed_cap
+        result.items = items
+        self.last_deltas = dict(refresh_result.deltas or {})
+        # The post cache's snapshot reads this count; the result's own
+        # metadata keeps describing the ranked input, and the committed
+        # facts are stated beside it.
+        refresh_result.candidate_count = len(self.candidates)
+        refresh_result.evictions = list(
+            getattr(refresh_result, 'evictions', ()) or ()) + evicted
+        refresh_result.overflow = len(self.candidates) > committed_cap
+        refresh_result.persistable = (
+            len(self.candidates) <= postcache.MAX_POSTS)
+        refresh_result.pool_cap = committed_cap
+        metadata = result.kitchen_meta.get('recomposition')
+        if isinstance(metadata, dict):
+            metadata['committed_candidate_count'] = len(self.candidates)
+            metadata['committed_overflow'] = refresh_result.overflow
+            metadata['committed_persistable'] = refresh_result.persistable
+            metadata['evicted'] = len(refresh_result.evictions)
+            metadata['evicted_ids'] = list(refresh_result.evictions)
+        if any(reconciliation.values()):
+            self._note_reconciliation(result.logger, metadata, reconciliation)
         self._absorb_result(result, ingest=False)
-        self.stalled = bool(not result.items and self._has_more)
+        self.stalled = bool(not items and self._has_more)
+        # Every entry up to the current sequence was just replayed (the
+        # callback runs on the main thread, so nothing can have landed
+        # between); keeping them would replay them again on the next
+        # refresh.
+        self._journal_compact(self._journal_seq)
         if cook.tag and self.variant_listener is not None:
             self.variant_listener(cook.tag,
                                   getattr(result.logger, 'record', None))
+        # A restored list (or one whose window ended) gets the backfill
+        # it never had; a live one is left alone.
+        self._maybe_start_window(cook, result)
         self._settle(cook)
         self._active = None
-        cook.task.return_value(_batch(list(result.items)))
+        cook.task.return_value(_batch(items))
 
     # Streams and cook pages keep the pool honest
 
@@ -356,14 +632,27 @@ class SourceRefresh:
         candidate, so a later refresh still ranks it."""
         if not isinstance(status, dict):
             return
-        cap = self._overflow_cap()
+        # The page inserts the row before it tells us, so the incoming id is
+        # protected here: at visible-only overflow the one candidate that
+        # would otherwise be evicted is the row about to be shown (the same
+        # invariant as an older page and a peek merge).
+        status_id = str(status.get('id') or '')
+        protect = set(self.visible_ids)
+        if status_id:
+            protect.add(status_id)
+        cap = min(self.candidates.cap, candmod.DEFAULT_CAP)
+        # Lift the cap so the upsert itself never reaches its visible
+        # fallback; the trim then removes only unprotected candidates.
+        self.candidates.cap = len(self.candidates) + 1
         try:
-            self.candidates.upsert(status, origin,
-                                   visible_ids=self.visible_ids)
+            self.candidates.upsert(status, origin)
         except candmod.CandidateError:
             _log.debug('feedchef: a streamed post is not a candidate')
+            return
         finally:
             self.candidates.cap = cap
+        self.candidates.trim(cap, protect)
+        self._journal_add('insert', items=[status])
 
     def update_candidate(self, status):
         """Take the newer payload of an edited post into the pool.
@@ -379,23 +668,17 @@ class SourceRefresh:
         changed = False
         cap = self._overflow_cap()
         try:
-            for candidate in self.candidates.ordered_statuses():
-                wrapper = str(candidate.get('id') or '')
-                if wrapper == status_id:
-                    self.candidates.upsert(
-                        status, 'stream', visible_ids=self.visible_ids)
-                    changed = True
+            for candidate in list(self.candidates.ordered_statuses()):
+                found = _edited(candidate, status_id, status)
+                if found is None:
                     continue
-                inner = candidate.get('reblog') or {}
-                if str(inner.get('id') or '') != status_id \
-                        or status.get('reblog'):
-                    continue
-                updated = dict(candidate, reblog=dict(inner, **status))
                 self.candidates.upsert(
-                    updated, 'stream', visible_ids=self.visible_ids)
+                    found, 'stream', visible_ids=self.visible_ids)
                 changed = True
         finally:
             self.candidates.cap = cap
+        if changed:
+            self._journal_add('edit', status)
         return changed
 
     def forget_candidate(self, status_id):
@@ -405,48 +688,56 @@ class SourceRefresh:
         if not target:
             return False
         removed = self.candidates.discard(target)
-        for candidate in self.candidates.ordered_statuses():
+        for candidate in list(self.candidates.ordered_statuses()):
             inner = candidate.get('reblog') or {}
             if str(inner.get('id') or '') == target:
                 removed = self.candidates.discard(candidate.get('id')) \
                     or removed
+        if removed:
+            self._journal_add('delete', target)
         return removed
 
     def _ingest_candidates(self, result):
-        """Keep every raw post the page's sources returned (D1), whatever
-        the diet, the kitchen or the guard then did with it. A malformed
-        payload is dropped: the shown page is not worth an error."""
+        """Keep every raw post the page's sources returned (D1).
+
+        The cap is lifted while the batch is added, so every row enters
+        before anything is cut; the trim then evicts hidden candidates
+        oldest-first, never the visible or shown rows. Protected rows alone
+        past the cap stay in memory (visible-only overflow)."""
         batches = [(getattr(result, name, None), origin)
                    for name, origin in (('scope_items', 'scope'),
                                         ('hashtag_posts', 'hashtag'),
                                         ('more_like_this', 'focus'))]
         extra = sum(len(batch or ()) for batch, _origin in batches)
-        cap = self._overflow_cap(extra)
+        cap = min(self.candidates.cap, candmod.DEFAULT_CAP)
+        self.candidates.cap = len(self.candidates) + max(1, extra)
         try:
             for batch, origin in batches:
                 if not batch:
                     continue
                 try:
-                    self.candidates.extend(
-                        batch, origin, visible_ids=self.visible_ids)
+                    self.candidates.extend(batch, origin)
                 except candmod.CandidateError:
                     _log.debug('feedchef: a %s post is not a candidate',
                                origin)
+            protected = set(self.visible_ids) | _wrapper_ids(
+                getattr(result, 'items', None))
+            self.candidates.trim(cap, protected)
         finally:
             self.candidates.cap = cap
 
     def _overflow_cap(self, extra=1):
-        """The cap to restore after an ingest, having lifted it so an
-        already over-cap pool takes *extra* more candidates without evicting
-        a visible post.
-
-        A refresh may keep more candidates than the pool's cap on purpose:
-        the posts the reader can see are never cut for the disk cache
-        (maintainer, 2026-11-29). The lift is local to the mutation; the
-        pool's own cap (which the next recomposition sets from the engine's
-        working pool) is left as it was."""
+        """The cap to restore after a lifted ingest; a visible post is never
+        cut for the disk cache, and the next recomposition commits the fixed
+        ``candidates.DEFAULT_CAP``."""
         cap = self.candidates.cap
         if len(self.candidates) <= cap:
             return cap
         self.candidates.cap = len(self.candidates) + max(1, extra)
         return cap
+
+    # The peak journal for a merged Smart New Posts peek
+
+    def journal_peek(self, items):
+        """Record a merged peek as live inserts a refresh can replay."""
+        self._journal_add('peek', items=list(items))

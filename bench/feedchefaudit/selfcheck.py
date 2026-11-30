@@ -2,10 +2,14 @@
 """``self-test``: the audit harness against worlds whose answer is known.
 
 Synthetic cooks (the seeded fuzz world of ``fuzz.py``) are replayed and
-evaluated; then four records are tampered with, one way each, and each
-must be caught by the check that exists for it. No network, no display,
-and the real log folder is never touched. The recipes and the tampered
-records are in ``selfcases``; this is the runner.
+evaluated; then records are tampered with, one way each, and each must be
+caught by the check that exists for it — including a recomposition whose
+caps are edited coherently, through the library and the shipped command.
+The privacy cases run the real engine and read the log it wrote, and the
+verifier cases tamper with the pages a replay compares. No network, no
+display, and the real log folder is never touched. The recipes and the
+tampered records are in ``selfcases``, ``recompositioncases`` and
+``privacycases``; this is the runner.
 """
 
 import os
@@ -15,12 +19,13 @@ import tempfile
 from feedchefaudit import evaluate as evalmod
 from feedchefaudit import fuzz
 from feedchefaudit import replay as replaymod
+from feedchefaudit.committedcases import committed_cases
+from feedchefaudit.privacycases import privacy_cases
 from feedchefaudit.records import LogError, Loaded, expand, load
 from feedchefaudit.selfcases import (_cook_strict, _copy, _variant_tag,
                                      heat_cases, negative_cases,
                                      negative_cases_more, new_cases,
                                      peek_cases)
-from feedchefaudit.verifiercases import verifier_cases
 from src.feedchef import audit as auditmod
 from src.feedchef import decisionlog, deps
 from src.feedchef import network_reach as reachmod
@@ -117,4 +122,5 @@ def _run(checks, tmp):
     negative_cases_more(checks, loaded, tmp)
     new_cases(checks, os.path.join(tmp, 'logs'))
     heat_cases(checks, os.path.join(tmp, 'logs'))
-    verifier_cases(checks, loaded, os.path.join(tmp, 'logs'))
+    committed_cases(checks, tmp)
+    privacy_cases(checks, tmp)

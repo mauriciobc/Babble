@@ -12,9 +12,7 @@ from the context, so the statements below are the ones that ran inline.
 
 from __future__ import annotations
 
-import inspect
 import logging
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
@@ -148,8 +146,7 @@ def begin(engine, recipe, args: CookArgs, *, on_stage, cancel) -> CookContext:
         # optimizer: a peek, and a page loaded further down, are not.
         variant=None if args.peek or args.page_index else args.variant)
         if engine.audit else NULL)
-    logger = FeedDecisionLogger(recipe.id, audit, args.cook_id,
-                                account_key=engine.account_key)
+    logger = FeedDecisionLogger(recipe.id, audit, args.cook_id)
     logger.persistent = engine.persist_log
     if audit.enabled:
         audit.identity['cook_id'] = logger.cook_id
@@ -195,7 +192,7 @@ def _pantry_deadline(ctx: CookContext, tags) -> float:
                                + engine.pantry_timeout_per_tag * len(tags))
 
 
-def _start_fetches(ctx: CookContext, tags):
+def _start_fetches(ctx: CookContext, tags, deadline):
     """The scope and the hashtags, fetched on a pool of this run."""
     engine = ctx.engine
     args = ctx.args
@@ -207,10 +204,13 @@ def _start_fetches(ctx: CookContext, tags):
     cancel = ctx.cancel
 
     def bound(fetch):
-        # This cook's cancel, taken now: by the time the pool thread
-        # starts, a newer cook may have replaced the engine's.
+        # This cook's cancel and the pantry deadline, taken now: by the
+        # time the pool thread starts, a newer cook may have replaced the
+        # engine's event. A hung request ends at whichever comes first.
         def run(*fetch_args):
-            engine.bind_cancel(cancel)
+            bind = getattr(engine, 'bind_cancel', None)
+            if bind is not None:
+                bind(pantrymod.CancelAfter(cancel, deadline))
             return fetch(*fetch_args)
         return run
 
@@ -221,46 +221,6 @@ def _start_fetches(ctx: CookContext, tags):
                    for tag in tags]
     pool.shutdown(wait=False)
     return scope_future, tag_futures
-
-
-def _budgeted(search, deadline, cancel):
-    """*search* held to what is left of the pantry's budget. One that takes
-    a ``timeout`` (the bridge's does, and cancels its request) is given
-    it; any other runs on a helper thread that is waited for until the
-    deadline: past it the wait raises ``TimeoutError`` and the thread is
-    left to end on its own. A *cancel* ends the wait with
-    ``InterruptedError``."""
-    try:
-        takes = 'timeout' in inspect.signature(search).parameters
-    except (TypeError, ValueError):
-        takes = False
-
-    def budgeted(query):
-        left = max(0.05, deadline - time.monotonic())
-        if takes:
-            return search(query, timeout=left)
-        box: dict[str, Any] = {}
-
-        def work():
-            try:
-                box['value'] = search(query)
-            except BaseException as error:
-                box['error'] = error
-
-        helper = threading.Thread(target=work, daemon=True,
-                                  name='feedchef-search')
-        helper.start()
-        end = time.monotonic() + left
-        while helper.is_alive():
-            if cancel.is_set():
-                raise InterruptedError('cancelled')
-            if time.monotonic() >= end:
-                raise TimeoutError('the search did not answer in time')
-            helper.join(0.05)
-        if 'error' in box:
-            raise box['error']
-        return box['value']
-    return budgeted
 
 
 def _more_like_this(ctx: CookContext, scope_future, tag_futures, deadline,
@@ -276,8 +236,9 @@ def _more_like_this(ctx: CookContext, scope_future, tag_futures, deadline,
     if ctx.args.max_id is None and engine.search_statuses is not None:
         try:
             mlt_posts = pantrymod.fetch_more_like_this(
-                ctx.recipe, _budgeted(engine.search_statuses, deadline,
-                                          ctx.cancel),
+                ctx.recipe,
+                pantrymod.budgeted(engine.search_statuses, deadline,
+                                   ctx.cancel),
                 terms=audit.trace.focus_of if audit.enabled else None,
                 sequences=(audit.trace.focus_seq if audit.enabled
                            else None),
@@ -376,12 +337,14 @@ def gather(ctx: CookContext) -> pantrymod.PantryResult:
     audit = ctx.audit
     if ctx.cancel.is_set():
         raise InterruptedError('cancelled')
-    ctx.engine.bind_cancel(ctx.cancel)
+    bind = getattr(ctx.engine, 'bind_cancel', None)
+    if bind is not None:
+        bind(ctx.cancel)
     tags = _pantry_tags(ctx)
     # The pantry's whole budget runs from here: More Like This is part of
-    # it, not before it.
+    # it, not before it (finding F6b).
     deadline = _pantry_deadline(ctx, tags)
-    scope_future, tag_futures = _start_fetches(ctx, tags)
+    scope_future, tag_futures = _start_fetches(ctx, tags, deadline)
     mlt_expired: list[bool] = []
     mlt_posts = _more_like_this(ctx, scope_future, tag_futures, deadline,
                                 mlt_expired)
@@ -621,12 +584,16 @@ class FeedResult:
 
 
 def cook(ctx: CookContext, pantry, judge, native, trends, *,
-         cursor_out=_OWN_CURSOR, **fields) -> FeedResult:
+         cursor_out=_OWN_CURSOR, before_finish=None, **fields) -> FeedResult:
     """The stages from the diet to the decision log, the same for a page
     and for a window emission; each caller does its own head (what it
     gathers) and names the fields of the result that are its own
     (*fields*: the cursors and the raw source lists). *cursor_out* names
-    the record's cursor when the caller keeps one of its own."""
+    the record's cursor when the caller keeps one of its own.
+
+    *before_finish* is the recomposition's last transaction: it sees the
+    ranked rows and may reconcile/trim them before the audit record is
+    built, so the record describes what is actually shown."""
     after_diet = diet(ctx, pantry, judge, native)
     after_reach = viewer_hide(ctx, reach(ctx, after_diet))
     notify(ctx, 'DIET', after_reach)
@@ -635,6 +602,8 @@ def cook(ctx: CookContext, pantry, judge, native, trends, *,
     ordered, guard_stats = guard(
         ctx, pantry, ordered, score_map, kitchen_meta, judge, native)
     notify(ctx, 'KITCHEN', ordered)
+    if before_finish is not None:
+        before_finish(ctx, ordered, score_map)
     counts, instances = caps(ctx, ordered)
     finish(ctx, pantry, ordered, score_map, counts, instances,
            cursor_out=cursor_out)
@@ -647,7 +616,8 @@ def cook(ctx: CookContext, pantry, judge, native, trends, *,
 def recompose(ctx: CookContext, statuses: list[dict[str, Any]], *,
               cursor: str | None, has_more: bool,
               recomposition: dict[str, Any] | None = None,
-              origins=None) -> FeedResult:
+              origins=None,
+              before_finish=None) -> FeedResult:
     """The full funnel over posts that were fetched earlier: a refresh's
     retained candidates plus its deltas, already deduplicated.
 
@@ -667,9 +637,12 @@ def recompose(ctx: CookContext, statuses: list[dict[str, Any]], *,
         # must be in ``Recorder.identity`` (what ``auditbuild`` spreads
         # into the record) by then. It is an additive top-level key, so a
         # schema-2 reader that does not know it still reads the page.
+        # The same dict is shared with ``before_finish``, which adds the
+        # committed-pool and reconciliation facts before the record is
+        # built: a record must not go stale behind the shown list.
         identity = getattr(ctx.audit, 'identity', None)
         if isinstance(identity, dict):
-            identity['recomposition'] = dict(recomposition)
+            identity['recomposition'] = recomposition
     trends = start_trends(ctx)
     pantry = preset_pantry(ctx, statuses, has_more=has_more)
     if origins is not None and getattr(ctx.audit, 'trace', None) is not None:
@@ -677,10 +650,11 @@ def recompose(ctx: CookContext, statuses: list[dict[str, Any]], *,
         ctx.audit.recomposition_inputs(statuses, origins)
     judge, native = ready(ctx)
     result = cook(ctx, pantry, judge, native, trends, cursor_out=cursor,
+                  before_finish=before_finish,
                   next_page_max_id=cursor, scope_oldest_id=cursor,
                   scope_items=list(statuses))
     if recomposition is not None:
-        result.kitchen_meta['recomposition'] = dict(recomposition)
+        result.kitchen_meta['recomposition'] = recomposition
     return result
 
 

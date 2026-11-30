@@ -69,23 +69,25 @@ def is_reason(reason: str) -> bool:
 
 
 _URL_QUERY = re.compile(r'(https?://[^\s?#]*)[?#]\S*')
-_BEARER = re.compile(r'(?i)\bbearer\s+\S+')
 # A quoted value: double or single quotes, a backslash escaping inside, and
 # the whole thing optionally itself escaped (a JSON string inside a string).
 _DQ = r'\\?"(?:[^"\\]|\\.)*"'
 _SQ = r"\\?'(?:[^'\\]|\\.)*'"
 _QUOTED = _DQ + '|' + _SQ
 # A credential header: the key may be quoted. A quoted value is consumed
-# whole; an unquoted one (a scheme word and its credential, such as
-# `Digest username=x, response=y`) is consumed to the end of the line on
-# purpose, because its credential can sit anywhere in it.
+# whole only when it is a complete scalar (followed by a delimiter or the
+# end of the line); otherwise — a Digest challenge whose own parameters are
+# quoted, or any free text — the whole value is consumed to the end of the
+# line, because the credential can sit anywhere in it.
 _AUTH = re.compile(
     r'''(?i)\b(authorization)\b(\\?["']?)\s*[=:]\s*'''
-    r'(?:' + _QUOTED + r'|[^\r\n]*)')
+    r'(?:' + _DQ + r'''(?=\s*[,}\]]|$)|''' + _SQ
+    + r'''(?=\s*[,}\]]|$)|[^\r\n]*)''')
 # A secret's key may be quoted, and a quoted value is consumed whole.
 _SECRET = re.compile(
     r'''(?i)\b(access_token|refresh_token|token|client_secret|password)\b'''
     r'''(\\?["']?)\s*[=:]\s*(?:''' + _QUOTED + r'|[^\s&;,}]+)')
+_BEARER = re.compile(r'(?i)\bbearer\s+\S+')
 
 
 def _hidden(match):
@@ -98,7 +100,10 @@ def _hidden(match):
 
 def redact(text: str, limit: int = 300) -> str:
     """*text* without what must not reach a log that may be shared: a
-    URL's query string and fragment, and the value of a token or secret."""
+    URL's query string and fragment, the value of a token or secret
+    (however it is quoted, a JSON string included), and the whole value
+    of an ``Authorization`` header — Basic, Bearer or Digest, whose
+    credential can sit anywhere in it."""
     text = _URL_QUERY.sub(r'\1', str(text or ''))
     text = _AUTH.sub(_hidden, text)
     text = _BEARER.sub('bearer …', text)
@@ -488,6 +493,7 @@ class Recorder:
         raises: a page the hooks or this method could not capture is a
         record that says so (outcome failed, no posts), and the cook,
         which never reads it, is not affected."""
+        self._redact_recomposition()
         try:
             record, sidecar = auditbuild.build_record(self)
         except Exception as error:
@@ -496,6 +502,25 @@ class Recorder:
             record, sidecar = auditbuild.build_record(self)
         self.sidecar.update(sidecar)
         return record
+
+    def _redact_recomposition(self) -> None:
+        """Hide the secrets a refresh's soft errors may quote, before the
+        record is built or any writer holds it.
+
+        ``stages.recompose`` puts the recomposition facts in ``identity``
+        (the record spreads them in); the metadata itself is the engine's
+        and is not changed, so the caller still reads what failed. A soft
+        error is a server's message, and a refused request comes back with
+        its ``Authorization`` header and URLs in it: the record is a file
+        a reader may export, so every message is redacted here."""
+        value = self.identity.get('recomposition')
+        if not isinstance(value, dict):
+            return
+        errors = value.get('soft_errors')
+        if not isinstance(errors, (list, tuple)):
+            return
+        self.identity['recomposition'] = {
+            **value, 'soft_errors': [redact(error) for error in errors]}
 
 
 def _guarded(method):

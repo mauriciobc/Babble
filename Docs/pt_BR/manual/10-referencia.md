@@ -135,6 +135,7 @@ O manual cita os rótulos como o código-fonte os define, em inglês. A tabela a
 <!-- label-table:start -->
 | Rótulo em inglês | Em português (pt-BR) |
 |---|---|
+| `%d new post` | %d nova postagem |
 | `1 day` | 1 dia |
 | `1 hour` | 1 hora |
 | `30 minutes` | 30 minutos |

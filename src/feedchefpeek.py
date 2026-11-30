@@ -35,6 +35,7 @@ from gi.repository import Adw  # noqa: E402
 
 from . import appsettings, feedback, sysstate  # noqa: E402
 from .feedchefcontroller import PageController, guarded  # noqa: E402
+from .feedchef import candidates as candmod  # noqa: E402
 from .feedchef import smartmerge  # noqa: E402
 from .feedchef.smartmerge import (PEEK_INTERVAL_S,  # noqa: E402
                                   PEEK_PAGE_BASE, ScoreCache)
@@ -200,14 +201,34 @@ class SourcePeek:
 
     def commit_merge(self, held, merge):
         """The reader has the peek's posts: its counts are the cook
-        session's now, its scores are cached, its page is a page of the
-        cook (outcome 'shown') and its file says so."""
+        session's now, its scores are cached, its rows are candidates
+        (finding F2b: a merged row must enter the pool before a refresh can
+        evict or forget it), its page is a page of the cook (outcome
+        'shown') and its file says so."""
         self.peeked = None
-        self.merged_peek_ids.update(merge.get('inserted') or ())
+        inserted = {str(value) for value in merge.get('inserted') or ()}
+        self.merged_peek_ids.update(inserted)
         self._rev += 1
         self._author_counts = dict(held.counts)
         self._instance_counts = dict(held.servers)
         self.fire_ids.update(held.fire_ids)
+        if held.items:
+            # Lifted for the ingest, so every inserted row enters before
+            # anything is cut; then hidden candidates are trimmed back to
+            # the fixed cap, never the inserted rows or the visible ones
+            # (finding F2b, the same bound as an older page).
+            cap = min(self.candidates.cap, candmod.DEFAULT_CAP)
+            self.candidates.cap = len(self.candidates) + len(held.items)
+            try:
+                self.candidates.extend(held.items, 'peek')
+            except candmod.CandidateError:
+                _log.debug('feedchef: a peeked post is not a candidate')
+            finally:
+                self.candidates.cap = cap
+            protect = set(self.visible_ids) | inserted | {
+                str(status.get('id') or '') for status in held.items}
+            self.candidates.trim(cap, protect)
+            self.journal_peek(held.items)
         self._remember(held.items, held.scores, held.relevance)
         logger = held.logger
         if logger is not None and logger.record is not None \

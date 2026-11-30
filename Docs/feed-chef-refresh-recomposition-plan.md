@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Title** | Feed Chef refresh recomposition — retain cached posts, fetch newer deltas, and rerank the combined timeline |
-| **Identifier / version** | `BABBLE-PLN-FC-REFRESH-001` — v0.1 — draft |
+| **Identifier / version** | `BABBLE-PLN-FC-REFRESH-001` — v0.5 — in review |
 | **Date** | 2026-11-29 |
 | **Author** | AI-assisted implementation draft for the Babble maintainer |
 | **Approved by** | Pending maintainer review; the pull request is the approval record |
 | **Software baseline** | Babble working tree at 2026-11-29 |
-| **References** | [Feed Chef ADR](feed-chef-adr.md), [Feed Chef PRD](../FEED_CHEF_PRD.md), [Timeline pipeline](timeline-pipeline.md), [Documentation policy](documentation-policy.md), `CLAUDE.md`, `AGENTS.md` |
+| **References** | [Feed Chef ADR](feed-chef-adr.md), [Feed Chef PRD](../FEED_CHEF_PRD.md), [Timeline pipeline](timeline-pipeline.md), [verified review remediation plan](feed-chef-refresh-review-fix-plan.md), [Documentation policy](documentation-policy.md), `CLAUDE.md`, `AGENTS.md` |
 | **Scope** | Feed Chef refresh/recomposition, candidate retention, newer-post ingestion, cache format, model application, audit/replay, tests, and rollout. It does not redesign the ranking algorithm or the recipe builder. |
 | **Purpose** | Turn the requested UX into an executable, testable plan: a refresh keeps the posts already known, fetches newer posts, and runs the complete Feed Chef funnel over the combined set instead of replacing the timeline with a new first page. |
 
@@ -163,7 +163,7 @@ Storage evidence from the real Feed Chef snapshot:
 - Source/audit JSON: ~23.87 MB; audit history, not post count, dominates this snapshot.
 - A 1,000-candidate post payload is therefore plausible (~5 MB synthetic), but audit retention must be measured separately.
 
-Full public timelines on mastodon.social and ursal.zone returned HTTP 422 without authentication; hashtag timelines on mastodon.social remained public. The reproducible harness and study are in `bench/feedchef_volumetry.py` and `Docs/feed-chef-volumetry.md`.
+Full public timelines on mastodon.social and ursal.zone returned HTTP 422 without authentication; hashtag timelines on mastodon.social remained public. The measured method and results are recorded in `Docs/feed-chef-volumetry.md`; the live sampler is deferred to a separate tool change that must use the shared Mastodon client.
 
 **Measurement-driven direction:** retain 1,000 as the upper bound for high-volume tags/public recipes, use 500 as the normal high-volume target, and expect Home/low-volume tags to retain far less in practice. No fixed cap guarantees a 24-hour federated window during a burst. The cap is a maximum, not a preallocation target; future adaptive sizing should use observed arrival rate and a declared coverage horizon.
 
@@ -730,9 +730,9 @@ Human checkpoints:
 | S2 newer-than ingestion | implemented; reviewed | `min_id` bridge/engine building blocks and wire tests landed; full Feed Chef suite reported green |
 | S3 recomposition engine | implemented; reviewed | Delta gather + protected full-funnel rerank landed; async cancellation/deadline hardening added; 33 Feed Chef/boundary tests green |
 | S4 source/page integration | implemented; reviewed | CandidatePool + transactional source/page refresh landed; first-cook mark and window ingestion fixed; 31 Feed Chef tests green; modules/test registered |
-| S5 model/cache v2 | implemented; reviewed | Candidate-aware restore/stale recompose/signature/overflow disk-skip landed; visible-over-cap ordering bug fixed; full suite verified at 175 pass / 1 skip |
-| S6 audit/replay | implemented; reviewed | Protected heat and D4-partial grouping now evaluate/replay correctly; tamper cases added; audit self-test 160 checks |
-| S7 tests/performance/docs | implemented; verified | UX docs/checklist, QA matrix, volumetry study and translations landed; final headless full suite passed 175 tests with 1 documented skip; repository handoff follows this plan update |
+| S5 model/cache v2 | implemented; reviewed | Candidate-aware restore, quiet stale recompose, fixed committed cap, O(1) signature and coherent worker snapshot landed; visible-over-cap ordering and replay pool/model races fixed |
+| S6 audit/replay | implemented; reviewed | Protected heat/D4-partial evaluation, secret redaction, deterministic committed/reconciliation/eviction validation and shipped-CLI tamper cases landed; audit self-test 264 checks |
+| S7 tests/performance/docs | implemented; independently verified | UX docs/checklist, QA matrix, volumetry decision record and translations landed; five new test entry points, fixed-cap/reconciliation semantics and boundary/audit gates passed QA A/B; full suite 181 pass / 1 documented skip, Feed Chef 37/37 |
 
 ## 17. Change history
 
@@ -742,3 +742,6 @@ Human checkpoints:
 | 0.2 | 2026-11-29 | AI-assisted draft for the Babble maintainer | Resolved D1–D7 from maintainer answers: all fetched candidates, manual/stale-cache triggers, 1,000 candidates/six hours, clustering cap 500, empty-delta recomposition, and protected old-visible semantics with hard filters still authoritative. |
 | 0.3 | 2026-11-29 | AI-assisted draft for the Babble maintainer | Added approved in-memory overflow/no-visible-eviction policy and E9 real Mastodon volumetry evidence, including the six-hour TTL interaction and 500-target/1,000-upper-bound recommendation. |
 | 0.4 | 2026-11-29 | AI-assisted draft for the Babble maintainer | Recorded implementation completion: candidate pool, min_id deltas, protected recomposition, source/page/cache integration, audit/replay/evaluation, UX docs, QA matrix, volumetry study and translations. The final headless full suite passed 175 tests with one documented skip; the feature is ready for repository handoff. |
+| 0.5 | 2026-11-29 | AI-assisted review remediation | Added executable proof and WP1–WP7 for the PR #172 Tech Lead findings: fixed committed cap, visible-row admission, restore identity, concurrent/window reconciliation, complete delta paging, cancellation/deadlines, recipe/window transactions, cache-cost reduction, audit redaction/integrity, translation/boundary fixes and volumetry-harness removal. Independent QA and final full-suite counts pending. |
+| 0.6 | 2026-11-29 | Independent QA A/B | QA A verified WP1–WP5, found and closed the at-cap replay race, and re-ran its probes/regressions. QA B verified WP6–WP7 with 11/11 targeted tests and 264/264 audit self-test checks. All reviewed findings are closed; final aggregate full-suite verification pending. |
+| 0.7 | 2026-11-29 | Final verification | The documented headless-mutter full suite passed **181 tests with 1 documented skip**, including **37/37 Feed Chef tests**. Static, documentation, UI-string, translation and boundary gates pass. The feature and review remediation are ready for maintainer approval. |

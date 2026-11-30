@@ -39,6 +39,7 @@ from functools import partial
 from gi.repository import GLib
 
 from . import accounts, backgroundwork, postcache
+from .entities import lift
 from .feedchef.smartmerge import PEEK_INTERVAL_S
 from .feedchefcontroller import PageController, guarded
 from .feedchefsource import viewer_hides
@@ -51,16 +52,38 @@ _log = logging.getLogger('babble.feedchef')
 DEBOUNCE_MS = 1000
 
 
-def _write_job(key, posts, state, saved_at, epoch):
-    """On the worker: encode and write one snapshot, then prune. A dict
-    the main thread changed while it was being encoded raises RuntimeError
-    or ValueError; that is tried once more."""
+def _write_job(key, posts, state, entries, revision, pool, saved_at, epoch):
+    """On the worker: encode and write one snapshot, then prune.
+
+    The main thread captured *state* (scalars), *entries* (the hidden
+    candidates) and *revision* (the pool generation they belong to) in one
+    go (``snapshot_candidates_for_cache``); this worker only builds the
+    payload the snapshot format wants and encodes it. A pool mutation that
+    lands meanwhile bumps ``pool.revision``: the captured generation is
+    still coherent and is what gets written, and it names itself in
+    ``candidate_revision`` so a reader can tell which generation the count
+    and the payloads came from — never a newer count with an older payload
+    (finding F9). A status the main thread changed in place while it was
+    being encoded raises RuntimeError or ValueError; the whole payload is
+    built again from the same capture and tried once more."""
     account, recipe_id, fingerprint = key
-    if postcache.epoch(account, recipe_id) != epoch:
-        return None
-    write = partial(postcache.save, account, recipe_id, fingerprint,
-                    {'posts': posts, 'source': state}, saved_at=saved_at,
-                    epoch=epoch)
+
+    def write():
+        if postcache.epoch(account, recipe_id) != epoch:
+            return None
+        if pool is not None and getattr(pool, 'revision', revision) != revision:
+            _log.debug('feedchef: the candidate pool moved while the '
+                       'snapshot was built; writing generation %d',
+                       revision)
+        payload = dict(state)
+        payload['candidate_revision'] = revision
+        payload['hidden_candidates'] = [
+            {'status': status, 'origins': list(origins)}
+            for status, origins in entries]
+        return postcache.save(account, recipe_id, fingerprint,
+                              {'posts': posts, 'source': payload},
+                              saved_at=saved_at, epoch=epoch)
+
     try:
         return write()
     except (RuntimeError, ValueError) as error:
@@ -158,10 +181,10 @@ class CacheController(PageController):
         age = time.time() - self._saved_at
         if age > PEEK_INTERVAL_S:
             # The list is older than a peek interval: recompose it with what
-            # is newer now instead of offering a peek (D2). The refresh is
-            # the reader's own path, so it keeps the list, its cursor and
-            # its candidates on failure.
-            page.refresh()
+            # is newer now instead of offering a peek (D2). It keeps the
+            # list, its cursor and its candidates on failure, and it says
+            # nothing nobody asked for (finding F14).
+            page.refresh(automatic=True)
 
     def _save_missed(self):
         """A save was asked for while the restore was out and nothing
@@ -172,8 +195,10 @@ class CacheController(PageController):
 
     def _apply(self, page, snapshot):
         # The filters the reader has now: a rule added on another client
-        # since the snapshot was written hides its posts as well.
-        posts = [post for post in snapshot['posts']
+        # since the snapshot was written hides its posts as well. Each
+        # post is lifted once here and shared with the pool below, so the
+        # restored row and its candidate are one payload (finding F3).
+        posts = [lift(post) for post in snapshot['posts']
                  if not viewer_hides(post)]
         if not posts:
             return False
@@ -236,21 +261,21 @@ class CacheController(PageController):
         """What a save would write that can change without the visible rows
         changing: a favourite, a boost, an edit, the counts (the row
         signature), the newer-than mark, and the candidate pool's hidden
-        half (its ids, origins and payloads). A pool past the disk bound is
-        part of it as well, so the flush that skips the write is retried
+        half. The hidden half is its O(1) mutation revision, not a walk and
+        a hash of every payload (finding F9): every pool mutation bumps it,
+        including a hidden-only edit. A pool past the disk bound is part of
+        the signature as well, so the flush that skips the write is retried
         once it fits.
 
         *state* is the tabulated ``snapshot_state`` of the same flush, when
-        the caller has it: the hidden candidates are read from it rather
-        than walked again. A visible post is already covered by the row
-        signature, so only the pool's hidden half is compared (plan §8.1:
-        the snapshot writes the visible posts once)."""
+        the caller has it; otherwise its scalars are read, never its hidden
+        candidates."""
         rows = []
         for item in page.model:
             raw = getattr(item, 'raw', None) or {}
             inner = raw.get('reblog') or raw
             rows.append(tuple(
-                (source.get(name) for source in (raw, inner)
+                (value.get(name) for value in (raw, inner)
                  for name in ('id', 'favourited', 'reblogged', 'bookmarked',
                               'edited_at', 'favourites_count',
                               'reblogs_count', 'replies_count'))))
@@ -258,19 +283,13 @@ class CacheController(PageController):
         if visible_ids is None:
             visible_ids = page._visible_wrapper_ids()
         if state is None:
-            state = source.snapshot_state(visible_ids)
+            state = source.snapshot_state(visible_ids, include_hidden=False)
         count = int(state.get('candidate_count') or 0)
-        hidden = []
-        for entry in state.get('hidden_candidates') or ():
-            status = entry.get('status') or {}
-            hidden.append((
-                str(status.get('id') or ''),
-                tuple(entry.get('origins') or ()),
-                postcache.fingerprint(status)))
+        revision = int(getattr(source.candidates, 'revision', 0) or 0)
         return (source.cursor, source.has_more, source.stalled,
                 bool(source.cacheable), source.newest_scope_id, count,
                 bool(state.get('overflow') or count > postcache.MAX_POSTS),
-                tuple(rows), tuple(hidden))
+                revision, tuple(rows))
 
     def _on_items_changed(self, *_args):
         if not self._quiet:
@@ -329,9 +348,12 @@ class CacheController(PageController):
             return
         # The visible wrapper ids the snapshot's ``posts`` hold: the pool
         # writes them once and only the hidden candidates beside them
-        # (plan §8.1). Tabulated once, and reused by the signature.
+        # (plan §8.1). Tabulated once, and reused by the signature. The
+        # hidden candidates and their revision are captured together here,
+        # and only the JSON encoding happens on the worker (finding F9).
         visible_ids = page._visible_wrapper_ids()
-        state = source.snapshot_state(visible_ids)
+        state, revision, entries = source.snapshot_candidates_for_cache(
+            visible_ids)
         count = int(state.get('candidate_count') or 0)
         if count > postcache.MAX_POSTS or state.get('overflow'):
             # A refresh keeps every post the reader can see past the disk
@@ -360,8 +382,9 @@ class CacheController(PageController):
         self._last_signature = signature
         self._writing = True
         backgroundwork.run_in_thread(
-            partial(_write_job, key, posts, state,
-                    self._saved_at, postcache.epoch(*key[:2])),
+            partial(_write_job, key, posts, state, entries, revision,
+                    source.candidates, self._saved_at,
+                    postcache.epoch(*key[:2])),
             weak_method(self._on_written))
 
     def _on_written(self, _path, error):

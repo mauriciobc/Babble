@@ -6,7 +6,7 @@
 | **Date** | 2026-11-29 |
 | **Owner** | UX contributor for the refresh recomposition |
 | **Applies to** | WP4 (source and page integration) of [the implementation plan](feed-chef-refresh-recomposition-plan.md) |
-| **Approved UX semantics** | Manual refresh and stale-cache reopen recompose; the five-minute Smart New Posts timer stays a peek; the disk cache retains up to 1,000 candidates for six hours, but the in-memory pool may overflow rather than evict an old visible post; posts visible when refresh starts cannot be removed by heat, grouping or diversity, though hard diet/reach/viewer filters still apply; an empty delta still recomposes; a failed refresh keeps the current list; grouping is capped at 500 posts |
+| **Approved UX semantics** | Manual refresh and stale-cache reopen recompose; the five-minute Smart New Posts timer stays a peek; the committed candidate cap stays 1,000 and only visible rows alone may overflow in memory rather than be evicted; posts visible when refresh starts cannot be removed by heat, grouping or diversity, though hard diet/reach/viewer filters still apply; an empty delta still recomposes; a failed refresh keeps the current list; grouping is capped at 500 posts; stale-cache recomposition is quiet |
 | **Companion documents** | [Feed Chef ADR](feed-chef-adr.md), [manual chapter 13](manual/13-feed-chef.md) and its [pt-BR edition](pt_BR/manual/13-feed-chef.md), [help reading page](../data/help/C/io.github.mauriciobc.Babble/reading.page) and its [pt-BR edition](../data/help/pt_BR/io.github.mauriciobc.Babble/reading.page) |
 | **Scope** | The refresh surface of `FeedChefTimelinePage` as the reader meets it: what stays on screen, what the page says, where focus and scroll go, and what assistive technology hears. It does not review the ranking pipeline, the cache format, the audit record, or the recipe builder. |
 
@@ -95,13 +95,16 @@ ends — success, failure, cancellation, supersede, and page disposal all end it
 the answer is held, and neither afterwards. A test holds an answer, closes the
 page, and asserts the spinner is stopped.
 
-**R3 — The refresh is announced when it starts.**
-`feedback.announce(page, _('Refreshing posts'))` at the moment the request
+**R3 — A reader-requested refresh is announced when it starts.**
+`feedback.announce(page, _('Refreshing posts'))` at the moment a manual request
 starts, at `MEDIUM` priority, once per refresh (not once per source fetch). Do
-not route this through the new-posts throttle: it answers a direct action.
+not route this through the new-posts throttle: it answers a direct action. The
+automatic stale-cache recomposition (R18) is quiet and makes no start
+announcement.
 
 *Acceptance:* a recorder collecting `announce()` receives exactly one
-`Refreshing posts` per refresh, and none when the page is not mapped.
+`Refreshing posts` per manual refresh, none for the automatic stale-cache
+recomposition, and none when the page is not mapped.
 
 **R4 — Repeated triggers coalesce.**
 While a recomposition is in flight, the pull gesture and the wheel-at-top
@@ -171,9 +174,10 @@ over all retained candidates. Nothing in the page may assume the list only grows
 
 **R10 — An empty delta still recomposes.**
 No newer posts is not a no-op: the retained candidates are ranked again (a faded
-focus, a changed recipe or an experiment arm can reorder them), the list is
-applied, and the reader is told nothing newer arrived (`No new posts`, R11).
-The newer-than mark does not move.
+focus, a changed recipe or an experiment arm can reorder them) and the list is
+applied. A manual refresh tells the reader nothing newer arrived (`No new
+posts`, R11); the automatic stale-cache recomposition stays quiet. The
+newer-than mark does not move.
 
 *Acceptance:* a fake engine returning an empty delta with retained posts whose
 order changes by the recipe produces the new order, with no new request carrying
@@ -184,17 +188,19 @@ One message per refresh, chosen so that a screen reader hears it once:
 
 | Outcome | Reader at the top (≤ 24 px) | Reader scrolled down |
 |---|---|---|
-| Posts added | announcement: `%d new post` / `%d new posts` (reused string) | toast: `%d new posts` (the toast announces itself) |
-| No posts added (empty delta, or all new posts filtered) | toast: `No new posts` | toast: `No new posts` |
+| Genuinely new candidates (`delta.new > 0`) | announcement: `%d new post` / `%d new posts` (reused string) | toast: `%d new posts` (the toast announces itself) |
+| No genuinely new candidates (empty delta, all new posts filtered, or only retained hidden posts resurfaced) | toast: `No new posts` | toast: `No new posts` |
 | Failure | toast: `Could not refresh this recipe`, button `_Try Again` | same |
+| Automatic stale-cache recomposition | no message | no message |
 
 A toast is used where a visible acknowledgement matters (nothing changed, or the
 change is off screen); the announcement is used where the change is already in
 view. Never both for one refresh.
 
 *Acceptance:* a recorder of announcements and a collector of toasts are asserted
-per row of the table; the total number of spoken messages is 1 (the test counts a
-toast as one).
+per row of the table; the total number of spoken completion messages is 1 for
+each manual-refresh row and 0 for the automatic stale-cache row (the test counts
+a toast as one).
 
 **R12 — The page state follows the result.**
 After a successful apply: `_sync_empty()` runs (a list the hard filters emptied
@@ -258,8 +264,10 @@ was spoken for the pair. Plan AC-11.
 
 **R18 — A stale cached list recomposes on open.**
 When the saved list is more than five minutes old, opening the recipe starts a
-recomposition (not a peek) as soon as the snapshot is on screen. A list five
-minutes old or newer opens as it is, and the five-minute timer takes over.
+quiet recomposition (not a peek) as soon as the snapshot is on screen. The
+spinner may show (R2), but no start announcement, completion announcement or
+toast is made for an action the reader did not request. A list five minutes old
+or newer opens as it is, and the five-minute timer takes over.
 
 *Acceptance:* a snapshot written six minutes ago opens, shows the cached rows,
 and issues a recomposition whose request carries `min_id`; a snapshot written one
@@ -299,10 +307,11 @@ list.
 button's access key is read back from its label.
 
 **R22 — Screen-reader announcements are exact.**
-Start: `Refreshing posts` (R3). Completion: one message (R11). The spinner is
-decorative and must not be exposed as a named control that competes with the
-announcement; the pill keeps its name (`%d New Post Worth Seeing`); the toast
-announces itself and must not be announced a second time by the page.
+For a manual refresh: start `Refreshing posts` (R3), completion one message
+(R11). For the automatic stale-cache recomposition: no spoken outcome. The
+spinner is decorative and must not be exposed as a named control that competes
+with an announcement; the pill keeps its name (`%d New Post Worth Seeing`); the
+toast announces itself and must not be announced a second time by the page.
 
 *Acceptance:* an Orca transcript for one pull and one **Ctrl+R**, one failure, one
 empty delta, and one scrolled success. *Evidence:* the transcript attached to the
@@ -366,23 +375,24 @@ for, mapped to the plan. The independent test plan
 ([feed-chef-refresh-test-plan.md](feed-chef-refresh-test-plan.md), §7.15) allocates
 the `FC-UI-*` IDs to these checks: this table states the UX intent, that one the
 assertions. Two consequences worth naming: R3 and R11 settle the product decision
-`FC-UI-07` was blocked on (announce the start, then exactly one completion
-message), and R14 holds `FC-UI-11`'s empty-page exception.
+`FC-UI-07` was blocked on (manual refresh announces the start, then exactly one
+completion message), R18 makes the automatic stale-cache recomposition quiet,
+and R14 holds `FC-UI-11`'s empty-page exception.
 
 | Check | Plan reference | Type |
 |---|---|---|
 | Old rows stay mapped mid-refresh; stack stays `list` | UX-R01 | UI test |
 | Spinner for pull, Ctrl+R, F5 and stale reopen; always stops | §11.3 | UI test |
-| One announcement at start; one completion message per outcome | UX-R07, §11.3 | UI test with recorders |
+| Manual refresh: one announcement at start and one completion message per outcome; stale reopen: none | UX-R07, §11.3 | UI test with recorders |
 | Single-splice apply; `StatusItem` identity preserved; no item count of 0 | UX-R06 | UI test |
 | Scroll offset and focus preserved | §11.3 | UI test |
 | Old visible posts survive heat/grouping/person caps; hard filters still remove | AC-13, UX-R13 | pipeline + UI test |
-| Empty delta recomposes and says `No new posts` | AC-03 | UI test |
+| Empty delta recomposes; manual refresh says `No new posts`, stale reopen is quiet | AC-03 | UI test |
 | Scope failure leaves list/state and toasts `Try Again` | AC-04, UX-R07 | UI test |
 | Hashtag/MLT failure still applies the rest | AC-05 | pipeline test |
 | Superseded refresh: newest wins, one message | AC-11 | UI test |
 | Older cursor unchanged across a refresh | AC-06 | pipeline + UI test |
-| Stale cached list recomposes on open; fresh one does not | AC-07, D2 | UI test |
+| Stale cached list recomposes quietly on open; fresh one does not | AC-07, D2 | UI test |
 | 1,000 candidates and 500 grouped posts apply silently | UX-R11, D3, D4 | pipeline test |
 
 Commands (the suite runs under headless mutter; the Feed Chef aggregate run needs

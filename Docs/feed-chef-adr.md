@@ -104,11 +104,19 @@ v1.
     Its `RequestScope` supersedes a request in flight (the source answers
     CANCELLED and stops the engine), so no request gate of its own is kept.
     Older pages use the scope cursor of the last result, not TimelinePage's
-    id cursor. A refresh fetches newer scope/hashtag deltas, reruns active
+    id cursor. A refresh fetches newer scope pages with `min_id` until a
+     short/empty page, the pantry deadline or the page cap, plus newer hashtag
+     deltas, reruns active
     More Like This searches, and recomposes the retained candidates plus the
     deltas through the full funnel. It applies the new kitchen order without
     clearing the list; posts visible at refresh start are protected from heat,
-    grouping and diversity cuts, while hard filters still apply.
+    grouping and diversity cuts, while hard filters still apply. The committed
+     pool keeps the fixed 1,000-candidate cap: hidden candidates are trimmed
+     oldest-first, and only visible rows alone may overflow in memory and skip
+     disk persistence. Stream/window changes that land during the refresh are
+     journaled and replayed with delete > edit > insert precedence, including
+     boost wrappers; the audit carries the additive reconciliation delta. Every
+     fetch is cancellable end to end.
 
 12. **"Only People I Follow" fails closed.** Java let everyone in while the
     follow list was loading or empty. Here the content author (the boosted
@@ -332,9 +340,12 @@ v1.
     multiplied by `focus_decay` (a keyword with no weight counts as 1.0); a
     keyword whose weight is then below 0.1 is dropped; when none is left the
     focus clears (hashtags too). The faded copy is what the refresh worker
-    ranks; the recipe is saved and the banner follows only after an accepted
-    recomposition. A failed, cancelled or superseded refresh leaves the
-    committed focus unchanged. A value of 1.0 or more never decays. Every weight is multiplied by the same
+    ranks; only the four focus fields are applied to the recipe as it is
+    stored at commit time, under the storage lock, and the banner follows
+    only after an accepted recomposition. A concurrent rename or blocklist
+    edit survives; a recipe deleted meanwhile stays deleted. A failed,
+    cancelled or superseded refresh leaves the committed focus unchanged. A
+    value of 1.0 or more never decays. Every weight is multiplied by the same
     number, so the order does not change while keywords remain: the decay is the
     focus's lifetime (22 refreshes at 0.9 from equal weights), and a keyword
     imported with a smaller weight goes first. A hashtag has no weight: it
@@ -426,7 +437,9 @@ v1.
       supersedes when it is not a peek (a peek supersedes nothing, and the
       source refuses one while a cook or the window runs — `FeedChefSource.busy`),
       so the auto-refresh poll cannot cut an hour-long backfill short. A
-      refresh or an older page cancels it as the PRD says.
+      refresh also keeps the filling fetcher alive: its emissions are
+       transactional and are reconciled if they land during recomposition. A
+       new cook, an older page or page close cancels it as the PRD says.
     - **An experiment's arm does not backfill:** the arms are compared page
       for page; the reader's recipe cooks alone when it is shown.
     - **One sentiment judge for the whole fetch**, so the emissions do not
@@ -945,8 +958,11 @@ the two halves that touch the page (`SourcePeek` for `FeedChefSource`,
   (`TimelineModel.unseen`); a peek with none is dropped.
 - **The timer is the poll timer of `TimelinePage`.** `_peek_sync` sets it to
   300 s (`PEEK_INTERVAL_S`) and `_on_auto_refresh` peeks instead of
-  refreshing. It exists only while a recipe page is mapped and is the
-  visible page of its navigation view (a page pushed over it covers it; the
+  refreshing. Separately, reopening a saved list older than that interval
+  starts a quiet recomposition: the spinner may show, but no unsolicited
+  announcement or completion toast is made. The timer itself exists only while
+  a recipe page is mapped and is the visible page of its navigation view (a
+  page pushed over it covers it; the
   page follows `notify::visible-page`), the window is visible, Feed Chef is on
   (it follows `changed::feed-chef-enabled`), and the system is neither in power saver nor on a
   metered connection (read from `sysstate`; it is removed, not just ignored,
@@ -1315,7 +1331,11 @@ the candidate pool and post cache are the recipe page's retained state).
 Package `src/feedchef/` may use the standard library, `api`, `statustext`
 and `quoteline` (display-free). It must not import Catch Up UI/fetch/store/tiles,
 `navigation`, or `catchup.rank*`. Catch Up must not import `feedchef`.
-Enforced by prefix rules in `testkit/moduleboundary.py`.
+PyGObject may be imported lazily inside a function that needs it, never at
+module load; source/page glue that needs `Gio.Task` lives in the root module
+`feedchefrefreshsource.py`. Enforced by prefix rules in
+`testkit/moduleboundary.py` (R12 optional-import boundary and R13 no load-time
+`gi` in the engine package).
 
 **The engine (display-free, `src/feedchef/`).** `engine.py` (the worker, the
 cancellation and the `process_feed` entry) runs the stages of `stages.py`; the
