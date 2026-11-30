@@ -336,6 +336,9 @@ class SearchProvider:
 
     def _answer(self, search, results):
         search.answered = True
+        if search.timer:
+            GLib.source_remove(search.timer)
+            search.timer = 0
         if self._current is search:
             self._current = None
         search.invocation.return_value(GLib.Variant('(as)', (results,)))

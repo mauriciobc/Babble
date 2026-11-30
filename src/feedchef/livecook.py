@@ -21,6 +21,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
+from .engine import _main_idle
 from .recipe import FeedRecipe
 
 log = logging.getLogger('babble.feedchef')
@@ -63,7 +64,7 @@ class LiveCook:
                  deliver: Callable[[Callable[[], None]], None] | None = None,
                  hide: Callable | None = None):
         self._make_engine = make_engine
-        self._deliver = deliver or (lambda callback: callback())
+        self._deliver = deliver or _main_idle
         self._hide = hide
         self._executor = ThreadPoolExecutor(
             max_workers=1, thread_name_prefix='feedchef-live')

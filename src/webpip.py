@@ -227,6 +227,7 @@ def close_card(card):
 def _drop(card, window):
     """The card leaves the overlay; the sidebar hides over an empty
     slot."""
+    card._stop_polling()
     if card.get_parent() is not None:
         card.unparent()
     if window is not None and window.web_slot.get_child() is None \

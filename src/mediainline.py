@@ -606,6 +606,9 @@ class InlinePlayer(GObject.Object):
         """Stop, restore the poster and hand the engine to its release."""
         if self._active is not None:
             self._stop_active()
+        if self._warm_source:
+            GLib.source_remove(self._warm_source)
+            self._warm_source = 0
         self._release_engine()
 
     # The window

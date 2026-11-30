@@ -306,6 +306,7 @@ class ReadingPosition:
         self._watch_top()
         if self._save_source:
             GLib.source_remove(self._save_source)
+            self._save_source = 0
         self._save_source = GLib.timeout_add(
             SAVE_DELAY_MS, _save_tick, self.weak_ref())
 

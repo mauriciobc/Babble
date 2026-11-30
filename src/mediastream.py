@@ -275,6 +275,7 @@ class EngineStream(Gtk.MediaStream):
         self._seek_target_us = timestamp
         if self._seek_timeout:
             GLib.source_remove(self._seek_timeout)
+            self._seek_timeout = 0
         self._seek_timeout = GLib.timeout_add(
             SEEK_FALLBACK_MS, self._on_seek_timeout)
         self.engine.seek(timestamp * 1000)

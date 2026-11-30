@@ -47,6 +47,7 @@ configure_file(
 install_data(
   '__init__.py',
   'accountrows.py',
+  'fintrace.py',
   'adminaccounts.py',
   'adminbase.py',
   'adminfederation.py',
@@ -1479,6 +1480,11 @@ test('catchup grid', python,
   args: [files('test-catchup-grid.py')],
   env: fatal_test_env,
   timeout: 120,
+)
+test('worker refs', python,
+  args: [files('test-worker-refs.py')],
+  env: fatal_test_env,
+  timeout: 60,
 )
 
 # Rules and shell-level behaviour that have no widget to look at: the

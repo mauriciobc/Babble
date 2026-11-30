@@ -260,6 +260,7 @@ class StreamingManager(GObject.Object):
         elif self._retry_source:
             # The route that failed may be the one just replaced.
             GLib.source_remove(self._retry_source)
+            self._retry_source = 0
             self._connect()
 
     def _cancel_pending(self):

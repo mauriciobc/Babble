@@ -25,6 +25,13 @@ from .stages import ScopeFetchError  # noqa: F401  (the page imports it here)
 
 log = logging.getLogger('babble.feedchef')
 
+def _main_idle(cb):
+    """Default delivery: the main context, never this thread. Workers
+    that drop their callbacks must not finalize their GObjects here."""
+    from gi.repository import GLib  # noqa: E402
+    GLib.idle_add(cb)
+
+
 StageCallback = Callable[[str, list[dict[str, Any]]], None]
 DoneCallback = Callable[['FeedResult'], None]
 ErrorCallback = Callable[[BaseException], None]
@@ -98,7 +105,7 @@ class FeedEngine:
         self.search_statuses = search_statuses
         self.fetch_trends = fetch_trends
         self.fetch_following_page = fetch_following_page
-        self.ui_idle = ui_idle or (lambda cb: cb())
+        self.ui_idle = ui_idle or _main_idle
         self._executor = ThreadPoolExecutor(
             max_workers=1, thread_name_prefix='feedchef-engine')
         self.trends_executor = ThreadPoolExecutor(
