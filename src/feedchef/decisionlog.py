@@ -5,6 +5,7 @@ audit record under ``audit`` (see ``audit``)."""
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import logging
 import os
@@ -28,6 +29,8 @@ _root = None
 # or a prune would bring a deleted log back).
 _lock = threading.RLock()
 _generation = 0
+# The roots whose flat logs (from before the account folders) were removed.
+_legacy_dropped: set[str] = set()
 
 
 def set_root(path: str | None) -> None:
@@ -35,8 +38,7 @@ def set_root(path: str | None) -> None:
     _root = path
 
 
-def log_dir() -> str:
-    """The folder the audit logs are kept in."""
+def _root_dir() -> str:
     if _root is not None:
         return _root
     try:
@@ -45,6 +47,21 @@ def log_dir() -> str:
     except Exception:
         base = os.path.expanduser('~/.local/state')
     return os.path.join(base, 'babble', 'feed_chef_logs')
+
+
+_ACCOUNT_PREFIX = 'acct-'
+
+
+def log_dir(account_key: str | None = None) -> str:
+    """The folder the audit logs are kept in: the root, or the subfolder of
+    one account (the key is hashed, so it never reaches a path). Logs
+    written before the folders existed sit flat in the root and belong to
+    no account."""
+    root = _root_dir()
+    if not account_key:
+        return root
+    digest = hashlib.sha256(account_key.encode('utf-8')).hexdigest()[:16]
+    return os.path.join(root, _ACCOUNT_PREFIX + digest)
 
 
 def _sanitize_recipe_id(recipe_id: str) -> str:
@@ -78,10 +95,27 @@ def _write(path: str, payload: Any) -> bool:
     return True
 
 
+def _drop_legacy(root: str) -> None:
+    """Remove, once per root and process, the logs that sit flat in *root*
+    (written before each account had a folder): they belong to no account,
+    health never reads them and no prune would reach them. Runs under the
+    lock, on the thread that writes a log (the engine worker)."""
+    if root in _legacy_dropped:
+        return
+    _legacy_dropped.add(root)
+    for entry in os.listdir(root):
+        full = os.path.join(root, entry)
+        if _NAME.match(entry) and os.path.isfile(full):
+            with contextlib.suppress(OSError):
+                os.remove(full)
+
+
 class FeedDecisionLogger:
     def __init__(self, recipe_id: str, audit=None,
-                 cook_id: str | None = None):
+                 cook_id: str | None = None,
+                 account_key: str | None = None):
         self.recipe_id = recipe_id
+        self.account_key = account_key
         # Read without the lock: a plain int read is atomic, and a logger
         # made while a clear runs is either before it (stopped) or after.
         self._generation = _generation
@@ -134,8 +168,13 @@ class FeedDecisionLogger:
 
     def _write_log(self, payload: dict[str, Any],
                    record: dict[str, Any] | None) -> str | None:
-        directory = log_dir()
+        directory = log_dir(self.account_key)
         os.makedirs(directory, mode=0o700, exist_ok=True)
+        root = _root_dir()
+        if directory != root:
+            if os.stat(root).st_mode & 0o077:
+                os.chmod(root, 0o700)
+            _drop_legacy(root)
         if os.stat(directory).st_mode & 0o077:
             os.chmod(directory, 0o700)
         name = 'session_%s__c%s_%s.json' % (
@@ -220,7 +259,8 @@ class FeedDecisionLogger:
         self._path = None
 
 
-# Retention: the last cooks of each recipe, then a cap on the whole folder.
+# Retention, per account folder: the last cooks of each recipe, then a cap
+# on the whole folder.
 MAX_COOKS = 20
 MAX_BYTES = 50 * 1024 * 1024
 # A log, its text sidecar, or the temporary file of either mid-write.
@@ -294,7 +334,8 @@ def _trim_pages(cook: dict[str, Any], limit: int) -> int:
 
 
 def prune(directory: str, generation: int | None = None) -> None:
-    """Keep the last ``MAX_COOKS`` cooks of each recipe (a busy recipe never
+    """Of one folder (an account's own: the limits are per account folder),
+    keep the last ``MAX_COOKS`` cooks of each recipe (a busy recipe never
     evicts another one's history), then evict the oldest cooks overall
     while the folder is over ``MAX_BYTES``; the one cook left is trimmed
     page by page, oldest first. The newest page always stays. Does nothing
@@ -321,14 +362,16 @@ def _prune(directory: str) -> None:
         _trim_pages(kept[0], MAX_BYTES)
 
 
-def recent_cooks_many(recipe_ids, limit: int = MAX_COOKS
-                      ) -> dict[str, list[list[str]]]:
+def recent_cooks_many(recipe_ids, limit: int = MAX_COOKS, *,
+                      account_key: str) -> dict[str, list[list[str]]]:
     """The log files of the last *limit* cooks of each recipe, oldest first:
     for each cook the files of its pages (the logs, not their text
     sidecars), oldest page first. The folder is read once, however many
-    recipes are asked for; a folder that is not there has none."""
+    recipes are asked for; a folder that is not there has none. Only the
+    account's own folder is read (the flat files of before the folders
+    belong to nobody)."""
     found: dict[str, list[list[str]]] = {rid: [] for rid in recipe_ids}
-    directory = log_dir()
+    directory = log_dir(account_key)
     if not os.path.isdir(directory):
         return found
     wanted = {_sanitize_recipe_id(rid): rid for rid in recipe_ids}
@@ -353,11 +396,22 @@ def clear(recipe_id: str | None = None) -> tuple[int, int]:
     global _generation
     with _lock:
         _generation += 1
-        directory = log_dir()
-        if not os.path.isdir(directory):
+        root = _root_dir()
+        if not os.path.isdir(root):
             return 0, 0
         recipe = None if recipe_id is None else _sanitize_recipe_id(recipe_id)
-        cooks = [cook for cook in _cooks(directory)
-                 if recipe is None or cook['recipe'] == recipe]
-        failed = sum(_remove(cook) for cook in cooks)
-    return len(cooks), failed
+        # The flat legacy files and every account's folder.
+        folders = [root] + sorted(
+            os.path.join(root, name) for name in os.listdir(root)
+            if name.startswith(_ACCOUNT_PREFIX)
+            and os.path.isdir(os.path.join(root, name)))
+        removed = failed = 0
+        for directory in folders:
+            cooks = [cook for cook in _cooks(directory)
+                     if recipe is None or cook['recipe'] == recipe]
+            failed += sum(_remove(cook) for cook in cooks)
+            removed += len(cooks)
+            if directory != root:
+                with contextlib.suppress(OSError):
+                    os.rmdir(directory)
+    return removed, failed

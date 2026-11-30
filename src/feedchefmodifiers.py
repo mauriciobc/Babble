@@ -4,6 +4,7 @@
 level's toggle group (Cool, Warm, Hot, Fire)."""
 
 import logging
+import math
 
 import gi
 
@@ -294,6 +295,16 @@ def modifier_editors():
     def clamp(value, low, high):
         return max(low, min(high, value))
 
+    def num(value, default):
+        """A stored parameter as a number: the default when it is missing,
+        not a number or not finite (a stored recipe may hold a bad value,
+        and the builder must open it all the same)."""
+        if value is None or isinstance(value, bool) \
+                or not isinstance(value, (int, float)) \
+                or not math.isfinite(value) or value == 0:
+            return default
+        return value
+
     def hours(value):
         return ngettext('%d hour', '%d hours', value) % value
 
@@ -323,7 +334,7 @@ def modifier_editors():
             _('Newer posts rank higher'),
             spin_row(_('Fade-Out Time'),
                   _('In hours; older posts score zero'), 6, 1, 48, 1),
-            lambda m: clamp(round((m.decay_minutes or 360) / 60), 1, 48),
+            lambda m: clamp(round(num(m.decay_minutes, 360) / 60), 1, 48),
             lambda m, v: setattr(m, 'decay_minutes', int(round(v)) * 60),
             hours),
         ModifierEditor(
@@ -339,7 +350,7 @@ def modifier_editors():
             spin_row(_('Posts per Person'),
                   _('Until you refresh; a boost counts for the person who '
                     'boosted'), 3, 1, 10, 1),
-            lambda m: clamp(m.max_per_cluster or 3, 1, 10),
+            lambda m: clamp(round(num(m.max_per_cluster, 3)), 1, 10),
             diversity_write, per_person,
             [Extra(servers, servers_read, servers_write)]),
         ModifierEditor(
@@ -349,7 +360,7 @@ def modifier_editors():
             spin_row(_('Minimum Momentum'), _('How fast a hashtag must be '
                                           'growing, in percent'),
                   30, 10, 100, 10),
-            lambda m: clamp(round((m.growth_threshold or 0.3) * 100),
+            lambda m: clamp(round(num(m.growth_threshold, 0.3) * 100),
                             10, 100),
             lambda m, v: setattr(m, 'growth_threshold', round(v / 100.0, 2)),
             percent),
@@ -358,7 +369,7 @@ def modifier_editors():
             _('English and Portuguese posts that read as positive rank '
               'higher'),
             spin_row(_('Strength'), _('In percent'), 50, 10, 100, 10),
-            lambda m: clamp(round(float(m.sentiment_boost or 0.5) * 100),
+            lambda m: clamp(round(num(m.sentiment_boost, 0.5) * 100),
                             10, 100),
             lambda m, v: setattr(m, 'sentiment_boost', round(v / 100.0, 2)),
             percent),
@@ -371,7 +382,7 @@ def modifier_editors():
             % {'groups': MAX_GROUPS, 'posts': MIN_POSTS},
             spin_row(_('Posts per Group'), _('How many posts of each group '
                                           'stay'), 3, 1, 10, 1),
-            lambda m: clamp(m.max_per_cluster or 1, 1, 10),
+            lambda m: clamp(round(num(m.max_per_cluster, 1)), 1, 10),
             lambda m, v: setattr(m, 'max_per_cluster', int(round(v))),
             per_group,
             [Extra(strategy, strategy_read,

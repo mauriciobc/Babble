@@ -22,7 +22,7 @@ gi.require_version('Adw', '1')
 
 from gi.repository import Adw  # noqa: E402
 
-from . import feedback  # noqa: E402
+from . import accounts, feedback  # noqa: E402
 from .feedchef import advice, history, optimizer  # noqa: E402
 from .feedchef import health as healthmod  # noqa: E402
 from .feedchef.recipe import recipe_to_dict  # noqa: E402
@@ -53,6 +53,13 @@ class ExperimentController(PageController):
         says otherwise."""
         super().__init__(page)
         self.opt_state = None
+        # The tag of the experiment's cook that has not been scored yet,
+        # and whether its page has landed (its score is on the worker):
+        # one trial at a time, because the trial's number is how many
+        # scores are in, and two cooks tagged alike would collapse into
+        # one.
+        self._outstanding = None
+        self._landed = False
         self._health = None
         self._health_job = None
         self.proposal_alert = None
@@ -104,8 +111,9 @@ class ExperimentController(PageController):
             self._health_job.cancel()
         recipe_id = page.recipe.id
         live = page.source.cook_audits()
+        key = accounts.account_key(page.account)
         self._health_job = worker().submit(
-            lambda: history.health_of(recipe_id, live),
+            lambda: history.health_of(recipe_id, live, account_key=key),
             weak_method(self._on_health))
 
     @guarded
@@ -150,7 +158,8 @@ class ExperimentController(PageController):
             weak_method(self.apply_recommendation),
             weak_method(self.propose_experiment),
             self._experiment_text(),
-            [rid for ident, rid in DECLINED if ident == mine])
+            [rid for ident, rid in DECLINED if ident == mine],
+            account_key=accounts.account_key(page.account))
 
     @guarded
     def _on_improve(self, *_args):
@@ -258,6 +267,8 @@ class ExperimentController(PageController):
             DECLINED.add((mine, state['change']['id']))
             return
         self._fresh_state()
+        # Nothing follows the write: when it fails, _set_experiment has
+        # already told the reader and put the banner back to what is stored.
         self._set_experiment(optimizer.accept(state))
 
     # The experiment: cooks
@@ -276,12 +287,23 @@ class ExperimentController(PageController):
     def _set_experiment(self, state):
         """Keep *state*: the page's, and the sidecar's (written at once, a
         file of a few hundred bytes; none is left for a recipe that was
-        deleted)."""
+        deleted). False when the file could not be written: the reader is
+        told, and the page goes back to what is stored."""
         page = self.owner
         self.opt_state = state
-        page.storage.save_optimizer(page.recipe.id, state,
-                                    require_recipe=True)
+        try:
+            page.storage.save_optimizer(page.recipe.id, state,
+                                        require_recipe=True)
+        except OSError as error:
+            # Not saved: the banner must say what is stored, not what was
+            # meant.
+            feedback.report_error(
+                page, _('Could not save the experiment'), error)
+            self._fresh_state()
+            self._sync_quality_ui()
+            return False
         self._sync_quality_ui()
+        return True
 
     @guarded
     def _plan_cook(self):
@@ -291,31 +313,59 @@ class ExperimentController(PageController):
         state = self._fresh_state()
         self._sync_quality_ui()
         if optimizer.phase(state) != optimizer.RUNNING:
+            self._outstanding = None
+            return None
+        if self._trial_out(page.source):
+            # A refresh while a trial is unscored cooks the reader's recipe
+            # as it is: not a trial, and nothing is reserved for it.
             return None
         new, plan = optimizer.next_cook(state, page.recipe)
         if new is not state:
-            self._set_experiment(new)
-            feedback.show_toast(
-                page, _('The experiment ended because the recipe was '
-                        'changed'))
+            if self._set_experiment(new):
+                feedback.show_toast(
+                    page, _('The experiment ended because the recipe was '
+                            'changed'))
+        self._outstanding = plan.tag if plan.tag else None
+        self._landed = False
         return plan if plan.tag else None
+
+    def _trial_out(self, source):
+        """Whether the last trial's cook is still to be scored: its page
+        landed and its score is out, or its cook is the source's active
+        one. A trial whose cook was superseded or cancelled is forgotten
+        here, so it cannot stall the experiment."""
+        tag = self._outstanding
+        if tag is None:
+            return False
+        if self._landed or source.active_tag() == tag:
+            return True
+        self._outstanding = None
+        return False
 
     def _variant_landed(self, tag, record):
         """A page of an experiment's cook was shown: score it on the worker."""
         if record is None:
+            # Nothing to score: the trial is over.
+            if tag == self._outstanding:
+                self._outstanding = None
             return
+        if tag == self._outstanding:
+            self._landed = True
         worker().submit(lambda: optimizer.score_of([record], tag),
                         partial(weak_method(self._on_scored), tag))
 
     @guarded
     def _on_scored(self, tag, score):
+        if tag == self._outstanding:
+            self._outstanding, self._landed = None, False
         state = self._fresh_state()
         if score is None or optimizer.phase(state) != optimizer.RUNNING:
             return
         new = optimizer.record_result(state, tag, score)
         if new is state:
             return
-        self._set_experiment(new)
+        if not self._set_experiment(new):
+            return
         if new['phase'] in (optimizer.KEPT, optimizer.REVERTED):
             self._experiment_finished(new)
 
@@ -351,7 +401,8 @@ class ExperimentController(PageController):
         if state is None:
             return
         restored = optimizer.restore(state, page.recipe)
-        self._set_experiment(optimizer.turn_off(state))
+        if not self._set_experiment(optimizer.turn_off(state)):
+            return
         if restored is None:
             # Edited since: nothing of the reader's is overwritten.
             text = _('Experiment stopped; your later edits were kept')

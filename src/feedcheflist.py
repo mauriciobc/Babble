@@ -25,10 +25,11 @@ from .feedchef.sharecodec import handle_of, recipe_share_uri  # noqa: E402
 from .feedchefbuilder import (FeedChefBuilderDialog,  # noqa: E402
                               storage_for)
 from .feedchefnewrecipe import NewRecipeDialog  # noqa: E402
-from .feedchefpages import (ICON, PINNED_KEY, _pin_entry,  # noqa: E402
+from .feedchefpages import (ICON, PINNED_KEY,  # noqa: E402
                             open_recipe, recipe_stored, recipe_subtitle)
 from .feedchefquality import ListHealth  # noqa: E402
 from .i18n import gettext as _  # noqa: E402
+from .pins import pin_entry  # noqa: E402
 from .timelinebase import COLUMN_WIDTH  # noqa: E402
 from .uihelpers import set_accessible_label  # noqa: E402
 from .weakconnect import connect_weak, weak_method  # noqa: E402
@@ -121,7 +122,7 @@ class FeedChefListPage(Adw.Bin):
         pinned = set(app_settings().get_strv(PINNED_KEY))
         for recipe in recipes:
             row = self._make_row(
-                recipe, _pin_entry(self.account, recipe.id) in pinned)
+                recipe, pin_entry(self.account, recipe.id) in pinned)
             self.group.add(row)
             self._row_by_id[recipe.id] = row
         self.health.refresh_health(feedchefexplain.WORDS, self._row_by_id)
@@ -205,7 +206,7 @@ class FeedChefListPage(Adw.Bin):
         feedback.show_toast(self, _('Recipe saved'))
 
     def _on_pin(self, _action, parameter):
-        entry = _pin_entry(self.account, parameter.get_string())
+        entry = pin_entry(self.account, parameter.get_string())
         settings = app_settings()
         values = list(settings.get_strv(PINNED_KEY))
         if entry in values:
@@ -223,8 +224,13 @@ class FeedChefListPage(Adw.Bin):
         display = self.get_display()
         if recipe is None or display is None:
             return
-        display.get_clipboard().set(recipe_share_uri(
-            recipe, author=handle_of(self.account)))
+        try:
+            link = recipe_share_uri(recipe, author=handle_of(self.account))
+        except ValueError:
+            feedback.show_toast(
+                self, _('This recipe is too large to share as a link'))
+            return
+        display.get_clipboard().set(link)
         feedback.show_toast(self, _('Share link copied'))
 
     def _on_delete(self, _action, parameter):
@@ -237,11 +243,21 @@ class FeedChefListPage(Adw.Bin):
         storage, account = self.storage, self.account
         reload = weak_method(self.reload)
 
+        show_again = partial(weak_method(self._show_row), recipe_id, True)
+
         def commit():
-            storage.delete_recipe(recipe_id)
+            try:
+                storage.delete_recipe(recipe_id)
+            except Exception as error:  # a file that cannot be written
+                # Still there: the row comes back and says why.
+                feedback.report_error(
+                    anchor, _('Could not delete the recipe'), error)
+                show_again()
+                reload()
+                return
             postcache.forget(accounts.account_key(account), recipe_id)
             settings = app_settings()
-            entry = _pin_entry(account, recipe_id)
+            entry = pin_entry(account, recipe_id)
             settings.set_strv(PINNED_KEY, [
                 item for item in settings.get_strv(PINNED_KEY)
                 if item != entry])
@@ -249,8 +265,7 @@ class FeedChefListPage(Adw.Bin):
 
         self._show_row(recipe_id, False)
         feedback.deferred_action(
-            anchor, _('Recipe deleted'), commit,
-            partial(weak_method(self._show_row), recipe_id, True))
+            anchor, _('Recipe deleted'), commit, show_again)
 
     def _show_row(self, recipe_id, visible):
         row = self._row_by_id.get(recipe_id)

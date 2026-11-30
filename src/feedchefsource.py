@@ -55,6 +55,11 @@ viewer_hides.takes_now = True
 AUDIT_PAGES = 10
 
 
+def _disconnect(cancellable, handler):
+    cancellable.disconnect(handler)
+    return GLib.SOURCE_REMOVE
+
+
 def _batch(items):
     """A Python list as a task value: a plain list cannot go through
     ``Gio.Task.return_value``, a PYOBJECT GValue can."""
@@ -169,6 +174,14 @@ class FeedChefSource(SourcePeek):
         self.window_end_listener = None
         self._window_token = None
         self._window_running = False
+        # Counts the cook sessions' starts (every fetch, older pages
+        # included) and closes: a window emission carries the value it was
+        # made under and ``commit_window`` refuses one that is not current.
+        self.window_epoch = 0
+        # An emission was handed to the listener and has not landed yet
+        # (the reader is scrolled down): the fetch's final paging waits
+        # for it, so the cursor never runs ahead of the list.
+        self._window_held = False
         # The final facts of the last window fetch that ran for this
         # session (tests and diagnostics; the Kitchen Report reads the
         # per-record ``window`` field of the audit instead).
@@ -273,6 +286,12 @@ class FeedChefSource(SourcePeek):
         """Whether the scope has older posts below the cursor."""
         return bool(self._has_more)
 
+    def active_tag(self):
+        """The variant tag of the cook in flight, or None (no cook, or the
+        reader's own recipe)."""
+        cook = self._active
+        return cook.tag if cook is not None and not cook.done else None
+
     @property
     def busy(self):
         """A cook, a peek or a window fetch is out: another would
@@ -325,6 +344,8 @@ class FeedChefSource(SourcePeek):
         # forever, and peeks would be refused for the rest of the page.
         self._window_token = None
         self._window_running = False
+        self._window_held = False
+        self.window_epoch += 1
         self._start(cook, self._cursor if older else None, 0)
 
     def finish(self, result):
@@ -352,6 +373,8 @@ class FeedChefSource(SourcePeek):
         # emissions must not land on a closed page.
         self._window_token = None
         self._window_running = False
+        self._window_held = False
+        self.window_epoch += 1
         cook, self._active = self._active, None
         self.engine.cancel()
         if cook is not None and not cook.done:
@@ -384,6 +407,11 @@ class FeedChefSource(SourcePeek):
         if cook.done:
             return
         cook.done = True
+        # This runs inside the cancellable's "cancelled" emission, where
+        # disconnecting a handler deadlocks: let go of it from an idle.
+        handler, cook.handler = cook.handler, 0
+        if handler and cook.cancellable is not None:
+            GLib.idle_add(_disconnect, cook.cancellable, handler)
         if self._active is cook:
             self._active = None
             self.engine.cancel()
@@ -463,8 +491,27 @@ class FeedChefSource(SourcePeek):
             self._window_running = False
 
     def _on_window_page(self, token, result, page_index):
+        """A page of the window fetch, cooked over everything so far. The
+        listener decides whether it lands now or is held behind the new-posts
+        pill, so nothing is committed here: the paging state moves with the
+        list (``commit_window``). With no listener there is no list to wait
+        for, and it commits at once."""
         if token is not self._window_token:
             return
+        listener = self.window_listener
+        if listener is None:
+            self.commit_window(self.window_epoch, result, page_index)
+            return
+        self._window_held = True
+        listener(self.window_epoch, result, page_index)
+
+    def commit_window(self, epoch, result, page_index):
+        """Make a window emission the session's paging state, as its items
+        land in the list. False (and nothing changed) when a later cook
+        or a close has made it stale."""
+        if epoch != self.window_epoch:
+            return False
+        self._window_held = False
         self._cursor = result.scope_oldest_id
         self._has_more = bool(result.has_more and result.scope_oldest_id)
         self._author_counts = dict(result.author_counts or {})
@@ -472,11 +519,15 @@ class FeedChefSource(SourcePeek):
             getattr(result, 'instance_counts', None) or {})
         self._page_index = page_index
         self._absorb_result(result)
+        # The fetch's final paging outranks an emission that was held past
+        # its end.
+        facts = self.window_facts
+        if facts is not None and facts.cursor:
+            self._cursor = facts.cursor
+            self._has_more = bool(facts.has_more and self._cursor)
         # The list grows in the kitchen's order: not a pause.
         self.stalled = False
-        listener = self.window_listener
-        if listener is not None:
-            listener(list(result.items))
+        return True
 
     def _on_window_error(self, token, error):
         if token is not self._window_token:
@@ -500,10 +551,13 @@ class FeedChefSource(SourcePeek):
         # Always apply the fetch's final paging, even when a race or a
         # cancel dropped the last emission: hit_cutoff / max_pages leave
         # older posts below the window, and a short fast path alone
-        # would have left has_more False.
-        if facts.cursor:
-            self._cursor = facts.cursor
-        self._has_more = bool(facts.has_more and self._cursor)
+        # would have left has_more False. While an emission is held the
+        # list has not got that far: ``commit_window`` applies the facts
+        # when it lands.
+        if not self._window_held:
+            if facts.cursor:
+                self._cursor = facts.cursor
+            self._has_more = bool(facts.has_more and self._cursor)
         self._window_ended()
 
     def _keep_audit(self, cook, result):

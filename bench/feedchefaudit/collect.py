@@ -46,6 +46,11 @@ def gather(loaded_list, force=False, unreadable=None):
             if record['outcome']['status'] == 'cancelled':
                 row['cancelled'] = row.get('cancelled', 0) + 1
                 continue
+            if record['outcome']['status'] == 'failed':
+                # A network hiccup, not a page: nothing to replay, and not
+                # a skipped replay (which means "could not prove").
+                row['failed'] = row.get('failed', 0) + 1
+                continue
             if record['outcome']['status'] == 'peek':
                 # Looked at, never shown: judged, but not a page of the
                 # cook's totals.
@@ -80,6 +85,8 @@ def _replay(row, loaded, force):
     row['replay']['drift'] += len(result.drift)
     if result.status == 'mismatch':
         row['notes'].append('replay mismatch: %s' % result.detail)
+    elif result.status == 'skipped':
+        row['notes'].append('replay skipped: %s' % result.detail)
 
 
 def _export(rows, unreadable=0, scored=None):
@@ -106,11 +113,13 @@ def _export(rows, unreadable=0, scored=None):
 
 
 def collect(paths, recipe_id=None, since=None, json_path=None, force=False,
-            out=print, allow_partial=False):
+            out=print, allow_partial=False, allow_skipped=False):
     """Print the report; 0 when every replay is identical and every rule
-    passes, 1 when not (a log that cannot be read counts), 2 when there is
-    nothing to report on, 3 when some text could not be checked against
-    its hash and *allow_partial* is not given."""
+    passes, 1 when not (a log that cannot be read counts, and so does a
+    replay that was skipped unless *allow_skipped* is given: a skipped
+    replay proved nothing), 2 when there is nothing to report on, 3 when
+    some text could not be checked against its hash and *allow_partial* is
+    not given."""
     loaded, unreadable = [], []
     for path in expand(paths):
         try:
@@ -153,6 +162,9 @@ def collect(paths, recipe_id=None, since=None, json_path=None, force=False,
             'drift)' % (replay['identical'], replay['mismatch'],
                         replay['skipped'], replay['cannot'],
                         replay['partial_posts'], replay['drift']))
+        if replay['skipped'] and not allow_skipped:
+            out('  FAIL - %d replays were skipped and prove nothing '
+                '(--allow-skipped accepts them)' % replay['skipped'])
         for rule in evalmod.RULES:
             out('  %-16s %-4s  %d checked, %d violations' % (
                 rule, tally.verdict(rule), tally.checked[rule],
@@ -162,6 +174,8 @@ def collect(paths, recipe_id=None, since=None, json_path=None, force=False,
         if row.get('peeks'):
             out('  %d peeks were not shown and are not counted'
                 % row['peeks'])
+        if row.get('failed'):
+            out('  %d pages failed and are not counted' % row['failed'])
         if row.get('cancelled'):
             out('  %d pages were cancelled and are not counted'
                 % row['cancelled'])
@@ -171,7 +185,8 @@ def collect(paths, recipe_id=None, since=None, json_path=None, force=False,
         for note in row['notes'][:5]:
             out('  note: %s' % note)
         good = good and tally.ok() and not replay['mismatch'] \
-            and not replay['cannot']
+            and not replay['cannot'] \
+            and (allow_skipped or not replay['skipped'])
         unverified = unverified or bool(tally.text_unverified
                                         or replay['unverified_posts'])
     for row in qualityreport.experiments(loaded):

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .i18n import gettext as _
-from . import pagenav, postcache
+from . import pagenav, pins, postcache
 from .appsettings import settings as app_settings
 
 
@@ -121,19 +121,14 @@ def place_title(tag):
     }.get(tag, tag)
 
 
-def pinned_entries(settings, key, account_id):
-    """Return this account's values from account-scoped setting entries."""
-    prefix = '%s/' % account_id
-    return [entry[len(prefix):] for entry in settings.get_strv(key)
-            if entry.startswith(prefix)]
-
-
-def pinned_routes(settings, account_id):
-    """Return ordered ``(tag, icon)`` routes for pinned lists/tags/recipes."""
-    lists = pinned_entries(settings, 'favorite-lists-ids', account_id)
-    tags = pinned_entries(settings, 'favorite-tags-ids', account_id)
-    recipes = (pinned_entries(settings, 'favorite-feedchef-ids', account_id)
-               if feed_chef_enabled(settings) else [])
+def pinned_routes(settings, account):
+    """Return ordered ``(tag, icon)`` routes for the lists, tags and recipes
+    *account* pinned (``pins`` holds the entry format). A pure read."""
+    lists = pins.pinned_entries(settings, 'favorite-lists-ids', account)
+    tags = pins.pinned_entries(settings, 'favorite-tags-ids', account)
+    recipes = (pins.pinned_entries(
+        settings, 'favorite-feedchef-ids', account)
+        if feed_chef_enabled(settings) else [])
     return ([(pinned_tag('list', value), 'view-list-symbolic')
              for value in lists]
             + [(pinned_tag('tag', value), 'babble-hashtag-symbolic')
@@ -333,11 +328,11 @@ class Navigation:
         self.children.clear()
         self.pinned_lists.clear()
 
-    def pinned_routes(self, settings, account_id):
+    def pinned_routes(self, settings, account):
         """``(tag, title, icon)`` for each pinned place; a recipe brings
         its own icon (the chef hat when it has none the app can draw)."""
         found = []
-        for tag, icon in pinned_routes(settings, account_id):
+        for tag, icon in pinned_routes(settings, account):
             if tag.startswith('recipe:'):
                 recipe = self._recipe(tag)
                 if recipe is not None:

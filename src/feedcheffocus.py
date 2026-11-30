@@ -69,10 +69,13 @@ class FocusController(PageController):
     def _save(self):
         page = self.owner
         try:
-            page.storage.save_recipe(page.recipe)
+            kept = page.storage.update_recipe(page.recipe)
         except Exception as error:
             feedback.report_error(page, _('Could not save the recipe'),
                                   error)
+            return
+        if not kept:
+            feedback.show_toast(page, _('This recipe no longer exists'))
             return
         self.update_ui()
         page.cook()

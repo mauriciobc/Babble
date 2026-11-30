@@ -12,7 +12,9 @@ from the context, so the statements below are the ones that ran inline.
 
 from __future__ import annotations
 
+import inspect
 import logging
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
@@ -113,7 +115,8 @@ def begin(engine, recipe, args: CookArgs, *, on_stage, cancel) -> CookContext:
         # optimizer: a peek, and a page loaded further down, are not.
         variant=None if args.peek or args.page_index else args.variant)
         if engine.audit else NULL)
-    logger = FeedDecisionLogger(recipe.id, audit, args.cook_id)
+    logger = FeedDecisionLogger(recipe.id, audit, args.cook_id,
+                                account_key=engine.account_key)
     logger.persistent = engine.persist_log
     if audit.enabled:
         audit.identity['cook_id'] = logger.cook_id
@@ -144,43 +147,112 @@ def _not_shown(posts, shown_ids):
             not in shown_ids]
 
 
-def _start_fetches(ctx: CookContext):
+def _pantry_tags(ctx: CookContext):
+    """The hashtags the first page fetches beside the scope."""
+    if ctx.args.max_id is None and ctx.engine.fetch_hashtag is not None:
+        return list(ctx.recipe.pantry.hashtags_include[:3])
+    return []
+
+
+def _pantry_deadline(ctx: CookContext, tags) -> float:
+    """When the pantry's fetches, More Like This included, must be done
+    (``time.monotonic()``), counted from before the first one starts."""
+    engine = ctx.engine
+    return time.monotonic() + (engine.pantry_timeout_base
+                               + engine.pantry_timeout_per_tag * len(tags))
+
+
+def _start_fetches(ctx: CookContext, tags):
     """The scope and the hashtags, fetched on a pool of this run."""
     engine = ctx.engine
     args = ctx.args
-    tags = []
-    if args.max_id is None and engine.fetch_hashtag is not None:
-        tags = list(ctx.recipe.pantry.hashtags_include[:3])
     # One pool per run: a fetch that outlives its deadline cannot be
     # cancelled, and must not hold a worker a later run needs. Its
     # thread ends on its own (the bridge bounds every fetch).
     pool = ThreadPoolExecutor(
         max_workers=1 + len(tags), thread_name_prefix='feedchef-pantry')
-    scope_future = pool.submit(engine.fetch_scope, args.max_id, args.count)
-    tag_futures = [(tag, pool.submit(engine.fetch_hashtag, tag, args.count))
+    cancel = ctx.cancel
+
+    def bound(fetch):
+        # This cook's cancel, taken now: by the time the pool thread
+        # starts, a newer cook may have replaced the engine's.
+        def run(*fetch_args):
+            engine.bind_cancel(cancel)
+            return fetch(*fetch_args)
+        return run
+
+    scope_future = pool.submit(bound(engine.fetch_scope), args.max_id,
+                               args.count)
+    tag_futures = [(tag, pool.submit(bound(engine.fetch_hashtag), tag,
+                                     args.count))
                    for tag in tags]
     pool.shutdown(wait=False)
-    return tags, scope_future, tag_futures
+    return scope_future, tag_futures
 
 
-def _more_like_this(ctx: CookContext, scope_future, tag_futures):
+def _budgeted(search, deadline, cancel):
+    """*search* held to what is left of the pantry's budget. One that takes
+    a ``timeout`` (the bridge's does, and cancels its request) is given
+    it; any other runs on a helper thread that is waited for until the
+    deadline: past it the wait raises ``TimeoutError`` and the thread is
+    left to end on its own. A *cancel* ends the wait with
+    ``InterruptedError``."""
+    try:
+        takes = 'timeout' in inspect.signature(search).parameters
+    except (TypeError, ValueError):
+        takes = False
+
+    def budgeted(query):
+        left = max(0.05, deadline - time.monotonic())
+        if takes:
+            return search(query, timeout=left)
+        box: dict[str, Any] = {}
+
+        def work():
+            try:
+                box['value'] = search(query)
+            except BaseException as error:
+                box['error'] = error
+
+        helper = threading.Thread(target=work, daemon=True,
+                                  name='feedchef-search')
+        helper.start()
+        end = time.monotonic() + left
+        while helper.is_alive():
+            if cancel.is_set():
+                raise InterruptedError('cancelled')
+            if time.monotonic() >= end:
+                raise TimeoutError('the search did not answer in time')
+            helper.join(0.05)
+        if 'error' in box:
+            raise box['error']
+        return box['value']
+    return budgeted
+
+
+def _more_like_this(ctx: CookContext, scope_future, tag_futures, deadline,
+                    expired):
     """More Like This runs while the scope is already being fetched, so
     its stagger (up to 0.9 s) does not delay page one (Java does it
     before the wait for the latch; the fetches started first here).
-    Its searches are still 450 ms apart."""
+    Its searches are still 450 ms apart, and it issues none once the
+    pantry's *deadline* has passed (*expired* is then made true)."""
     engine = ctx.engine
     audit = ctx.audit
     mlt_posts: list[dict[str, Any]] = []
     if ctx.args.max_id is None and engine.search_statuses is not None:
         try:
             mlt_posts = pantrymod.fetch_more_like_this(
-                ctx.recipe, engine.search_statuses,
+                ctx.recipe, _budgeted(engine.search_statuses, deadline,
+                                          ctx.cancel),
                 terms=audit.trace.focus_of if audit.enabled else None,
                 sequences=(audit.trace.focus_seq if audit.enabled
                            else None),
-                pause=engine.stagger(ctx.cancel))
+                pause=engine.stagger(ctx.cancel),
+                scope=engine.account_key, deadline=deadline,
+                expired=expired)
             mlt_posts = _not_shown(mlt_posts, ctx.args.exclude or ())
-        except pantrymod.Cancelled:
+        except (pantrymod.Cancelled, InterruptedError):
             scope_future.cancel()
             for _tag, future in tag_futures:
                 future.cancel()
@@ -188,24 +260,23 @@ def _more_like_this(ctx: CookContext, scope_future, tag_futures):
     return mlt_posts
 
 
-def _wait_fetches(ctx: CookContext, tags, scope_future, tag_futures):
-    """Wait for the fetches, up to the deadline: the futures that did
-    not answer in time, and whether any did not."""
-    engine = ctx.engine
+def _wait_fetches(ctx: CookContext, deadline, scope_future, tag_futures):
+    """Wait for the fetches, up to the deadline (``time.monotonic()``,
+    set before More Like This ran): the futures that did not answer in
+    time, and whether any did not."""
     cancel = ctx.cancel
     logger = ctx.logger
-    timeout = (engine.pantry_timeout_base
-               + engine.pantry_timeout_per_tag * len(tags))
     futures = [scope_future] + [future for _tag, future in tag_futures]
     # Sliced wait: a cancel must not leave the single run worker
     # blocked until the deadline.
-    deadline = time.monotonic() + timeout
     pending = set(futures)
     while pending and not cancel.is_set():
         left = deadline - time.monotonic()
+        # A last look (timeout 0) at what finished while More Like This
+        # used the budget, then stop.
+        _done, pending = wait(pending, timeout=max(0.0, min(0.1, left)))
         if left <= 0:
             break
-        _done, pending = wait(pending, timeout=min(0.1, left))
     if cancel.is_set():
         for future in futures:
             future.cancel()
@@ -272,9 +343,20 @@ def gather(ctx: CookContext) -> pantrymod.PantryResult:
     audit = ctx.audit
     if ctx.cancel.is_set():
         raise InterruptedError('cancelled')
-    tags, scope_future, tag_futures = _start_fetches(ctx)
-    mlt_posts = _more_like_this(ctx, scope_future, tag_futures)
-    pending, timed_out = _wait_fetches(ctx, tags, scope_future, tag_futures)
+    ctx.engine.bind_cancel(ctx.cancel)
+    tags = _pantry_tags(ctx)
+    # The pantry's whole budget runs from here: More Like This is part of
+    # it, not before it.
+    deadline = _pantry_deadline(ctx, tags)
+    scope_future, tag_futures = _start_fetches(ctx, tags)
+    mlt_expired: list[bool] = []
+    mlt_posts = _more_like_this(ctx, scope_future, tag_futures, deadline,
+                                mlt_expired)
+    pending, timed_out = _wait_fetches(ctx, deadline, scope_future,
+                                       tag_futures)
+    if mlt_expired:
+        timed_out = True
+        ctx.logger.add_error('pantry: more like this timed out')
     scope_posts, hashtag_posts = _fetched_posts(
         ctx, pending, scope_future, tag_futures)
 

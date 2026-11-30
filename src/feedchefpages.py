@@ -12,6 +12,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
 
 from . import accounts, feedback, pagenav  # noqa: E402
+from .pins import pin_entry  # noqa: E402
 from . import feedchefexplain  # noqa: E402
 from .appsettings import settings as app_settings  # noqa: E402
 from .feedchef import relax  # noqa: E402
@@ -42,10 +43,6 @@ PINNED_KEY = 'favorite-feedchef-ids'
 FIRE_ICONS = ('fire-symbolic', 'flame-symbolic', 'babble-trending-symbolic')
 
 
-def _pin_entry(account, recipe_id):
-    return '%s/%s' % (str(account.get('id') or ''), recipe_id)
-
-
 def recipe_subtitle(recipe):
     """What the list shows under a recipe's name: its sentence ("Posts from
     Home about #linux #python, most engaging first") and its chef."""
@@ -68,7 +65,7 @@ def recipe_stored(widget, account, recipe, skip=None):
     timeline = navigation.children.get('recipe:%s' % recipe.id)
     if isinstance(timeline, FeedChefTimelinePage) and timeline is not skip:
         timeline.use_recipe(recipe)
-    if _pin_entry(account, recipe.id) in app_settings().get_strv(
+    if pin_entry(account, recipe.id) in app_settings().get_strv(
             PINNED_KEY):
         host = getattr(window, 'sidebar_host', None)
         if host is not None:
@@ -81,17 +78,23 @@ def undo_relax(ref, anchor, storage, account, before, rule):
     if its page (weak reference *ref*) is still there. A recipe that was
     deleted meanwhile stays deleted and the reader is told; the page being
     gone is no reason to do nothing else. *anchor* is a widget to toast on."""
+    gone = feedchefexplain.WORDS.gettext(
+        'The recipe no longer exists, so nothing was restored')
     current = storage.get_recipe_by_id(before.id)
     if current is None:
-        feedback.show_toast(anchor, feedchefexplain.WORDS.gettext(
-            'The recipe no longer exists, so nothing was restored'))
+        feedback.show_toast(anchor, gone)
         return
     relax.restore(current, before, rule)
     try:
-        storage.save_recipe(current)
+        # Not save_recipe: a delete between the read and the write must
+        # not bring the recipe back.
+        kept = storage.update_recipe(current)
     except Exception as error:
         feedback.report_error(anchor, feedchefexplain.WORDS.gettext(
             'Could not save the recipe'), error)
+        return
+    if not kept:
+        feedback.show_toast(anchor, gone)
         return
     page = ref()
     if page is not None and not page._scope.closed:
@@ -304,10 +307,10 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
 
     @property
     def has_window_pending(self):
-        return self.window_ctl.pending is not None
+        return bool(self.window_ctl.live())
 
-    def _on_window_emission(self, items):
-        self.window_ctl.on_emission(items)
+    def _on_window_emission(self, epoch, result, page_index):
+        self.window_ctl.on_emission(epoch, result, page_index)
 
     def on_scroll_position(self, adjustment):
         if adjustment.get_value() <= 0.0:
@@ -442,10 +445,15 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
             self.source.close()
         if decay_focus(self.recipe.kitchen):
             try:
-                self.storage.save_recipe(self.recipe)
+                kept = self.storage.update_recipe(self.recipe)
             except Exception as error:
+                kept = True
                 feedback.report_error(
                     self, _('Could not save the recipe'), error)
+            if not kept:
+                # Deleted meanwhile: saving would bring it back.
+                feedback.show_toast(self, _('This recipe no longer exists'))
+                return
             self.focus_ctl.update_ui()
         self.cook()
 
@@ -520,16 +528,16 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
     def switch_to(self, recipe):
         """Store *recipe* and cook it; False (and the reader told) when it
         could not be stored."""
-        if self.storage.get_recipe_by_id(recipe.id) is None:
-            # Deleted since (in another window, or under an Undo toast):
-            # saving would bring it back.
-            feedback.show_toast(self, _('This recipe no longer exists'))
-            return False
         try:
-            self.storage.save_recipe(recipe)
+            kept = self.storage.update_recipe(recipe)
         except Exception as error:
             feedback.report_error(self, _('Could not save the recipe'),
                                   error)
+            return False
+        if not kept:
+            # Deleted since (in another window, or under an Undo toast):
+            # saving would bring it back.
+            feedback.show_toast(self, _('This recipe no longer exists'))
             return False
         self.use_recipe(recipe)
         recipe_stored(self, self.account, recipe, skip=self)

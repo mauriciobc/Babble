@@ -49,11 +49,18 @@ def expand(paths):
     found = []
     for path in paths or [default_dir()]:
         if os.path.isdir(path):
-            found.extend(os.path.join(path, name)
-                         for name in os.listdir(path)
-                         if name.startswith('session_')
-                         and name.endswith('.json')
-                         and not name.endswith('.text.json'))
+            # The folder itself (logs from before the account folders)
+            # and each account's folder under it.
+            folders = [path] + [
+                os.path.join(path, name) for name in os.listdir(path)
+                if name.startswith('acct-')
+                and os.path.isdir(os.path.join(path, name))]
+            for folder in folders:
+                found.extend(os.path.join(folder, name)
+                             for name in os.listdir(folder)
+                             if name.startswith('session_')
+                             and name.endswith('.json')
+                             and not name.endswith('.text.json'))
         else:
             found.append(path)
     return sorted(found, key=lambda path: (_mtime(path), path))

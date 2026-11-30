@@ -23,7 +23,7 @@ from gi.repository import Adw, GLib, Gtk  # noqa: E402,F401
 
 from feedchefaudit import fuzz  # noqa: E402,F401
 from feedchefaudit.qualitykit import metrics, plain, stored  # noqa: E402,F401
-from src import (feedback, feedchefbuilder,  # noqa: E402,F401
+from src import (accounts, feedback, feedchefbuilder,  # noqa: E402,F401
                  feedchefbuilderlive, feedchefexplain, feedcheflist,
                  feedchefpages, feedchefquality)
 from src.feedchef import advice, contract, health, history  # noqa: E402,F401
@@ -116,11 +116,12 @@ def make_record(cook, kind='real', tag=None, minutes=None):
 
 
 def write_cook(recipe_id, cook, kind):
-    """Put a cook of *kind* in the decision log of *recipe_id*."""
-    os.makedirs(LOGS, mode=0o700, exist_ok=True)
+    """Put a cook of *kind* in the decision log of *recipe_id* (of the
+    account of the page)."""
+    os.makedirs(ACCOUNT_LOGS, mode=0o700, exist_ok=True)
     name = 'session_%d_%s__c%08x_%06x.json' % (
         1700000000000 + cook, recipe_id, cook, cook)
-    path = os.path.join(LOGS, name)
+    path = os.path.join(ACCOUNT_LOGS, name)
     with open(path, 'w', encoding='utf-8') as handle:
         json.dump({'audit': make_record(cook, kind)}, handle)
     os.utime(path, (1700000000 + cook, 1700000000 + cook))
@@ -206,6 +207,9 @@ history.health_of = watch('health_of', real_of)
 optimizer.score_of = watch('score', real_score)
 
 account = {'id': '1', 'acct': 'me', 'instance': 'https://example.org'}
+# The account the pages of these tests belong to, and its folder of logs.
+ACCOUNT_KEY = accounts.account_key(account)
+ACCOUNT_LOGS = logmod.log_dir(ACCOUNT_KEY)
 storage = feedchefbuilder.storage_for(account)
 window = Gtk.Window(default_width=900, default_height=900)
 window.present()
@@ -234,7 +238,7 @@ def reset():
 SYN = metrics(total=20, avg=1, median=1)
 
 
-def stub_analyze(recipe, live, others=None):
+def stub_analyze(recipe, live, others=None, *, account_key):
     return history.Analysis(health.assess([]), SYN,
                             advice.recommend(recipe, SYN), False)
 

@@ -236,13 +236,14 @@ class ListHealth(PageController):
         account = self.owner.account
         missing = [rid for rid in recipe_ids
                    if health_key(account, rid) not in HEALTH]
+        key = accounts.account_key(account)
         if self._health_job is not None:
             self._health_job.cancel()
         self._health_job = None
         if missing:
             self._health_words = words
             self._health_job = worker().submit(
-                lambda: history.health_map(missing),
+                lambda: history.health_map(missing, account_key=key),
                 weak_method(self._on_health))
 
     @guarded

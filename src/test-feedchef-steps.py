@@ -18,8 +18,9 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
+from src.testkit.feedchefkit import bootstrap, check, failures  # noqa: E402
 from src.feedchef import deps, heat, qrcode, relax  # noqa: E402
+from src.feedchef import decisionlog  # noqa: E402
 from src.feedchef import sharecodec  # noqa: E402
 from src.feedchef.engine import FeedEngine  # noqa: E402
 from src.feedchef.livecook import LiveCook, pantry_key  # noqa: E402
@@ -27,6 +28,11 @@ from src.feedchef.recipe import (Modifier, default_recipe,  # noqa: E402
                                  recipe_from_dict, recipe_to_dict)
 from src.feedchef.sentence import (chef_line, list_subtitle,  # noqa: E402
                                    recipe_sentence)
+
+# The live cooks below run real engines that write audit logs: into a
+# folder of their own, never the reader's (a script run by hand included).
+_state = bootstrap('feedchef-steps-', display=False)
+decisionlog.set_root(os.path.join(_state, 'state', 'feed_chef_logs'))
 
 # --- the heat steps and their fallback
 
@@ -447,6 +453,87 @@ broken.request(base, answers.done, answers.error)
 check('a pantry that cannot be fetched is an error answer, not a crash',
       answers.wait() and isinstance(answers.found[-1], RuntimeError))
 broken.close()
+
+
+class StubEngine:
+    """An engine of a live cook that only counts its own shutdown."""
+
+    fetch_hashtag = None
+    search_statuses = None
+
+    def __init__(self, on_preload=None):
+        self.on_preload = on_preload
+        self.shut = threading.Event()
+
+    def fetch_scope(self, _max_id, _count):
+        return [post(n) for n in range(1, 4)]
+
+    def init_preload(self):
+        if self.on_preload is not None:
+            self.on_preload()
+
+    def shutdown(self):
+        self.shut.set()
+
+    def process_feed_sync(self, recipe, **_kwargs):
+        return type('Result', (), {'items': []})()
+
+
+reach_recipe = default_recipe('Reach')
+reach_recipe.kitchen.modifiers = []
+reach_recipe.pantry.network_reach.enabled = True
+
+# close() lands while the worker is making the engine: it is shut down.
+gate = threading.Event()
+made = []
+
+
+making = threading.Event()
+
+
+def blocking_make(_recipe):
+    making.set()
+    gate.wait(10)
+    made.append(StubEngine())
+    return made[-1]
+
+
+def made_engine(seconds):
+    """The factory has returned (the worker went on past it)."""
+    end = time.monotonic() + seconds
+    while not made and time.monotonic() < end:
+        time.sleep(0.01)
+    return bool(made)
+
+
+blocked = LiveCook(blocking_make)
+answers = Answers()
+blocked.request(reach_recipe, answers.done, answers.error)
+making.wait(5)
+blocked.close()
+gate.set()
+check('close during the engine factory: the engine is still shut down',
+      making.is_set() and made_engine(5) and made[0].shut.wait(5)
+      and not answers.found)
+
+# close() lands between the fetch's last check and the engine being kept
+# (the preload is the last call before it): nobody holds the engine, so the
+# fetch must end it itself.
+racing = []
+
+
+def racing_make(_recipe):
+    engine = StubEngine(on_preload=lambda: cook.close())
+    racing.append(engine)
+    return engine
+
+
+cook = LiveCook(racing_make)
+answers = Answers()
+cook.request(reach_recipe, answers.done, answers.error)
+check('close during the fetch: the engine is shut down, not leaked',
+      racing and racing[0].shut.wait(5) and cook._engine is None
+      and not answers.found)
 live.close()
 check('no live worker thread is left running',
       not [t for t in threading.enumerate()

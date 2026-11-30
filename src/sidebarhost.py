@@ -257,7 +257,7 @@ class SidebarHost:
         if window.account is not None:
             shown |= {tag for tag, _title, _icon
                       in window.navigation.pinned_routes(
-                          window.settings, window.account['id'])}
+                          window.settings, window.account)}
         forgotten = [tag for tag in window.navigation.children
                      if tag not in shown]
         # Decided from the navigation stack, not from the visible tag: a
@@ -317,7 +317,7 @@ class SidebarHost:
     def _append_pinned(self, sidebar, rail_sections):
         window = self.window
         routes = window.navigation.pinned_routes(
-            window.settings, window.account['id'])
+            window.settings, window.account)
         if not routes:
             return
         section = Adw.SidebarSection(title=_('Pinned'))

@@ -20,9 +20,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
 from src.testkit.feedchefkit import (  # noqa: E402
-    Batch, Client, FakeEngine, bootstrap, check, failures, find,
+    Batch, Client, FakeEngine, bootstrap, check, emit_window, failures, find,
     full_status as status, ids, install_ui_stubs, pump, pump_until,
-    register_app, release_widgets)
+    register_app, release_widgets, window_result)
+from types import SimpleNamespace  # noqa: E402
 
 _TMP = bootstrap('babble-feedchef-experience-')
 
@@ -345,6 +346,94 @@ check('undo: a recipe deleted meanwhile is not brought back, and the '
       and TOASTS[-1].text == 'The recipe no longer exists, so nothing was '
       'restored')
 
+# The delete lands between Undo's read and its write.
+racy = default_recipe('Raced Undo')
+racy.diet.hard_filters.must_have_media = True
+store.save_recipe(racy)
+racy_before = copy.deepcopy(racy)
+racy.diet.hard_filters.must_have_media = False
+store.save_recipe(racy)
+real_get = store.get_recipe_by_id
+
+
+def get_then_delete(recipe_id):
+    found = real_get(recipe_id)
+    store.delete_recipe(recipe_id)
+    return found
+
+
+store.get_recipe_by_id = get_then_delete
+TOASTS.clear()
+try:
+    undo_relax(gone, window, store, account, racy_before, rule)
+finally:
+    del store.get_recipe_by_id
+check('undo: a recipe deleted between the read and the write stays '
+      'deleted, and the reader is told',
+      real_get(racy.id) is None and TOASTS
+      and TOASTS[-1].text == 'The recipe no longer exists, so nothing was '
+      'restored')
+
+# --- a stale writer never brings a deleted recipe back (update_recipe)
+
+def stale_page(name):
+    recipe = default_recipe(name)
+    recipe.kitchen.active_focus_keywords = ['cats']
+    recipe.kitchen.focus_decay = 0.5
+    store.save_recipe(recipe)
+    page = open_page(recipe, Batch([status(1)], False, None),
+                     Batch([status(2)], False, None))
+    pump_until(lambda: page.model.get_n_items() == 1)
+    store.delete_recipe(recipe.id)
+    TOASTS.clear()
+    return page, recipe
+
+
+page, gone_recipe = stale_page('Stale Focus')
+page.focus_ctl._set(['dogs'], [])
+check('stale: setting a focus on a deleted recipe does not bring it back',
+      store.get_recipe_by_id(gone_recipe.id) is None and TOASTS
+      and TOASTS[-1].text == 'This recipe no longer exists')
+page, gone_recipe = stale_page('Stale Decay')
+page.refresh()
+pump()
+check('stale: the focus decay of a refresh does not bring it back',
+      store.get_recipe_by_id(gone_recipe.id) is None and TOASTS
+      and TOASTS[-1].text == 'This recipe no longer exists')
+page, gone_recipe = stale_page('Stale Switch')
+changed = copy.deepcopy(gone_recipe)
+changed.meta.name = 'Changed'
+check('stale: switch_to refuses a deleted recipe and says so',
+      page.switch_to(changed) is False
+      and store.get_recipe_by_id(gone_recipe.id) is None and TOASTS
+      and TOASTS[-1].text == 'This recipe no longer exists')
+mine = default_recipe('Stale Builder')
+store.save_recipe(mine)
+dialog = feedchefbuilder.FeedChefBuilderDialog(client, account, mine,
+                                               is_new=False)
+dialog.present(window)
+pump()
+saved = []
+dialog.connect('saved', lambda *_a: saved.append(True))
+store.delete_recipe(mine.id)
+dialog._on_save(None)
+pump()
+check('stale: editing a deleted recipe and saving does not bring it back, '
+      'nor close the builder',
+      store.get_recipe_by_id(mine.id) is None and not saved)
+dialog.force_close()
+fresh_new = default_recipe('Fresh Builder')
+dialog = feedchefbuilder.FeedChefBuilderDialog(client, account, fresh_new,
+                                               is_new=True)
+dialog.present(window)
+pump()
+dialog._on_save(None)
+pump()
+check('a new recipe still saves', store.get_recipe_by_id(fresh_new.id)
+      is not None)
+dialog = None
+page = None
+
 # --- a recipe opened from the list has a back button
 
 host = Adw.Window(default_width=900, default_height=700)
@@ -445,7 +534,7 @@ pump_until(lambda: page.model.get_n_items() == 20)
 adjustment = page._scrolled.get_vadjustment()
 adjustment.set_value(200.0)
 pump()
-page._on_window_emission([status(91)])
+emit_window(page, [status(91)])
 check('window pill: a scrolled-away emission is held behind the pill',
       page.has_window_pending
       and page.new_posts_revealer.get_reveal_child()
@@ -462,7 +551,7 @@ page.model.append_old([status(n) for n in range(30, 60)])
 pump()
 adjustment.set_value(200.0)
 pump()
-page._on_window_emission([status(92)])
+emit_window(page, [status(92)])
 page.source.peek_listener(None)
 check('window pill: a peek result does not take the held pill',
       page.has_window_pending
@@ -473,7 +562,7 @@ adjustment.set_value(0.0)
 pump_until(lambda: not page.has_window_pending)
 # A row the cook left out is dropped, not put back at the head.
 page.model.insert_new([status(98)])
-page._on_window_emission([status(1), status(2)])
+emit_window(page, [status(1), status(2)])
 check('window emission: a row the cook dropped is not brought back',
       '00098' not in ids(page))
 
@@ -488,9 +577,112 @@ held = PeekResult(items=[status(99)], scores={'00099': 2.0}, relevance={},
 page.source.peeked = held
 page.peek.insert_peeked()
 check('peek: a held merge puts its post on top', '00099' in ids(page))
-page._on_window_emission([status(1), status(2)])
+emit_window(page, [status(1), status(2)])
 check('window emission: posts merged by Smart New Posts survive it',
       {'00099', '00001', '00002'} <= set(ids(page)))
+
+# A held emission has changed no paging state: the cursor, the snapshot a
+# save would write and the list all belong to the posts shown.
+held_page = open_page(
+    held_recipe, Batch([status(n) for n in range(1, 21)], True, '00001'))
+pump_until(lambda: held_page.model.get_n_items() == 20)
+source = held_page.source
+adjustment = held_page._scrolled.get_vadjustment()
+adjustment.set_value(200.0)
+pump()
+before_cursor = source.cursor
+base = [status(n) for n in range(1, 21)]
+emit_window(held_page, [status(91), status(90)] + base, cursor='00050',
+            page_index=3)
+check('held window: the emission waits behind the pill',
+      held_page.has_window_pending)
+check('held window: source.cursor and the snapshot keep the shown paging',
+      source.cursor == before_cursor == '00001'
+      and source.snapshot_state()['cursor'] == '00001'
+      and source.snapshot_state()['page_index'] == 0)
+adjustment.set_value(0.0)
+pump_until(lambda: not held_page.has_window_pending)
+check('held window: landing it commits the cursor and page index',
+      source.cursor == '00050' and source.snapshot_state()['page_index'] == 3
+      and '00091' in ids(held_page))
+
+# A load-older makes a held emission stale: the older page stays.
+adjustment.set_value(200.0)
+pump()
+emit_window(held_page, [status(80)] + base, cursor='00040',
+            page_index=4)
+check('held window: a second emission is held',
+      held_page.has_window_pending and source.cursor == '00050')
+source._has_more = True
+source.fetch({'max_id': '00050'}, lambda *_args: None)
+pump()
+check('held window: a stale held emission is not pending, and its pill '
+      'is hidden, so a peek is not blocked',
+      not held_page.has_window_pending
+      and not held_page.new_posts_revealer.get_reveal_child())
+held_page.model.append_old([status(n) for n in (30, 29)])
+shown = ids(held_page)
+held_page.window_ctl.apply_pending()
+check('held window: after a load-older the held emission is dropped',
+      ids(held_page) == shown and '00080' not in shown
+      and source.cursor != '00040')
+
+# At the top an emission commits at once, as it always did.
+adjustment.set_value(0.0)
+pump()
+emit_window(held_page, [status(70)] + base, cursor='00020',
+            page_index=5)
+check('held window: at the top the emission commits at once',
+      not held_page.has_window_pending and source.cursor == '00020'
+      and '00070' in ids(held_page))
+held_page = source = None
+
+
+# The window fetch ends while an emission is held: its final paging waits
+# for the emission, so the cursor, the snapshot and the next older fetch
+# stay with the list the reader has.
+def hold_one(cursor):
+    held = open_page(
+        held_recipe, Batch([status(n) for n in range(1, 21)], True, '00001'))
+    pump_until(lambda: held.model.get_n_items() == 20)
+    bar = held._scrolled.get_vadjustment()
+    bar.set_value(200.0)
+    pump()
+    src = held.source
+    token = src._window_token = object()
+    src._window_running = True
+    src._on_window_page(
+        token, window_result([status(91)] + base, cursor, True), 3)
+    return held, src, bar, token
+
+
+base = [status(n) for n in range(1, 21)]
+held_page, source, adjustment, token = hold_one('00050')
+check('window done: the emission is held', held_page.has_window_pending)
+source._on_window_done(
+    token, SimpleNamespace(cursor='00050', has_more=True), False)
+check('window done: a held emission keeps the cursor, the snapshot and the '
+      'facts back',
+      source.cursor == '00001'
+      and source.snapshot_state()['cursor'] == '00001'
+      and source.window_facts is not None)
+adjustment.set_value(0.0)
+pump_until(lambda: not held_page.has_window_pending)
+check('window done: landing the emission applies the final paging',
+      source.cursor == '00050' and source.has_more
+      and source.snapshot_state()['cursor'] == '00050')
+held_page = source = None
+
+held_page, source, adjustment, token = hold_one('00050')
+source._on_window_done(
+    token, SimpleNamespace(cursor='00050', has_more=True), False)
+before = len(source.engine.calls)
+source.fetch({'max_id': source.cursor}, lambda *_args: None)
+pump()
+check('window done: a load-older starts from the cursor the list has',
+      len(source.engine.calls) == before + 1
+      and source.engine.calls[-1] == '00001')
+held_page = source = None
 
 # Let go of every page, row and dialog before the window goes, so that
 # nothing is finalized after it at interpreter exit.

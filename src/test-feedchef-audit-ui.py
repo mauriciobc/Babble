@@ -507,8 +507,9 @@ logmod.clear = lambda: CLEARS.append(1) or real_clear()
 
 
 def logs():
-    return [n for n in os.listdir(logmod.log_dir())
-            if n.endswith('.json')] if os.path.isdir(logmod.log_dir()) else []
+    # The logs of every account folder under the root.
+    return [n for _d, _s, names in os.walk(logmod.log_dir())
+            for n in names if n.endswith('.json')]
 
 
 check('clear: there are logs to clear', bool(logs()))

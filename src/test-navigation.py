@@ -6,6 +6,7 @@ import os
 # Never the user's real dconf: a test that builds a window restores the
 # real stored account, and one that finds no keyring entry forgets it.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
+import json
 import sys
 import types
 from unittest.mock import patch
@@ -15,9 +16,13 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
 from src import accounts  # noqa: E402,F401  (real, before catchup is faked)
-from src import navigation  # noqa: E402
+from src import navigation, pins  # noqa: E402
 
 
+ONE = {'id': '42', 'instance': 'https://one.example'}
+TWO = {'id': '42', 'instance': 'https://two.example'}
+KEY_ONE = accounts.account_key(ONE)
+KEY_TWO = accounts.account_key(TWO)
 failures = []
 
 
@@ -36,12 +41,24 @@ class Settings:
         assert key == 'feed-chef-enabled', key
         return self.feed_chef
 
+    def __init__(self):
+        # Two accounts that both have the id 42, on different servers: the
+        # id alone names neither of them.
+        self.values = {
+            'accounts': [json.dumps(account) for account in (
+                ONE, TWO, {'id': '7', 'instance': 'https://one.example'})],
+            'favorite-lists-ids': [
+                KEY_ONE + '/one', KEY_TWO + '/two', KEY_ONE + '/three'],
+            'favorite-tags-ids': [
+                KEY_TWO + '/other', KEY_ONE + '/hello world'],
+            'favorite-feedchef-ids': [KEY_ONE + '/recipe-1'],
+        }
+
     def get_strv(self, key):
-        return {
-            'favorite-lists-ids': ['a/one', 'b/two', 'a/three'],
-            'favorite-tags-ids': ['b/other', 'a/hello world'],
-            'favorite-feedchef-ids': ['a/recipe-1'],
-        }[key]
+        return list(self.values[key])
+
+    def set_strv(self, key, values):
+        self.values[key] = list(values)
 
 
 class FakePage:
@@ -175,10 +192,18 @@ with patch.dict(sys.modules, {
         {'id': 'one', 'title': 'First list'},
         {'id': 'three', 'title': 'Third'}])
     check('pinned entries are scoped to the active account',
-          navigation.pinned_entries(settings, 'favorite-lists-ids', 'a')
+          pins.pinned_entries(settings, 'favorite-lists-ids', ONE)
           == ['one', 'three'])
+    check('the same id on another server keeps its own pins',
+          pins.pinned_entries(settings, 'favorite-lists-ids', TWO) == ['two']
+          and pins.pinned_entries(settings, 'favorite-tags-ids', TWO)
+          == ['other']
+          and pins.pinned_entries(settings, 'favorite-feedchef-ids', TWO)
+          == []
+          and pins.pin_entry(TWO, 'x') == KEY_TWO + '/x'
+          and KEY_ONE != KEY_TWO)
     check('pinned routes preserve order, titles, and account scope',
-          routing.pinned_routes(settings, 'a') == [
+          routing.pinned_routes(settings, ONE) == [
               ('list:one', 'First list', 'view-list-symbolic'),
               ('list:three', 'Third', 'view-list-symbolic'),
               ('tag:hello world', '#hello world',
@@ -187,7 +212,7 @@ with patch.dict(sys.modules, {
                'babble-feed-chef-symbolic')])
     settings.feed_chef = False
     check('pinned routes leave recipes out while Feed Chef is off',
-          [route[0] for route in routing.pinned_routes(settings, 'a')]
+          [route[0] for route in routing.pinned_routes(settings, ONE)]
           == ['list:one', 'list:three', 'tag:hello world'])
     settings.feed_chef = True
     with patch.object(navigation.pagenav, 'make_nav_page',
@@ -276,6 +301,38 @@ with patch.dict(sys.modules, {
           and routing.place_timelines()[-1]
           is routing.children['conversations'])
     routing.clear()
+
+    # Pins written under the bare id: rewritten when one stored account has
+    # that id, left alone (and shown to nobody) when two do.
+    legacy = Settings()
+    legacy.values['favorite-lists-ids'] = [
+        '7/seven', '42/ambiguous', KEY_ONE + '/one', '7/seven',
+        '99/gone']
+    legacy.values['favorite-tags-ids'] = ['7/cats']
+    done = pins.migrate_legacy(legacy)
+    check('an unambiguous legacy pin moves to its account\'s key (once)',
+          legacy.values['favorite-lists-ids'] == [
+              'https://one.example#7/seven', '42/ambiguous',
+              KEY_ONE + '/one', '99/gone']
+          and legacy.values['favorite-tags-ids']
+          == ['https://one.example#7/cats'] and done == 3)
+    check('an ambiguous legacy pin is shown to neither account',
+          'ambiguous' not in pins.pinned_entries(
+              legacy, 'favorite-lists-ids', ONE)
+          and 'ambiguous' not in pins.pinned_entries(
+              legacy, 'favorite-lists-ids', TWO))
+    check('migrating again changes nothing',
+          pins.migrate_legacy(legacy) == 0)
+    SEVEN = {'id': '7', 'instance': 'https://one.example'}
+    check('the sidebar routes read the migrated pins',
+          ('list:seven', 'view-list-symbolic') in
+          [(tag, icon) for tag, _t, icon in routing.pinned_routes(
+              legacy, SEVEN)])
+    untouched = Settings()
+    untouched.values['favorite-lists-ids'] = ['7/seven']
+    check('building routes is a read: it rewrites nothing',
+          routing.pinned_routes(untouched, SEVEN) == []
+          and untouched.values['favorite-lists-ids'] == ['7/seven'])
 
 if failures:
     raise SystemExit('%d navigation checks failed' % len(failures))

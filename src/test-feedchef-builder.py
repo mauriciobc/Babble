@@ -32,6 +32,7 @@ from gi.repository import Adw, GLib, Graphene, Gtk  # noqa: E402
 from src import (feedchefbuilder, feedcheflist,  # noqa: E402
                  feedchefpreview, navigation)
 from src.feedchef import cluster, icons  # noqa: E402
+from src.pins import pin_entry  # noqa: E402
 from src.feedchef import storage as storagemod  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
 from src.statusmenu import StatusMenuButton  # noqa: E402
@@ -411,11 +412,12 @@ check('list: an unknown icon shows the chef hat',
           find(list_page._row_by_id[unknown.id], Gtk.Image)])
 routing = navigation.Navigation(SimpleNamespace(account=lambda: account))
 pins = SimpleNamespace(get_boolean=lambda key: True, get_strv=lambda key: (
-    ['1/%s' % icon_recipe.id, '1/%s' % unknown.id, '1/gone']
+    [pin_entry(account, icon_recipe.id), pin_entry(account, unknown.id),
+     pin_entry(account, 'gone')]
     if key == 'favorite-feedchef-ids' else []))
 check('sidebar: a pinned recipe uses its icon, an unknown one the chef '
       'hat, a missing recipe the Feed Chef place',
-      routing.pinned_routes(pins, '1') == [
+      routing.pinned_routes(pins, account) == [
           ('recipe:%s' % icon_recipe.id, 'Iconic',
            'audio-x-generic-symbolic'),
           ('recipe:%s' % unknown.id, 'Mystery',
@@ -643,6 +645,58 @@ for name in ('feedchefbuilder.py', 'feedcheflist.py', 'feedchefpages.py',
     with open(os.path.join(srcdir, name), encoding='utf-8') as handle:
         check('style: %s does not use dim-label' % name,
               'dim-label' not in handle.read())
+
+# --- the builder opens and collects every recipe the import accepts, and a
+# stored one holding a bad modifier value (it predates the import schema)
+
+import random  # noqa: E402
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(srcdir)),
+                                'bench'))
+from feedchefaudit import fuzz  # noqa: E402
+
+
+def collected(recipe):
+    dialog = feedchefbuilder.FeedChefBuilderDialog(
+        client, account, recipe, is_new=False)
+    dialog.present(window)
+    pump()
+    try:
+        return dialog._collect()
+    finally:
+        dialog.force_close()
+        pump()
+
+
+broke = []
+for seed in range(25):
+    try:
+        collected(fuzz.random_recipe(random.Random(seed)))
+    except Exception as error:  # noqa: BLE001
+        broke.append('seed %d: %r' % (seed, error))
+check('the builder collects the fuzz recipes%s'
+      % (' -- ' + '; '.join(broke[:3]) if broke else ''), not broke)
+
+for field, bad_value in (('decay_minutes', 'soon'),
+                         ('decay_minutes', float('nan')),
+                         ('growth_threshold', 'fast'),
+                         ('sentiment_boost', [1]),
+                         ('max_per_cluster', 'many'),
+                         ('max_per_cluster', float('inf'))):
+    recipe = default_recipe('Stored bad %s' % field)
+    recipe.kitchen.modifiers = [
+        Modifier(type='freshness'), Modifier(type='trending'),
+        Modifier(type='sentiment_boost'), Modifier(type='diversity'),
+        Modifier(type='similarity_cluster')]
+    for mod in recipe.kitchen.modifiers:
+        setattr(mod, field, bad_value)
+    try:
+        collected(recipe)
+        check('the builder opens a stored recipe with %s=%r'
+              % (field, bad_value), True)
+    except Exception as error:  # noqa: BLE001
+        check('the builder opens a stored recipe with %s=%r (%r)'
+              % (field, bad_value, error), False)
 
 window.destroy()
 pump()

@@ -10,6 +10,7 @@ one it replays: same posts, same reasons, same order, same scores, bit for
 bit. Nothing about the comparison is loosened to make a record pass.
 """
 
+import collections
 import contextlib
 import tempfile
 from datetime import datetime
@@ -97,17 +98,56 @@ def _versions(record):
     return ', '.join(found)
 
 
+# What a replay reproduces from the record: the account id (its instance
+# is not: the engine is keyed 'replay#<id>'), the params and the recipe's
+# id. The engine is built from the record's own account and params, so
+# these two guard against a regression of the replay, not against a
+# tampered record (``evaluate`` judges the account and the counts); the
+# recipe is rebuilt from its snapshot and does catch one. ``merge`` is not
+# here: the window writes it after a peek is shown, and
+# ``record_violations`` judges it.
+_STABLE = ('account', 'params', 'recipe')
+
+
+def _list_difference(ours, theirs):
+    """(post id, what) of the first difference between two id lists."""
+    left, right = collections.Counter(ours), collections.Counter(theirs)
+    for sid in dict.fromkeys(ours + theirs):
+        if left[sid] == right[sid]:
+            continue
+        if not right[sid]:
+            return sid, 'missing from the replay (recorded, not replayed)'
+        if not left[sid]:
+            return sid, 'extra in the replay (replayed, not recorded)'
+        return sid, 'listed %d times in the record, %d in the replay' % (
+            left[sid], right[sid])
+    index = next(at for at, pair in enumerate(zip(ours, theirs, strict=True))
+                 if pair[0] != pair[1])
+    return ours[index], 'moved: the lists differ at position %d' % index
+
+
+def _stable(record, key):
+    value = record.get(key)
+    if key in ('account', 'recipe'):
+        return (value or {}).get('id')
+    return value
+
+
 def first_difference(recorded, replayed, unreliable=()):
     """(stage, post id, what) of the first difference between two records,
     or None when they agree on everything a replay reproduces."""
+    ours = [entry['id'] for entry in recorded['posts']]
+    theirs = [entry['id'] for entry in replayed['posts']]
+    if ours != theirs:
+        # A post twice, or in another place, would vanish into the dicts
+        # below: compare the lists themselves, as multisets and then in
+        # order.
+        return 'pantry', *_list_difference(ours, theirs)
+    for key in _STABLE:
+        if _stable(recorded, key) != _stable(replayed, key):
+            return 'pantry', '', '%s differs' % key
     mine = {entry['id']: entry for entry in recorded['posts']}
     other = {entry['id']: entry for entry in replayed['posts']}
-    for sid in mine:
-        if sid not in other:
-            return 'pantry', sid, 'recorded, not in the replay'
-    for sid in other:
-        if sid not in mine:
-            return 'pantry', sid, 'in the replay, not recorded'
     for sid, entry in mine.items():
         left = _entry_view(entry, sid in unreliable)
         right = _entry_view(other[sid], sid in unreliable)

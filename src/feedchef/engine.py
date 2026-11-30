@@ -95,6 +95,10 @@ class FeedEngine:
         self._current = None
         self._preload_future = None
         self._cancel = threading.Event()
+        # Set by ``shutdown()``: work shared by every cook (the trends, the
+        # follow list) stops on it, not on one cook's cancel.
+        self.shut_down = threading.Event()
+        self._local = threading.local()
         # The background fetch of the recipe's time window: the one
         # fetcher running now. A new one replaces it, and every
         # ``cancel()`` stops it.
@@ -138,6 +142,18 @@ class FeedEngine:
                     'no way to load the follow list')
         return self.reach.wait_usable(cancel, self.reach_wait_timeout)
 
+    def bind_cancel(self, event: threading.Event) -> None:
+        """Make *event* the cancel of the fetches this thread makes from now
+        on: the cook's own, taken when the cook starts it, not read from
+        the engine when the fetch gets going (a later cook has swapped it
+        by then)."""
+        self._local.cancel = event
+
+    def fetch_cancel(self) -> threading.Event:
+        """The cancel of the fetch this thread is making: the one bound to
+        it, else the engine's current."""
+        return getattr(self._local, 'cancel', None) or self._cancel
+
     def cancel(self) -> None:
         self._cancel.set()
         current = self._current
@@ -154,9 +170,15 @@ class FeedEngine:
             window.cancel.set()
 
     def shutdown(self) -> None:
+        self.shut_down.set()
         self.cancel()
-        for executor in (self._executor, self.trends_executor,
-                         self._reach_executor, self.window_executor):
+        # The engine's own worker keeps what is queued: a cook there sees
+        # the cancel set above and leaves at once, but work handed to
+        # ``run_background`` (a log removed, a sidecar written) must still
+        # happen.
+        self._executor.shutdown(wait=False, cancel_futures=False)
+        for executor in (self.trends_executor, self._reach_executor,
+                         self.window_executor):
             executor.shutdown(wait=False, cancel_futures=True)
 
     def process_feed(
@@ -206,6 +228,9 @@ class FeedEngine:
             variant=variant)
 
         def run():
+            if cancel.is_set():
+                # Cancelled while it waited for the worker: nothing to cook.
+                return
             try:
                 result = self._process_sync(
                     recipe, args, on_stage=on_stage, cancel=cancel)
@@ -219,14 +244,17 @@ class FeedEngine:
                             result.logger.mark_cancelled()
                     return
                 if on_done:
-                    self.ui_idle(lambda: on_done(result))
+                    self.ui_idle(lambda: None if cancel.is_set()
+                                 else on_done(result))
             except Exception as error:
                 if cancel.is_set():
                     return
                 log.exception('feedchef: process_feed failed')
                 if on_error:
                     err = error
-                    self.ui_idle(lambda err=err: on_error(err))
+                    # Cancelled between here and the main loop: not shown.
+                    self.ui_idle(lambda err=err: None if cancel.is_set()
+                                 else on_error(err))
 
         self._current = self._executor.submit(run)
         return generation

@@ -15,6 +15,8 @@ import uuid
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
+from .recipeschema import check_schema, is_number, is_whole  # noqa: F401
+
 
 def _norm_tag(tag: str) -> str:
     text = (tag or '').strip()
@@ -58,16 +60,6 @@ class PantryConfig:
     # gates on ``timeWindowHours != null``); 1 to 12 enables it.
     time_window_hours: int | None = None
     network_reach: NetworkReachConfig = field(default_factory=NetworkReachConfig)
-
-
-def is_whole(value) -> bool:
-    """An ``int`` that is not a ``bool`` (a recipe is imported text)."""
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def is_number(value) -> bool:
-    """An ``int`` or ``float`` that is not a ``bool``; it may be infinite."""
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def window_hours(value) -> int | None:
@@ -191,12 +183,17 @@ def migrate_recipe(data: dict[str, Any]) -> dict[str, Any]:
     return recipe
 
 
+def _flag(value, default: bool) -> bool:
+    """A stored flag: None (absent or written as null) is the default."""
+    return default if value is None else bool(value)
+
+
 def _reach_from(raw: dict | None) -> NetworkReachConfig:
     raw = raw or {}
     return NetworkReachConfig(
         enabled=bool(raw.get('enabled', False)),
         max_degrees=raw.get('max_degrees'),
-        include_self=bool(raw.get('include_self', True)),
+        include_self=_flag(raw.get('include_self'), True),
         include_unknown=bool(raw.get('include_unknown', False)),
     )
 
@@ -271,8 +268,8 @@ def recipe_from_dict(data: dict[str, Any] | None) -> FeedRecipe:
                               else 1.0),
             active_focus_strength=_strength(
                 kitchen_raw.get('active_focus_strength')),
-            enable_fuzzy_matching=bool(
-                kitchen_raw.get('enable_fuzzy_matching', True)),
+            enable_fuzzy_matching=_flag(
+                kitchen_raw.get('enable_fuzzy_matching'), True),
             active_focus_hashtags=(
                 normalize_hashtags(kitchen_raw.get('active_focus_hashtags'))
                 if kitchen_raw.get('active_focus_hashtags') is not None
@@ -386,6 +383,7 @@ def validate_for_import(data: dict[str, Any]) -> FeedRecipe:
 
 
 def _import_checked(data: dict[str, Any]) -> FeedRecipe:
+    check_schema(data)
     _check_caps(data)
     _check_percentiles(data)
     _check_window(data)
