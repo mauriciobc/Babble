@@ -132,7 +132,7 @@ check('off: still no Feed Chef module after asking for them',
 from src.feedchef import storage as storagemod  # noqa: E402
 from src.feedchef.recipe import default_recipe  # noqa: E402
 storagemod.set_root(tempfile.mkdtemp(prefix='babble-feedchef-optional-'))
-from src import accounts  # noqa: E402
+from src import accounts, pins  # noqa: E402
 from src import feedchefpages  # noqa: E402
 from src.feedchef import deps  # noqa: E402
 from src.feedchef.engine import FeedEngine  # noqa: E402
@@ -147,7 +147,8 @@ recipe = default_recipe('Optional')
 storagemod.FeedRecipeStorage(
     accounts.account_key(window.account)).save_recipe(recipe)
 tag = 'recipe:%s' % recipe.id
-settings.set_strv('favorite-feedchef-ids', ['1/%s' % recipe.id])
+settings.set_strv('favorite-feedchef-ids',
+                 [pins.pin_entry(window.account, recipe.id)])
 check('off: pinning a recipe adds nothing while off', tag not in items)
 
 rss_off = rss_kib()

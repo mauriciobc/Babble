@@ -33,6 +33,7 @@ from src.feedchef import contract  # noqa: E402
 from src.feedchef import decisionlog as logmod  # noqa: E402
 from src.feedchef import kitchen as kitchenmod  # noqa: E402
 from src.feedchef import network_reach as reachmod  # noqa: E402
+from src.feedchef import pantry as pantrymod  # noqa: E402
 from src.feedchef import textutil  # noqa: E402
 from src.feedchef.engine import FeedEngine  # noqa: E402
 from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
@@ -468,5 +469,32 @@ check('page size: the hashtag posts are shown too, none cut (%d)'
 check('page size: the cursor still points past the scope page',
       res.scope_oldest_id == min((p['id'] for p in scope_page), key=int)
       and res.has_more)
+
+# --- 7. More Like This is cached per account ------------------------------
+
+mlt_recipe = default_recipe('mlt')
+mlt_recipe.kitchen.active_focus_hashtags = ['shared']
+mlt_searches = []
+pantrymod._mlt_cache.clear()
+for scope in ('https://a.example#1', 'https://b.example#1',
+              'https://a.example#1'):
+    pantrymod.fetch_more_like_this(
+        mlt_recipe, lambda q: (mlt_searches.append(q), [])[1], scope=scope)
+check('more like this: the same terms of two accounts are searched twice, '
+      'an account\'s own repeat is cached (%d searches)'
+      % len(mlt_searches), len(mlt_searches) == 2)
+pantrymod._mlt_cache.clear()
+# The same through the engine: two accounts, the same focus, two searches.
+engine_searches = []
+for _ in range(2):
+    _next[0] += 1  # engine() names its account after it
+    mlt_engine = engine(search_statuses=lambda q: (
+        engine_searches.append(q), [])[1])
+    mlt_engine.search_stagger_ms = 0
+    mlt_engine.process_feed_sync(mlt_recipe, count=10)
+check('more like this: two engines of different accounts do not share a '
+      'search (%d searches)' % len(engine_searches),
+      len(engine_searches) == 2)
+pantrymod._mlt_cache.clear()
 
 sys.exit(1 if failures else 0)

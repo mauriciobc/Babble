@@ -14,6 +14,7 @@ import os
 # real stored account, and one that finds no keyring entry forgets it.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 import gc
+import json
 import sys
 import time
 import types
@@ -46,7 +47,7 @@ Adw.init()
 Gtk.Settings.get_default().set_property('gtk-enable-animations', False)
 Gio.Resource.load(bundle)._register()
 
-from src import main as babble_main, mastodon  # noqa: E402
+from src import appsettings, main as babble_main, mastodon, pins  # noqa: E402
 from src.desktopnotify import DesktopNotifier  # noqa: E402
 from src.navigation import Navigation  # noqa: E402
 from src.streaming import (FEDERATED, LOCAL, hashtag_stream,  # noqa: E402
@@ -65,12 +66,19 @@ def check(name, condition):
         print('FAIL - %s' % name)
 
 
+ME = {'id': '1', 'acct': 'me', 'instance': 'https://example.org'}
+# A pin written before accounts were paired with their server, for the one
+# stored account that has that id: the window rewrites it at startup.
+_stored = appsettings.settings()
+_stored.set_strv('accounts', [json.dumps(ME)])
+_stored.set_strv('favorite-lists-ids', ['1/seven'])
+
 Gio.Application.register(babble_main.BabbleApplication(version='test'), None)
 window = BabbleWindow(application=Gio.Application.get_default())
 window.main_stack.set_visible_child_name('shell')
 window.client = mastodon.MastodonClient('https://example.org')
 window.client.token = 'token'
-window.account = {'id': '1', 'acct': 'me', 'instance': 'https://example.org'}
+window.account = dict(ME)
 window.settings.set_boolean('live-updates', True)
 window.settings.set_boolean('public-live-updates', True)
 window.settings.set_string('auto-refresh', '60')
@@ -94,6 +102,22 @@ switched = {'id': '2', 'acct': 'you', 'instance': 'https://example.org'}
 window.account = switched
 check('including after an account switch', host.account() is switched)
 window.account = {'id': '1', 'acct': 'me', 'instance': 'https://example.org'}
+
+check('startup rewrote the legacy pin to its account\'s key',
+      window.settings.get_strv('favorite-lists-ids')
+      == [pins.pin_entry(ME, 'seven')])
+window._refresh_sidebar()
+
+
+def _pinned_sections():
+    sections = window.sidebar_list.get_sections()
+    return [i for i in range(sections.get_n_items())
+            if sections.get_item(i).get_title() == 'Pinned']
+
+
+check('the Pinned section is built once, with the migrated list in it',
+      len(_pinned_sections()) == 1
+      and 'list:seven' in window.sidebar_host._items)
 
 local = routing.place_page('local')
 federated = routing.place_page('federated')
@@ -372,7 +396,8 @@ window.settings.set_boolean('hide-local', False)
 
 # A list or hashtag that is no longer pinned is gone from the sidebar,
 # and goes with it.
-window.settings.set_strv('favorite-tags-ids', ['1/rust'])
+window.settings.set_strv('favorite-tags-ids',
+                         [pins.pin_entry(window.account, 'rust')])
 routing.place_page('tag:rust')
 check('a pinned hashtag is built', 'tag:rust' in routing.children)
 del wanted[:]

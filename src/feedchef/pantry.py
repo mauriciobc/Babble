@@ -148,7 +148,10 @@ def fetch_more_like_this(
     terms: dict[str, list[str]] | None = None,
     sequences: dict[str, list[dict[str, Any]]] | None = None,
     pause: Callable[[], None] | None = None,
+    scope: str = '',
 ) -> list[dict[str, Any]]:
+    # *scope*: whose search it is (the account key): the cache is shared by
+    # the process, and one account's results are never another's.
     # *pause*: called between two searches (Java staggers them, to stay
     # under the servers' rate limit for search); it may raise
     # ``Cancelled`` to stop, which is not a failed search and is not
@@ -161,7 +164,7 @@ def fetch_more_like_this(
                 if str(item).strip()]
     if not hashtags and not keywords:
         return []
-    key = '|'.join(hashtags) + '#' + '|'.join(keywords[:1])
+    key = scope + '\n' + '|'.join(hashtags) + '#' + '|'.join(keywords[:1])
     now = time.time() if now is None else now
     cached = _mlt_cache.get(key)
     if cached and now - cached[0] <= _MLT_TTL:

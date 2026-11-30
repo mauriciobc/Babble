@@ -22,7 +22,7 @@ gi.require_version('Adw', '1')
 
 from gi.repository import Adw  # noqa: E402
 
-from . import feedback  # noqa: E402
+from . import accounts, feedback  # noqa: E402
 from .feedchef import advice, history, optimizer  # noqa: E402
 from .feedchef import health as healthmod  # noqa: E402
 from .feedchef.recipe import recipe_to_dict  # noqa: E402
@@ -104,8 +104,9 @@ class ExperimentController(PageController):
             self._health_job.cancel()
         recipe_id = page.recipe.id
         live = page.source.cook_audits()
+        key = accounts.account_key(page.account)
         self._health_job = worker().submit(
-            lambda: history.health_of(recipe_id, live),
+            lambda: history.health_of(recipe_id, live, account_key=key),
             weak_method(self._on_health))
 
     @guarded
@@ -150,7 +151,8 @@ class ExperimentController(PageController):
             weak_method(self.apply_recommendation),
             weak_method(self.propose_experiment),
             self._experiment_text(),
-            [rid for ident, rid in DECLINED if ident == mine])
+            [rid for ident, rid in DECLINED if ident == mine],
+            account_key=accounts.account_key(page.account))
 
     @guarded
     def _on_improve(self, *_args):

@@ -18,7 +18,7 @@ from .i18n import gettext as _  # noqa: E402
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from . import (accountrows, appsettings, feedback, pagenav,  # noqa: E402
-               pages, uihelpers)
+               pages, pins, uihelpers)
 from .api import accounts as api_accounts  # noqa: E402
 from .api import lists as api_lists  # noqa: E402
 from .weakconnect import connect_weak  # noqa: E402
@@ -41,10 +41,9 @@ def reply_policies():
 # Pinning to the sidebar (shared with hashtags.py)
 
 def pin_id(widget, item_id):
-    """'account-id/item-id' for the account *widget*'s window shows."""
+    """'account-key/item-id' for the account *widget*'s window shows."""
     window = pagenav.window_of(widget)
-    account = getattr(window, 'account', None) or {}
-    return '%s/%s' % (account.get('id', ''), item_id)
+    return pins.pin_entry(getattr(window, 'account', None) or {}, item_id)
 
 
 def is_pinned(widget, key, item_id):

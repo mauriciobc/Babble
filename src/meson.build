@@ -144,6 +144,7 @@ install_data(
   'notifications.py',
   'pagenav.py',
   'pages.py',
+  'pins.py',
   'plugin.py',
   'plugincontext.py',
   'pluginhost.py',

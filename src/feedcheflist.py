@@ -25,10 +25,11 @@ from .feedchef.sharecodec import handle_of, recipe_share_uri  # noqa: E402
 from .feedchefbuilder import (FeedChefBuilderDialog,  # noqa: E402
                               storage_for)
 from .feedchefnewrecipe import NewRecipeDialog  # noqa: E402
-from .feedchefpages import (ICON, PINNED_KEY, _pin_entry,  # noqa: E402
+from .feedchefpages import (ICON, PINNED_KEY,  # noqa: E402
                             open_recipe, recipe_stored, recipe_subtitle)
 from .feedchefquality import ListHealth  # noqa: E402
 from .i18n import gettext as _  # noqa: E402
+from .pins import pin_entry  # noqa: E402
 from .timelinebase import COLUMN_WIDTH  # noqa: E402
 from .uihelpers import set_accessible_label  # noqa: E402
 from .weakconnect import connect_weak, weak_method  # noqa: E402
@@ -121,7 +122,7 @@ class FeedChefListPage(Adw.Bin):
         pinned = set(app_settings().get_strv(PINNED_KEY))
         for recipe in recipes:
             row = self._make_row(
-                recipe, _pin_entry(self.account, recipe.id) in pinned)
+                recipe, pin_entry(self.account, recipe.id) in pinned)
             self.group.add(row)
             self._row_by_id[recipe.id] = row
         self.health.refresh_health(feedchefexplain.WORDS, self._row_by_id)
@@ -205,7 +206,7 @@ class FeedChefListPage(Adw.Bin):
         feedback.show_toast(self, _('Recipe saved'))
 
     def _on_pin(self, _action, parameter):
-        entry = _pin_entry(self.account, parameter.get_string())
+        entry = pin_entry(self.account, parameter.get_string())
         settings = app_settings()
         values = list(settings.get_strv(PINNED_KEY))
         if entry in values:
@@ -241,7 +242,7 @@ class FeedChefListPage(Adw.Bin):
             storage.delete_recipe(recipe_id)
             postcache.forget(accounts.account_key(account), recipe_id)
             settings = app_settings()
-            entry = _pin_entry(account, recipe_id)
+            entry = pin_entry(account, recipe_id)
             settings.set_strv(PINNED_KEY, [
                 item for item in settings.get_strv(PINNED_KEY)
                 if item != entry])
