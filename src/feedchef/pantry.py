@@ -161,32 +161,54 @@ def merge_pantry(
     return merged
 
 
+def takes_timeout(search: SearchFn) -> bool:
+    """Whether *search* can be given what is left of a budget."""
+    try:
+        return 'timeout' in inspect.signature(search).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def cancel_binder(engine: Any):
+    """A binder that gives a search thread the asking transaction's own
+    cancel (and the pantry deadline), as the scope and hashtag fetches get
+    (N16): a superseded refresh then ends its transport request at once,
+    not at the transport's own timeout. None for an engine without
+    ``bind_cancel`` (a fake)."""
+    bind = getattr(engine, 'bind_cancel', None)
+    if bind is None:
+        return None
+    return lambda deadline, cancel: bind(CancelAfter(cancel, deadline))
+
+
 def budgeted(search: SearchFn, deadline: float | None,
-             cancel: Any) -> SearchFn:
+             cancel: Any, *, bind: Any = None) -> SearchFn:
     """*search* held to what is left of *deadline* (``time.monotonic()``).
 
-    One that takes a ``timeout`` (the bridge's does, and cancels its
-    request) is given it; any other runs on a helper thread that is waited
-    for until the deadline: past it the wait raises ``TimeoutError`` and
-    the helper is left to end on its own (it is a daemon, so it cannot hold
-    the process at quit). A *cancel* ends the wait with
+    A search that takes a ``timeout`` (the bridge's does, and cancels its
+    request) is given what is left of the budget; either way it runs on a
+    helper thread that is waited for until the deadline: past it the wait
+    raises ``TimeoutError`` and the helper is left to end on its own (it is
+    a daemon, so it cannot hold the process at quit). A search that ignores
+    its timeout therefore cannot hold a cook or a refresh past the budget
+    (N16). *bind*, when given, is called on the helper thread before the
+    search with ``(deadline, cancel)`` so the transport sees that
+    transaction's cancel (``cancel_binder``). A *cancel* ends the wait with
     ``InterruptedError``. This is what puts More Like This inside the
     pantry's declared budget (finding F6b)."""
-    try:
-        takes = 'timeout' in inspect.signature(search).parameters
-    except (TypeError, ValueError):
-        takes = False
+    takes = takes_timeout(search)
 
     def held(query):
         left = None if deadline is None else max(
             0.05, deadline - time.monotonic())
-        if takes:
-            return search(query, timeout=left)
         box: dict[str, Any] = {}
 
         def work():
             try:
-                box['value'] = search(query)
+                if bind is not None:
+                    bind(deadline, cancel)
+                box['value'] = (search(query, timeout=left) if takes
+                                else search(query))
             except BaseException as error:
                 box['error'] = error
 

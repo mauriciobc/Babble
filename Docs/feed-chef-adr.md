@@ -105,9 +105,12 @@ v1.
     CANCELLED and stops the engine), so no request gate of its own is kept.
     Older pages use the scope cursor of the last result, not TimelinePage's
     id cursor. A refresh fetches newer scope pages with `min_id` until a
-     short/empty page, the pantry deadline or the page cap, plus newer hashtag
-     deltas, reruns active
-    More Like This searches, and recomposes the retained candidates plus the
+     short/empty page, the pantry deadline or the page cap, and pages each
+     included hashtag through the same bounded pager. The source keeps a
+     monotonic resume mark per hashtag, so a truncated hashtag gap continues
+     on the next accepted pull without moving the scope high-water mark.
+     The refresh reruns active More Like This searches and recomposes the
+     retained candidates plus the
     deltas through the full funnel. It applies the new kitchen order without
     clearing the list; posts visible at refresh start are protected from heat,
     grouping and diversity cuts, while hard filters still apply. The committed

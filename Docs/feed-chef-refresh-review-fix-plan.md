@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Title** | Feed Chef refresh recomposition — verified remediation of PR #172 review findings |
-| **Identifier / version** | `BABBLE-PLN-FC-REFRESH-REVIEW-001` — v0.4 — verified; maintainer approval pending |
-| **Date** | 2026-11-29 |
+| **Identifier / version** | `BABBLE-PLN-FC-REFRESH-REVIEW-001` — v1.0 — approved |
+| **Date** | 2026-11-30 |
 | **Author** | AI-assisted verification and remediation plan for the Babble maintainer |
-| **Approved by** | Pending maintainer review; PR #172 and its follow-up commits are the approval record |
-| **Software baseline** | `feedchef-refresh-recomposition` at `bffe596` (PR #172 plus the folder-isolation commit) |
-| **References** | [PR #172](https://github.com/mauriciobc/Babble/pull/172), [refresh implementation plan](feed-chef-refresh-recomposition-plan.md), [refresh test plan](feed-chef-refresh-test-plan.md), [Feed Chef ADR](feed-chef-adr.md), PRs #166–#171, `CLAUDE.md`, `AGENTS.md` |
+| **Approved by** | Independent Tech Lead re-review, 2026-11-30; PR #172 and its follow-up commits are the approval record |
+| **Software baseline** | `feedchef-refresh-recomposition` rebased onto merged `main` `1317aec`, with WP11–WP14 follow-up fixes |
+| **References** | [PR #172](https://github.com/mauriciobc/Babble/pull/172), [refresh implementation plan](feed-chef-refresh-recomposition-plan.md), [refresh test plan](feed-chef-refresh-test-plan.md), [post-stack fix plan](feed-chef-refresh-post-stack-fix-plan.md), [Feed Chef ADR](feed-chef-adr.md), PRs #166–#171, `CLAUDE.md`, `AGENTS.md` |
 | **Scope** | Only defects demonstrated on the baseline: candidate retention, visible-row integrity, restore identity, concurrent updates, paging, cancellation, recipe/window transactions, cache cost, audit integrity, translations, UX feedback, module boundaries, tests and housekeeping. |
 | **Purpose** | Turn the Tech Lead findings into an evidence-led implementation plan. No finding is accepted from code reading alone; each accepted item has an executable reproduction or generated-artifact check and a regression gate. |
 
@@ -51,7 +51,7 @@ Two reviewer sub-claims need precise wording:
 | F12 | Edited cap record can excuse overflow and replay identically | Confirmed | P14 | Caps and derived flags are code/input facts; coherent cap edits fail validation/replay |
 | F13 | Wrong “First Load Window” translation is published | Confirmed | P15 | Correct non-fuzzy translations; manual table is generated from what `msgfmt` actually loads |
 | F14 | Old saved list emits unsolicited refresh feedback | Confirmed | P16 | Automatic stale-cache recomposition is quiet; manual refresh keeps its feedback contract |
-| F15 | New-post count includes retained hidden posts resurfacing | Confirmed | P17 | Message count and audit `delta.new` describe the same set |
+| F15 | New-post count includes retained hidden posts resurfacing | Confirmed | P17 | Message count uses the shown-new set; audit `delta.new` remains fetched-candidate history and `delta.new_shown` records the reader-facing count (post-stack decision) |
 | F16 | Tests miss the reviewed cases and assert pool growth | Confirmed | P01–P11, P19 | Regressions cover every confirmed defect; growth assertions are replaced by bound/invariant assertions |
 | F17 | New tests are missing from `CLAUDE.md` | Confirmed | P19 | Test catalogue includes all newly registered tests |
 | F18 | 938-line volumetry harness is unrelated and bypasses `src/mastodon.py` | Confirmed facts; removal is the review decision | P20 | Remove the live harness from this PR; retain the measured study as a decision record and fix the benchmark boundary gate |
@@ -427,7 +427,7 @@ The replay upsert protected only the pre-refresh visible set, so it evicted a hi
 **Tasks**
 
 1. Thread an `automatic`/`quiet` trigger from stale-cache restore through `page.refresh()` and `RefreshController.recompose()`. Keep the visual spinner if useful, but do not announce or toast an outcome nobody requested.
-2. Expose the accepted recomposition deltas on the source and use `deltas['new']` for the completion count. A retained hidden candidate resurfacing is a reorder, not a new post.
+2. Expose the accepted recomposition deltas on the source. Keep `deltas['new']` as fetched-candidate audit history and use `deltas['new_shown']` for the completion count. A retained hidden candidate resurfacing is a reorder, not a new post; a fetched candidate removed by ranking or hard filters is not shown.
 3. Replace per-hidden-status fingerprinting with an O(1) candidate revision token for hidden payload/origin changes. Visible rows remain covered by their scalar row signature.
 4. Move hidden snapshot construction/JSON encoding to the worker. The main thread may collect visible row references and scalar paging state, but must not walk/hash the whole pool.
 5. Preserve write epochs, overflow skip, last-good snapshot behavior and A/B/error exclusions.
@@ -435,7 +435,7 @@ The replay upsert protected only the pre-refresh visible set, so it evicted a hi
 **Acceptance**
 
 - One-hour-old snapshot opens with no unsolicited announcement or toast.
-- `delta.new == 0` with a resurfaced hidden post never says “1 new post”.
+- `delta.new == 0` with a resurfaced hidden post never says “1 new post”; `delta.new_shown` counts only genuinely new ids in the final shown rows.
 - A hidden-only candidate change still schedules a write.
 - No `postcache.fingerprint()` call walks hidden candidates on the main thread. QA records before/after timing for 1,000 candidates; target is under 5ms for the main-thread flush decision on the reference box.
 
@@ -573,3 +573,15 @@ Then commit on `feedchef-refresh-recomposition` and push. No merge is performed 
 | 0.2 | 2026-11-29 | AI-assisted implementation/QA update | Core and audit/i18n/boundary remediation implemented. Independent QA A passed 23 targeted entry points, found F32/DEF-32 at the cap, and closed it after the replay-protection fix with four original probes plus 6/6 targeted tests. Audit QA and final full-suite verification pending. |
 | 0.3 | 2026-11-29 | Independent QA A/B | QA A closed F32/DEF-32 with the four original probes and 6/6 targeted tests. QA B passed 11/11 audit/i18n/boundary tests and 264/264 audit self-test checks, including real wide/reconciled records and shipped-CLI tamper cases. All reviewed findings are closed; final aggregate full-suite verification pending. |
 | 0.4 | 2026-11-29 | Final verification | The documented headless-mutter full suite passed **181 tests with 1 documented skip**, including **37/37 Feed Chef tests**. Ruff, file-size, module/API boundary, documentation, UI-string and translation gates pass. The remediation is ready for maintainer approval and repository handoff. |
+| 0.5 | 2026-11-30 | Post-stack rebase and independent QA | Rebased onto `1317aec`, dropped duplicate `bffe596`, preserved the merged stack and closed N1–N12 with executable proofs. `delta.new` remains fetched audit history and `new_shown` is the reader-facing count. Final catalogues are 2390/0/0, audit self-test 264/264, N12 10/10 mutter + 5/5 Xvfb, and the full suite twice at 184 passed / 1 documented skip (40/40 Feed Chef). |
+| 0.6 | 2026-11-30 | Independent Tech Lead review | REQUEST CHANGES: reproduced N13–N19 in live refresh paths. The v0.5 counts are the accepted pre-follow-up baseline; live-ingest identity, window supersession, hashtag first-failure resume, MLT deadline, absent-target edits, translation retention and automatic-failure feedback remain open. |
+| 0.7 | 2026-11-30 | Follow-up implementation and runtime QA | N13–N19 are fixed and independently green, including the absent-edit/later-window precedence split and original-cancel MLT binding. The v0.5 counts remain the pre-follow-up baseline; final integration/full-suite QA and Tech Lead re-review are pending. |
+| 0.8 | 2026-11-30 | Final independent QA | N1–N19 pass; viewerstate 5/5 and refresh UI 5/5 under mutter; audit 264/264; catalogues 2390/0/0; full 186-test suite twice at 185 passed / 1 documented skip, including 41/41 Feed Chef. Tech Lead re-review is pending. |
+| 0.9 | 2026-11-30 | Independent Tech Lead re-review | REQUEST CHANGES: accepted N14–N19 and the five tested N13 paths, reproduced N20–N22 in held/queued stream, carousel-edit and cache-reopen paths, and required WP13 plus fresh QA/re-review. |
+| 0.10 | 2026-11-30 | AI-assisted WP13 implementation | N20–N22 fixes and 15 new viewerstate checks landed: deferred stream canonicalization, carousel rebinding, and cache-persisted/signed hashtag marks. Original probes are reported green; independent QA/full-suite/Tech Lead re-review are pending. |
+| 0.11 | 2026-11-30 | Independent runtime QA | N20–N22 PASS; viewerstate 34/34 on mutter and Xvfb, all original re-review probes green, N1–N19/audit/static gates remain green. Final integration/full-suite QA and Tech Lead re-review are pending. |
+| 0.12 | 2026-11-30 | Final independent QA | N1–N22 pass; viewerstate 5/5 at 34 checks and refresh UI 5/5 at 74; audit 264/264; catalogues 2390/0/0; full 186-test suite twice at 185 passed / 1 documented skip, including 41/41 Feed Chef. Tech Lead re-review is pending. |
+| 0.13 | 2026-11-30 | Independent Tech Lead review | REQUEST CHANGES: accepted N20–N22, reproduced N23 deferred-visible protection at the cap, and recorded N24 duplicate-inner carousel as an unconfirmed candidate requiring executable reproduction. Assigned WP14. |
+| 0.14 | 2026-11-30 | AI-assisted WP14 implementation | N23 deferred-visible protection fixed; N24 reproduced and fixed by binding every duplicate-inner carousel card in order. Original probes are reported green; viewerstate is 40 checks. Independent QA/full-suite/Tech Lead re-review are pending. |
+| 0.15 | 2026-11-30 | Final independent QA | N1–N24 pass; viewerstate 5/5 at 40 checks and refresh UI 5/5 at 74; audit 264/264; catalogues 2390/0/0; full 186-test suite twice at 185 passed / 1 documented skip, including 41/41 Feed Chef. Tech Lead re-review is pending. |
+| 1.0 | 2026-11-30 | Independent Tech Lead approval | APPROVE after WP14: N1–N24 and every release gate verified; viewerstate 40 checks, audit 264/264, catalogues 2390/0/0, and full suite twice at 185 OK / 0 FAIL / 1 documented skip with 41/41 Feed Chef. |

@@ -241,7 +241,8 @@ def make_engine(client, account_key, account_id, recipe,
                  str, ids)):
             try:
                 for item in _call(fn, finish, client,
-                                  params={'limit': '20'}) or []:
+                                  params={'limit': '20'},
+                                  cancelled=shutting_down) or []:
                     value = fold(str((item or {}).get(key) or ''))
                     if value:
                         out[value] = 1.0

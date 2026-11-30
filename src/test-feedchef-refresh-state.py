@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(srcdir))
 
 from src.testkit.feedchefkit import check, failures, pump_until  # noqa: E402
 
-from gi.repository import GLib  # noqa: E402
+from gi.repository import Gio, GLib  # noqa: E402
 
 from src.feedchef import candidates as candmod  # noqa: E402
 from src.feedchef import decisionlog, network_reach  # noqa: E402
@@ -586,6 +586,188 @@ check('a live edit outranks a later stale window copy in the pool '
       and 'stale-window' not in (pool.get('2', {}).get('content') or '')
       and reconciled.get('edited') == ['2']
       and '2' not in reconciled.get('inserted', []))
+engine.shutdown()
+
+
+# A held refresh replays an edit of a boosted post over every row and pool
+# entry that shows it (N5), not only the first match.
+boost = {'id': '100', 'created_at': NOW, 'content': '',
+         'account': {'id': 'a1', 'acct': 'a1'},
+         'reblog': post(5)}
+engine, source, started, release = held_source()
+source.candidates.extend([boost, post(5)], 'scope')
+source.visible_ids = {'100', '5'}
+done = []
+source.recompose(lambda _src, task, _data: done.append(source.finish(task)),
+                 visible_ids=source.visible_ids)
+started.wait(5)
+source.update_candidate(post(5, content='edited-live'))
+release.set()
+pump_until(lambda: done, seconds=10)
+rows = done[0] if done else []
+shown = [(status.get('reblog') or status).get('content') for status in rows
+         if text_id(status) in ('100', '5')]
+pool_content = [(status.get('reblog') or status).get('content')
+                for status in source.candidates.ordered_statuses()
+                if text_id(status) in ('100', '5')]
+check('a held refresh replays an edit over every row that shows the post '
+      '(%r)' % (shown,),
+      len(shown) == 2 and all('edited-live' in (text or '')
+                              for text in shown))
+check('and over every pool entry that shows it (%r)' % (pool_content,),
+      len(pool_content) == 2
+      and all('edited-live' in (text or '') for text in pool_content))
+pool = {text_id(status): status
+        for status in source.candidates.ordered_statuses()}
+check('every returned row is the pool payload of its wrapper id (%r)'
+      % ([text_id(status) for status in rows],),
+      len(rows) == 2
+      and all(status is pool.get(text_id(status)) for status in rows))
+engine.shutdown()
+
+# A new post the worker fetched, then deleted by a stream during the same
+# refresh, is not counted as shown (N2); ``delta.new`` stays the fetched
+# count and the record agrees with the source.
+engine, source, _started, _release = held_source()
+started, release = threading.Event(), threading.Event()
+
+
+def late_newer(min_id, count):
+    started.set()
+    release.wait(10)
+    return [post(300)]
+
+
+engine.fetch_newer_scope = late_newer
+source.candidates.extend([post(2)], 'scope')
+source.visible_ids = {'2'}
+outcomes = []
+source.recompose(lambda _src, task, _data: outcomes.append(
+    source.finish(task)), visible_ids=source.visible_ids)
+started.wait(5)
+source.forget_candidate('300')      # a stream delete of the new post
+release.set()
+pump_until(lambda: outcomes, seconds=20)
+deltas = source.last_deltas or {}
+record = source.last_audit or {}
+record_delta = (record.get('recomposition') or {}).get('delta') or {}
+rows = ids(outcomes[0]) if outcomes and isinstance(outcomes[0], list) else []
+check('a new post deleted during a held refresh is not announced as shown '
+      '(new %r, shown %r)'
+      % (deltas.get('new'), deltas.get('new_shown')),
+      deltas.get('new') == 1 and deltas.get('new_shown') == 0
+      and '300' not in rows
+      and '300' not in ids(source.candidates.ordered_statuses()))
+check('the record says the same after the replay (%r)' % (record_delta,),
+      record_delta.get('new') == 1 and record_delta.get('new_shown') == 0
+      and (record.get('reconciliation') or {}).get('deleted') == ['300'])
+engine.shutdown()
+
+# --- N11: a page-cap-truncated hashtag resumes from its own mark ----------
+
+CAPPED = 1000
+cap_calls = []
+
+
+def capped_hashtag(tag, min_id, count):
+    cap_calls.append((tag, min_id))
+    start = 1 if min_id is None else int(min_id) + 1
+    ids = list(range(start, min(start + count, CAPPED + 1)))
+    return [post(number, content='tag') for number in ids]
+
+
+def capped_source():
+    """A quiet scope and one included hashtag with 1,000 posts."""
+    engine, _state, _calls = make_engine()
+    engine.fetch_newer_scope = lambda min_id, count: []
+    engine.fetch_newer_hashtag = capped_hashtag
+    recipe = default_recipe('Hashtag resume')
+    recipe.pantry.hashtags_include = ['gnome']
+    source = source_of(engine, recipe)
+    source.visible_ids = set()
+    return engine, source
+
+
+def finish_or_error(source, task):
+    """The rows a task answered, or the GLib.Error it refused with."""
+    try:
+        return source.finish(task)
+    except GLib.Error as error:
+        return error
+
+
+def pull(source, cancellable=None):
+    done = []
+    source.recompose(lambda _src, task, _data: done.append(
+        finish_or_error(source, task)), cancellable, visible_ids=set())
+    pump_until(lambda: done, seconds=30)
+    return done[0] if done else None
+
+
+engine, source = capped_source()
+first = pull(source)
+first_have = set(ids(source.candidates.ordered_statuses()))
+first_mark = (getattr(source, 'hashtag_marks', None) or {}).get('gnome')
+check('N11 a page-cap pull marks the hashtag where it stopped (%d pages, '
+      'mark %r, %d ids)'
+      % (len(cap_calls), first_mark, len(first_have)),
+      isinstance(first, list) and len(cap_calls) == 20
+      and first_mark == '800'
+      and all(str(number) in first_have for number in range(1, 801))
+      and not any(str(number) in first_have for number in range(801, 1001))
+      and source.newest_scope_id is None)
+cap_calls.clear()
+second = pull(source)
+second_have = set(ids(source.candidates.ordered_statuses()))
+check('N11 the next pull resumes at 801 and covers all 1,000 ids (%r)'
+      % (cap_calls[:1],),
+      isinstance(second, list) and cap_calls
+      and cap_calls[0] == ('gnome', '800')
+      and all(str(number) in second_have for number in range(1, 1001))
+      and (getattr(source, 'hashtag_marks', None) or {}).get('gnome')
+      == '1000' and source.newest_scope_id is None)
+engine.shutdown()
+
+# A cancelled pull keeps the mark of the pull it never committed.
+engine, source = capped_source()
+pull(source)
+before_pool = source.candidates
+held, release = threading.Event(), threading.Event()
+
+
+def blocked_tag(tag, min_id, count):
+    held.set()
+    release.wait(10)
+    return []
+
+
+engine.fetch_newer_hashtag = blocked_tag
+cancellable = Gio.Cancellable()
+source.recompose(lambda *_args: None, cancellable, visible_ids=set())
+held.wait(5)
+cancellable.cancel()
+release.set()
+pump_until(lambda: source._active is None, seconds=20)
+marks = getattr(source, 'hashtag_marks', None) or {}
+check('N11 a cancelled pull changes no mark and no pool (%r, pool kept %s)'
+      % (marks, source.candidates is before_pool),
+      marks.get('gnome') == '800' and source.candidates is before_pool)
+engine.shutdown()
+
+# A failed pull (its scope is hard) changes nothing either.
+engine, source = capped_source()
+pull(source)
+engine.fetch_newer_scope = lambda min_id, count: (_ for _ in ()).throw(
+    RuntimeError('scope down'))
+outcomes = []
+source.recompose(lambda _src, task, _data: outcomes.append(
+    finish_or_error(source, task)), visible_ids=set())
+pump_until(lambda: outcomes, seconds=20)
+marks = getattr(source, 'hashtag_marks', None) or {}
+check('N11 a failed pull leaves the mark and the pool as they were (%r)'
+      % (marks,),
+      bool(outcomes) and isinstance(outcomes[0], GLib.Error)
+      and marks.get('gnome') == '800')
 engine.shutdown()
 
 

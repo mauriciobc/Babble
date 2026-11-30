@@ -930,6 +930,15 @@ test('feedchef pipeline', python,
   env: fatal_test_env,
   timeout: 60,
 )
+# Needs no display: a cancelled worker wait and its queued kickoff, the
+# Gio.Cancellable of a request already sent, a refused kickoff on the
+# worker and on the main thread, a pantry-budgeted search, and a blocked
+# trends wait released by shutdown.
+test('feedchef bridge review', python,
+  args: [files('test-feedchef-bridge-review.py')],
+  env: fatal_test_env,
+  timeout: 60,
+)
 test('feedchef refresh', python,
   args: [files('test-feedchef-refresh.py')],
   env: test_env,
@@ -937,6 +946,17 @@ test('feedchef refresh', python,
 )
 test('feedchef refresh ui', python,
   args: [files('test-feedchef-refresh-ui.py')],
+  env: fatal_test_env,
+  timeout: 90,
+)
+# Needs a display: every live-ingest boundary (fresh cook, older page,
+# stream insert, peek merge, boost carousel) builds its row from the
+# candidate pool's own payload, so an engagement and a translation survive
+# an empty refresh; two overlapping refreshes keep the filling time window
+# and its held emission commits atomically; an automatic stale-cache
+# failure says nothing while a manual failure still offers Try Again.
+test('feedchef refresh viewerstate', python,
+  args: [files('test-feedchef-refresh-viewerstate.py')],
   env: fatal_test_env,
   timeout: 90,
 )
@@ -971,6 +991,16 @@ test('feedchef refresh lifecycle', python,
   args: [files('test-feedchef-refresh-lifecycle.py')],
   env: fatal_test_env,
   timeout: 150,
+)
+# Needs no display: the post-stack findings N1-N7 proven on the real
+# engine - strict raw recipe persistence, the shown-new completion count,
+# a cancelled refresh doing no work, a journal burst replayed whole, every
+# boosted row following an edit, included-hashtag gaps paging to the end,
+# and the engine package importing no postcache (AST and subprocess).
+test('feedchef refresh regressions', python,
+  args: [files('test-feedchef-refresh-regressions.py')],
+  env: test_env,
+  timeout: 120,
 )
 # Needs no display: what a cache flush costs the main thread with 1,000
 # candidates, and that the hidden half is built on the worker.

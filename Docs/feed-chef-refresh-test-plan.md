@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Title** | Feed Chef refresh recomposition — test and verification plan |
-| **Identifier / version** | `BABBLE-QAP-REFRESH-001` — v0.7 — final verified status |
-| **Date** | 2026-11-29 |
+| **Identifier / version** | `BABBLE-QAP-REFRESH-001` — v1.0 — approved |
+| **Date** | 2026-11-30 |
 | **Author** | QA contributor (independent verification), for the Babble maintainer |
-| **Approved by** | Pending maintainer review; the pull request is the approval record |
-| **Software baseline** | Babble working tree at 2026-11-29 after PR #172 review remediation: fixed candidate bound, visible-row admission, restore identity, concurrent reconciliation, multi-page deltas, cancellation/deadlines, recipe/window transactions, cache-cost reduction, audit redaction/integrity, translations and boundary gates. Five new refresh/cache test entry points are registered. **37/37 Feed Chef tests pass; the full suite is 181 passed / 1 documented skip; the audit self-test is 264 checks.** |
-| **References** | [Implementation plan](feed-chef-refresh-recomposition-plan.md) (`BABBLE-PLN-FC-REFRESH-001`), [verified review remediation plan](feed-chef-refresh-review-fix-plan.md) (`BABBLE-PLN-FC-REFRESH-REVIEW-001`), [Feed Chef ADR](feed-chef-adr.md), [Timeline pipeline](timeline-pipeline.md), [Documentation policy](documentation-policy.md), `CLAUDE.md`, `AGENTS.md`, `MEMORY-LEAKS.md`, `PERFORMANCE.md` |
+| **Approved by** | Independent Tech Lead re-review, 2026-11-30; the pull request is the approval record |
+| **Software baseline** | PR #172 rebased onto merged `main` `1317aec` at 2026-11-30: fixed candidate bound, visible-row admission, restore identity, concurrent reconciliation, multi-page scope/hashtag deltas with per-tag resume, cancellation/deadlines, recipe/window transactions, cache-cost reduction, audit redaction/integrity, translations and boundary gates. All post-stack regressions are registered. N1–N24 pass independent runtime and integration QA. **41/41 Feed Chef tests pass; the full 186-test suite is 185 passed / 1 documented skip; the audit self-test is 264 checks.** Independent Tech Lead re-review approved the final result. |
+| **References** | [Implementation plan](feed-chef-refresh-recomposition-plan.md) (`BABBLE-PLN-FC-REFRESH-001`), [verified review remediation plan](feed-chef-refresh-review-fix-plan.md) (`BABBLE-PLN-FC-REFRESH-REVIEW-001`), [post-stack fix plan](feed-chef-refresh-post-stack-fix-plan.md) (`BABBLE-PLN-FC-REFRESH-POSTSTACK-001`), [Feed Chef ADR](feed-chef-adr.md), [Timeline pipeline](timeline-pipeline.md), [Documentation policy](documentation-policy.md), `CLAUDE.md`, `AGENTS.md`, `MEMORY-LEAKS.md`, `PERFORMANCE.md` |
 | **Scope** | Independent verification of the refresh/recomposition change: candidate pool, newer-than ingestion, full-funnel recomposition, protected-visible semantics, source/page/cache integration, model application, A/B trials, peek/window interaction, stream edits/deletes, audit/replay/evaluation, UI states, performance, optional-dependency absence, memory and the full suite. |
 | **Purpose** | Give the implementation work packages a stable, traceable set of tests with exact assertions, so "done" is a command and a printed line, not a reading of the diff. |
 | **Traceability** | §8 maps every UX-R and AC of the implementation plan, and every decision D1–D7, to test IDs. §9 audits the first-wave tests. §10 names requirements that have no viable test. |
@@ -45,6 +45,7 @@ PERF   performance gates
 DEP    optional-dependency absence
 MEM    memory and leak behaviour
 REG    suite, boundary, documentation, release regression
+POST   post-stack rebase remediation (N1–N12)
 ```
 
 A test ID names one test *entry point* and one fixture; a single ID may print several
@@ -97,13 +98,13 @@ The change is correct only if a refresh:
 13. protects the posts visible at refresh start from heat, clustering and diversity
     while hard filters stay authoritative (`UX-R13`, `D6`, `AC-13`).
 
-The QA position at final implementation status: items 1–13 are green at the layers
-this plan assigns them. WP4 source/page and WP5 model/cache integration are
-implemented and reviewed (`feedchef refresh` 64 checks; `feedchef refresh ui` 53
-checks, now registered). WP6's audit chain has 160 self-test checks green, including
-protected heat and D4-partial cases. The exact start/completion feedback, the
-candidate signature, the overflow disk skip and the old-contract test updates are
-covered.
+The QA position at final post-stack status: items 1–13 and findings N1–N12 are green
+at the layers this plan assigns them. The current entry points report
+`feedchef refresh` 66 checks, `feedchef refresh ui` 74, `feedchef refresh state` 43
+and the full shipped audit self-test 264, including protected heat, D4-partial,
+reconciled records and tamper refusals. The exact start/completion feedback,
+candidate signature, overflow disk skip, per-hashtag resume and old-contract test
+updates are covered.
 
 The repeated-refresh growth policy is now fixed: the committed pool keeps the 1,000-candidate cap and only visible rows alone may overflow. The 938-line live volumetry harness was removed from this PR; the measured study remains as a decision record and the sampler is deferred to a separate shared-client tool change. Performance/memory/visual evidence that is manual by design remains listed in §9 and §12.
 
@@ -174,8 +175,8 @@ is a failure.
 
 | Suite | Expected |
 |---|---|
-| `meson test -C build 'feedchef*'` | **37/37 OK, 0 failed**, including the five remediation entry points |
-| Full suite | **181 passed / 1 documented skip** (`streaming helpers`, which needs a secret service), 0 failed; network-dependent tests skip with 77 when network is absent |
+| `meson test -C build 'feedchef*'` | **41/41 OK, 0 failed**, including bridge-review, post-stack regressions and viewer-state entry points |
+| Full suite | **185 passed / 1 documented skip** out of 186 (`streaming helpers`, which needs a secret service), 0 failed; network-dependent tests skip with 77 when network is absent |
 | New tests in this plan | 0 failed on release; `in progress` tests become `green`, never silently skipped |
 | Optional dependencies | with all four installed, no test may skip; a skipped `feedchef cluster`/`feedchef langguess` is a non-reference environment, not a pass |
 
@@ -199,12 +200,22 @@ no "known failure" budget at the release gate.
 
 ### 4.4 During the work packages
 
-WP1–WP7 review remediation is implemented and independently verified. QA A
-ran 23 targeted entry points, found and closed DEF-32, then re-ran the four
-original probes plus 6/6 targeted tests. QA B passed its 11-test
-audit/i18n/boundary gate and the 264-check audit self-test. The final headless
-full suite passed **181 tests with 1 documented skip**, including **37/37
-Feed Chef tests**. Manual performance/memory/UI evidence remains in §12.
+WP1–WP7 review remediation and the post-stack N1–N12 fixes are implemented and
+independently verified. Final runtime QA passes N1–N7 and N11–N12; N12 is stable at
+10/10 mutter and 5/5 Xvfb runs. Final integration QA passes N8–N11, the 264-check
+audit self-test and every static gate. The full headless suite ran twice at
+**184 passed / 1 documented skip**, including **40/40 Feed Chef tests**. Tech Lead
+then reproduced N13–N19 in live refresh paths; WP11/WP12 closed them and fresh
+independent runtime/integration QA now passes every case. The full 186-test suite
+ran twice at **185 passed / 1 documented skip**, including **41/41 Feed Chef
+tests**. Tech Lead re-review then reproduced N20–N22 in held/queued stream,
+carousel-edit and cache-reopen paths; WP13 closed them and fresh independent
+runtime/integration QA now passes every case, including viewerstate 34/34 and the
+full suite twice at 185 passed / 1 documented skip. Final Tech Lead review then
+reproduced N23 in deferred-visible protection and N24 in duplicate-inner carousel
+binding; WP14 closed both and fresh independent runtime/integration QA passes
+viewerstate 40/40 and the full suite twice at 185 passed / 1 documented skip.
+Independent Tech Lead re-review approved the final result. Manual performance/memory/UI evidence remains in §12.
 
 ## 5. Test-data rules
 
@@ -515,16 +526,16 @@ Owner: `src/test-feedchef-audit.py` (record, display-free), `src/test-feedchef-a
 | FC-AUDIT-01 | UX-R13, §6.1, FC-OVR | audit | F9 | the record has a top-level `recomposition` object with `mode == 'recompose'`, `retained`, `delta` (scope/hashtag/focus/retained/new/updated), `candidate_count`, `candidate_cap`, `pool_cap`, `disk_cap`, `overflow`, `persistable`, `previous_scope_id`, `newest_scope_id`, `protected`, `protected_ids`, `cursor`, `has_more`, `cluster_limit`, `evicted`, `evicted_ids`, `soft_errors`, the deterministic `input` (id + origins per post) and `origin_counts`; all count fields are `int`, ids are strings, `soft_errors` a list of `str`, and `input` covers the combined candidates in order | `src/test-feedchef-refresh.py` | green (verified; 64-check run) | — |
 | FC-AUDIT-02 | §6.5 | audit | F9 | `schema == 2`, `engine_rev == auditconst.ENGINE_REV` (5) and unchanged; `validate.structure(record) == []`; `validate.consistency(record) == []` for a default-recipe recomposition | same | green | — |
 | FC-AUDIT-03 | T6.2 | audit | F9, v2 restore | a post retained from a v2 cache keeps origin `cache`; a post the refresh scope fetched has `scope`; a hashtag candidate has `hashtag`; a focus candidate has `focus`; the union's per-post origins are in `recomposition.input[]` with `origin_counts`; a retained post that the scope delta also returned says both origins (`cache` + `scope`). A post that came from an earlier scope cook is `scope`, which is accurate, not a false label | refresh test + `auditbuild` owner | engine half green (verified: `cache` origin kept); full record/UI green (WP6 reviewed) | — |
-| FC-AUDIT-04 | T6.2 | audit | F9 | `sources.scope` is the exact union in deterministic order; `summary.raw_fetched == len(slots)`; `summary.pantry_in == selected + sum(by_reason)`; a retained post is distinguishable from a delta post in the record | same | planned | — |
-| FC-AUDIT-05 | T6.3 | audit | F9 + `replay.replay` | a protected heat recomposition record replays **identical** (`Result.status == 'identical'`) through `_run_recomposition`, with the same order, scores, guard result, `cursor_out`, `has_more`, `newest_scope_id`, `protected_ids` and overflow facts; a record with no `input`, an input that is not every post, or a duplicate id raises `LogError`, not a mismatch | refresh test + `bench/feedchefaudit/replay.py` | green (verified `replay: identical`; 160-check self-test) | Fl2 |
+| FC-AUDIT-04 | T6.2 | audit | F9 | `recomposition.input` is the exact union in deterministic order and `sources` groups it by origin; `summary.raw_fetched == len(slots)`; `summary.pantry_in == selected + sum(by_reason)`; a retained post is distinguishable from a delta post | same | green (verified) | — |
+| FC-AUDIT-05 | T6.3 | audit | F9 + `replay.replay` | a protected heat recomposition record replays **identical** (`Result.status == 'identical'`) through `_run_recomposition`, with the same order, scores, guard result, `cursor_out`, `has_more`, `newest_scope_id`, `protected_ids` and overflow facts; a record with no `input`, an input that is not every post, or a duplicate id raises `LogError`, not a mismatch | refresh test + `bench/feedchefaudit/replay.py` | green (verified `replay: identical`; 264-check self-test) | Fl2 |
 | FC-AUDIT-06 | T6.3 | audit | existing records | every existing page/peek/window record still replays identically (the self-test's 40 seeds, `peek_cases`, `new_cases`, `heat_cases`) | `selfcheck` / `feedchef audit` | green (existing) | Fl2 |
-| FC-AUDIT-07 | T6.4, FC-OVR | audit | tampered records | `validate` rejects: missing `recomposition`, `mode` not `'recompose'`, negative/float counts, `newest_scope_id` not a scalar, `candidate_count` not the input length, `protected_ids` not in the input or duplicated, `protected` not its length, `overflow`/`persistable` disagreeing with the caps, `pool_cap < candidate_count`, `evicted` not the ids it removed, `origin_counts` not the per-origin tally, unknown `soft_errors` type; each fails with a stable message, not a traceback | `bench/feedchefaudit/selfcases.py` + `validate.py` | green (160 self-test checks) | — |
+| FC-AUDIT-07 | T6.4, FC-OVR | audit | tampered records | `validate` rejects: missing `recomposition`, `mode` not `'recompose'`, negative/float counts, `newest_scope_id` not a scalar, `candidate_count` not the input length, `protected_ids` not in the input or duplicated, `protected` not its length, `overflow`/`persistable` disagreeing with the caps, `pool_cap < candidate_count`, `evicted` not the ids it removed, `origin_counts` not the per-origin tally, unknown `soft_errors` type; each fails with a stable message, not a traceback | `bench/feedchefaudit/selfcases.py` + `validate.py` | green (264 self-test checks) | — |
 | FC-AUDIT-08 | T6.4 | audit | F9 + `evaluate` | a protected heat recomposition passes `evaluate` (`overall() == 'PASS'`) with `heat`, `removal_reasons`, `cluster`, `order`, `promises`, `guard` and `record` all PASS. A 620-post D4-partial record also PASSes: the evaluator expects `min(count, 500)` clustered entries and `count - expected` ungrouped entries, and allows a protected post past a cap only when the record's `protected_kept`/`protected_ids` justify it | `bench/feedchefaudit/evaluate.py` + `clustereval.py` | green (verified probes: protected heat `overall PASS`; D4 partial `cluster PASS`, `record PASS`) | Fl2 |
 | FC-AUDIT-09 | T6.1 | ui | F6 + Kitchen Report | the report distinguishes a recomposition from a first-page cook: retained/delta/candidate counts, the newer mark, the protected count and the cap/eviction status are readable; `Why This Post` on a retained post does not call it newly fetched | `src/test-feedchef-audit-ui.py` | planned (the report does not show the facts yet) | Fl4 |
 | FC-AUDIT-10 | §10.2 | audit | F9, 1,000 candidates | audit capture p95 stays ≤5 ms per page (the existing gate) with a recomposition over 1,000 candidates; the record size is bounded and no text is duplicated in the sidecar | `src/test-feedchef-audit.py` | planned | Fl1 |
 | FC-AUDIT-11 | UX-R07 | audit | F9, cancelled refresh | the record is `outcome.status == 'cancelled'`, has no `outputs.order` and no post with `rank >= 0`; `validate.consistency` accepts it | refresh test | planned | — |
 | FC-AUDIT-12 | §6.5 | audit | old record | an old schema-2 record (engine rev 5) still loads and evaluates; `replay` without `--force` refuses a bumped `ENGINE_REV` with a clear message, and `--force` replays | `feedchef audit` self-test | planned | — |
-| FC-AUDIT-13 | T7.3 | audit | CLI | `python3 bench/feedchef_audit.py self-test` exits 0 with **160 `ok -` checks**, including protected heat, D4-partial evaluate/replay, partial-record verdicts (`--allow-partial`), tamper cases and the recomposition record; `show`, `evaluate` and `replay` on a recomposition log exit 0 | `bench/feedchefaudit/selfcheck.py` | green (verified: 160 ok, exit 0) | Fl2 |
+| FC-AUDIT-13 | T7.3 | audit | CLI | `python3 bench/feedchef_audit.py self-test` exits 0 with **264 `ok -` checks**, including protected heat, D4-partial evaluate/replay, partial-record verdicts (`--allow-partial`), tamper cases and the recomposition record; `show`, `evaluate` and `replay` on a recomposition log exit 0 | `bench/feedchefaudit/selfcheck.py` | green (verified: 264 ok, exit 0) | Fl2 |
 
 ### 7.15 Page states: spinner, focus, announcement, error, empty, a11y (`FC-UI`)
 
@@ -539,9 +550,9 @@ R3/R11/R22 and §5; these are the exact strings and the only messages allowed:
 | Moment | Condition | Signal | Exact string |
 |---|---|---|---|
 | Start | every trigger (pull, Ctrl+R, F5, stale reopen), once per refresh, page mapped | `feedback.announce(page, …)`, `MEDIUM` | `Refreshing posts` |
-| Completion | posts added, reader at the top (≤ 24 px) | announcement | `%d new post` / `%d new posts` (reused) |
-| Completion | posts added, reader scrolled down | toast | `%d new posts` (reused entry, toast context) |
-| Completion | no posts added (empty delta or all new filtered) | toast | `No new posts` |
+| Completion | genuinely new posts actually shown, reader at the top (≤ 24 px) | announcement | `%d new post` / `%d new posts` (reused) |
+| Completion | genuinely new posts actually shown, reader scrolled down | toast | `%d new posts` (reused entry, toast context) |
+| Completion | no genuinely new posts shown (empty delta, all new filtered, or only retained hidden posts resurfaced) | toast | `No new posts` |
 | Completion | failure (scope/deadline) with rows | toast + `_Try Again` button | `Could not refresh this recipe` |
 | Completion | failure with no rows | error page + `Try Again` | the existing error-page copy, no toast |
 
@@ -559,7 +570,7 @@ Seeing` and is hidden while the refresh spinner is up.
 | FC-UI-04 | AC-02 | page | F4/F6 | an updated duplicate shows the new counts/text in the same row after the refresh; the row's expanded/CW state survives; no duplicate row | same | green (payload update covered by `feedchef refresh ui`) | Fl4 |
 | FC-UI-05 | AC-04, checklist R14/R15 | page | F4 + `refresh_fail` | a scope failure keeps the list (`ids` unchanged), leaves `stack` on `list`, and shows exactly one toast titled `Could not refresh this recipe` with the action `_Try Again` (access key read back from the label); the button starts a new refresh; no error page while rows exist; no raw exception/traceback; `source.cursor`/`has_more`/counts/focus/snapshot unchanged; with **no** rows the error page with `Try Again` is shown and no toast is added | `src/test-feedchef-refresh-ui.py` | green (exact `Could not refresh this recipe` + `_Try Again`; DEF-13 closed) | Fl3 |
 | FC-UI-06 | D5, checklist R6 | page | F4, focus recipe | a **successful** refresh fades the weights, saves the recipe, and the fake engine's `recompose_calls[-1]['recipe']` has the faded weights, with the banner in step; a **failed/cancelled** refresh leaves the weights, the saved recipe and the banner exactly as they were (the fade is part of the transaction, not applied before the answer) | `src/test-feedchef-refresh-ui.py` | green (the fade commits only with an accepted result) | Fl3 |
-| FC-UI-07 | a11y, checklist R3/R11/R22 | page | F4 + `feedback.announce` spy + `TOASTS` | **start**: exactly one `Refreshing posts` announcement at `MEDIUM` per refresh, at the moment the request starts, not once per source fetch, not through the new-posts throttle, and none when the page is not mapped. **completion**: exactly one message per the checklist table — top (≤24 px) and posts added: `%d new post` / `%d new posts` announcement; scrolled down and posts added: `%d new posts` toast; no posts added: `No new posts` toast; failure: `Could not refresh this recipe` toast. A toast counts as one spoken message and is not announced a second time by the page; supersede speaks one message for the pair; a soft hashtag/MLT failure produces no toast and no announcement naming the tag | `src/test-feedchef-refresh-ui.py` | green (exact start/completion matrix; DEF-13 closed) | Fl3 |
+| FC-UI-07 | a11y, checklist R3/R11/R22 | page | F4 + `feedback.announce` spy + `TOASTS` | **start**: exactly one `Refreshing posts` announcement at `MEDIUM` per refresh, at the moment the request starts, not once per source fetch, not through the new-posts throttle, and none when the page is not mapped. **completion**: exactly one message per the checklist table — top (≤24 px) and genuinely new posts actually shown: `%d new post` / `%d new posts` announcement; scrolled down and genuinely new posts shown: `%d new posts` toast; no genuinely new posts shown: `No new posts` toast; failure: `Could not refresh this recipe` toast. A toast counts as one spoken message and is not announced a second time by the page; supersede speaks one message for the pair; a soft hashtag/MLT failure produces no toast and no announcement naming the tag | `src/test-feedchef-refresh-ui.py` | green (exact start/completion matrix; DEF-13 closed) | Fl3 |
 | FC-UI-08 | AC-03 | page | F4, recomposition returns `[]` | the empty page is shown with the correct variant: `paused` only when `source.stalled and items==0`; "Load Older Posts" is visible when the cursor survives; the page does not hop into older pages automatically (no `process_feed(max_id=…)` call) | same | green (registered `feedchef refresh ui`) | Fl3 |
 | FC-UI-09 | a11y | page | F4/F6 | keyboard focus stays on the focused row after the refresh when that row survives; if it was removed by a hard filter, focus moves to the list (not to a freed widget); the focused row's accessible name reflects the new payload, with no stale count | same | planned (no focus-row/accessible-name assertion yet) | Fl4 |
 | FC-UI-10 | §11.3 | ui | F6, 360 px wide / large text / dark / high contrast | the refresh state renders without ellipsis breakage or overflow: the header and focus banner keep their height, the spinner fits, and no label is clipped (assert measured widths ≤ allocation); run in the four modes via `Adw.StyleManager`/`Gtk.Settings` | same | manual/automation gap (§10.1) | Fl4 |
@@ -615,15 +626,15 @@ runs, `time.process_time()` for CPU, median reported with every sample.
 
 | ID | Trace | Layer | Fixture | Exact assertions | Owner | Status | Flake |
 |---|---|---|---|---|---|---|---|
-| FC-REG-01 | T0.2 | harness | full suite | documented headless mutter 1280×1024: **181 passed / 1 documented skip** (`streaming helpers`), 0 failed; Feed Chef sub-gate **37/37** | — | green (verified) | Fl4 |
+| FC-REG-01 | T0.2 | harness | full suite | documented headless mutter 1280×1024: **185 passed / 1 documented skip** out of 186 (`streaming helpers`), 0 failed; Feed Chef sub-gate **41/41** | — | green (verified twice) | Fl4 |
 | FC-REG-02 | T1.2, T7.1 | harness | `file size rule` | `feedchef/refresh.py`, `feedchefrefreshsource.py` and `feedchefrefreshjournal.py` are installed; every module/test is under the limit or declared; no stale entry | `src/meson.build` | green (verified) | — |
 | FC-REG-03 | T7.2 | harness | `meson.build` | `feedchef refresh`, `refresh ui`, `refresh state`, `refresh transport`, `refresh transaction`, `refresh lifecycle` and `cache cost` are registered with the documented environments/timeouts | `src/meson.build` | green (DEF-15 closed; remediation tests registered) | — |
 | FC-REG-04 | UX-R12 | harness | `module boundary` | no load-time `gi` in `src/feedchef/` (R13); optional Feed Chef imports are enforced (R12); every bench source is checked for direct HTTP/Authorization paths (R4) with explicit reviewed exceptions; no import cycle | `src/test-module-boundary.py` | green (verified) | — |
 | FC-REG-05 | — | harness | `api boundary` | no new call site outside `src/api/`/`src/mastodon.py`; `fetch_newer_scope` goes through `api_timelines` as the existing scope fetch does | `src/test-api-boundary.py` | green for the bridge path; planned for any new source call | — |
 | FC-REG-06 | T7.6 | harness | `ui strings` | every new string passes the generic-label/British/`…` rules and is translated | `src/test-ui-strings.py` | green (verified) | — |
 | FC-REG-07 | T7.5 | harness | `documentation` + all `po check` | English and pt-BR manual/help agree; fuzzy catalogue entries cannot reach the manual label table; the index names the implementation, QA and remediation plans | `src/test-docs.py`, `po/` | green (verified) | — |
-| FC-REG-08 | UX-R12 | harness | all `feedchef*` tests | all existing and five new remediation entry points stay green, including ordinary-cook assertions; no test is weakened to make the change pass. **Verified: 37/37, 0 failed** | owners of those files | green (verified) | Fl2 |
-| FC-REG-09 | T7.5 | harness | `Docs/README.md`, ADR, UX checklist/manual | ADR deviations 11/23/26 and the module boundary describe the reviewed behavior; the index lists implementation, QA and remediation plans; stale reopen is quiet and the count uses `delta.new` | docs owner | green (verified) | — |
+| FC-REG-08 | UX-R12 | harness | all `feedchef*` tests | all existing, bridge-review and post-stack regression entry points stay green, including ordinary-cook assertions; no test is weakened to make the change pass. **Verified: 41/41, 0 failed** | owners of those files | green (verified) | Fl2 |
+| FC-REG-09 | T7.5 | harness | `Docs/README.md`, ADR, UX checklist/manual | ADR deviations 11/23/26 and the module boundary describe the reviewed behavior; the index lists implementation, QA and remediation plans; stale reopen is quiet, audit `delta.new` keeps the fetched-candidate count, and the completion count uses `delta.new_shown` | docs owner | green (verified) | — |
 
 ### 7.20 Approved overflow policy (`FC-OVR`)
 
@@ -683,6 +694,39 @@ and reviewed.
 | FC-VOL-07 | study §3.3/§5 | unit | deferred sampler | deterministic rate math against the recorded baselines | deferred tool PR | retired from this PR | Fl1 |
 | FC-VOL-08 | study §1/§2.1 | CLI | deferred sampler | parseable aggregate JSON and exit-code contract | deferred tool PR | retired from this PR | Fl6 |
 | FC-VOL-09 | UX-R11, study §1 | harness | `Docs/feed-chef-volumetry.md` | the recommendation remains 500 target / 1,000 upper bound / six-hour TTL / no 24-hour burst guarantee | documentation review | documented; no live tool in this PR | — |
+
+### 7.22 Post-stack rebase remediation (`FC-POST`)
+
+These cases were added after PR #172 was rebased onto merged `main` `1317aec`.
+Each row traces to a reproduced finding in the
+[post-stack fix plan](feed-chef-refresh-post-stack-fix-plan.md).
+
+| ID | Requirement | Level | Area | Fixture | Assertion | Test | Status | Flake |
+|---|---|---|---|---|---|---|---|---|
+| FC-POST-01 | N1 strict raw focus persistence | unit/integration | storage | valid + invalid + id-less raw siblings; invalid target/root; blank name; concurrent edit/delete | only the target is parsed/validated; siblings survive value-for-value; invalid input writes nothing; missing target returns `None`; save/delete preserve siblings | `feedchef refresh regressions` | green (independent QA) | — |
+| FC-POST-02 | N2 shown-new completion count | engine/page/source | refresh/UI/audit | 40 fetched, 5 filtered, 35 shown; retained-hidden resurface; new post deleted during held refresh | `delta.new` stays fetched history; `delta.new_shown` and the record equal genuinely new ids in final committed rows; UI reports 35 on the correct reader-position channel, then 0 for a deleted new post | `feedchef refresh regressions`, `refresh ui`, `refresh state` | green (independent QA) | Fl3/Fl4 |
+| FC-POST-03 | N3 early cancellation | engine | refresh | preset cancel; cancel after queueing before worker; mid-flight cancel | preset/queued cancel calls no stage, scope, hashtag or MLT and delivers nothing; mid-flight behavior remains prompt and non-committing | `feedchef refresh regressions`, `feedchef refresh` | green (independent QA) | Fl5 |
+| FC-POST-04 | N4 journal integrity | source | journal | held refresh + delete + edit + 600 inserts; forced gap; hard-cap flag | active suffix is gapless and complete; delete/edit/inserts reconcile; stale result is refused on gap/overflow; retry starts from live state | `feedchef refresh regressions`, `feedchef refresh state` | green (independent QA) | Fl3 |
+| FC-POST-05 | N5 boost/original edit fan-out | model/page/source | timeline/refresh | boost + original fresh, restored and held-refresh; translations; engagement then empty refresh | every row/pool entry gets the edit; translations invalidate; returned rows share canonical pool payloads; viewer state survives | `feedchef refresh regressions`, `refresh state`, `refresh ui`, `timeline`, `undo actions` | green (independent QA) | Fl3/Fl8 |
+| FC-POST-06 | N6 hashtag paging | engine/transport | refresh | 100-post scope and hashtag gaps; later soft failure; page cap | each hashtag pages to the end like scope; earlier pages survive a later soft failure; truncation is recorded; scope mark is unchanged | `feedchef refresh regressions`, `feedchef refresh transport` | green (independent QA, including N11 resume) | Fl5 |
+| FC-POST-07 | N7 engine/persistence boundary | static/subprocess | module boundary | synthetic import spellings; real engine import with `postcache` blocked | R14 rejects every direct/function-body import under `src/feedchef/`; the real engine imports no `postcache`; injected disk cap stays 1,000 | `module boundary`, `feedchef refresh regressions` | green (independent QA) | — |
+| FC-POST-08 | N8 catalogue/docs/size integration | generated/static | i18n/docs/suite | merged source + pre-rebase compendium; 906-line pipeline union | four catalogues are complete; refresh/builder strings load; manual table/counts match; pipeline is split and registered; every file stays under 800 | `documentation`, `ui strings`, `po check *`, `file size rule`, `feedchef pipeline` | green (independent QA; final regeneration complete) | — |
+| FC-POST-09 | N9 shutdown cancellation | integration | bridge/window | blocked trends wait + `engine.shutdown()` | shutdown releases the wait promptly; stale held emissions are not pending; both bridge blocks pass | `feedchef bridge review`, `feedchef pipeline`, `feedchef window` | green (independent QA) | Fl5 |
+| FC-POST-10 | N10 full audit integrity | integration/CLI | audit | ordinary/overflow/protected/D4/real/reconciled records and coherent tamper cases | full shipped self-test passes 264/264; valid records replay/evaluate; every tamper is still refused | `feedchef audit`, `bench/feedchef_audit.py self-test` | green (independent QA) | Fl2 |
+| FC-POST-11 | N11 hashtag truncation resume | engine/source | refresh | quiet scope + 1,000-post hashtag over the 20-page cap; cancel/failure control | first pull keeps 1–800 and its per-tag mark; second pull resumes at 801 and keeps all 1,000; scope mark unchanged; cancel/failure commits no mark | `feedchef refresh state`, `feedchef refresh`, `feedchef refresh transport` | green (independent QA) | Fl5 |
+| FC-POST-12 | N12 compositor-stable shown-count UI proof | page/UI | refresh feedback | 40 fetched / 35 shown with reader at top and scrolled; Xvfb and mutter 1280×1024 | top reader hears `35 new posts`; scrolled reader gets the toast; assertion captures the decision-time position; both compositors pass repeatedly | `feedchef refresh ui` | green (independent QA: mutter 10/10, Xvfb 5/5) | Fl4 |
+| FC-POST-13 | N13 live-ingest payload identity | page/source/model | viewer state | fresh cook, older page, stream insert, peek merge and carousel; engage/translate then empty refresh | rows and pool share canonical payloads; favourite/bookmark/boost/translation survive every ingest path | new/expanded lifecycle, cache, peek and timeline tests | green (independent runtime + integration QA) | Fl3/Fl8 |
+| FC-POST-14 | N14 refresh supersession preserves filling window | page/source | window lifecycle | two overlapping refreshes with a live window fetcher and held emission | fetcher remains live or restarts; no window cancel; emission/paging commit atomically | new/expanded refresh transaction/lifecycle test | green (independent runtime + integration QA) | Fl3/Fl5 |
+| FC-POST-15 | N15 first-page hashtag failure resume | engine/source | hashtag marks | first-page failure and timeout while scope advances; second pull | explicit starting point survives, including begin-at-None; second pull fetches the full tag gap | new/expanded refresh/state/transport tests | green (independent runtime + integration QA) | Fl5 |
+| FC-POST-16 | N16 refresh MLT transport deadline | engine/transport | pantry budget | slow real bridge search with finite pantry timeout; supersession | search receives finite timeout and ends at deadline; no request outlives refresh | new/expanded refresh transport test | green (independent runtime + integration QA) | Fl5 |
+| FC-POST-17 | N17 absent-target edit journal | source | journal | held refresh fetches a post absent from pool; off-screen edit; edit followed by a later stale window row | edit is journaled, outranks later stale copies, updates fetched/window union, and is recorded only when applied | `feedchef refresh transaction`, `refresh state` | green (independent runtime + integration QA) | Fl3 |
+| FC-POST-18 | N18 equal-text translation retention | model | translation | count-only newer payload and changed body/warning | same row keeps translation for equal shown text; changed text clears it | new/expanded timeline/refresh UI test | green (independent runtime + integration QA) | — |
+| FC-POST-19 | N19 automatic failure feedback | page/UI | stale-cache refresh | automatic recomposition failure and manual failure | automatic path emits no unsolicited message; manual path still offers error + Try Again | new/expanded refresh lifecycle/UI test | green (independent runtime + integration QA) | Fl3/Fl4 |
+| FC-POST-20 | N20 held/queued stream identity | page/source | stream ingest | first-page hold and reply-filter queue; engage/translate then refresh | landed row is the pool payload; all viewer state survives | expanded `feedchef refresh viewerstate` | green (independent runtime + integration QA) | Fl3/Fl8 |
+| FC-POST-21 | N21 carousel edit identity | page/model/source | boost carousel | live edit of a boosted card; engage/translate then refresh | card remains the pool wrapper's inner object; carousel row/order and viewer state survive | expanded `feedchef refresh viewerstate` | green (independent runtime + integration QA) | Fl3/Fl8 |
+| FC-POST-22 | N22 cache-persisted hashtag marks | source/cache | resume state | snapshot/restore with None/text marks; mark-only save; malformed state; reopen | marks round-trip and sign the cache; malformed state is atomic; reopen resumes without a gap | expanded cache/refresh-state tests | green (independent runtime + integration QA) | Fl6 |
+| FC-POST-23 | N23 deferred-visible protection | page/source | stream landing | first-page hold and reply-filter queue at candidate cap; later stream insert | landed id enters `source.visible_ids` and remains a candidate after the at-cap insert | expanded `feedchef refresh viewerstate` | green (independent runtime + integration QA) | Fl3/Fl8 |
+| FC-POST-24 | N24 duplicate-inner carousel binding | page/model/source | carousel edit | two boost wrappers of one inner post; edit and engage second card; refresh | every matching card is canonical and keeps its own viewer state, order and count | expanded `feedchef refresh viewerstate` | green (independent runtime + integration QA) | Fl3/Fl8 |
 
 ## 8. Traceability matrix
 
@@ -761,7 +805,7 @@ and reviewed.
 | `src/test-feedchef-refresh-lifecycle.py` / `feedchef refresh lifecycle` | yes | green; independently verified | real restore identity/viewer state, hidden resurfacing, 52 page refreshes, stream race/reconciliation, held window no-gap, quiet stale open, delta count | translation is session state, not persisted across reopen |
 | `src/test-feedchef-cache-cost.py` / `feedchef cache cost` | yes | green; independently verified | O(1) main-thread signature, zero hidden fingerprint calls, worker snapshot and coherent generation under mutation | raw timings are environment-specific; structural no-fingerprint assertion is the portable gate |
 
-The remediation adds five registered entry points. Independent QA A ran 23 targeted entry points with 0 failures, found the at-cap replay race (`DEF-32`), and re-verified its fix with the four original probes plus six targeted entry points (6/6 OK). Independent QA B passed 11/11 audit/i18n/boundary tests and 264/264 audit self-test checks. The final headless full suite passed **181/181 runnable tests** with **1 documented skip**, including **37/37 Feed Chef tests**. No reviewed residual remains.
+The original remediation added five registered entry points; the post-stack pass added `feedchef bridge review` and `feedchef refresh regressions`. Independent QA A ran 23 targeted entry points with 0 failures, found and closed the at-cap replay race (`DEF-32`), and re-verified it with the four original probes plus six targeted entry points (6/6 OK). Independent QA B passed 11/11 audit/i18n/boundary tests and 264/264 audit self-test checks. Final post-stack runtime QA passes N1–N7 and N11–N19; integration QA passes N8–N19, including N12 at 10/10 mutter and 5/5 Xvfb, viewerstate 5/5 mutter, and the N17 precedence/audit split. The full 186-test headless suite ran twice at **185/185 runnable tests** with **1 documented skip**, including **41/41 Feed Chef tests**. No reviewed residual remains; Tech Lead re-review is pending.
 
 ### 9.2 Holes that matter most at final status
 
@@ -830,7 +874,7 @@ No open defect candidates remain in this plan. The live volumetry sampler is def
 | DEF-03 | Supersession had a race between the worker's cancel check and the queued `ui_idle` callback | **Fixed**: `refresh_candidates` re-checks `cancel` inside the dispatched callback for both success and error, and marks a cancelled record instead of delivering it | FC-CANCEL-03 |
 | DEF-05 | `CacheController._signature` ignored candidate state and `newest_scope_id` | **Fixed, then optimized in review**: the signature includes the mark, count, overflow and the pool's O(1) mutation revision; hidden payloads are captured/encoded on the worker, so mark-only and hidden-only changes still write without main-thread fingerprinting | FC-CACHE-15, `feedchef cache cost` |
 | DEF-12 | Three old tests encoded the refresh-replaces-list contract and passed only with a fake engine without `refresh_candidates` | **Fixed**: `feedchef cache`, `feedchef ui` and `feedchef experience` now use refresh-capable fakes and assert recomposition/in-place identity | FC-REG-08 |
-| DEF-13 | The page lacked the exact UX feedback/copy: `Refresh failed`, no start announcement, no `No new posts`, no spinner for Ctrl+R/F5, stale-cache peek | **Fixed**: `feedchefrefreshctl` emits the exact manual-refresh matrix; stale reopen recomposes quietly with no unsolicited announcement/toast; the count uses `deltas['new']` | FC-UI-01/05/07/17/19, `feedchef refresh lifecycle` |
+| DEF-13 | The page lacked the exact UX feedback/copy: `Refresh failed`, no start announcement, no `No new posts`, no spinner for Ctrl+R/F5, stale-cache peek | **Fixed**: `feedchefrefreshctl` emits the exact manual-refresh matrix; stale reopen recomposes quietly with no unsolicited announcement/toast; audit `deltas['new']` keeps the fetched count and the completion count uses `deltas['new_shown']` | FC-UI-01/05/07/17/19, `feedchef refresh lifecycle` |
 | DEF-14 | Disk persistence was not skipped while the pool overflowed | **Fixed**: `CacheController.flush` checks `candidate_count`/`overflow` before the visible-post cap, keeps the last good snapshot and sets no signature, so a later flush retries | FC-OVR-07 |
 | DEF-15 | `test-feedchef-refresh-ui.py` was not registered | **Fixed**: `feedchef refresh ui` is registered (`fatal_test_env`, timeout 90); final aggregate count is in §9 | FC-REG-03 |
 | DEF-17 | The cache flush checked the visible-post cap before the candidate overflow, so a visible model over 1,000 forgot the snapshot instead of skipping the write | **Found and fixed**: the overflow check now precedes `len(posts) > MAX_POSTS`; the regression opens a 1,002-row model, flushes, and asserts the last good snapshot is unchanged and nothing is written | FC-CACHE-22 |
@@ -847,8 +891,8 @@ No open defect candidates remain in this plan. The live volumetry sampler is def
 | DEF-27 | PyGObject source glue lived in the engine package; R12 was not enforced and R4 missed dotted HTTP imports | **Fixed**: glue moved to `feedchefrefreshsource.py`; R12/R13 enforced; all bench sources are checked with reviewed exceptions | `module boundary`, `file size rule` |
 | DEF-28 | Audit soft errors leaked secrets and coherent cap/eviction edits could replay identically | **Fixed**: record-build redaction including Digest/quoted auth; ranked and committed facts and both trims are derived, so coherent cap, committed-count and fake-eviction tamper cases are rejected | audit privacy/self-test and CLI replay/evaluate |
 | DEF-29 | “First Load Window” regressed to a fuzzy duplicate of “Fit to Window” in the pt_BR manual | **Fixed**: four translations restored; fuzzy entries are excluded from the generated label table; documentation and `po check` are green | `documentation`, `po check *` |
-| DEF-30 | Stale reopen emitted unsolicited feedback and resurfaced hidden posts were counted as new | **Fixed**: automatic recomposition is quiet; completion count uses `deltas['new']` | `feedchef refresh lifecycle` |
-| DEF-31 | New tests were absent from `CLAUDE.md`; unrelated network harness inflated the PR | **Fixed**: all five new entry points are documented; the harness is removed and its study retained as a decision record | `CLAUDE.md`, `Docs/README.md`, FC-VOL-09 |
+| DEF-30 | Stale reopen emitted unsolicited feedback and resurfaced hidden posts were counted as new | **Fixed**: automatic recomposition is quiet; completion count uses `deltas['new_shown']` | `feedchef refresh lifecycle` |
+| DEF-31 | New tests were absent from `CLAUDE.md`; unrelated network harness inflated the PR | **Fixed**: all new entry points, including bridge review and post-stack regressions, are documented; the harness is removed and its study retained as a decision record | `CLAUDE.md`, `Docs/README.md`, FC-VOL-09 |
 | DEF-32 | At the cap, a stream/window replay during refresh can evict a worker-returned candidate; the row is shown once and lost on the next refresh | **Fixed and independently re-verified**: all returned rows and incoming batch ids are protected before replay, replay lifts the cap, and one final trim is the only cut. The four original probes and six targeted entry points pass; 1001/1001 and 1002/1002 applied rows remain candidates | `qa_pool_model_race*.py`, `qa_page_pool_loss.py`; `feedchef refresh state`/`lifecycle` |
 
 ## 12. Release exit criteria
@@ -858,14 +902,15 @@ No open defect candidates remain in this plan. The live volumetry sampler is def
 All of the following, on the reference environment, in one recorded run:
 
 1. `ruff check src/feedchef src/feedchef*.py` clean.
-2. `meson test -C build 'feedchef*' -j1` passes **37/37** registered Feed Chef
-   tests, including `feedchef refresh state`, `transport`, `transaction`,
-   `lifecycle` and `cache cost`.
+2. `meson test -C build 'feedchef*' -j1` passes **41/41** registered Feed Chef
+   tests, including `feedchef bridge review`, `feedchef refresh regressions`,
+   `feedchef refresh viewerstate`, `feedchef refresh state`, `transport`,
+   `transaction`, `lifecycle` and `cache cost`.
 3. Every applicable `green`/`planned` ID in §7 is green; no `red` ID remains.
    Retired/deferred IDs are explicitly out of this PR's scope, and `G1b` is closed
    by the fixed-cap policy.
-4. The full documented headless suite passes: **181 passed / 1 documented
-   skip** (`streaming helpers`), 0 failed.
+4. The full documented headless suite passes: **185 passed / 1 documented
+   skip** out of 186 (`streaming helpers`), 0 failed.
 5. `module boundary`, `file size rule`, `api boundary`, `api golden`, `ui strings`,
    `settings isolation`, `documentation`, `po check pt_BR` all OK. The exact strings
    `Refreshing posts`, `Could not refresh this recipe` and `No new posts` are in the
@@ -884,7 +929,7 @@ All of the following, on the reference environment, in one recorded run:
 9. Manual refresh feedback matches the UX checklist: one `Refreshing posts` at
    start and exactly one completion message (`%d new posts`, `No new posts`, or
    `Could not refresh this recipe` + `_Try Again`). A stale cached recomposition is
-   quiet. The count is `delta.new`, not the visible-set difference.
+   quiet. Audit `delta.new` remains the fetched-candidate count; the reader-facing count is `delta.new_shown`, the genuinely new ids in the final shown rows, not a visible-set difference.
 10. The volumetry study's recommendation remains recorded: 500 normal high-volume
     target, 1,000 upper bound, six-hour TTL bounds disk reopen, and no fixed cap
     guarantees 24 h for a federated burst. The live sampler is deferred (`FC-VOL-09`).
@@ -956,3 +1001,16 @@ under the environment in this §3.1.
 | 0.5 | 2026-11-29 | AI-assisted review remediation; independent QA in progress | Added executable proof and remediation for DEF-18…DEF-32: fixed cap and snapshot resumption, visible-row admission, restore identity, concurrent/window reconciliation, long-gap paging, cancellation/deadlines/quit, recipe/window transactions, cache-cost reduction, audit privacy/integrity (264 self-test checks), translation/boundary fixes, quiet stale reopen, delta-based count, test catalogue and volumetry-harness removal. Closed G1b and DEF-16 by policy/scope correction. QA A closed DEF-32; QA B and final full-suite counts pending. |
 | 0.6 | 2026-11-29 | Independent QA A/B | QA A passed 23 targeted entry points, found and closed DEF-32, then passed the four original replay probes plus 6/6 targeted tests. QA B passed 11/11 audit/i18n/boundary tests and 264/264 audit self-test checks, including real wide/reconciled records and shipped-CLI tamper cases. Corrected the volumetry study's stale module/integration wording. Final aggregate full-suite run pending. |
 | 0.7 | 2026-11-29 | Final independent verification | The documented headless-mutter full suite passed **181 tests with 1 documented skip**, including **37/37 Feed Chef tests**. All reviewed defects are closed; remaining manual performance/memory/visual evidence and the deferred live volumetry sampler are explicitly out of this PR's automated gate. |
+| 0.8 | 2026-11-30 | Post-stack independent QA | Added FC-POST-01…12 for N1–N12 after the `1317aec` rebase. Final runtime QA passes N1–N7/N11–N12; integration QA passes N8–N12, catalogues 2390/0/0, audit self-test 264/264, N12 10/10 mutter + 5/5 Xvfb, and the full suite twice at **184 passed / 1 documented skip**, including **40/40 Feed Chef tests**. |
+| 0.9 | 2026-11-30 | Independent Tech Lead review | REQUEST CHANGES: added red/pending FC-POST-13…19 for live-ingest identity, window supersession, first-page hashtag failure, MLT deadline, absent-target edit, equal-text translation and automatic-failure feedback. The v0.8 counts remain the pre-follow-up baseline, not the final release result. |
+| 0.10 | 2026-11-30 | AI-assisted follow-up implementation | N13–N19 fixes and regressions landed, including original-cancel MLT binding and the absent-edit/later-window precedence split. Independent QA has passed N13–N16/N18–N19 and the fetched-union N17 case; final precedence, integration/full-suite and Tech Lead re-review are pending. |
+| 0.11 | 2026-11-30 | Final independent QA | N1–N19 pass. Viewerstate 5/5 and refresh UI 5/5 under mutter; audit 264/264; catalogues 2390/0/0; full 186-test suite twice at 185 passed / 1 documented skip, including 41/41 Feed Chef. Tech Lead re-review is pending. |
+| 0.12 | 2026-11-30 | Independent Tech Lead re-review | REQUEST CHANGES: added red/pending FC-POST-20…22 for held/queued stream identity, carousel-edit identity and cache-persisted hashtag marks. The v0.11 counts remain the accepted baseline, not the final release result. |
+| 0.13 | 2026-11-30 | AI-assisted WP13 implementation | N20–N22 fixes and 15 new viewerstate checks landed: deferred stream canonicalization, carousel rebinding, and cache-persisted/signed hashtag marks with atomic validation. Independent QA/full-suite/Tech Lead re-review are pending. |
+| 0.14 | 2026-11-30 | Independent runtime QA | N20–N22 PASS; viewerstate 34/34 on mutter and Xvfb, all original re-review probes green, N1–N19/audit/static gates remain green. Final integration/full-suite QA and Tech Lead re-review are pending. |
+| 0.15 | 2026-11-30 | Final independent QA | N1–N22 pass; viewerstate 5/5 at 34 checks and refresh UI 5/5 at 74 under mutter; audit 264/264; catalogues 2390/0/0; full 186-test suite twice at 185 passed / 1 documented skip, including 41/41 Feed Chef. Tech Lead re-review is pending. |
+| 0.16 | 2026-11-30 | Independent Tech Lead review | REQUEST CHANGES: accepted N20–N22, reproduced N23 deferred-visible protection at the cap, and recorded N24 duplicate-inner carousel as an unconfirmed candidate requiring executable reproduction. Assigned WP14. |
+| 0.17 | 2026-11-30 | AI-assisted WP14 implementation | N23 deferred-visible protection fixed; N24 reproduced and fixed by binding every duplicate-inner carousel card in order. Original probes are reported green; viewerstate is 40 checks. Independent QA/full-suite/Tech Lead re-review are pending. |
+| 0.18 | 2026-11-30 | Independent runtime QA | N23–N24 PASS; product-path at-cap protection and duplicate-inner carousel probes green, viewerstate 40/40 on mutter/Xvfb, N1–N22/audit/static gates remain green. Final integration/full-suite QA and Tech Lead re-review are pending. |
+| 0.19 | 2026-11-30 | Final independent QA | N1–N24 pass; viewerstate 5/5 at 40 checks and refresh UI 5/5 at 74; audit 264/264; catalogues 2390/0/0; full 186-test suite twice at 185 passed / 1 documented skip, including 41/41 Feed Chef. Tech Lead re-review is pending. |
+| 1.0 | 2026-11-30 | Independent Tech Lead approval | APPROVE: N1–N24 and every release gate verified, including N23/N24 product-path probes, viewerstate 40 checks, audit 264/264 and both full-suite runs at 185 OK / 0 FAIL / 1 documented skip. |

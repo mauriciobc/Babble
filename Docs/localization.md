@@ -7,16 +7,16 @@ starts.
 
 ## Translation status
 
-Generated from `msgfmt --statistics`. **All four catalogues are
+Generated from `msgfmt --statistics` on 2026-11-30. **All four catalogues are
 machine-assisted and still need review by native speakers**, even though
 they are now complete.
 
 | Language | Translated | Fuzzy | Untranslated |
 |---|---|---|---|
-| `de` | 1843 | 0 | 0 |
-| `es` | 1843 | 0 | 0 |
-| `fr` | 1843 | 0 | 0 |
-| `pt_BR` | 1843 | 0 | 0 |
+| `de` | 2390 | 0 | 0 |
+| `es` | 2390 | 0 | 0 |
+| `fr` | 2390 | 0 | 0 |
+| `pt_BR` | 2390 | 0 | 0 |
 
 There are no fuzzy or untranslated entries left. Fuzzy entries are
 machine guesses carried over from an earlier run of `babble-update-po`

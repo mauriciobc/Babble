@@ -243,6 +243,42 @@ def feedchef_import_lines(tree):
                 break
     return found
 
+def postcache_import_lines(tree):
+    """The line of every import that names ``postcache``, in any form.
+
+    The engine package (R14) is the pure core: the post cache and its disk
+    policy belong to the page's controller (`src/feedchefcache.py`), which
+    hands the engine the bound it needs. So `import src.postcache`,
+    `from .. import postcache` and `from src import postcache` all count,
+    as does a function-body import — the rule is about the dependency, not
+    where it runs. An import by name (`importlib.import_module`) is not
+    seen, as in R10.
+    """
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ''
+            # `from .. import postcache` names it in the alias and
+            # `from ..postcache` names it in the module; both spellings
+            # reach the same package, and both count.
+            names = [base] + [base + '.' + alias.name
+                              if base else alias.name
+                              for alias in node.names]
+        else:
+            continue
+        for name in names:
+            parts = [part for part in name.split('.') if part]
+            # The app is imported as `src` by the tests, `babble` installed.
+            if parts and parts[0] in ('src', 'babble'):
+                parts = parts[1:]
+            if parts and parts[0] == 'postcache':
+                found.append(node.lineno)
+                break
+    return found
+
+
 def load_time_imports(tree):
     """The import statements that run when the module loads: everything
     outside a function body (a class body runs at load, a def does not),
@@ -698,6 +734,17 @@ def violations(sources: dict[str, str]) -> list[str]:
                             'belongs to the UI glue or inside a function'
                             % (path, node.lineno, name or 'gi'))
                         break
+        if path.startswith('src/feedchef/'):
+            # R14: the engine package imports no post cache. The cache and
+            # its disk policy belong to the page's controller
+            # (`src/feedchefcache.py`), which passes the engine the bound it
+            # needs; an import here loads the reader's cache into the pure
+            # core and makes a cook depend on the cache layout.
+            for line in postcache_import_lines(tree):
+                found.append(
+                    'R14: %s:%d imports postcache: the engine package must '
+                    'not reach the post cache, so its caller injects the '
+                    'disk bound' % (path, line))
         if path.startswith('src/api/'):
             # R8: the api package is pure Python on the standard library
             # and its own core. No GObject, no gettext, no widgets, no

@@ -28,7 +28,6 @@ from types import SimpleNamespace  # noqa: E402
 _TMP = bootstrap('babble-feedchef-experience-')
 
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
-from types import SimpleNamespace  # noqa: E402
 
 from src import (feedchefbuilder, feedcheflist, feedchefpages,  # noqa: E402
                  postcache)
@@ -63,18 +62,6 @@ def open_page(recipe, *batches):
     view.add(Adw.NavigationPage(title=recipe.meta.name, child=page))
     window.set_content(view)
     return page
-
-
-def emit_window(page, items):
-    """Hand the page a window emission the source staged for this epoch."""
-    result = stages.FeedResult(
-        items=list(items), next_page_max_id=None, has_more=False,
-        scope_oldest_id=None, scope_items=list(items),
-        score_map={str(item.get('id') or ''): 1.0 for item in items},
-        kitchen_meta={'heat_steps': [], 'fire': {'ids': []}},
-        logger=SimpleNamespace(record={'schema': 2, 'posts': []}),
-        author_counts={}, instance_counts={})
-    page._on_window_emission(page.source.window_epoch, result, 1)
 
 
 def enable_recomposition(engine, items, *, steps=(), newest=None):

@@ -286,8 +286,13 @@ class CacheController(PageController):
             state = source.snapshot_state(visible_ids, include_hidden=False)
         count = int(state.get('candidate_count') or 0)
         revision = int(getattr(source.candidates, 'revision', 0) or 0)
+        marks = state.get('hashtag_marks') or {}
+        marks = tuple((tag, marks[tag]) for tag in sorted(marks))
         return (source.cursor, source.has_more, source.stalled,
-                bool(source.cacheable), source.newest_scope_id, count,
+                bool(source.cacheable), source.newest_scope_id,
+                # A refresh that only advanced a hashtag's resume mark must
+                # still be written (N22).
+                marks, count,
                 bool(state.get('overflow') or count > postcache.MAX_POSTS),
                 revision, tuple(rows))
 

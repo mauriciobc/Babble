@@ -26,7 +26,8 @@ Two transactions keep the reviewed defects out:
 
 * **The journal.** Stream inserts, edits and deletes and the time window's
   emissions are numbered as they land. A refresh replays the suffix at
-  commit, so a live change always wins over the snapshot the worker ranked.
+  commit, so a live change always wins over the snapshot the worker ranked;
+  its bounds and gap rule live in ``feedchefrefreshjournal``.
 It lives outside ``src/feedchef/`` because it imports PyGObject: the engine
 package is display-free at load time (finding F10).
 """
@@ -47,9 +48,11 @@ from . import postcache
 from .entities import lift
 from .feedchef import candidates as candmod
 from .feedchef.stages import CookMode
-from .feedchefrefreshjournal import (drop_family, edited as _edited, is_new,
-                                     keep, precedence, replay_state,
-                                     shows as _shows)
+from .feedchefrefreshjournal import (
+    Journal, added_rows, canonical, canonical_items, drop_family,
+    edited as _edited, is_new, keep, marks_from_snapshot, precedence,
+    reconcile, record_edit, refused, replay_edit, replay_state,
+    shows as _shows, shown_after_replay)
 
 _log = logging.getLogger('babble.feedchef')
 
@@ -58,7 +61,14 @@ COOK_COUNT = 40
 
 # How many mutations the journal keeps: a refresh lasts seconds, and the
 # oldest entries are only needed by a refresh that started that long ago.
+# This bounds only the prefix no open refresh needs: every entry after an
+# open refresh's sequence is kept however many land (finding N4).
 JOURNAL_LIMIT = 512
+
+# A hard bound for the whole journal, 0 for none. If a deployment ever
+# imposes one, an exceeded journal refuses the refresh visibly instead of
+# dropping a live change: see ``SourceRefresh._journal_add``.
+JOURNAL_HARD_LIMIT = 0
 
 # A refresh after a restored list starts the backfill it never had. This
 # keeps a burst of refreshes from restarting it again and again.
@@ -123,20 +133,6 @@ class _WindowEmission:
     epoch: int
     result: Any
     page_index: int
-
-
-@dataclass(slots=True)
-class _Mutation:
-    """One live change the journal replays over a refresh result."""
-
-    seq: int
-    op: str
-    payload: Any = None
-    items: list = field(default_factory=list)
-    cursor: str | None = None
-    has_more: bool = False
-    counts: dict = field(default_factory=dict)
-    servers: dict = field(default_factory=dict)
 
 
 def _wrapper_ids(statuses):
@@ -224,12 +220,17 @@ class SourceRefresh:
         # evicts (D3) and the ones a snapshot leaves out of
         # hidden_candidates (the cache's ``posts`` hold them).
         self.visible_ids = set()
-        # What the last accepted recomposition fetched and counted: the
-        # completion message is its ``new``, never a visible-set diff (F15).
+        # What the last accepted recomposition fetched and showed: the
+        # completion message is its ``new_shown`` (``new`` is the fetched
+        # count), never a visible-set diff (F15, N2).
         self.last_deltas = {}
-        # The live changes a refresh replays over its snapshot (F4a).
-        self._journal = []
-        self._journal_seq = 0
+        # The live changes a refresh replays over its snapshot (F4a), and
+        # the record of a refusal a lost change forced (N4).
+        self.journal = Journal()
+        self.last_reconciliation_error = None
+        # Where each included hashtag's last accepted pull stopped (N11);
+        # a None value is an explicit "the beginning" (N15).
+        self.hashtag_marks: dict[str, str | None] = {}
         # The window transaction (#170): an emission commits its paging only
         # when its rows land, and a refresh never invalidates the fetch.
         self.window_epoch = 0
@@ -253,14 +254,15 @@ class SourceRefresh:
         visible posts past it on purpose, so the cache controller must skip
         persistence while ``overflow`` is true, never cut the pool.
 
-        *include_hidden* False leaves the hidden half out: a cache flush on
-        the main thread takes the scalars only and lets its worker build and
-        encode the candidates (finding F9)."""
+        *include_hidden* False leaves the hidden half out: a cache flush
+        takes the scalars only and lets its worker build the candidates."""
         if visible_ids is None:
             visible_ids = self.visible_ids or self.shown
         count = len(self.candidates)
         state = {
             'newest_scope_id': self.newest_scope_id,
+            # Each included hashtag's resume mark, even an explicit None.
+            'hashtag_marks': dict(self.hashtag_marks),
             'candidate_count': count,
             'overflow': count > postcache.MAX_POSTS,
         }
@@ -305,6 +307,7 @@ class SourceRefresh:
         if not isinstance(hidden, (list, tuple)):
             raise candmod.CandidateError(
                 'hidden candidates in the snapshot must be a list')
+        marks = marks_from_snapshot(state.get('hashtag_marks'))
         entries, visible_count = _candidate_entries(
             visible_statuses, hidden)
         cap = min(self.candidates.cap, candmod.DEFAULT_CAP)
@@ -313,23 +316,46 @@ class SourceRefresh:
         self.candidates = pool
         self.newest_scope_id = None if newest is None else str(newest)
         self.visible_ids = _wrapper_ids(visible_statuses)
+        self.hashtag_marks = marks
 
-    # The journal
+    # The journal's numbering and bounds live in feedchefrefreshjournal.
+
+    @property
+    def _journal(self):
+        """The live changes kept, oldest first (``Journal.entries``)."""
+        return self.journal.entries
+
+    @property
+    def _journal_seq(self):
+        """The last live-change sequence number handed out."""
+        return self.journal.seq
+
+    def _journal_floor(self):
+        """The sequence an open recomposition started from, or None."""
+        cook = self._active
+        if cook is None or cook.done or cook.mode != CookMode.RECOMPOSE:
+            return None
+        return cook.journal_seq
 
     def _journal_add(self, op, payload=None, **extra):
         """Number and keep one live change for a refresh in flight."""
-        self._journal_seq += 1
-        self._journal.append(_Mutation(self._journal_seq, op, payload,
-                                       **extra))
-        if len(self._journal) > JOURNAL_LIMIT:
-            del self._journal[:-JOURNAL_LIMIT]
+        was_past = self.journal.overflow
+        self.journal.add(op, payload, floor=self._journal_floor(),
+                         limit=JOURNAL_LIMIT, hard_limit=JOURNAL_HARD_LIMIT,
+                         **extra)
+        if self.journal.overflow and not was_past:
+            _log.warning('feedchef: the live-change journal is past its hard '
+                         'bound (%d entries); the next refresh is refused '
+                         'rather than losing a change',
+                         len(self.journal.entries))
 
     def _journal_since(self, seq):
-        return [entry for entry in self._journal if entry.seq > seq]
+        return self.journal.since(seq)
 
     def _journal_compact(self, seq):
-        """Drop what a commit replayed; later live changes stay."""
-        self._journal = [entry for entry in self._journal if entry.seq > seq]
+        """Drop what the commit replayed: no other refresh is open, or this
+        cook would have been superseded instead of committing."""
+        self.journal.compact(seq)
 
     def _replay(self, entry, items, state, protected):
         """Apply one live change over the pool and rows; delete/edit win
@@ -342,8 +368,10 @@ class SourceRefresh:
             state['removed'].update(removed)
             state['applied'].difference_update(removed | {target})
             # A delete outranks an edit of its removed family.
+            state['edits'].pop(target, None)
             state['edited'].pop(target, None)
             for status_id in removed:
+                state['edits'].pop(status_id, None)
                 state['edited'].pop(status_id, None)
             items[:] = [status for status in items
                         if not _shows(status, target)]
@@ -361,31 +389,20 @@ class SourceRefresh:
                     keep(pool, fresh, 'stream', keep_ids)
                 except candmod.CandidateError:
                     continue
+                record_edit(status, state)
                 applied.append(fresh)
-            new = [status for status in applied
-                   if is_new(status, present, state)]
-            state['inserted'].update(_wrapper_ids(new))
+            # An edited post is not "inserted", but a stream copy of it
+            # still belongs in the list.
+            new = added_rows(applied, present)
+            state['inserted'].update(_wrapper_ids(
+                status for status in applied
+                if is_new(status, present, state)))
             state['applied'].update(_wrapper_ids(applied))
             items[:0] = new
             return
         if entry.op == 'edit':
-            edited = entry.payload
-            target = str(edited.get('id') or '')
-            if target in state['deleted']:
-                return
-            state['edited'][target] = edited
-            for position, status in enumerate(items):
-                found = _edited(status, target, edited)
-                if found is not None:
-                    items[position] = found
-                    break
-            for status in list(pool.ordered_statuses()):
-                found = _edited(status, target, edited)
-                if found is not None:
-                    try:
-                        keep(pool, found, 'stream', protected | {target})
-                    except candmod.CandidateError:
-                        pass
+            replay_edit(pool, items, state, entry.payload, protected,
+                        partial(keep, pool, origin='stream'))
             return
         if entry.op == 'window':
             present = {str(status.get('id') or '') for status in items}
@@ -399,10 +416,14 @@ class SourceRefresh:
                     keep(pool, fresh, 'window', keep_ids)
                 except candmod.CandidateError:
                     continue
+                record_edit(status, state)
                 applied.append(fresh)
-            new = [status for status in applied
-                   if is_new(status, present, state)]
-            state['inserted'].update(_wrapper_ids(new))
+            # A stale window copy of an edited post still becomes a row;
+            # only its reconciliation bucket stays "edited".
+            new = added_rows(applied, present)
+            state['inserted'].update(_wrapper_ids(
+                status for status in applied
+                if is_new(status, present, state)))
             state['applied'].update(_wrapper_ids(applied))
             items.extend(new)
             self._author_counts = dict(entry.counts or {})
@@ -421,23 +442,9 @@ class SourceRefresh:
         """Put the additive ``reconciliation`` delta on the accepted record
         (and rewrite its file with it), so a stream/window change that
         landed after the worker ranked the snapshot is not silent."""
-        delta = {key: sorted(set(values))
-                 for key, values in reconciliation.items()}
-        if isinstance(metadata, dict):
-            metadata['reconciliation'] = delta
-        record = getattr(logger, 'record', None)
-        if not isinstance(record, dict):
+        if not reconcile(metadata, getattr(logger, 'record', None),
+                         reconciliation):
             return
-        record['reconciliation'] = delta
-        rec_meta = record.get('recomposition')
-        if isinstance(rec_meta, dict):
-            rec_meta['reconciliation'] = delta
-            if isinstance(metadata, dict):
-                for key in ('committed_candidate_count',
-                            'committed_overflow', 'committed_persistable',
-                            'evicted', 'evicted_ids'):
-                    if key in metadata:
-                        rec_meta[key] = metadata[key]
         writer = getattr(logger, 'writer', None)
         if writer is None:
             return
@@ -521,10 +528,25 @@ class SourceRefresh:
                 on_stage=partial(self._on_stage, cook),
                 on_done=partial(self._on_recomposed, cook),
                 on_error=partial(self._on_error, cook),
+                disk_cap=postcache.MAX_POSTS,
+                hashtag_marks=dict(self.hashtag_marks),
                 **({'variant': tag} if tag else {}))
         except Exception as error:
             self._on_error(cook, error)
         return cook
+
+    def _refuse_recomposed(self, cook, refresh_result, reason):
+        """Refuse a result the live changes cannot be reconciled with: the
+        pool and rows stay and the task answers with an error (N4)."""
+        result = refresh_result.result
+        refused(getattr(result.logger, 'record', None), reason)
+        result.logger.mark_cancelled()
+        self.last_reconciliation_error = reason
+        self.journal.overflow = False
+        self._settle(cook)
+        self._active = None
+        cook.task.return_error(GLib.Error(
+            reason, 'g-io-error-quark', int(Gio.IOErrorEnum.FAILED)))
 
     def _on_recomposed(self, cook, refresh_result):
         """A recomposition landed: commit it, or drop it when it is no
@@ -544,6 +566,20 @@ class SourceRefresh:
             self._settle(cook)
             self._active = None
             cook.task.return_error_if_cancelled()
+            return
+        # A journal past its hard bound, or one that lost a sequence:
+        # refuse, keep the pool/list and ask for a retry (N4).
+        if self.journal.overflow:
+            self._refuse_recomposed(
+                cook, refresh_result,
+                'a refresh cannot reconcile: too many live changes came in '
+                'at once, so please try again')
+            return
+        if not self.journal.covers(cook.journal_seq):
+            self._refuse_recomposed(
+                cook, refresh_result,
+                'a refresh cannot reconcile: a live change was lost, so '
+                'please try again')
             return
         result = refresh_result.result
         self.candidates = refresh_result.candidates
@@ -587,8 +623,16 @@ class SourceRefresh:
         committed_cap = min(self.candidates.cap, candmod.DEFAULT_CAP)
         evicted = self.candidates.trim(committed_cap, protected)
         self.candidates.cap = committed_cap
+        # Each returned row takes the pool's own payload for its wrapper id
+        # (N5): the row a later page builds and its candidate are one object.
+        items = canonical_items(self.candidates, items, self.visible_ids)
         result.items = items
+        # The completion count is what the committed rows show (N2).
+        shown_after_replay(result.kitchen_meta.get('recomposition'),
+                           refresh_result.deltas, refresh_result.new_ids,
+                           items)
         self.last_deltas = dict(refresh_result.deltas or {})
+        self.hashtag_marks = dict(refresh_result.hashtag_marks or {})
         # The post cache's snapshot reads this count; the result's own
         # metadata keeps describing the ranked input, and the committed
         # facts are stated beside it.
@@ -610,6 +654,9 @@ class SourceRefresh:
             self._note_reconciliation(result.logger, metadata, reconciliation)
         self._absorb_result(result, ingest=False)
         self.stalled = bool(not items and self._has_more)
+        # This refresh reconciled; an earlier refusal is replaced history.
+        self.last_reconciliation_error = None
+        self.journal.overflow = False
         # Every entry up to the current sequence was just replayed (the
         # callback runs on the main thread, so nothing can have landed
         # between); keeping them would replay them again on the next
@@ -677,13 +724,24 @@ class SourceRefresh:
                 changed = True
         finally:
             self.candidates.cap = cap
-        if changed:
+        # A refresh in flight may have fetched the post with a stale
+        # payload even though no candidate matched here, so its replay must
+        # see the edit (N17).
+        if changed or self._journal_floor() is not None:
             self._journal_add('edit', status)
         return changed
 
+    def candidate_payloads(self, status_id):
+        """The pool's payloads that show *status_id*, by wrapper id (N5);
+        each is installed in the pool so a row and its candidate are one
+        object (see ``feedchefrefreshjournal.canonical``)."""
+        return canonical(self.candidates, status_id, self.visible_ids)
+
     def forget_candidate(self, status_id):
         """Drop a deleted post from the pool: the wrapper itself and any
-        boost candidate that showed it. Returns whether one was removed."""
+        boost candidate that showed it, and journal it even when the pool
+        held nothing (a refresh may have fetched it: N4). Returns whether
+        one was removed."""
         target = str(status_id or '')
         if not target:
             return False
@@ -693,8 +751,7 @@ class SourceRefresh:
             if str(inner.get('id') or '') == target:
                 removed = self.candidates.discard(candidate.get('id')) \
                     or removed
-        if removed:
-            self._journal_add('delete', target)
+        self._journal_add('delete', target)
         return removed
 
     def _ingest_candidates(self, result):

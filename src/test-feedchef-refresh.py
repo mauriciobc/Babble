@@ -363,6 +363,111 @@ check('a malformed hashtag payload is a soft failure too',
               result.soft_errors))
 engine.shutdown()
 
+# A hashtag that fails after a page keeps that page and the mark it
+# reached, so the next pull resumes there instead of at the scope mark
+# (N11).
+pool = pool_of([status(1, tags=['gnome'])])
+seen, left = [], {'posts': [status(number, tags=['gnome'])
+                            for number in range(11, 51)]}
+
+
+def page_then_fail(tag, min_id, count):
+    seen.append((tag, min_id))
+    if not left['posts']:
+        raise RuntimeError('tag down')
+    batch, left['posts'] = left['posts'], []
+    return batch
+
+
+engine, _calls = make_engine(newer=[status(2)],
+                             newer_hashtag=page_then_fail)
+result = refresh(engine, recipe_of(includes=['gnome']), pool,
+                 visible_ids={'1'}, newest_scope_id='2')
+check('a hashtag failure after a page keeps the page and its mark (%r, '
+      '%r)' % (result.deltas.get('hashtag'), result.hashtag_marks),
+      result.deltas['hashtag'] == 40
+      and result.hashtag_marks.get('gnome') == '50'
+      and seen == [('gnome', '2'), ('gnome', '50')]
+      and any(message.startswith('hashtag:gnome:') for message in
+              result.soft_errors))
+engine.shutdown()
+
+# A hashtag page that outlives the pantry deadline is kept, with its mark,
+# and the truncation is recorded (N11): the next pull continues from 50.
+pool = pool_of([status(1, tags=['gnome'])])
+engine, _calls = make_engine(
+    newer=[status(2)],
+    newer_hashtag=lambda tag, min_id, count: (
+        time.sleep(0.4),
+        [status(number, tags=['gnome']) for number in range(11, 51)])[1])
+engine.pantry_timeout_base = 0.3
+engine.pantry_timeout_per_tag = 0.0
+result = refresh(engine, recipe_of(includes=['gnome']), pool,
+                 visible_ids={'1'}, newest_scope_id='2')
+check('a hashtag cut by the deadline keeps its page and mark (%r, %r)'
+      % (result.deltas.get('hashtag_truncated'), result.hashtag_marks),
+      result.deltas['hashtag'] == 40
+      and result.deltas.get('hashtag_truncated') == 1
+      and result.hashtag_marks.get('gnome') == '50')
+engine.shutdown()
+
+# --- a first-page hashtag failure or timeout keeps its point (N15) --------
+
+
+def first_page_failed(fetch, timeout=None):
+    engine, _calls = make_engine(newer=[status(200)], newer_hashtag=fetch)
+    if timeout is not None:
+        engine.pantry_timeout_base, engine.pantry_timeout_per_tag = timeout, 0
+    pool = pool_of([status(1, tags=['gnome'])])
+    return engine, refresh(engine, recipe_of(includes=['gnome']), pool,
+                           visible_ids={'1'}, newest_scope_id=None)
+
+
+def fail_tag(tag, min_id, count):
+    raise RuntimeError('tag down')
+
+
+engine, first = first_page_failed(fail_tag)
+check('N15 a first-page hashtag failure keeps an explicit starting point '
+      '(%r, scope %r)' % (first.hashtag_marks, first.newest_scope_id),
+      first.hashtag_marks == {'gnome': None}
+      and first.newest_scope_id == '200'
+      and any('hashtag:gnome:' in message for message in first.soft_errors))
+engine.shutdown()
+
+resumed = []
+
+
+def working_tag(tag, min_id, count):
+    resumed.append(min_id)
+    start = 0 if min_id is None else int(min_id)
+    return [status(number, tags=['gnome'])
+            for number in range(start + 1, start + 41)]
+
+
+engine, _calls = make_engine(newer=[], newer_hashtag=working_tag)
+second = refresh(engine, recipe_of(includes=['gnome']), pool_of([]),
+                 newest_scope_id='200', hashtag_marks={'gnome': None})
+check('N15 the next pull asks the tag from its beginning, not the scope '
+      'mark (%r)' % (resumed[:1],),
+      resumed[:1] == [None]
+      and {'1', '2', '40'} <= set(ids(second.candidates.ordered_statuses())))
+engine.shutdown()
+
+
+def slow_first(tag, min_id, count):
+    time.sleep(1.5)
+    return [status(number, tags=['gnome']) for number in range(1, 41)]
+
+
+engine, first = first_page_failed(slow_first, timeout=0.3)
+check('N15 a first-page hashtag timeout keeps an explicit starting point '
+      '(%r, scope %r)' % (first.hashtag_marks, first.newest_scope_id),
+      first.hashtag_marks == {'gnome': None}
+      and first.newest_scope_id == '200'
+      and any('timed out' in message for message in first.soft_errors))
+engine.shutdown()
+
 # --- More Like This is rerun on a refresh, with no min_id ------------------
 
 pool = pool_of([status(2), status(1)])

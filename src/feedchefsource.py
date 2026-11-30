@@ -28,6 +28,7 @@ from gi.repository import Gio, GLib
 from .feedchef import candidates as candmod
 from .feedchef.engine import ScopeFetchError
 from .feedchef.network_reach import FollowListError
+from .feedchefrefreshjournal import canonical_items
 from .feedchefrefreshsource import (COOK_COUNT, WINDOW_RESTART_GUARD_S,
                                     SourceRefresh, _Cook, _WindowEmission,
                                     _batch, viewer_hides)
@@ -397,7 +398,12 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         cook.done = True
         if self._active is cook:
             self._active = None
-            self.engine.cancel()
+            # A refresh keeps the filling time window (F8, N14); only a
+            # cook or a close ends it. A fake without the flag still works.
+            try:
+                self.engine.cancel(window=cook.mode != CookMode.RECOMPOSE)
+            except TypeError:
+                self.engine.cancel()
         cook.task.return_error_if_cancelled()
         GLib.idle_add(self._settle, cook)
 
@@ -609,6 +615,9 @@ class FeedChefSource(SourceRefresh, SourcePeek):
             # overflow from a refresh is never inherited (finding F1).
             self.candidates = candmod.CandidatePool(
                 cap=candmod.DEFAULT_CAP)
+            # A new session starts its hashtag marks over with its pool: a
+            # mark from the pool it replaced would skip posts it dropped.
+            self.hashtag_marks = {}
             # A first page is a successful scope fetch: the next refresh
             # asks from its newest entry instead of refetching the same
             # page. An older page and a window emission never move it,
@@ -626,6 +635,7 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         held against the counts the page replaced."""
         if ingest:
             self._ingest_candidates(result)
+        self._canonical_result(result)
         self.cache_page(result)
         self.fire_ids.update(
             (result.kitchen_meta.get('fire') or {}).get('ids') or ())
@@ -642,6 +652,21 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         self._peek_drop()
         if self.peek_listener is not None:
             self.peek_listener(None)
+
+    def _canonical_result(self, result):
+        """Every payload the page will show becomes the pool's own object
+        (N13): viewer state made on a row is then the pool's, and the next
+        refresh ranks exactly what the row shows."""
+        names = ('items', 'scope_items', 'hashtag_posts', 'more_like_this')
+        batches = [list(getattr(result, name, None) or ()) for name in names]
+        flat = [status for batch in batches for status in batch]
+        if not flat:
+            return
+        bound = canonical_items(self.candidates, flat, self.visible_ids)
+        start = 0
+        for name, batch in zip(names, batches, strict=True):
+            setattr(result, name, bound[start:start + len(batch)])
+            start += len(batch)
 
     def _on_error(self, cook, error):
         if cook.done or cook is not self._active:

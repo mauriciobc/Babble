@@ -159,10 +159,12 @@ class RefreshController(PageController):
 
     def _apply(self, statuses):
         page = self.owner
-        # The count the accepted refresh reported, never a difference of
-        # visible ids: a retained hidden post that resurfaces is a reorder,
-        # not a new post (finding F15).
-        added = int((page.source.last_deltas or {}).get('new') or 0)
+        # The new posts the accepted refresh actually showed (N2): the
+        # fetched-candidate count is the fallback for an older or fake
+        # result that does not carry it. A retained hidden post that
+        # resurfaces is a reorder, not a new post (finding F15).
+        deltas = page.source.last_deltas or {}
+        added = int(deltas.get('new_shown', deltas.get('new')) or 0)
         page.model.loading = False
         page.model.replace_ordered(statuses)
         page.model.exhausted = not bool(
@@ -182,9 +184,11 @@ class RefreshController(PageController):
 
     def failed(self, error):
         """A refresh failed: rows and state stay (R14, R15). With a list the
-        reader gets a toast and Try Again; with nothing on screen the error
-        page is the honest state and carries its own Try Again."""
+        reader gets a toast and Try Again, unless it was the stale-cache
+        recomposition nobody asked for: that says nothing (N19). With
+        nothing on screen the error page is the honest state."""
         page = self.owner
+        automatic = self._automatic
         page.model.loading = False
         self.abandon_pending()
         self._end_ui()
@@ -195,6 +199,8 @@ class RefreshController(PageController):
             page.stack.set_visible_child_name('error')
             return
         page.stack.set_visible_child_name('list')
+        if automatic:
+            return
         # Translators: the heading of a toast; the list is unchanged and
         # the toast carries Try Again.
         feedback.show_toast(page, _('Could not refresh this recipe'),

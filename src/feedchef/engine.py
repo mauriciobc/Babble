@@ -320,6 +320,8 @@ class FeedEngine:
         on_stage: StageCallback | None = None,
         on_done: Callable[['refreshmod.RefreshResult'], None] | None = None,
         on_error: ErrorCallback | None = None,
+        disk_cap: int | None = None,
+        hashtag_marks: dict[str, str | None] | None = None,
     ) -> str:
         """Recompose on the engine worker: the retained candidates plus
         the newer deltas, ranked by the shared funnel.
@@ -336,7 +338,14 @@ class FeedEngine:
 
         Returns the generation, as ``process_feed`` does. The result is
         delivered through ``ui_idle``; ``refresh_candidates_sync`` is the
-        same path without the callbacks, for a test or a replay."""
+        same path without the callbacks, for a test or a replay.
+
+        *disk_cap* is the post cache's bound, which this package may not
+        read (the engine package imports no ``postcache``, finding N7): the
+        source passes it in. A caller with none gets the candidate cap (see
+        ``refresh.DISK_CAP_FALLBACK``). *hashtag_marks* is the source's
+        per-included-hashtag resume state (N11), passed through and never
+        remembered here: the engine holds no source state."""
         # Take the recipe snapshot before the worker can start, exactly as
         # ``process_feed`` does: the caller may edit or fade focus while
         # this refresh is queued behind the current cook.
@@ -350,13 +359,19 @@ class FeedEngine:
         generation = uuid.uuid4().hex
 
         def run():
+            # Cancelled while it waited for the worker: nothing to fetch,
+            # no search and no stage (finding N3), exactly as the cook's
+            # own guard above.
+            if cancel.is_set():
+                return
             try:
                 result = refreshmod.recompose(
                     self, recipe, candidates, visible_ids=visible_ids,
                     newest_scope_id=newest_scope_id, cursor=cursor,
                     has_more=has_more, count=count, hide=hide,
                     cook_id=cook_id, page_index=page_index, variant=variant,
-                    on_stage=on_stage, cancel=cancel)
+                    on_stage=on_stage, cancel=cancel, disk_cap=disk_cap,
+                    hashtag_marks=hashtag_marks)
                 if cancel.is_set():
                     # Never shown: the record, already written, says so.
                     if result.result.logger is not None:
@@ -403,6 +418,8 @@ class FeedEngine:
         cook_id: str | None = None,
         page_index: int = 0,
         variant: dict[str, Any] | None = None,
+        disk_cap: int | None = None,
+        hashtag_marks: dict[str, str | None] | None = None,
     ) -> 'refreshmod.RefreshResult':
         """``refresh_candidates`` on the calling thread. Used by tests and
         a replay; a failure raises instead of reaching ``on_error``."""
@@ -411,7 +428,8 @@ class FeedEngine:
             newest_scope_id=newest_scope_id, cursor=cursor,
             has_more=has_more, count=count, hide=hide, cook_id=cook_id,
             page_index=page_index, variant=variant,
-            cancel=threading.Event())
+            cancel=threading.Event(), disk_cap=disk_cap,
+            hashtag_marks=hashtag_marks)
 
     def run_background(self, work: Callable[[], None]) -> None:
         """Run *work* on the engine worker, after the cook it may be

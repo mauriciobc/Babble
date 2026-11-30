@@ -9,9 +9,10 @@ import os
 import gi
 
 gi.require_version('Gtk', '4.0')
+gi.require_version('Gdk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 try:
     gi.require_version('GnomeDesktop', '4.0')
@@ -42,6 +43,20 @@ def language_name(code):
 
 WORDS = Words(_, ngettext, language_name)
 STATUS_ICON = 'document-properties-symbolic'
+# The report pages' icons, in order: the theme's properties icon, then the
+# chef hat Babble ships. A stripped icon theme has no properties icon, and
+# the app must not show a missing-image icon for its own report.
+STATUS_ICONS = (STATUS_ICON, 'babble-feed-chef-symbolic')
+
+
+def status_icon():
+    """The report pages' icon that resolves in this display's theme."""
+    display = Gdk.Display.get_default()
+    if display is None:
+        return STATUS_ICON
+    theme = Gtk.IconTheme.get_for_display(display)
+    return next((name for name in STATUS_ICONS if theme.has_icon(name)),
+                STATUS_ICON)
 
 
 def _row(row):
@@ -83,7 +98,7 @@ class WhyThisPostDialog(feedback.ToastDialog):
         self.found = found is not None
         if found is None:
             self.set_content(Adw.StatusPage(
-                icon_name=STATUS_ICON, title=_('No Record for This Post'),
+                icon_name=status_icon(), title=_('No Record for This Post'),
                 description=_('This post isn’t in the record Feed Chef '
                               'keeps while this timeline is open.')))
             return
@@ -144,7 +159,7 @@ class KitchenReportDialog(feedback.ToastDialog):
 
     def _show_empty(self):
         self.set_content(Adw.StatusPage(
-            icon_name=STATUS_ICON, title=_('No Report Yet'),
+            icon_name=status_icon(), title=_('No Report Yet'),
             description=_('Load some posts in this timeline, and a '
                           'summary will appear here.')))
 

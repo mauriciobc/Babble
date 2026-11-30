@@ -383,6 +383,143 @@ check('a deadline-cut search leaves no cache entry for its account (%r)'
       % sorted(pantrymod._mlt_cache), pantrymod._mlt_cache == {})
 engine.shutdown()
 
+# The refresh's MLT passes the remaining budget to the bridge's search, so
+# the request is bounded by it instead of the transport's 60 s default, and
+# a search that honours the timeout ends the refresh at the budget (N16).
+seen_timeout = {}
+
+
+def timed_search(query, timeout=None):
+    seen_timeout['timeout'] = timeout
+    time.sleep(min(timeout if timeout is not None else 0.1, 0.1))
+    raise TimeoutError('search expired')
+
+
+pantrymod._mlt_cache.clear()
+engine = FeedEngine(account_key='acct#mlt-timeout', self_account_id='me',
+                    fetch_scope=lambda max_id, count: [post(1)],
+                    fetch_newer_scope=lambda min_id, count: [],
+                    search_statuses=timed_search,
+                    ui_idle=lambda callback: GLib.idle_add(callback))
+engine.audit = False
+engine.persist_log = False
+engine.pantry_timeout_base = 0.5
+engine.pantry_timeout_per_tag = 0.0
+started = time.monotonic()
+result = engine.refresh_candidates_sync(
+    recipe_mlt, candidates=candmod.CandidatePool(), visible_ids=(),
+    newest_scope_id='1', count=40)
+took = time.monotonic() - started
+check('N16 the refresh gives MLT a finite remaining budget (%r, %.2f s)'
+      % (seen_timeout.get('timeout'), took),
+      isinstance(seen_timeout.get('timeout'), float)
+      and 0 < seen_timeout['timeout'] <= 0.5 and took < 1.0)
+check('N16 a search that expires leaves the refresh its scope delta (%r)'
+      % (result.soft_errors,),
+      any(message.startswith('focus:') for message in result.soft_errors))
+engine.shutdown()
+
+# A refresh cancelled while its search is out ends promptly and delivers
+# nothing; the search was given the finite budget, not 60 s.
+blocked_started, blocked_release = threading.Event(), threading.Event()
+blocked_timeout = {}
+
+
+def blocked_search(query, timeout=None):
+    blocked_timeout['timeout'] = timeout
+    blocked_started.set()
+    blocked_release.wait(10)
+    return []
+
+
+pantrymod._mlt_cache.clear()
+engine = FeedEngine(account_key='acct#mlt-cancel', self_account_id='me',
+                    fetch_scope=lambda max_id, count: [post(1)],
+                    fetch_newer_scope=lambda min_id, count: [],
+                    search_statuses=blocked_search,
+                    ui_idle=lambda callback: callback())
+engine.audit = False
+engine.persist_log = False
+engine.pantry_timeout_base = 5.0
+engine.pantry_timeout_per_tag = 0.0
+delivered = []
+engine.refresh_candidates(recipe_mlt, candidates=candmod.CandidatePool(),
+                          visible_ids=(), newest_scope_id='1', count=40,
+                          on_done=delivered.append)
+blocked_started.wait(5)
+engine.cancel(window=False)
+blocked_release.set()
+pump_until(lambda: engine._current is None or engine._current.done(),
+           seconds=5)
+check('N16 a refresh cancelled with its search out ends promptly, with a '
+      'finite timeout (%r, %r)'
+      % (blocked_timeout.get('timeout'), delivered),
+      isinstance(blocked_timeout.get('timeout'), float)
+      and 0 < blocked_timeout['timeout'] <= 5.0 and delivered == [])
+engine.shutdown()
+
+# --- N16: a superseded refresh's search gets the old transaction's cancel -
+
+
+bound_seen = {'timeout': None, 'exact': False, 'cancelled': None,
+              'ended': None}
+search_started = threading.Event()
+
+
+def bridge_style_search(query, timeout=None):
+    """What the real bridge's search does: a finite timeout plus the cancel
+    predicate re-read each slice (``_wait`` asks ``current_cancel()``)."""
+    bound_seen['timeout'] = timeout
+    bound_seen['exact'] = (
+        type(engine.fetch_cancel()).__name__ == 'CancelAfter')
+    began = time.monotonic()
+    end = began + (timeout if timeout is not None else 60.0)
+    search_started.set()
+    while time.monotonic() < end:
+        if engine.fetch_cancel().is_set():
+            bound_seen['cancelled'] = True
+            bound_seen['ended'] = time.monotonic() - began
+            return []
+        time.sleep(0.01)
+    bound_seen['cancelled'] = False
+    bound_seen['ended'] = time.monotonic() - began
+    return []
+
+
+pantrymod._mlt_cache.clear()
+engine = FeedEngine(account_key='acct#mlt-bind', self_account_id='me',
+                    fetch_scope=lambda max_id, count: [post(1)],
+                    fetch_newer_scope=lambda min_id, count: [],
+                    search_statuses=bridge_style_search,
+                    ui_idle=lambda callback: GLib.idle_add(callback))
+engine.audit = False
+engine.persist_log = False
+engine.search_stagger_ms = 0
+engine.pantry_timeout_base = 3.0     # only the cancel can end it promptly
+engine.pantry_timeout_per_tag = 0.0
+engine.refresh_candidates(recipe_mlt, candidates=candmod.CandidatePool(),
+                          visible_ids=(), newest_scope_id='1', count=40,
+                          on_done=lambda _result: None,
+                          on_error=lambda _error: None)
+search_started.wait(5)
+# A newer refresh supersedes the old one, exactly as refresh_candidates
+# does: the old transaction's event is set, then a new one replaces it.
+engine.cancel(window=False)
+engine._cancel = threading.Event()
+superseded = time.monotonic()
+pump_until(lambda: bound_seen['cancelled'] is not None, seconds=6)
+ended = time.monotonic() - superseded
+check('N16 a real-bridge-style search gets a finite timeout and the old '
+      "refresh's own cancel (%r, %r)"
+      % (bound_seen.get('timeout'), bound_seen.get('exact')),
+      isinstance(bound_seen.get('timeout'), float)
+      and bound_seen['timeout'] > 0 and bound_seen['exact'])
+check('N16 supersession ends the running search at once, not at the '
+      'deadline (%.2f s, cancelled %r)'
+      % (ended, bound_seen.get('cancelled')),
+      bound_seen.get('cancelled') is True and ended < 1.0)
+engine.shutdown()
+
 # A cut search is not cached, and the cache is account-scoped.
 pantrymod._mlt_cache.clear()
 calls = []

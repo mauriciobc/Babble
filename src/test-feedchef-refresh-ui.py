@@ -38,6 +38,7 @@ from gi.repository import Adw, Gio, GLib  # noqa: E402
 from src import feedback, feedchefbuilder, feedchefpages  # noqa: E402
 from src.feedchef import candidates as candmod  # noqa: E402
 from src.feedchef import decisionlog, stages  # noqa: E402
+from src.feedchefwindowctl import TOP_SLACK  # noqa: E402
 from src.feedchef import storage as storagemod  # noqa: E402
 from src import feedchefrefreshsource as taskmod  # noqa: E402
 from src.feedchef.recipe import default_recipe  # noqa: E402
@@ -185,12 +186,14 @@ def pool_of(*batches):
 
 
 def refresh_result(items, *, candidates, cursor, has_more, newest,
-                   counts=None, record=None, fire=(), hidden=(), new=0):
+                   counts=None, record=None, fire=(), hidden=(), new=0,
+                   new_shown=None):
     """The ``RefreshResult`` the engine worker would hand the source.
 
     The pool is the retained one with the delta merged (the engine returns
     a merged copy), so the candidates of this refresh are the union.
-    *new* is the accepted delta count the completion message reads."""
+    *new* is the fetched-candidate count and *new_shown* the new posts the
+    ranking showed (the completion message reads it when present)."""
     for status_ in list(items) + list(hidden):
         candidates.upsert(status_, 'scope')
     record = record if record is not None else {
@@ -204,10 +207,13 @@ def refresh_result(items, *, candidates, cursor, has_more, newest,
         logger=SimpleNamespace(record=record),
         author_counts=dict(counts or {}), instance_counts={},
         scope_items=list(items))
+    deltas = {'scope': 0, 'new': new, 'updated': 0}
+    if new_shown is not None:
+        deltas['new_shown'] = new_shown
     return RefreshResult(
         result=result, candidates=candidates, newest_scope_id=newest,
-        deltas={'scope': 0, 'new': new, 'updated': 0},
-        candidate_count=len(candidates), cursor=cursor, has_more=has_more)
+        deltas=deltas, candidate_count=len(candidates), cursor=cursor,
+        has_more=has_more)
 
 
 # --- the page --------------------------------------------------------------
@@ -371,8 +377,59 @@ check('empty: the reader is told no new posts, exactly once (R10, R11)',
       len(TOASTS) == toasts_before + 1
       and TOASTS[-1].text == 'No new posts')
 
+# --- the completion count is what the ranking showed (N2) ------------------
+
+# Announced at the top, a toast scrolled down (R11); judged at decision (N12).
+
+
+def place_reader(scrolled):
+    adjustment = page.viewport.get_vadjustment()
+    adjustment.configure(200 if scrolled else 0, 0, 1000, 0, 0, 100)
+    return adjustment.get_value()
+
+
+def count_refresh():
+    """A refresh of 40 fetched / 35 shown; (messages, px where decided)."""
+    engine.hold = True
+    page.refresh()
+    engine.result = refresh_result(
+        reordered, candidates=union, cursor='00001', has_more=True,
+        newest='00009', counts={'u1': 2}, new=40, new_shown=35)
+    before = len(ANNOUNCE), len(TOASTS)
+    decided, say_done = [], page.refresh_ctl._say_done
+    def at_decision(added):
+        decided.append(page.viewport.get_vadjustment().get_value())
+        return say_done(added)
+    page.refresh_ctl._say_done = at_decision
+    try:
+        engine.release()
+        pump_until(lambda: (len(ANNOUNCE), len(TOASTS)) != before)
+    finally:
+        page.refresh_ctl._say_done = say_done
+    return (([text for text in ANNOUNCE[before[0]:]
+              if text != 'Refreshing posts'],
+             [toast.text for toast in TOASTS[before[1]:]]),
+            decided[0] if decided else None)
+
+
+place_reader(False)
+delivered, decided = count_refresh()
+check('count: at the top, 40 fetched with 5 filtered announces 35 new '
+      'posts (%r at %.0f px)' % (delivered, decided),
+      decided is not None and decided <= TOP_SLACK
+      and delivered == (['35 new posts'], [])
+      and page.source.last_deltas.get('new_shown') == 35)
+place_reader(True)
+delivered, decided = count_refresh()
+check('count: a scrolled reader gets the 35-new-posts toast instead '
+      '(%r at %.0f px)' % (delivered, decided),
+      decided is not None and decided > TOP_SLACK
+      and delivered == ([], ['35 new posts']))
+
 # --- a failure keeps the list, the cursor and the candidates ---------------
 
+# No older page may land in the middle of this comparison.
+page.model.exhausted = True
 pump(20)
 state_before = page.source.snapshot_state()
 cursor_before = page.source.cursor

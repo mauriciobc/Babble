@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Title** | Feed Chef refresh recomposition — retain cached posts, fetch newer deltas, and rerank the combined timeline |
-| **Identifier / version** | `BABBLE-PLN-FC-REFRESH-001` — v0.5 — in review |
-| **Date** | 2026-11-29 |
+| **Identifier / version** | `BABBLE-PLN-FC-REFRESH-001` — v1.0 — approved |
+| **Date** | 2026-11-30 |
 | **Author** | AI-assisted implementation draft for the Babble maintainer |
-| **Approved by** | Pending maintainer review; the pull request is the approval record |
-| **Software baseline** | Babble working tree at 2026-11-29 |
-| **References** | [Feed Chef ADR](feed-chef-adr.md), [Feed Chef PRD](../FEED_CHEF_PRD.md), [Timeline pipeline](timeline-pipeline.md), [verified review remediation plan](feed-chef-refresh-review-fix-plan.md), [Documentation policy](documentation-policy.md), `CLAUDE.md`, `AGENTS.md` |
+| **Approved by** | Independent Tech Lead re-review, 2026-11-30; the pull request is the approval record |
+| **Software baseline** | PR #172 rebased onto merged `main` `1317aec` with WP11–WP14 follow-up fixes |
+| **References** | [Feed Chef ADR](feed-chef-adr.md), [Feed Chef PRD](../FEED_CHEF_PRD.md), [Timeline pipeline](timeline-pipeline.md), [verified review remediation plan](feed-chef-refresh-review-fix-plan.md), [post-stack fix plan](feed-chef-refresh-post-stack-fix-plan.md), [test plan](feed-chef-refresh-test-plan.md), [Documentation policy](documentation-policy.md), `CLAUDE.md`, `AGENTS.md` |
 | **Scope** | Feed Chef refresh/recomposition, candidate retention, newer-post ingestion, cache format, model application, audit/replay, tests, and rollout. It does not redesign the ranking algorithm or the recipe builder. |
 | **Purpose** | Turn the requested UX into an executable, testable plan: a refresh keeps the posts already known, fetches newer posts, and runs the complete Feed Chef funnel over the combined set instead of replacing the timeline with a new first page. |
 
@@ -732,7 +732,7 @@ Human checkpoints:
 | S4 source/page integration | implemented; reviewed | CandidatePool + transactional source/page refresh landed; first-cook mark and window ingestion fixed; 31 Feed Chef tests green; modules/test registered |
 | S5 model/cache v2 | implemented; reviewed | Candidate-aware restore, quiet stale recompose, fixed committed cap, O(1) signature and coherent worker snapshot landed; visible-over-cap ordering and replay pool/model races fixed |
 | S6 audit/replay | implemented; reviewed | Protected heat/D4-partial evaluation, secret redaction, deterministic committed/reconciliation/eviction validation and shipped-CLI tamper cases landed; audit self-test 264 checks |
-| S7 tests/performance/docs | implemented; independently verified | UX docs/checklist, QA matrix, volumetry decision record and translations landed; five new test entry points, fixed-cap/reconciliation semantics and boundary/audit gates passed QA A/B; full suite 181 pass / 1 documented skip, Feed Chef 37/37 |
+| S7 tests/performance/docs | Tech Lead re-review pending | UX docs/checklist, QA matrix, volumetry decision record and translations landed; N1–N24 pass independent runtime and integration QA; viewerstate 40 checks; full 186-test suite twice at 185 pass / 1 documented skip, Feed Chef 41/41 |
 
 ## 17. Change history
 
@@ -745,3 +745,15 @@ Human checkpoints:
 | 0.5 | 2026-11-29 | AI-assisted review remediation | Added executable proof and WP1–WP7 for the PR #172 Tech Lead findings: fixed committed cap, visible-row admission, restore identity, concurrent/window reconciliation, complete delta paging, cancellation/deadlines, recipe/window transactions, cache-cost reduction, audit redaction/integrity, translation/boundary fixes and volumetry-harness removal. Independent QA and final full-suite counts pending. |
 | 0.6 | 2026-11-29 | Independent QA A/B | QA A verified WP1–WP5, found and closed the at-cap replay race, and re-ran its probes/regressions. QA B verified WP6–WP7 with 11/11 targeted tests and 264/264 audit self-test checks. All reviewed findings are closed; final aggregate full-suite verification pending. |
 | 0.7 | 2026-11-29 | Final verification | The documented headless-mutter full suite passed **181 tests with 1 documented skip**, including **37/37 Feed Chef tests**. Static, documentation, UI-string, translation and boundary gates pass. The feature and review remediation are ready for maintainer approval. |
+| 0.8 | 2026-11-30 | Post-stack rebase and independent QA | Rebased onto `1317aec`, preserved the merged review stack and closed N1–N12. Final catalogues are 2390/0/0, audit self-test 264/264, N12 10/10 mutter + 5/5 Xvfb, and the full suite twice at 184 passed / 1 documented skip (40/40 Feed Chef). |
+| 0.9 | 2026-11-30 | Independent Tech Lead review | REQUEST CHANGES: reproduced N13–N19 in live refresh paths. The v0.8 counts are the accepted pre-follow-up baseline; fixes and fresh QA/Tech Lead review are required before merge. |
+| 0.10 | 2026-11-30 | Follow-up implementation and runtime QA | N13–N19 are fixed and independently green, including live-ingest identity, window supersession, first-page hashtag resume, original-cancel MLT binding, absent-edit precedence, translation retention and quiet automatic failure. Final integration/full-suite QA and Tech Lead re-review are pending. |
+| 0.11 | 2026-11-30 | Final independent QA | N1–N19 pass; viewerstate 5/5 and refresh UI 5/5 under mutter; audit 264/264; catalogues 2390/0/0; full 186-test suite twice at 185 passed / 1 documented skip, including 41/41 Feed Chef. Tech Lead re-review is pending. |
+| 0.12 | 2026-11-30 | Independent Tech Lead re-review | REQUEST CHANGES: accepted N14–N19 and the five tested N13 paths, reproduced N20–N22 in held/queued stream, carousel-edit and cache-reopen paths, and assigned WP13. |
+| 0.13 | 2026-11-30 | AI-assisted WP13 implementation | N20–N22 fixes landed: deferred stream canonicalization, carousel rebinding, and cache-persisted/signed hashtag marks with atomic restore. Original probes are reported green; independent QA/full-suite/Tech Lead re-review are pending. |
+| 0.14 | 2026-11-30 | Independent runtime QA | N20–N22 PASS; viewerstate 34/34 on mutter and Xvfb, all original re-review probes green, N1–N19/audit/static gates remain green. Final integration/full-suite QA and Tech Lead re-review are pending. |
+| 0.15 | 2026-11-30 | Final independent QA | N1–N22 pass; viewerstate 5/5 at 34 checks and refresh UI 5/5 at 74; audit 264/264; catalogues 2390/0/0; full 186-test suite twice at 185 passed / 1 documented skip, including 41/41 Feed Chef. Tech Lead re-review is pending. |
+| 0.16 | 2026-11-30 | Independent Tech Lead review | REQUEST CHANGES: accepted N20–N22, reproduced N23 deferred-visible protection at the cap, and recorded N24 duplicate-inner carousel as an unconfirmed candidate requiring executable reproduction. Assigned WP14. |
+| 0.17 | 2026-11-30 | AI-assisted WP14 implementation | N23 deferred-visible protection fixed; N24 reproduced and fixed by binding every duplicate-inner carousel card in order. Original probes are reported green; viewerstate is 40 checks. Independent QA/full-suite/Tech Lead re-review are pending. |
+| 0.18 | 2026-11-30 | Final independent QA | N1–N24 pass; viewerstate 5/5 at 40 checks and refresh UI 5/5 at 74; audit 264/264; catalogues 2390/0/0; full 186-test suite twice at 185 passed / 1 documented skip, including 41/41 Feed Chef. Tech Lead re-review is pending. |
+| 1.0 | 2026-11-30 | Independent Tech Lead approval | APPROVE after WP14: N1–N24 and every release gate verified; viewerstate 40 checks, audit 264/264, catalogues 2390/0/0, and full suite twice at 185 OK / 0 FAIL / 1 documented skip with 41/41 Feed Chef. |

@@ -228,7 +228,7 @@ def _source_record(folder):
     network_reach.set_root(os.path.join(folder, 'reach'))
     postcache.set_root(os.path.join(folder, 'posts'))
     engine = FeedEngine(
-        account_key='audit#reconcile', self_account_id='me',
+        account_key='audit#me', self_account_id='me',
         fetch_scope=lambda max_id, count: [],
         fetch_hashtag=lambda tag, count: [],
         fetch_newer_scope=held,

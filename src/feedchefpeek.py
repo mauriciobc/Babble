@@ -37,6 +37,7 @@ from . import appsettings, feedback, sysstate  # noqa: E402
 from .feedchefcontroller import PageController, guarded  # noqa: E402
 from .feedchef import candidates as candmod  # noqa: E402
 from .feedchef import smartmerge  # noqa: E402
+from .feedchefrefreshjournal import canonical_items  # noqa: E402
 from .feedchef.smartmerge import (PEEK_INTERVAL_S,  # noqa: E402
                                   PEEK_PAGE_BASE, ScoreCache)
 from .i18n import ngettext  # noqa: E402
@@ -198,6 +199,24 @@ class SourcePeek:
 
     def refuse_peek(self):
         self._peek_forget()
+
+    def canonical_peek(self, held):
+        """Ingest the peek's posts now and take the pool's objects back
+        (N13): the rows the page inserts from them and their candidates are
+        the same objects, before any viewer state is made on a row."""
+        if held is None or not held.items:
+            return held
+        cap = min(self.candidates.cap, candmod.DEFAULT_CAP)
+        self.candidates.cap = len(self.candidates) + len(held.items)
+        try:
+            self.candidates.extend(held.items, 'peek')
+        except candmod.CandidateError:
+            _log.debug('feedchef: a peeked post is not a candidate')
+        finally:
+            self.candidates.cap = cap
+        held.items = canonical_items(self.candidates, held.items,
+                                     self.visible_ids)
+        return held
 
     def commit_merge(self, held, merge):
         """The reader has the peek's posts: its counts are the cook
@@ -449,6 +468,11 @@ class PeekController(PageController):
                          ', '.join(broken) or 'nothing new, or grouped')
             page.source.refuse_peek()
             return
+        # The accepted merge's rows are the pool's own payloads (N13), so
+        # engaging or translating one is the pool's and survives a refresh.
+        held = page.source.canonical_peek(held)
+        canonical = {str(s.get('id') or ''): s for s in held.items}
+        fresh = [canonical.get(str(s.get('id') or ''), s) for s in fresh]
         rank = {sid: i for i, sid in enumerate(after)}
         model.merge_head(
             fresh, lambda items: sorted(

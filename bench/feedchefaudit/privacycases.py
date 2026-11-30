@@ -73,7 +73,7 @@ def _status(sid):
 
 def _engine(*, tags=None, scope=None):
     engine = FeedEngine(
-        account_key='privacy#1', self_account_id=fuzz.ME,
+        account_key='privacy#%s' % fuzz.ME, self_account_id=fuzz.ME,
         fetch_scope=scope or (lambda max_id, count: []),
         fetch_newer_scope=lambda min_id, count: [],
         fetch_newer_hashtag=tags or (lambda tag, min_id, count: []),

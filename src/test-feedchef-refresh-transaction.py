@@ -14,6 +14,7 @@ import copy
 import os
 import sys
 import tempfile
+import threading
 from types import SimpleNamespace
 
 # Never the user's real dconf, data or state.
@@ -348,5 +349,116 @@ check('committing the emission moves the cursor with its rows (%r)'
       % source.cursor,
       committed and source.cursor == '50' and '50' in source.candidates)
 source.close()
+
+# --- N17: an edit of a post absent from the pool is journaled -------------
+
+
+def finish_or_error(source, task):
+    """The rows a task answered, or the GLib.Error it refused with."""
+    try:
+        return source.finish(task)
+    except GLib.Error as error:
+        return error
+
+
+def held_edit(newer_item):
+    """A held refresh; an edit lands before its scope page does."""
+    started, release = threading.Event(), threading.Event()
+
+    def late_scope(min_id, count):
+        started.set()
+        release.wait(10)
+        return [newer_item] if newer_item is not None else []
+
+    engine, _state, _calls = make_engine()
+    engine.fetch_newer_scope = late_scope
+    engine.audit = True
+    engine.persist_log = True
+    source = source_of(engine, default_recipe('Absent'))
+    source.candidates.extend([post(1)], 'scope')
+    source.visible_ids = {'1'}
+    outcomes = []
+    source.recompose(lambda _s, task, _d: outcomes.append(
+        finish_or_error(source, task)), visible_ids=source.visible_ids)
+    started.wait(5)
+    reported = source.update_candidate(post(2, content='edited-live'))
+    release.set()
+    pump_until(lambda: outcomes, seconds=20)
+    pool = {text_id(status): status
+            for status in source.candidates.ordered_statuses()}
+    record = source.last_audit or {}
+    return reported, pool, record
+
+
+reported, pool, record = held_edit(post(2, content='stale-fetch'))
+reconciliation = record.get('reconciliation') or {}
+check('N17 an edit of a post the refresh fetched is replayed over the '
+      'stale payload (reported %r, %r)'
+      % (reported, (pool.get('2') or {}).get('content')),
+      reported is False
+      and 'edited-live' in (pool.get('2') or {}).get('content', ''))
+check('N17 the reconciliation names the edit (%r)'
+      % (reconciliation.get('edited'),),
+      reconciliation.get('edited') == ['2'])
+reported, pool, record = held_edit(None)
+check('N17 an edit of a post the refresh never fetched is not recorded '
+      '(reported %r, %r)'
+      % (reported, record.get('reconciliation')),
+      reported is False and 'reconciliation' not in record)
+engine.shutdown()
+
+# A journaled edit of a post the refresh had not fetched is still kept
+# for precedence: a later stale window copy in the same refresh loses to
+# it, and touching that row makes the edit part of the reconciliation.
+engine, _state, _calls = make_engine()
+engine.audit = True
+engine.persist_log = True
+started, release = threading.Event(), threading.Event()
+
+
+def late_newer(min_id, count):
+    started.set()
+    release.wait(10)
+    return []
+
+
+engine.fetch_newer_scope = late_newer
+source = source_of(engine, default_recipe('Late Window'))
+source.candidates.extend([post(1)], 'scope')
+source.visible_ids = {'1'}
+outcomes = []
+source.recompose(lambda _s, task, _d: outcomes.append(
+    finish_or_error(source, task)), visible_ids=source.visible_ids)
+started.wait(5)
+reported = source.update_candidate(post(2, content='edited-live'))
+emission = stages.FeedResult(
+    items=[post(2, content='stale-window'), post(9)],
+    next_page_max_id='9', has_more=True, scope_oldest_id='9',
+    scope_items=[post(2, content='stale-window'), post(9)],
+    score_map={'2': 1.0, '9': 1.0}, kitchen_meta={},
+    logger=SimpleNamespace(record=None), author_counts={},
+    instance_counts={})
+source.commit_window(source.window_epoch, emission, 1)
+release.set()
+pump_until(lambda: outcomes, seconds=20)
+rows = {text_id(status): status for status in
+        (outcomes[0] if outcomes and isinstance(outcomes[0], list) else ())}
+pool = {text_id(status): status
+        for status in source.candidates.ordered_statuses()}
+record = source.last_audit or {}
+reconciliation = record.get('reconciliation') or {}
+check('N17 an edit of a post absent before a later window copy still wins '
+      'in the rows and the pool (%r / %r)'
+      % ((rows.get('2') or {}).get('content'),
+         (pool.get('2') or {}).get('content')),
+      reported is False
+      and 'edited-live' in (rows.get('2') or {}).get('content', '')
+      and 'edited-live' in (pool.get('2') or {}).get('content', '')
+      and 'stale-window' not in (rows.get('2') or {}).get('content', '')
+      and 'stale-window' not in (pool.get('2') or {}).get('content', ''))
+check('N17 a later window copy makes the journaled edit part of the '
+      'reconciliation (%r)' % (reconciliation.get('edited'),),
+      reconciliation.get('edited') == ['2'])
+engine.shutdown()
 
 sys.exit(1 if failures else 0)

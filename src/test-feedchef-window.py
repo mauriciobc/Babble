@@ -395,8 +395,8 @@ check('window: the on_done facts say the same',
       and out['facts'].complete and out['facts'].pages_fetched == 3)
 
 # The window facts must be on disk, not just in the in-memory record.
-with open(logmod.recent_cooks_many([window_recipe.id])[window_recipe.id]
-          [-1][-1]) as _handle:
+_cooks = logmod.recent_cooks_many([window_recipe.id], account_key='k9')
+with open(_cooks[window_recipe.id][-1][-1]) as _handle:
     _persisted = json.load(_handle)['audit']['window']
 check('window: the persisted decision log carries the window facts',
       _persisted['cache_window_stopped_reason'] == 'hit_cutoff')

@@ -62,7 +62,7 @@ def _recomposition_recipe():
 
 def _recomposition_engine(newer):
     engine = FeedEngine(
-        account_key='recomposition#1', self_account_id=fuzz.ME,
+        account_key='recomposition#%s' % fuzz.ME, self_account_id=fuzz.ME,
         fetch_scope=lambda max_id, count: [],
         fetch_newer_scope=lambda min_id, count: list(newer),
         fetch_newer_hashtag=lambda tag, min_id, count: [],

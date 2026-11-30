@@ -11,7 +11,8 @@ gi.require_version('Adw', '1')
 
 from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
 
-from . import accounts, feedback, pagenav  # noqa: E402
+from . import accounts, feedback, pagenav, timelinedata  # noqa: E402
+from .pins import pin_entry  # noqa: E402
 from . import feedchefexplain  # noqa: E402
 from .appsettings import settings as app_settings  # noqa: E402
 from .feedchef import relax  # noqa: E402
@@ -27,6 +28,7 @@ from .feedchefpeek import PeekController  # noqa: E402
 from .feedchefpreview import (CloseWhenFeedChefOff,  # noqa: E402
                               FeedChefPreviewDialog)
 from .feedchefrefreshctl import RefreshController  # noqa: E402
+from .feedchefrefreshjournal import canonical_items  # noqa: E402
 from .feedchefsource import FeedChefSource  # noqa: E402
 from .feedchefwindowctl import WindowController  # noqa: E402
 from .i18n import gettext as _  # noqa: E402
@@ -40,10 +42,6 @@ ICON = 'babble-feed-chef-symbolic'
 PINNED_KEY = 'favorite-feedchef-ids'
 # The symbolic icons the Hot badge tries, in order; none: text only.
 FIRE_ICONS = ('fire-symbolic', 'flame-symbolic', 'babble-trending-symbolic')
-
-
-def _pin_entry(account, recipe_id):
-    return '%s/%s' % (str(account.get('id') or ''), recipe_id)
 
 
 def recipe_subtitle(recipe):
@@ -68,7 +66,7 @@ def recipe_stored(widget, account, recipe, skip=None):
     timeline = navigation.children.get('recipe:%s' % recipe.id)
     if isinstance(timeline, FeedChefTimelinePage) and timeline is not skip:
         timeline.use_recipe(recipe)
-    if _pin_entry(account, recipe.id) in app_settings().get_strv(
+    if pin_entry(account, recipe.id) in app_settings().get_strv(
             PINNED_KEY):
         host = getattr(window, 'sidebar_host', None)
         if host is not None:
@@ -81,17 +79,23 @@ def undo_relax(ref, anchor, storage, account, before, rule):
     if its page (weak reference *ref*) is still there. A recipe that was
     deleted meanwhile stays deleted and the reader is told; the page being
     gone is no reason to do nothing else. *anchor* is a widget to toast on."""
+    gone = feedchefexplain.WORDS.gettext(
+        'The recipe no longer exists, so nothing was restored')
     current = storage.get_recipe_by_id(before.id)
     if current is None:
-        feedback.show_toast(anchor, feedchefexplain.WORDS.gettext(
-            'The recipe no longer exists, so nothing was restored'))
+        feedback.show_toast(anchor, gone)
         return
     relax.restore(current, before, rule)
     try:
-        storage.save_recipe(current)
+        # Not save_recipe: a delete between the read and the write must
+        # not bring the recipe back.
+        kept = storage.update_recipe(current)
     except Exception as error:
         feedback.report_error(anchor, feedchefexplain.WORDS.gettext(
             'Could not save the recipe'), error)
+        return
+    if not kept:
+        feedback.show_toast(anchor, gone)
         return
     page = ref()
     if page is not None and not page._scope.closed:
@@ -111,6 +115,53 @@ def open_recipe(widget, client, account, recipe):
     page.watch_feed_chef_key()
     return pagenav.push_page(widget, recipe.meta.name, page,
                              tag='recipe-open:%s' % recipe.id)
+
+
+def _card_text(status):
+    """The shown body and warning of a card, as a translation is of it."""
+    shown = status.get('reblog') or status
+    return (shown.get('content'), shown.get('spoiler_text') or '')
+
+
+def bind_carousel_rows(carousel, payloads):
+    """Bind every wrapper and card of *carousel* to the pool's wrappers.
+
+    Two boost wrappers can show the same post (N24), and a carousel's
+    sorted cards are not positionally aligned with its arrival-ordered
+    wrappers: each wrapper takes the pool's own object, and the cards of
+    one post id are matched to those wrappers in their order, so no card is
+    left with a separate dict. The row keeps its identity and the order and
+    number of its cards; a card whose text changed loses the row's
+    translation."""
+    by_wrapper = {str(payload.get('id') or ''): payload
+                  for payload in payloads
+                  if isinstance(payload.get('reblog'), dict)}
+    changed = False
+    for index, held in enumerate(carousel.wrappers):
+        payload = by_wrapper.get(str(held.get('id') or ''))
+        if payload is not None and held is not payload:
+            carousel.wrappers[index] = payload
+            changed = True
+    cards: dict[str, list[int]] = {}
+    for position, card in enumerate(carousel.boosts):
+        cards.setdefault(str(card.get('id') or ''), []).append(position)
+    for wrapper in carousel.wrappers:
+        inner = wrapper.get('reblog')
+        if not isinstance(inner, dict):
+            continue
+        positions = cards.get(str(inner.get('id') or ''))
+        if not positions:
+            continue
+        position = positions.pop(0)
+        if carousel.boosts[position] is not inner:
+            if _card_text({'reblog': carousel.boosts[position]}) \
+                    != _card_text(wrapper):
+                carousel.translation = None
+            carousel.boosts[position] = inner
+            changed = True
+    if changed:
+        carousel.emit('changed')
+    return changed
 
 
 class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
@@ -151,7 +202,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         self.edit_button = icon_button('document-edit-symbolic',
                                        _('Edit Recipe'))
         connect_weak(self.edit_button, 'clicked', self._on_edit_clicked)
-        self.report_button = icon_button('document-properties-symbolic',
+        self.report_button = icon_button(feedchefexplain.status_icon(),
                                          _('Kitchen Report'))
         connect_weak(self.report_button, 'clicked', self._on_report_clicked)
         self.header_widgets = [self.report_button, self.edit_button]
@@ -312,7 +363,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
 
     @property
     def has_window_pending(self):
-        return self.window_ctl.pending is not None
+        return bool(self.window_ctl.live())
 
     def _on_window_emission(self, epoch, result, page_index):
         self.window_ctl.on_emission(epoch, result, page_index)
@@ -439,14 +490,45 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
 
     # Streamed changes keep the retained candidates honest
 
+    def _bind_rows(self, status_id):
+        """Give every row that shows the post the pool's own payload, so a
+        row and its candidate are one object (N5, N13): an engagement made
+        on a row is the pool's, and the next refresh ranks what it shows."""
+        canonical = self.source.candidate_payloads(str(status_id or ''))
+        for position in range(self.model.get_n_items()):
+            item = self.model.get_item(position)
+            if isinstance(item, timelinedata.BoostCarouselItem):
+                bind_carousel_rows(item, list(canonical.values()))
+                continue
+            for wrapper in item.wrapper_ids() or {item.status_id}:
+                candidate = canonical.get(wrapper)
+                if candidate is not None:
+                    timelinedata.bind_row_payload(item, candidate)
+
+    def _insert_streamed(self, statuses):
+        """Land streamed rows on the pool's own payloads (N20): a post held
+        for the first page or the reply filter is already lifted into the
+        pool, so its row must be that object, not the raw dict."""
+        pool = self.source.candidates
+        if any(str(status.get('id') or '') in pool for status in statuses):
+            statuses = canonical_items(pool, list(statuses),
+                                       self.source.visible_ids)
+        TimelinePage._insert_streamed(self, statuses)
+        # The landed rows are on screen now: protect them from the next
+        # pool trim (N23). The caller's own note may come later, but a
+        # held/queued landing has no such caller.
+        self.note_visible()
+
     def on_stream_update(self, status):
         TimelinePage.on_stream_update(self, status)
         self.source.remember_candidate(status)
+        self._bind_rows(str(status.get('id') or ''))
         self.note_visible()
 
     def on_stream_status_update(self, status):
         TimelinePage.on_stream_status_update(self, status)
         self.source.update_candidate(status)
+        self._bind_rows(str(status.get('id') or ''))
         self.note_visible()
 
     def on_stream_delete(self, status_id):
@@ -546,16 +628,16 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
     def switch_to(self, recipe):
         """Store *recipe* and cook it; False (and the reader told) when it
         could not be stored."""
-        if self.storage.get_recipe_by_id(recipe.id) is None:
-            # Deleted since (in another window, or under an Undo toast):
-            # saving would bring it back.
-            feedback.show_toast(self, _('This recipe no longer exists'))
-            return False
         try:
-            self.storage.save_recipe(recipe)
+            kept = self.storage.update_recipe(recipe)
         except Exception as error:
             feedback.report_error(self, _('Could not save the recipe'),
                                   error)
+            return False
+        if not kept:
+            # Deleted since (in another window, or under an Undo toast):
+            # saving would bring it back.
+            feedback.show_toast(self, _('This recipe no longer exists'))
             return False
         self.use_recipe(recipe)
         recipe_stored(self, self.account, recipe, skip=self)

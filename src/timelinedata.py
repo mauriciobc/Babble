@@ -372,6 +372,29 @@ def filter_boosts(statuses):
     return [s for s in statuses if not s.get('reblog')]
 
 
+def _shown_text(status):
+    """The text a translation is of: the shown post's body and warning."""
+    shown = status.get('reblog') or status
+    return (shown.get('content'), shown.get('spoiler_text') or '')
+
+
+def bind_row_payload(item, payload):
+    """Give *item* the pool's payload for its wrapper id (one object, N5,
+    N13): the row shares its candidate's dict. Another wrapper's payload is
+    refused; an equal-text one swaps the object but keeps the row's
+    translation, which still matches it."""
+    if not isinstance(item, StatusItem) or isinstance(item, BoostCarouselItem) \
+            or item.raw is payload \
+            or id_str(payload.get('id')) != id_str(item.raw.get('id')):
+        return False
+    if _shown_text(item.raw) == _shown_text(payload):
+        item._set_data(payload)
+        item.emit('changed')
+    else:
+        item.update(payload)
+    return True
+
+
 def filter_replies_from_non_follows(statuses, viewer_id, following_ids):
     """Drop reply posts whose author the viewer does not follow.
 
@@ -672,7 +695,9 @@ class TimelineModel(GObject.Object, Gio.ListModel):
                     and self._same_payload(row.wrappers, fresh.wrappers):
                 return
             row.set_boosts(fresh.boosts, fresh.wrappers)
-        elif not self._same_payload(row.raw, fresh.raw):
+        elif not self._same_payload(row.raw, fresh.raw) \
+                and not bind_row_payload(row, fresh.raw):
+            # A count-only change keeps its translation; new text clears it.
             row.update(fresh.raw)
 
     def replace_ordered(self, statuses):
@@ -693,20 +718,25 @@ class TimelineModel(GObject.Object, Gio.ListModel):
             self.exhausted = True
             return 0
         old = list(self._store)
+        # A post can be shown twice (a boost and itself): match by wrapper
+        # id first so each keeps its row and payload, then by the post id,
+        # and never reuse one row twice.
+        by_wrapper = {id_str(item.raw.get('id')): item for item in old}
         by_id = {item.status_id: item for item in old}
         built = self._statuses_to_items(statuses)
         wanted = []
         used = set()
         for item in built:
-            sid = item.status_id
-            prev = by_id.get(sid)
-            if prev is not None and type(prev) is type(item) \
-                    and sid not in used:
+            prev = by_wrapper.get(id_str(item.raw.get('id')))
+            if prev is None or id(prev) in used:
+                prev = by_id.get(item.status_id)
+            if prev is not None and id(prev) not in used \
+                    and type(prev) is type(item):
                 self._reuse_row(prev, item)
                 wanted.append(prev)
+                used.add(id(prev))
             else:
                 wanted.append(item)
-            used.add(sid)
         self._splice_to(old, wanted)
         self._seen.clear()
         self._boosted_reblog_ids.clear()
@@ -732,14 +762,16 @@ class TimelineModel(GObject.Object, Gio.ListModel):
         self.exhausted = False
 
     def replace_status(self, status):
-        """Swap in an edited post, keeping the row's view state.
-        Returns True when a row was found and updated."""
+        """Swap in an edited post, keeping the view state of every row that
+        shows it (a boost row and the original are two). Returns True when
+        any row was found and updated."""
         if not id_str(status.get('id')):
             return False
+        changed = False
         for position in range(self._store.get_n_items()):
             if self._store.get_item(position).replace_status(status):
-                return True
-        return False
+                changed = True
+        return changed
 
     def apply_source_tags(self, hits, following):
         """Mark home posts that arrived through a followed hashtag.

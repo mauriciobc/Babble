@@ -95,9 +95,27 @@ class WindowController(PageController):
         page.cache.schedule()
 
     @guarded
+    def live(self):
+        """Whether a held emission is still to be had. One a later cook or
+        a close made stale is forgotten here, with its pill, so it cannot
+        keep a peek from the pill."""
+        held = self.pending
+        if held is None:
+            return False
+        page = self.owner
+        if held[0] == page.source.window_epoch:
+            return True
+        self.pending = None
+        page.set_pill_count(0)
+        page.new_posts_revealer.set_reveal_child(False)
+        return False
+
+    @guarded
     def apply_pending(self):
         """The emission the reader asked for (the pill, the top of the
         list), if one is held."""
+        if not self.live():
+            return
         held, self.pending = self.pending, None
         if held is not None:
             self.apply(*held)

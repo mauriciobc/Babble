@@ -214,6 +214,26 @@ check('R13 does not judge the root modules or a test',
           'src/feedchefrefreshsource.py': 'from gi.repository import Gio\n',
           'src/test-feedchef-ui.py': 'from gi.repository import Gtk\n'})
           if line.startswith('R13')])
+self_check('R14 rejects the engine package importing the post cache',
+           {'src/feedchef/refresh.py': 'from .. import postcache\n'},
+           'R14: src/feedchef/refresh.py:1 imports postcache')
+self_check('R14 rejects a parenthesised post-cache import',
+           {'src/feedchef/candidates.py':
+            'from ..postcache import MAX_POSTS\n'},
+           'R14: src/feedchef/candidates.py:1 imports postcache')
+self_check('R14 rejects from src import postcache',
+           {'src/feedchef/engine.py': 'from src import postcache\n'},
+           'R14: src/feedchef/engine.py:1 imports postcache')
+self_check('R14 rejects a post-cache import inside a function',
+           {'src/feedchef/engine.py':
+            'def persist():\n    import src.postcache\n'},
+           'R14: src/feedchef/engine.py:2 imports postcache')
+check('R14 accepts the post cache outside the engine package',
+      not [line for line in violations({
+          'src/feedchefcache.py': 'from . import postcache\n',
+          'src/test-feedchef-cache.py': 'from src import postcache\n',
+          'src/feedchef/engine.py': 'from .. import audit\n'})
+          if line.startswith('R14')])
 check('R12 accepts a function-body import in an allowed module',
       not [line for line in violations({
           'src/navigation.py': 'def f():\n    from .feedchefpages import X\n',
@@ -492,6 +512,7 @@ RULES = (
     ('R11', 'nothing uses a name pages.py does not define'),
     ('R12', 'nothing outside Feed Chef imports it at load time'),
     ('R13', 'the Feed Chef package imports no PyGObject at load time'),
+    ('R14', 'the Feed Chef package imports no post cache'),
 )
 for rule, label in RULES:
     hits = [line for line in FOUND if line.startswith(rule + ':')]

@@ -188,14 +188,17 @@ One message per refresh, chosen so that a screen reader hears it once:
 
 | Outcome | Reader at the top (≤ 24 px) | Reader scrolled down |
 |---|---|---|
-| Genuinely new candidates (`delta.new > 0`) | announcement: `%d new post` / `%d new posts` (reused string) | toast: `%d new posts` (the toast announces itself) |
+| Genuinely new posts actually shown (`delta.new_shown > 0`) | announcement: `%d new post` / `%d new posts` (reused string) | toast: `%d new posts` (the toast announces itself) |
 | No genuinely new candidates (empty delta, all new posts filtered, or only retained hidden posts resurfaced) | toast: `No new posts` | toast: `No new posts` |
 | Failure | toast: `Could not refresh this recipe`, button `_Try Again` | same |
 | Automatic stale-cache recomposition | no message | no message |
 
 A toast is used where a visible acknowledgement matters (nothing changed, or the
 change is off screen); the announcement is used where the change is already in
-view. Never both for one refresh.
+view. Never both for one refresh. `delta.new` remains the fetched-candidate audit
+count; `delta.new_shown` is the reader-facing intersection with the final shown
+rows, so filtered posts and retained hidden posts resurfacing are not announced
+as new.
 
 *Acceptance:* a recorder of announcements and a collector of toasts are asserted
 per row of the table; the total number of spoken completion messages is 1 for

@@ -21,7 +21,7 @@ XDG_RUNTIME_DIR=$(mktemp -d) dbus-run-session -- \
   `timeline memory` assert window geometry; xvfb-run's 640x480 default is
   why they used to flake. The geometry tests fail at any other size.
 - Xvfb remains a fallback: `xvfb-run -a dbus-run-session -- meson test -C
-  build -j1`. The latest headless-mutter run gives 181 passed / 1 skipped
+  build -j1`. The latest headless-mutter runs give 185 passed / 1 skipped
   (`streaming helpers`, which needs a secret service); the Xvfb count has not
   been re-taken after the latest changes.
 - `thread profile render` (`src/test-thread-profile.py`) and `oauth
