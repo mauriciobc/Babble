@@ -465,6 +465,9 @@ for _step in range(1, 9):
     _adj.set_value(_step * 40)
     wait_for(lambda: page.top_visible_status_id() is not None)
     pump(10)
+# The page samples the post a frame after the last scroll, once the rows
+# have been laid out; give it that (bounded, no extra scrolling).
+wait_for(lambda: page._sample_tick_id == 0)
 top = page.top_visible_status_id()
 window.hide()
 wait_for(lambda: page.top_visible_status_id() is None)

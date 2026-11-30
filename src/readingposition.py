@@ -78,6 +78,10 @@ def _pin_tick(page, _clock):
     return page._align_pin()
 
 
+def _sample_tick(page, _clock):
+    return page._sample_after_layout()
+
+
 def _save_tick(page_ref):
     page = page_ref()
     if page is None:
@@ -106,6 +110,8 @@ class ReadingPosition:
         self._pin_tick_id = 0
         self._save_source = 0
         self._last_top = None
+        self._sample_tick_id = 0
+        self._sample_frames = 0
         if home and settings.get_boolean(ENABLED):
             self._resume_key = settings.get_string('active-account')
             anchor = get_position(settings, self._resume_key)
@@ -295,10 +301,27 @@ class ReadingPosition:
         # What was last seen while scrolling: when the delay runs out the
         # window may be in the background, with no row mapped to look at.
         self._last_top = self.top_visible_status_id() or self._last_top
+        # The rows above are those laid out before the frame that follows
+        # this scroll, so they can be a frame stale: sample again once that
+        # frame has been laid out (a widget tick callback holds no
+        # reference to the page and goes with it).
+        self._sample_frames = 2
+        if not self._sample_tick_id:
+            self._sample_tick_id = self.add_tick_callback(_sample_tick)
         if self._save_source:
             GLib.source_remove(self._save_source)
         self._save_source = GLib.timeout_add(
             SAVE_DELAY_MS, _save_tick, self.weak_ref())
+
+    def _sample_after_layout(self):
+        """Runs on frame ticks: the first one comes before the layout of
+        the frame, the second after the previous frame's."""
+        self._sample_frames -= 1
+        if self._sample_frames > 0:
+            return GLib.SOURCE_CONTINUE
+        self._sample_tick_id = 0
+        self._last_top = self.top_visible_status_id() or self._last_top
+        return GLib.SOURCE_REMOVE
 
     def save_reading_position(self):
         if self._resume_key is None or self._resume_pending:
@@ -317,4 +340,7 @@ class ReadingPosition:
             set_position(appsettings.settings(), self._resume_key, status_id)
 
     def _on_resume_unmap(self, _widget):
+        if self._sample_tick_id:
+            self.remove_tick_callback(self._sample_tick_id)
+            self._sample_tick_id = 0
         self.save_reading_position()

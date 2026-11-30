@@ -81,6 +81,16 @@ def pump(iterations=40):
         GLib.usleep(3000)
 
 
+def wait_for(condition, seconds=2.0):
+    """Run the main loop until *condition()* holds or *seconds* pass. Layout
+    and mapping follow the compositor's frames, so a fixed number of
+    iterations is not enough when the machine is busy."""
+    deadline = time.monotonic() + seconds
+    while not condition() and time.monotonic() < deadline:
+        pump(1)
+    return condition()
+
+
 class _Client:
     """Records requests; never completes them unless told to."""
     token = None
@@ -276,6 +286,13 @@ for widget in (dialog.save_button, dialog.style_button,
 dialog.present(window)
 pump()
 header = dialog.save_button.get_ancestor(Adw.HeaderBar)
+# The header has no size until the dialog has been through a frame. 10 s is
+# only a ceiling: on timeout the checks below fail as they always did.
+if header is not None:
+    wait_for(lambda: header.get_width() > 0 and all(
+        w.get_mapped() and w.get_width() > 0 for w in (
+            dialog.save_button, dialog.style_button,
+            dialog.year_dropdown)), seconds=10.0)
 check('Wrapped has a header bar holding its controls', header is not None)
 if header is not None:
     check('Save as Image is at the end of the header',
@@ -347,20 +364,15 @@ if tabs is not None:
 
 
 # -- Enter -------------------------------------------------------------
-# A button ignores activation until it is mapped, and a pressed button
-# emits clicked only after its press animation, so both are waited for
-# by the clock rather than by a number of iterations.
-def wait_for(condition, seconds=2.0):
-    deadline = time.monotonic() + seconds
-    while not condition() and time.monotonic() < deadline:
-        pump(1)
-    return condition()
-
-
+# wait_for (above) is used here: a button ignores activation until it is
+# mapped, and a pressed button emits clicked only after its press
+# animation, so both are waited for by the clock.
 def shown(dialog, button):
     dialog.present(window)
+    # A ceiling, not a delay: the dialog is shown after the compositor's
+    # next frames, and 2 s was not enough with four tests sharing it.
     return wait_for(lambda: window.get_visible_dialog() is dialog
-                    and button.get_mapped())
+                    and button.get_mapped(), 10.0)
 
 
 # The discard prompt above outlives the editor it asked for; under it a
