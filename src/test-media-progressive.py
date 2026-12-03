@@ -104,7 +104,8 @@ check('the clip is much larger than the server burst',
       SIZE > 4 * 65536, str(SIZE))
 RATE = 50000
 slow = fixture.MediaServer(media_path, rate=RATE)
-fast = fixture.MediaServer(media_path)
+webm_path = fixture.write_webm_clip(directory)
+fast = fixture.MediaServer(media_path, webm=webm_path)
 
 window = Adw.ApplicationWindow(content=Gtk.Overlay(), default_width=900,
                                default_height=700)
@@ -405,6 +406,53 @@ check('... and has the stream volume',
 viewer.close()
 wait(lambda: not mediaengine._releasing, 5)
 store.reset('media-viewer-volume')
+
+# (g) A GIFV loops over a source that cannot seek (F19). The WebM clip is
+# served with no Range support and Accept-Ranges: none, so the stream is
+# not seekable. Measured: seek(0) at the end still loops cleanly (no
+# error, the clip plays again), so mediastream keeps the loop seek.
+if webm_path is None:
+    print('note - no vp8enc/webmmux: the unseekable loop check is skipped')
+else:
+    ends = []
+    viewer = mediaviewer.present_media(
+        parent, [gifv(fast.base + '/loop.webm')])
+    stream = viewer._stream
+    original_end = stream._on_end_of_stream
+
+    def counted_end():
+        ends.append(time.monotonic())
+        original_end()
+
+    stream._on_end_of_stream = counted_end
+    check('an unseekable WebM GIFV prepares',
+          wait(lambda: frame_drawn(viewer), 8),
+          repr(stream.get_error()))
+    check('... and reports itself as not seekable', not stream.is_seekable())
+    check('... and loops (the gate is open)', loop_allowed()
+          and stream.get_loop())
+    reached = wait(lambda: len(ends) >= 2, 12)
+    settle(0.5)
+    print('observed - unseekable loop: ends=%d error=%r page=%s '
+          'playing=%s failed=%s gaps=%s requests=%d' % (
+              len(ends), stream.get_error(),
+              viewer.stack.get_visible_child_name(),
+              stream.get_playing(), stream._failed,
+              ['%.2f' % (b - a) for a, b in zip(ends, ends[1:], strict=False)],
+              fast.requests.count('/loop.webm')))
+    check('two ends of stream arrive', reached, str(len(ends)))
+    # A gap near the clip's 2 s means the clip really played again
+    # (measured: GstPlay restarts an unseekable souphttpsrc stream from
+    # byte 0 with a new request), not an end reported twice at once.
+    check('the unseekable loop replays the clip',
+          len(ends) >= 2 and 1.0 < ends[1] - ends[0] < 6.0,
+          repr(ends))
+    check('the unseekable loop raises no error',
+          stream.get_error() is None and not stream._failed
+          and viewer.stack.get_visible_child_name() == 'media',
+          repr(stream.get_error()))
+    viewer.close()
+    wait(lambda: not mediaengine._releasing, 5)
 
 # (f) Every request carried Babble's User-Agent.
 agents = slow.agents + fast.agents

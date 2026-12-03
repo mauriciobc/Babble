@@ -117,8 +117,66 @@ def child():
     sys.exit(code)
 
 
+def sweep_child():
+    """An engine is built from an idle that was queued before
+    ``shutdown_all`` (what an inline player's after-paint does on
+    Ctrl+Q): it must be refused, and a later engine must work."""
+    import faulthandler
+    faulthandler.dump_traceback_later(40, exit=True)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
+    sys.path.insert(0, srcdir)
+    import gi
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('Adw', '1')
+    from gi.repository import Adw, GLib
+    Adw.init()
+    from src import mediaengine
+    fixture = load_fixture()
+    clip = fixture.write_clip()
+    result = {}
+    # A playing engine keeps the sweep turning the main context.
+    first = mediaengine.Engine(gl=False)
+    first.load('file://' + clip)
+    first.start()
+    context = GLib.MainContext.default()
+    for _ in range(50):
+        context.iteration(False)
+
+    def build_during_sweep():
+        try:
+            result['late'] = mediaengine.Engine(gl=False)
+            result['refused'] = False
+        except RuntimeError as error:
+            result['refused'] = True
+            result['why'] = str(error)
+        return False
+    GLib.idle_add(build_during_sweep)
+    mediaengine.shutdown_all()
+    result['left'] = len(mediaengine._all)
+    late = result.get('late')
+    result['late_stopped'] = late is None or late.play is None
+    # Quit is over for this sweep: a new engine builds and is dropped.
+    try:
+        again = mediaengine.Engine(gl=False)
+        result['later'] = len(mediaengine._all) == 1
+        again.release()
+        for _ in range(200):
+            context.iteration(False)
+            if not mediaengine._all:
+                break
+    except RuntimeError as error:
+        result['later'] = 'refused: %s' % error
+    result['end'] = len(mediaengine._all)
+    print('SWEEP refused=%s left=%s late_stopped=%s later=%s end=%s' % (
+        result.get('refused'), result['left'], result['late_stopped'],
+        result.get('later'), result['end']), flush=True)
+    sys.exit(0)
+
+
 if len(sys.argv) > 1 and sys.argv[1] == '--child':
     child()
+if len(sys.argv) > 1 and sys.argv[1] == '--sweep':
+    sweep_child()
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -167,6 +225,24 @@ for run in range(RUNS):
     check('quit while playing, run %d: exit 0 and engines dropped' % (run + 1),
           code == 0 and 'playing=True' in out and 'left=0' in out,
           'exit %r: %s' % (code, detail))
+
+try:
+    done = subprocess.run(
+        [sys.executable, os.path.abspath(__file__), '--sweep'],
+        capture_output=True, text=True, timeout=60)
+    sweep = [line for line in done.stdout.splitlines()
+             if line.startswith('SWEEP ')]
+    sweep_line = sweep[-1] if sweep else done.stderr[-3000:]
+    sweep_code = done.returncode
+except subprocess.TimeoutExpired:
+    sweep_line, sweep_code = 'timed out', None
+check('an engine built during the sweep is refused, none is left',
+      sweep_code == 0 and 'refused=True' in sweep_line
+      and 'left=0' in sweep_line and 'late_stopped=True' in sweep_line,
+      sweep_line)
+check('an engine can be built once shutdown_all has returned',
+      sweep_code == 0 and 'later=True' in sweep_line
+      and 'end=0' in sweep_line, sweep_line)
 
 if failures:
     print('\n%d media quit check(s) failed: %s'

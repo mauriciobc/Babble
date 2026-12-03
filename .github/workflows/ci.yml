@@ -78,7 +78,10 @@ jobs:
 
       - name: Check the media stack
         run: |
-          for e in playbin3 souphttpsrc oggdemux theoradec theoraenc oggmux videotestsrc gtk4paintablesink glsinkbin; do
+          # vp8enc/webmmux encode, and matroskademux/vp8dec play, the WebM
+          # clip of media progressive's unseekable loop check, which would
+          # otherwise only print a note when they are missing.
+          for e in playbin3 souphttpsrc oggdemux theoradec theoraenc oggmux videotestsrc gtk4paintablesink glsinkbin vp8enc webmmux matroskademux vp8dec; do
             gst-inspect-1.0 --exists "$e" || { echo "::error::missing GStreamer element $e"; exit 1; }
           done
           python3 -c "import gi; gi.require_version('GstPlay', '1.0'); gi.require_version('GstPbutils', '1.0'); from gi.repository import GstPlay, GstPbutils"
