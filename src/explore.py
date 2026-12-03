@@ -310,7 +310,9 @@ class SuggestionRow(accountrows.AccountRow):
                 feedback.report_error(self, _('Could not dismiss the '
                                            'suggestion'), error)
                 return
-            self.page.paged.remove_row(self)
+            page = self.page  # weak: the page may be gone by now
+            if page is not None:
+                page.paged.remove_row(self)
 
         api_suggestions.dismiss_async(
             client, self.account['id'], callback=finished)
