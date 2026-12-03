@@ -1575,6 +1575,13 @@ test('dialog toasts', python,
   timeout: 30,
 )
 
+# A poll answer reaches the post it was asked for, not the box's new one.
+test('pollbox', python,
+  args: [files('test-pollbox.py')],
+  env: test_env,
+  timeout: 60,
+)
+
 test('undo actions', python,
   args: [files('test-undo-actions.py')],
   env: fatal_test_env,

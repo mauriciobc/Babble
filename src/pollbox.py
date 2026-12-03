@@ -193,9 +193,16 @@ class PollBox(Gtk.Box):
         self.set_poll(self._poll, self._bank, self._client, self._ui,
                       self._on_update)
 
-    def _apply(self, poll):
-        if self._on_update is not None:
-            self._on_update(poll)
+    def _apply_for(self, poll_id, on_update, poll):
+        """An answer for the poll the request was made for. The post's own
+        ``on_update`` always receives it (it closes over that post's
+        status), but this box is redrawn only while it still shows that
+        poll: a recycled row may be bound to another one by now."""
+        if on_update is not None:
+            on_update(poll)
+        current = self._poll
+        if current is None or current.get('id') != poll_id:
+            return
         self._animate_bars = True
         self.set_poll(poll, self._bank, self._client, self._ui,
                       self._on_update)
@@ -204,24 +211,34 @@ class PollBox(Gtk.Box):
         choices = self._selected()
         if not choices or self._poll is None:
             return
-        self.vote_button.set_sensitive(False)
+        poll_id = self._poll['id']
+        on_update = self._on_update
+        client = self._client
+        button = self.vote_button
+        button.set_sensitive(False)
         pages.call_api(
-            self, self._client,
-            lambda cb: polls.vote_async(self._client, self._poll['id'],
-                                        choices, callback=cb),
-            on_done=self._apply, error_heading=_('Vote failed'),
-            finish=polls.vote_finish)
-        # A failed vote leaves the form usable again.
-        GLib.timeout_add_seconds(
-            3, lambda: self.vote_button.set_sensitive(
-                bool(self._selected())) or GLib.SOURCE_REMOVE)
+            self, client,
+            lambda cb: polls.vote_async(client, poll_id, choices,
+                                        callback=cb),
+            on_done=lambda poll: self._apply_for(poll_id, on_update, poll),
+            error_heading=_('Vote failed'), finish=polls.vote_finish)
+
+        # A failed vote leaves the form usable again, unless the box was
+        # rebuilt or rebound meanwhile (its button is then another one).
+        def reenable():
+            if self.vote_button is button:
+                button.set_sensitive(bool(self._selected()))
+            return GLib.SOURCE_REMOVE
+        GLib.timeout_add_seconds(3, reenable)
 
     def _on_refresh(self, _button):
         if self._poll is None:
             return
+        poll_id = self._poll['id']
+        on_update = self._on_update
+        client = self._client
         pages.call_api(
-            self, self._client,
-            lambda cb: polls.get_async(self._client, self._poll['id'],
-                                       callback=cb),
-            on_done=self._apply, error_heading=_('Refresh failed'),
-            finish=polls.get_finish)
+            self, client,
+            lambda cb: polls.get_async(client, poll_id, callback=cb),
+            on_done=lambda poll: self._apply_for(poll_id, on_update, poll),
+            error_heading=_('Refresh failed'), finish=polls.get_finish)

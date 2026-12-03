@@ -284,6 +284,17 @@ if header is not None:
           header_side(dialog.style_button, header) == 'start')
     check('the year picker is at the start of the header',
           header_side(dialog.year_dropdown, header) == 'start')
+
+# The /state answer: a missing endpoint is the empty page, any other
+# failure is the error page (as for the report itself), not "no report".
+for code, page_name in ((404, 'status'), (500, 'error')):
+    dialog._state_year = 2026
+    dialog.stack.set_visible_child_name('loading')
+    dialog._on_state(dialog.client, GLib.Error.new_literal(
+        Gio.io_error_quark(), 'state failed', code))
+    check('Wrapped /state %d shows the %s page' % (code, page_name),
+          dialog.stack.get_visible_child_name() == page_name,
+          dialog.stack.get_visible_child_name())
 dialog.force_close()
 pump()
 
