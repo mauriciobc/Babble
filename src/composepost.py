@@ -203,19 +203,22 @@ class ComposePost:
                                     self.on_post_done(c, r, context))
 
     def on_post_done(self, client, result, _user_data=None):
-        editing_id, generation = _user_data
+        editing_id, _generation = _user_data
+        # A new upload round cannot start while _posting, so the round
+        # only moves on when the session is abandoned.
+        abandoned = self._abandoned_post
+        if abandoned is not None:
+            self._on_abandoned_post_done(client, result, editing_id,
+                                         abandoned)
+            return None
         try:
             if editing_id is not None:
                 status = api_statuses.edit_finish(client, result)
             else:
                 status = api_statuses.post_finish(client, result)
         except GLib.Error as e:
-            if generation != self.uploads.generation:
-                return
             self._finish_posting()
             self._show_error(_('Could not post'), e.message)
-            return
-        if generation != self.uploads.generation:
             return
         self.drop_saved_local_draft()
         if editing_id is not None:
@@ -232,6 +235,50 @@ class ComposePost:
             return status
         self._finish_posting()
         return self._complete_post(status, message)
+
+    def _on_abandoned_post_done(self, client, result, editing_id, abandoned):
+        """The answer of a post whose session was abandoned. The sheet is
+        closed and the inhibition returned, and the draft was saved before
+        the answer could come, so what is left is the local draft's fate,
+        the hashtags to remember and a toast on the window it was sent
+        from. No widget of the closed sheet is touched."""
+        reference = self._abandoned_window
+        self._abandoned_post = None
+        self._abandoned_window = None
+        self._posting = False
+        try:
+            if editing_id is not None:
+                status = api_statuses.edit_finish(client, result)
+            else:
+                status = api_statuses.post_finish(client, result)
+        except GLib.Error:
+            # The saved draft stays; an edit or a scheduled entry had
+            # none to keep.
+            # Translators: toast after switching account while a post was
+            # being sent and the send failed; the text was saved as a
+            # local draft.
+            message = _('Could not post. Your text was kept as a draft') \
+                if abandoned['kept'] else _('Could not post')
+        else:
+            self.drop_saved_local_draft()
+            if isinstance(status, dict):
+                remember(self.client, status.get('tags'))
+            if editing_id is not None:
+                message = _('Post edited')
+            elif abandoned['scheduled']:
+                # Its removal was cancelled with the session.
+                # Translators: toast after switching account while a
+                # scheduled post's replacement was being sent; the
+                # replacement is scheduled, the original still is too.
+                message = _('Post scheduled. The original scheduled post '
+                            'was not removed')
+            elif abandoned['timed']:
+                message = _('Post scheduled')
+            else:
+                message = _('Post sent')
+        window = reference() if reference is not None else None
+        if window is not None:
+            window.add_toast(Adw.Toast(title=message, use_markup=False))
 
     def _complete_post(self, status, message):
         if isinstance(status, dict):

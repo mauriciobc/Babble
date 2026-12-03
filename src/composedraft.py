@@ -111,12 +111,15 @@ class ComposeDraft:
                     or self.spoiler_entry.get_text()
                     or any(e.get_text() for e in self.poll_entries))
 
-    def save_local_draft(self, *_args):
+    def save_local_draft(self, *_args, force_posting=False):
         """Keep the unsent draft for the next launch; the dialog calls
         this when it closes with content still in it. One account's
         drafts cannot be restored on another one: ids in them are
-        server-local."""
-        if self._posting or self.editing_id is not None \
+        server-local. A post still on its way is skipped unless
+        *force_posting*: an abandoned session saves it first, since its
+        answer can no longer reach the composer."""
+        if (self._posting and not force_posting) \
+                or self.editing_id is not None \
                 or self.scheduled_id is not None or self.is_empty():
             return
         content = self.snapshot()

@@ -98,6 +98,10 @@ class BabbleComposeView(QuotePaste, ComposeDraft, ComposeOptions,
         self.in_reply_to_id = None
         self._draft_stack = []
         self._posting = False
+        # Set when the session is abandoned while a post is on its way:
+        # a weak reference to the window that gets the outcome's toast.
+        self._abandoned_post = None
+        self._abandoned_window = None
         # Logout and suspend are held back while a post is on its way:
         # the application that took the cookie, and the cookie.
         self._inhibition = {'app': None, 'cookie': 0}

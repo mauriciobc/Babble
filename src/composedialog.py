@@ -17,6 +17,7 @@ from gi.repository import Adw, Gtk  # noqa: E402
 
 from .compose import BabbleComposeView  # noqa: E402
 from .composeoptions import default_visibility  # noqa: E402
+from . import pagenav  # noqa: E402
 from .composepost import _end_inhibition  # noqa: E402
 from .weakconnect import connect_weak  # noqa: E402
 
@@ -147,8 +148,22 @@ class ComposeDialog(Adw.Dialog):
     def abandon_session(self):
         view = self.view
         # Saved first, while the draft is still in the composer; it skips
-        # an edit, a scheduled replacement and a post still on its way.
-        view.save_local_draft()
+        # an edit and a scheduled replacement. A post on its way is saved
+        # too: its answer will find nothing to keep the text for.
+        posting = view._posting
+        view.save_local_draft(force_posting=posting)
+        if posting:
+            window = pagenav.window_of(view)
+            # What the outcome needs of the session being dropped; the
+            # view itself may be reused by then.
+            view._abandoned_post = {
+                'kept': view.editing_id is None
+                and view.scheduled_id is None
+                and view._saved_local_raw is not None,
+                'scheduled': view.scheduled_id is not None,
+                'timed': view.scheduled_at is not None}
+            view._abandoned_window = \
+                window.weak_ref() if window is not None else None
         view.uploads.abandon()
         cancellable = view._cleanup_cancellable
         view._replacement = None

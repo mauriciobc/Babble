@@ -60,6 +60,8 @@ class Server(ThreadingHTTPServer):
         self.delete_gate = None
         self.delete_entered = threading.Event()
         self.posts = 0
+        self.post_gate = None
+        self.post_entered = threading.Event()
         self.statuses = {}
         self.gets = []
         self.context_status = 200
@@ -124,6 +126,10 @@ class Handler(BaseHTTPRequestHandler):
         payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         self.server.wire.append((self.command, self.path, payload))
         self.server.posts += 1
+        gate = self.server.post_gate
+        if gate is not None:
+            self.server.post_entered.set()
+            gate.wait(10)
         status = {'id': 'new-%d' % self.server.posts, 'tags': []}
         if payload.get('scheduled_at') and self.server.post_status == 200:
             self.server.entries[status['id']] = payload
@@ -625,6 +631,75 @@ def run():
                  for raw in appsettings.settings().get_strv('local-drafts')]
         check('a session switch saves the open unsent draft',
               [d.text for d in saved if d is not None] == ['unsent words'])
+        # Abandoning the composer while a post is on its way (an account
+        # switch): the text is kept before any answer can arrive, and the
+        # answer is reported on the window the post was sent from.
+        from src import composepost
+        toasts = []
+        remembered = []
+        window.navigation_view = object()
+        window.add_toast = lambda toast: toasts.append(toast.get_title())
+        real_remember = composepost.remember
+        composepost.remember = lambda _client, tags: remembered.append(tags)
+        view.local_draft_key = 'synthetic#1'
+
+        def abandon_mid_post(setup, status, expect_wire=True):
+            """Start a post held on the server, abandon, then answer."""
+            if dialog.get_parent() is None:
+                dialog.present(window)
+            until(lambda: view.get_mapped())
+            view.reset()
+            appsettings.settings().set_strv('local-drafts', [])
+            del toasts[:]
+            del remembered[:]
+            server.post_status = status
+            server.post_gate = threading.Event()
+            server.post_entered.clear()
+            setup()
+            wire_start = len(server.wire)
+            view.on_post_clicked(None)
+            until(lambda: server.post_entered.is_set())
+            dialog.abandon_session()
+            until(lambda: dialog.get_parent() is None)
+            server.post_gate.set()
+            settle(0.6)
+            server.post_gate = None
+            server.post_status = 200
+            drafts = [Draft.parse_raw(raw) for raw in
+                      appsettings.settings().get_strv('local-drafts')]
+            return [d for d in drafts if d is not None], server.wire[wire_start:]
+
+        drafts, _wire = abandon_mid_post(
+            lambda: view.prefill_text('lost words'), 403)
+        check('abandoned failed post keeps its text as a draft of the old account',
+              [d.text for d in drafts] == ['lost words']
+              and drafts[0].key == 'synthetic#1')
+        check('abandoned failed post says the text was kept on the window',
+              toasts == ['Could not post. Your text was kept as a draft'])
+        drafts, _wire = abandon_mid_post(
+            lambda: view.prefill_text('sent words'), 200)
+        check('abandoned successful post leaves no draft, remembers tags '
+              'and toasts', drafts == [] and len(remembered) == 1
+              and toasts == ['Post sent'])
+        drafts, _wire = abandon_mid_post(
+            lambda: view.start_edit({'id': 'edit-mid', 'text': 'edited'}), 403)
+        check('abandoned failed edit saves no draft', drafts == []
+              and toasts == ['Could not post'])
+        server.entries['orig'] = {'text': 'original'}
+        drafts, wire = abandon_mid_post(
+            lambda: view.start_scheduled(
+                {'id': 'orig', 'params': {'text': 'replacement'}}), 200)
+        check('abandoned scheduled replacement sends no removal and says so',
+              [row[0] for row in wire] == ['POST'] and 'orig' in server.entries
+              and drafts == [] and toasts == [
+                  'Post scheduled. The original scheduled post was not removed'])
+        composepost.remember = real_remember
+        del window.navigation_view
+        del window.add_toast
+        appsettings.settings().set_strv('local-drafts', [])
+        if dialog.get_parent() is None:
+            dialog.present(window)
+        view.reset()
         appsettings.settings().set_strv('local-drafts', [])
         thread_tracker(server, client, window)
     finally:

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: babble\n"
 "Report-Msgid-Bugs-To: https://github.com/mauriciobc/Babble/issues\n"
-"POT-Creation-Date: 2026-11-30 07:03-0300\n"
+"POT-Creation-Date: 2026-12-03 12:53-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -33,7 +33,7 @@ msgstr ""
 msgid "Mastodon;Fediverse;Social;Toot;Post;"
 msgstr ""
 
-#: data/io.github.mauriciobc.Babble.desktop.in:18 src/composedialog.py:125
+#: data/io.github.mauriciobc.Babble.desktop.in:18 src/composedialog.py:126
 #: src/portals.py:281 src/shortcuts-dialog.ui:53 src/sidebarcontrol.py:70
 #: src/sidebarcontrol.py:73 src/sidebarrail.py:72 src/window.ui:350
 #: src/window.ui:352 src/window.ui:499 src/window.ui:501
@@ -1068,7 +1068,7 @@ msgstr ""
 
 #: src/adminfederation.py:125 src/adminfederation.py:342
 #: src/adminreports.py:422 src/catchup/page_controls.py:70
-#: src/composepost.py:372 src/collectionedit.py:41 src/feedback.py:120
+#: src/composepost.py:419 src/collectionedit.py:41 src/feedback.py:120
 #: src/feedback.py:148 src/feedchefbuilder.py:98 src/feedchefexperiment.py:248
 #: src/feedchefpages.py:706 src/hashtags.py:452 src/lists.py:170
 #: src/notificationctrl.py:658 src/profiledialogs.py:57
@@ -2323,7 +2323,7 @@ msgid "Open in Browser"
 msgstr ""
 
 #: src/catchup/tiles_cards.py:180 src/catchup/tiles_cards.py:193
-#: src/feedchefbuilder.py:45 src/searchprovider.py:574
+#: src/feedchefbuilder.py:45 src/searchprovider.py:577
 #: plugins/nareal/babble_nareal.py:452
 msgid "Hashtag"
 msgstr ""
@@ -2392,129 +2392,129 @@ msgstr ""
 msgid "Open copied collection?"
 msgstr ""
 
-#: src/compose.py:149 src/statusrow.py:580
+#: src/compose.py:153 src/statusrow.py:580
 msgid "Replying to a post"
 msgstr ""
 
-#: src/compose.py:150
+#: src/compose.py:154
 msgid "_Cancel Reply"
 msgstr ""
 
-#: src/compose.py:156
+#: src/compose.py:160
 msgid "_Clear Schedule"
 msgstr ""
 
-#: src/compose.py:225
+#: src/compose.py:229
 msgid "Discard Draft"
 msgstr ""
 
-#: src/compose.py:230 src/composeschedule.py:379
+#: src/compose.py:234 src/composeschedule.py:379
 msgid "_Post"
 msgstr ""
 
-#: src/compose.py:232 src/composeschedule.py:381
+#: src/compose.py:236 src/composeschedule.py:381
 msgid "Post (Ctrl+Enter)"
 msgstr ""
 
-#: src/compose.py:238 src/composeschedule.py:388 src/scheduled.py:110
+#: src/compose.py:242 src/composeschedule.py:388 src/scheduled.py:110
 msgid "Schedule Post"
 msgstr ""
 
-#: src/compose.py:265
+#: src/compose.py:269
 msgid "Post Text"
 msgstr ""
 
-#: src/compose.py:283
+#: src/compose.py:287
 msgid "What’s on your mind?"
 msgstr ""
 
-#: src/compose.py:316 src/composeattach.py:473
+#: src/compose.py:320 src/composeattach.py:473
 msgid "Attach Media"
 msgstr ""
 
-#: src/compose.py:319
+#: src/compose.py:323
 msgid "Take Screenshot"
 msgstr ""
 
-#: src/compose.py:322 src/composeoptions.py:164 src/collectionedit.py:94
+#: src/compose.py:326 src/composeoptions.py:164 src/collectionedit.py:94
 msgid "Content Warning"
 msgstr ""
 
-#: src/compose.py:325 src/searchadvanced.py:52
+#: src/compose.py:329 src/searchadvanced.py:52
 msgid "Poll"
 msgstr ""
 
-#: src/compose.py:328
+#: src/compose.py:332
 msgid "Mention"
 msgstr ""
 
-#: src/compose.py:332
+#: src/compose.py:336
 msgid "Insert Emoji"
 msgstr ""
 
-#: src/compose.py:337
+#: src/compose.py:341
 msgid "Keep Open for a Thread"
 msgstr ""
 
-#: src/compose.py:346
+#: src/compose.py:350
 msgid "Post Visibility"
 msgstr ""
 
-#: src/compose.py:347
+#: src/compose.py:351
 msgid "Post Language"
 msgstr ""
 
-#: src/compose.py:359
+#: src/compose.py:363
 msgid "Characters Left"
 msgstr ""
 
 #. Translators: dialog title when editing a post that is
 #. part of a thread; the first number is its position, the
 #. second the length of the thread.
-#: src/composedialog.py:108
+#: src/composedialog.py:109
 #, python-format
 msgid "Edit Post · %(index)d/%(total)d"
 msgstr ""
 
-#: src/composedialog.py:111
+#: src/composedialog.py:112
 msgid "Edit Post"
 msgstr ""
 
-#: src/composedialog.py:113
+#: src/composedialog.py:114
 msgid "Edit Scheduled Post"
 msgstr ""
 
 #. Translators: dialog title while writing a thread; %d is the
 #. number of the post being written.
-#: src/composedialog.py:118
+#: src/composedialog.py:119
 #, python-format
 msgid "Thread · Post %d"
 msgstr ""
 
-#: src/composedialog.py:121
+#: src/composedialog.py:122
 msgid "Quote Post"
 msgstr ""
 
-#: src/composedialog.py:123 src/desktopnotify.py:236 src/scheduled.py:421
+#: src/composedialog.py:124 src/desktopnotify.py:236 src/scheduled.py:421
 #: src/statusactions.py:336 src/statusmenu.py:290
 msgid "Reply"
 msgstr ""
 
-#: src/composedialog.py:132
+#: src/composedialog.py:133
 msgid "Leave Duplicate Scheduled Posts?"
 msgstr ""
 
-#: src/composedialog.py:133
+#: src/composedialog.py:134
 msgid ""
 "The replacement was saved, but the original is still scheduled. Closing "
 "leaves both entries on the server."
 msgstr ""
 
-#: src/composedialog.py:135
+#: src/composedialog.py:136
 msgid "_Keep Open"
 msgstr ""
 
-#: src/composedialog.py:136
+#: src/composedialog.py:137
 msgid "_Close Anyway"
 msgstr ""
 
@@ -2526,11 +2526,11 @@ msgstr ""
 msgid "The saved draft has unsupported settings."
 msgstr ""
 
-#: src/composedraft.py:147
+#: src/composedraft.py:150
 msgid "Remove the original scheduled post before starting another post."
 msgstr ""
 
-#: src/composedraft.py:151
+#: src/composedraft.py:154
 msgid "Finish sending this post first."
 msgstr ""
 
@@ -2713,45 +2713,62 @@ msgstr ""
 msgid "Could not upload media"
 msgstr ""
 
-#: src/composepost.py:216
+#: src/composepost.py:221 src/composepost.py:261
 msgid "Could not post"
 msgstr ""
 
-#: src/composepost.py:222
+#: src/composepost.py:225 src/composepost.py:267
 msgid "Post edited"
 msgstr ""
 
-#: src/composepost.py:224
+#: src/composepost.py:227 src/composepost.py:276
 msgid "Post scheduled"
 msgstr ""
 
-#: src/composepost.py:226
+#: src/composepost.py:229 src/composepost.py:278
 msgid "Post sent"
 msgstr ""
 
-#: src/composepost.py:301
+#. The saved draft stays; an edit or a scheduled entry had
+#. none to keep.
+#. Translators: toast after switching account while a post was
+#. being sent and the send failed; the text was saved as a
+#. local draft.
+#: src/composepost.py:260
+msgid "Could not post. Your text was kept as a draft"
+msgstr ""
+
+#. Its removal was cancelled with the session.
+#. Translators: toast after switching account while a
+#. scheduled post's replacement was being sent; the
+#. replacement is scheduled, the original still is too.
+#: src/composepost.py:273
+msgid "Post scheduled. The original scheduled post was not removed"
+msgstr ""
+
+#: src/composepost.py:348
 msgid "Could not remove original scheduled post"
 msgstr ""
 
-#: src/composepost.py:320
+#: src/composepost.py:367
 msgid ""
 "The replacement was saved, but the original scheduled post could not be "
 "removed. Both may be published."
 msgstr ""
 
-#: src/composepost.py:322
+#: src/composepost.py:369
 msgid "_Retry Removal"
 msgstr ""
 
-#: src/composepost.py:369
+#: src/composepost.py:416
 msgid "Discard Draft?"
 msgstr ""
 
-#: src/composepost.py:370
+#: src/composepost.py:417
 msgid "The text, attachments and poll of this post will be lost"
 msgstr ""
 
-#: src/composepost.py:373 src/feedchefbuilder.py:458 src/profileedit.py:653
+#: src/composepost.py:420 src/feedchefbuilder.py:458 src/profileedit.py:653
 msgid "_Discard"
 msgstr ""
 
@@ -6288,12 +6305,12 @@ msgstr ""
 
 #. Translators: the Picture-in-Picture card button that puts the
 #. media back into the full-size viewer.
-#: src/mediapip.py:210 src/webpip.py:287
+#: src/mediapip.py:210 src/webpip.py:288
 msgid "Expand"
 msgstr ""
 
 #: src/mediapip.py:217 src/mediaviewerchrome.py:62 src/mediaviewerchrome.py:64
-#: src/webpip.py:293
+#: src/webpip.py:294
 msgid "Close"
 msgstr ""
 
@@ -9259,24 +9276,24 @@ msgstr ""
 
 #. Translators: the last Activities-overview search result,
 #. which opens Babble's search; %s is what was typed.
-#: src/searchprovider.py:559
+#: src/searchprovider.py:562
 #, python-format
 msgid "Search for “%s”"
 msgstr ""
 
-#: src/searchprovider.py:560
+#: src/searchprovider.py:563
 msgid "Search people, hashtags and posts in Babble"
 msgstr ""
 
-#: src/searchprovider.py:572
+#: src/searchprovider.py:575
 msgid "Followed hashtag"
 msgstr ""
 
-#: src/searchprovider.py:689
+#: src/searchprovider.py:692
 msgid "Could not open the profile"
 msgstr ""
 
-#: src/searchprovider.py:702
+#: src/searchprovider.py:705
 msgid "Could not open the post"
 msgstr ""
 
