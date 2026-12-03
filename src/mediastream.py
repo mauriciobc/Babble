@@ -222,6 +222,9 @@ class EngineStream(Gtk.MediaStream):
             # A clip shorter than the duration wait: prepare, then end.
             self._prepare()
         if self.get_loop():
+            # Not gated on _seekable, unlike do_seek: looping to zero over
+            # an unseekable source (Accept-Ranges: none) was measured to
+            # replay cleanly with GstPlay (WebM; `media progressive`).
             self.engine.seek(0)
             self.engine.start()
             return
@@ -256,6 +259,7 @@ class EngineStream(Gtk.MediaStream):
             return False
         if self._at_end:
             self._at_end = False
+            # Replay from the end, same measured exception as the loop.
             self.engine.seek(0)
         self.engine.start()
         return True

@@ -145,6 +145,36 @@ def write_long_clip(directory, seconds=20, kbps=300):
     return path
 
 
+def write_webm_clip(directory, seconds=2):
+    """A short *seconds*-long VP8/WebM clip encoded now (vp8enc, webmmux),
+    written as loop.webm: the loop checks need a container that can loop
+    when seekable, which Ogg over HTTP cannot. Returns its path, or None
+    when the encoder is not installed."""
+    import gi
+    gi.require_version('Gst', '1.0')
+    from gi.repository import Gst
+    Gst.init(None)
+    path = os.path.join(directory, 'loop.webm')
+    try:
+        pipeline = Gst.parse_launch(
+            'videotestsrc num-buffers=%d ! '
+            'video/x-raw,width=64,height=48,framerate=10/1 ! '
+            'vp8enc ! webmmux name=mux' % (seconds * 10))
+    except gi.repository.GLib.Error:
+        return None
+    sink = Gst.ElementFactory.make('filesink')
+    sink.set_property('location', path)
+    pipeline.add(sink)
+    pipeline.get_by_name('mux').link(sink)
+    pipeline.set_state(Gst.State.PLAYING)
+    message = pipeline.get_bus().timed_pop_filtered(
+        60 * Gst.SECOND, Gst.MessageType.EOS | Gst.MessageType.ERROR)
+    pipeline.set_state(Gst.State.NULL)
+    if message is None or message.type == Gst.MessageType.ERROR:
+        return None
+    return path
+
+
 class MediaServer:
     """A loopback server that streams one file the way a CDN does.
 
@@ -160,6 +190,8 @@ class MediaServer:
       unseekable (measured). Babble has deliberately no download
       fallback: the user gets the error page with Retry and Open in
       Browser. A server that says "none" plays;
+    * ``/loop.webm``: the ``webm`` file, always 200, ``Accept-Ranges:
+      none`` (an unseekable source a GIFV loops over);
     * anything else: 404.
 
     ``bytes_served`` counts the body bytes written, ``agents`` holds the
@@ -168,9 +200,13 @@ class MediaServer:
 
     CHUNK = 256
 
-    def __init__(self, path, rate=None, burst=65536):
+    def __init__(self, path, rate=None, burst=65536, webm=None):
         with open(path, 'rb') as handle:
             self.data = handle.read()
+        self.webm = None
+        if webm:
+            with open(webm, 'rb') as handle:
+                self.webm = handle.read()
         self.rate = rate
         self.burst = burst
         self.bytes_served = 0
@@ -223,16 +259,18 @@ class MediaServer:
             request.send_header('Content-Length', '0')
             request.end_headers()
             return
-        if path not in ('/media.ogg', '/norange.ogg'):
+        if path not in ('/media.ogg', '/norange.ogg') and not (
+                path == '/loop.webm' and self.webm):
             body = b'not found'
             request.send_response(404)
             request.send_header('Content-Length', str(len(body)))
             request.end_headers()
             request.wfile.write(body)
             return
-        data = self.data
+        data = self.webm if path == '/loop.webm' else self.data
         start, end, status = 0, len(data) - 1, 200
         ranges = path == '/media.ogg'
+        kind = 'video/webm' if path == '/loop.webm' else 'video/ogg'
         header = request.headers.get('Range')
         if ranges and header and header.startswith('bytes='):
             first, _dash, last = header[6:].partition('-')
@@ -244,7 +282,7 @@ class MediaServer:
             end = min(end, len(data) - 1)
             status = 206
         request.send_response(status)
-        request.send_header('Content-Type', 'video/ogg')
+        request.send_header('Content-Type', kind)
         request.send_header('Content-Length', str(end - start + 1))
         if ranges:
             request.send_header('Accept-Ranges', 'bytes')
