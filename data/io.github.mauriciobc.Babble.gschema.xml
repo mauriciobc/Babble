@@ -216,6 +216,10 @@
       <default>false</default>
       <summary>Show the reply, boost and favorite actions on every post in timelines</summary>
     </key>
+    <key name="show-edit-badge" type="b">
+      <default>false</default>
+      <summary>Show when a post was edited</summary>
+    </key>
     <key name="boosts-carousel" type="b">
       <default>true</default>
       <summary>Group bursts of boosts into a horizontal carousel instead of listing each boost in the timeline</summary>
