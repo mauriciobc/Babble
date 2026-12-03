@@ -94,10 +94,11 @@ def _finish_with(client, start, finish, on_ok=None, on_error=None):
     return start(finished)
 
 
-def default_year():
+def default_year(now=None):
     """The year a fresh report is about: this one in December, else the
-    last one."""
-    now = GLib.DateTime.new_now_local()
+    last one. `now` (a GLib.DateTime) is for tests that pin the date."""
+    if now is None:
+        now = GLib.DateTime.new_now_local()
     return now.get_year() if now.get_month() == 12 else now.get_year() - 1
 
 
