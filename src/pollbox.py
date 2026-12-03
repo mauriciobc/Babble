@@ -36,6 +36,14 @@ def poll_closed(poll):
         datetime.timezone.utc)
 
 
+def can_refresh(poll):
+    """An open poll, or one closed only by the clock: its copy may be
+    stale, and the server's answer settles it. A poll the server itself
+    reports as ended has nothing newer to fetch."""
+    return not poll_closed(poll) or not (
+        poll.get('expired') or poll.get('closed'))
+
+
 def results_hidden(poll):
     """The server sends a null ``votes_count`` while it keeps the
     totals back (``hide_totals`` before the poll ends)."""
@@ -168,9 +176,18 @@ class PollBox(Gtk.Box):
             row.append(bar)
             self.append(row)
         if hidden:
-            # Translators: shown under a poll's options while the server
-            # keeps the vote totals back until the poll ends.
-            text = _('Results will be shown when the poll ends')
+            if not closed:
+                # Translators: shown under a poll's options while the
+                # server keeps the vote totals back until the poll ends.
+                text = _('Results will be shown when the poll ends')
+            elif can_refresh(poll):
+                # Translators: shown under a poll's options when it has
+                # ended but this copy still lacks the vote totals.
+                text = _('The poll has ended. Refresh to see the results')
+            else:
+                # Translators: shown under a poll's options when it has
+                # ended and the server sends no vote totals.
+                text = _('Results are not available')
             note = Gtk.Label(xalign=0.0, wrap=True, label=text)
             note.add_css_class('caption')
             note.add_css_class('dimmed')
@@ -213,7 +230,7 @@ class PollBox(Gtk.Box):
             parts.append(_('%s left') % left if left else _('Open'))
         detail.set_text(' · '.join(parts))
         footer.append(detail)
-        if not closed:
+        if can_refresh(poll):
             refresh = uihelpers.icon_button('view-refresh-symbolic',
                                         _('Refresh Results'))
             connect_weak(refresh, 'clicked', self._on_refresh)

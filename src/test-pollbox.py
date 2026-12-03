@@ -133,7 +133,6 @@ check('the new form has its own Vote button',
       box.vote_button is not old_button and box.vote_button.get_sensitive())
 
 
-
 def descendants(widget):
     child = widget.get_first_child()
     while child is not None:
@@ -189,6 +188,49 @@ check('ended poll: no vote form and no Vote button',
       not box._choices and not hasattr(box, 'vote_button'))
 check('ended poll: the footer says Closed',
       any('Closed' in (text or '') for text in labels(box)))
+
+
+def has_refresh(box):
+    return any(isinstance(w, Gtk.Button)
+               and w.get_tooltip_text() == 'Refresh Results'
+               for w in descendants(box))
+
+
+def ended(expired, counts, voted=False):
+    result = poll('X', voted=voted)
+    result['expired'] = expired
+    result['expires_at'] = hours_from_now(-1)
+    if counts is None:
+        for option in result['options']:
+            option['votes_count'] = None
+    return result
+
+
+def shown(candidate):
+    box = pollbox.PollBox()
+    box.set_poll(candidate, client=_Client(), ui={})
+    return box
+
+
+# A copy that is stale by the clock can still be refreshed; one the
+# server confirms as ended cannot, and says why when it has no totals.
+box = shown(ended(False, 3))
+check('stale by the clock: Closed, no vote form, Refresh present',
+      any('Closed' in (t or '') for t in labels(box))
+      and not box._choices and has_refresh(box))
+box = shown(ended(False, None))
+check('stale by the clock, hidden: the ended caption and Refresh',
+      any('Refresh to see the results' in (t or '') for t in labels(box))
+      and not any('will be shown' in (t or '') for t in labels(box))
+      and has_refresh(box))
+box = shown(ended(True, None))
+check('ended and hidden: not available, no Refresh',
+      any('Results are not available' in (t or '') for t in labels(box))
+      and not has_refresh(box))
+box = shown(ended(True, 3))
+check('ended with totals: no Refresh', not has_refresh(box))
+box = shown(poll('O'))
+check('an open poll keeps its Refresh', has_refresh(box))
 
 # (c) No end date: the poll never ends and stays votable.
 endless = poll('E')

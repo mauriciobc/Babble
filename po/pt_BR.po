@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: babble\n"
 "Report-Msgid-Bugs-To: https://github.com/mauriciobc/Babble/issues\n"
-"POT-Creation-Date: 2026-12-03 12:09-0300\n"
+"POT-Creation-Date: 2026-12-03 12:31-0300\n"
 "PO-Revision-Date: 2026-10-10 00:00+0000\n"
 "Last-Translator: Babble contributors\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -6973,7 +6973,7 @@ msgstr "Publicações que você citou e que foram editadas"
 msgid "Server administrators only"
 msgstr "Somente administradores do servidor"
 
-#: src/notificationctrl.py:322 src/notificationctrl.py:332 src/pollbox.py:277
+#: src/notificationctrl.py:322 src/notificationctrl.py:332 src/pollbox.py:294
 #: src/timelinepage.py:564 src/timelinepage.py:570
 msgid "Refresh failed"
 msgstr "Falha ao atualizar"
@@ -7315,7 +7315,7 @@ msgstr "O Babble só se conecta por HTTPS: %s"
 msgid "Read More"
 msgstr "Ler mais"
 
-#: src/notificationpost.py:160 src/pollbox.py:208
+#: src/notificationpost.py:160 src/pollbox.py:225
 #, python-format
 msgid "%d vote"
 msgid_plural "%d votes"
@@ -7627,53 +7627,65 @@ msgstr ""
 msgid "_Open Plugins Folder"
 msgstr "_Abrir pasta de plugins"
 
-#: src/pollbox.py:140 src/statusviews.py:272
+#: src/pollbox.py:148 src/statusviews.py:272
 msgid "Your vote"
 msgstr "Seu voto"
 
-#. Translators: shown under a poll's options while the server
-#. keeps the vote totals back until the poll ends.
-#: src/pollbox.py:173
+#. Translators: shown under a poll's options while the
+#. server keeps the vote totals back until the poll ends.
+#: src/pollbox.py:182
 msgid "Results will be shown when the poll ends"
 msgstr "Os resultados serão exibidos quando a enquete terminar"
 
-#: src/pollbox.py:182
+#. Translators: shown under a poll's options when it has
+#. ended but this copy still lacks the vote totals.
+#: src/pollbox.py:186
+msgid "The poll has ended. Refresh to see the results"
+msgstr "A enquete terminou. Atualize para ver os resultados"
+
+#. Translators: shown under a poll's options when it has
+#. ended and the server sends no vote totals.
+#: src/pollbox.py:190
+msgid "Results are not available"
+msgstr "Os resultados não estão disponíveis"
+
+#: src/pollbox.py:199
 msgid "_Vote"
 msgstr "_Votar"
 
-#: src/pollbox.py:189
+#: src/pollbox.py:206
 msgid "Show _Results"
 msgstr "Mostrar _resultados"
 
-#: src/pollbox.py:195
+#: src/pollbox.py:212
 msgid "_Back to Voting"
 msgstr "_Voltar à votação"
 
-#: src/pollbox.py:206
+#: src/pollbox.py:223
 #, python-format
 msgid "%d voter"
 msgid_plural "%d voters"
 msgstr[0] "%d votante"
 msgstr[1] "%d votantes"
 
-#: src/pollbox.py:210
+#: src/pollbox.py:227
 msgid "Closed"
 msgstr "Encerrada"
 
-#: src/pollbox.py:213
+#: src/pollbox.py:230
 #, python-format
 msgid "%s left"
 msgstr "%s restantes"
 
-#: src/pollbox.py:213 src/scheduled.py:288
+#: src/pollbox.py:230 src/scheduled.py:288
 msgid "Open"
 msgstr "Abrir"
 
-#: src/pollbox.py:218
+#: src/pollbox.py:235
 msgid "Refresh Results"
 msgstr "Atualizar resultados"
 
-#: src/pollbox.py:257
+#: src/pollbox.py:274
 msgid "Vote failed"
 msgstr "Falha ao votar"
 
