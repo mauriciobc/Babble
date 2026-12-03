@@ -2,9 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Objective probes for ablation task T1 (show-edit-badge). Exit 0 always.
 
-Run from the repository (or worktree) root: ``python3 bench/agent_ablation/probes/grade_t1.py``.
-The tree under test is always ``Path.cwd()`` — never argv — so the conventions
-subprocess cannot be pointed at an attacker-controlled script path.
+Run from the repository (or worktree) root::
+
+    python3 bench/agent_ablation/probes/grade_t1.py
+
+The tree under test is always ``Path.cwd()`` — never argv — so the
+conventions subprocess cannot be pointed at an attacker-controlled
+script path.
 """
 import os
 import re
