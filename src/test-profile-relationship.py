@@ -227,6 +227,32 @@ if os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'):
     check('a mute before the GET returns enables the follow button',
           live.follow_button.get_sensitive())
     live.close_requests()
+
+    # Domain block: the server's answer carries no relationship, so
+    # applied() sets the flag locally and then fetches the real one. A GET
+    # already in flight is older than that fetch and must be dropped.
+    client = _GetClient()
+    live = ProfilePage(client, {'id': '9', 'acct': 'ada'}, viewer_id='1')
+    applies = []
+    live._send_profile_action = \
+        lambda _start, apply=None, **_kwargs: applies.append(apply)
+    live.send_domain_block(True, 'example.org')
+    before = len(client.gets)
+    applies[0](None)
+    check('the domain block reload cancels the older GET',
+          client.gets[0][1].is_cancelled() and len(client.gets) == before + 1)
+    answer(client, 0, [{'id': '9', 'following': True}])
+    check('the older GET is dropped after a domain block',
+          live.relationship.get('domain_blocking') is True
+          and 'following' not in live.relationship)
+    answer(client, before, [{'id': '9', 'domain_blocking': True,
+                             'following': False}])
+    check('the reload after a domain block is painted',
+          live._relationship_known is True
+          and live.relationship.get('following') is False
+          and live.relationship.get('domain_blocking') is True
+          and live._follow_mode == 'unblock-domain')
+    live.close_requests()
     feedback.report_error = real_report
 else:
     print('SKIP - the page-level relationship checks need a display')

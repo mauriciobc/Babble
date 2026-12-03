@@ -1578,7 +1578,7 @@ test('dialog toasts', python,
 # A poll answer reaches the post it was asked for, not the box's new one.
 test('pollbox', python,
   args: [files('test-pollbox.py')],
-  env: test_env,
+  env: fatal_test_env,
   timeout: 60,
 )
 
