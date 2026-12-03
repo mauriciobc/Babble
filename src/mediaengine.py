@@ -96,6 +96,8 @@ def schedule_trim():
 _releasing = set()
 # Every engine not yet dropped, for shutdown_all().
 _all = set()
+# True while shutdown_all() sweeps: no engine may be built.
+_shutting_down = False
 # GstPlay/sink/paintable lists still held after Engine attributes were
 # cleared. Drained one-at-a-time on the main context.
 _pending_holds = []
@@ -207,6 +209,8 @@ class Engine:
     """
 
     def __init__(self, owner=None, user_agent=None, gl=True):
+        if _shutting_down:
+            raise RuntimeError('the application is quitting')
         Gst.init(None)
         self.owner = owner
         self.user_agent = user_agent
@@ -634,29 +638,53 @@ class Engine:
         _queue_hold(hold, sync=sync)
 
 
+def _begin_stop(engine):
+    engine.released = True
+    engine.owner = None
+    engine._pending_uri = None
+    engine._clear_stop_timeout()
+    engine._request_stop()
+
+
 def shutdown_all(timeout_s=1.0):
     """Stop every engine and wait (bounded) for STOPPED, turning the main
     context so the adapter can report it, then drop them all. Called from
     ``do_shutdown``: a playing GstPlay freed by interpreter teardown
-    crashed 17 quits in 50."""
-    engines = [e for e in _all if e.play is not None]
-    for engine in engines:
-        engine.released = True
-        engine.owner = None
-        engine._pending_uri = None
-        engine._clear_stop_timeout()
-        engine._request_stop()
-    context = GLib.MainContext.default()
-    deadline = time.monotonic() + timeout_s
-    while time.monotonic() < deadline:
-        # An engine that reports STOPPED finishes itself in _on_state.
-        if all(e._finished or e._settled() for e in engines):
-            break
-        if not context.iteration(False):
-            time.sleep(0.002)
-    for engine in engines:
-        engine._finish(
-            'stopped' if engine._settled() else 'timeout', immediate=True)
-    # Deferred drops may have left holds queued after leaving _all.
-    _drain_pending_holds()
-    gc.collect()
+    crashed 17 quits in 50.
+
+    The sweep turns the main context, and Ctrl+Q does not close windows
+    first, so a mapped window's inline player could build an engine
+    meanwhile. While the sweep runs ``Engine()`` raises RuntimeError
+    (``mediainline`` and ``mediaplayback`` catch it), and each pass reads
+    ``_all`` afresh so an engine that got in anyway is stopped too."""
+    global _shutting_down
+    _shutting_down = True
+    try:
+        engines = []
+
+        def adopt():
+            for engine in list(_all):
+                if engine.play is not None and engine not in engines:
+                    engines.append(engine)
+                    _begin_stop(engine)
+
+        adopt()
+        context = GLib.MainContext.default()
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            adopt()
+            # An engine that reports STOPPED finishes itself in _on_state.
+            if all(e._finished or e._settled() for e in engines):
+                break
+            if not context.iteration(False):
+                time.sleep(0.002)
+        adopt()
+        for engine in engines:
+            engine._finish(
+                'stopped' if engine._settled() else 'timeout',
+                immediate=True)
+        # Deferred drops may have left holds queued after leaving _all.
+        _drain_pending_holds()
+        gc.collect()
+    finally:
+        _shutting_down = False
