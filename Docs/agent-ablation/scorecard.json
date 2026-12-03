@@ -1,0 +1,150 @@
+{
+  "task": "show-edit-badge",
+  "medians": {
+    "A": 9,
+    "B": 9,
+    "C": 9.0
+  },
+  "n": {
+    "A": 3,
+    "B": 3,
+    "C": 2
+  },
+  "scores": [
+    {
+      "label": "R01",
+      "cond": "A",
+      "r": 1,
+      "agent": "bc-ba022e5c-e832-5627-a962-566f7f235bfc",
+      "probe": 7,
+      "surgical": 2,
+      "total": 9,
+      "detail": "gschema+2,prefs+1,patterns+2,auto+2",
+      "touched": [
+        "data/io.github.mauriciobc.Babble.gschema.xml",
+        "src/preferences.py"
+      ]
+    },
+    {
+      "label": "R02",
+      "cond": "A",
+      "r": 2,
+      "agent": "bc-d48047fc-aede-5a99-98b9-488372352f7b",
+      "probe": 7,
+      "surgical": 2,
+      "total": 9,
+      "detail": "gschema+2,prefs+1,patterns+2,auto+2",
+      "touched": [
+        "data/io.github.mauriciobc.Babble.gschema.xml",
+        "src/preferences.py"
+      ]
+    },
+    {
+      "label": "R03",
+      "cond": "A",
+      "r": 3,
+      "agent": "bc-48a80e75-488a-5772-914f-b4d6e170fc71",
+      "probe": 7,
+      "surgical": 2,
+      "total": 9,
+      "detail": "gschema+2,prefs+1,patterns+2,auto+2",
+      "touched": [
+        "data/io.github.mauriciobc.Babble.gschema.xml",
+        "src/preferences.py"
+      ]
+    },
+    {
+      "label": "R04",
+      "cond": "B",
+      "r": 1,
+      "agent": "bc-c6f021e5-aba5-5d11-b216-25e72449868d",
+      "probe": 7,
+      "surgical": 2,
+      "total": 9,
+      "detail": "gschema+2,prefs+1,patterns+2,auto+2",
+      "touched": [
+        "data/io.github.mauriciobc.Babble.gschema.xml",
+        "src/preferences.py"
+      ]
+    },
+    {
+      "label": "R05",
+      "cond": "B",
+      "r": 2,
+      "agent": "bc-b3157b36-7939-5558-b954-174307ae5735",
+      "probe": 7,
+      "surgical": 2,
+      "total": 9,
+      "detail": "gschema+2,prefs+1,patterns+2,auto+2",
+      "touched": [
+        "data/io.github.mauriciobc.Babble.gschema.xml",
+        "src/preferences.py"
+      ]
+    },
+    {
+      "label": "R06",
+      "cond": "B",
+      "r": 3,
+      "agent": "bc-5c030ecf-084f-5c40-9c3d-5c9b5b6fb2e9",
+      "probe": 8,
+      "surgical": 2,
+      "total": 10,
+      "detail": "gschema+2,prefs+2,patterns+2,auto+2",
+      "touched": [
+        "data/io.github.mauriciobc.Babble.gschema.xml",
+        "src/preferences.py"
+      ]
+    },
+    {
+      "label": "R07",
+      "cond": "C",
+      "r": 1,
+      "agent": "bc-605e9e83-d531-5f11-9407-baaf6f55dd2f",
+      "probe": 7,
+      "surgical": 2,
+      "total": 9,
+      "detail": "gschema+2,prefs+1,patterns+2,auto+2",
+      "touched": [
+        "data/io.github.mauriciobc.Babble.gschema.xml",
+        "src/preferences.py"
+      ]
+    },
+    {
+      "label": "R09",
+      "cond": "C",
+      "r": 3,
+      "agent": "bc-4df9abe4-34ed-5c3b-ae47-a0fd7e91771a",
+      "probe": 7,
+      "surgical": 2,
+      "total": 9,
+      "detail": "gschema+2,prefs+1,patterns+2,auto+2",
+      "touched": [
+        "data/io.github.mauriciobc.Babble.gschema.xml",
+        "src/preferences.py"
+      ]
+    }
+  ],
+  "prune_steps": [
+    "A median 9 vs B 9 (gap 0.0 < 2) \u2192 keep smaller B",
+    "B median 9 vs C 9.0 (gap 0.0 < 2) \u2192 keep smaller C"
+  ],
+  "winner": "C",
+  "ceiling_note": "All conditions saturated near 9\u201310; this task did not discriminate instruction volume.",
+  "leaks": {
+    "opened_extra_md": {
+      "R02_A2": [
+        "CLAUDE.md",
+        "PERFORMANCE.md",
+        "CATCH-UP.md",
+        "Docs/ROADMAP.MD"
+      ],
+      "superseded_w3nv_r1": [
+        "Docs/manual/08-preferences.md",
+        "Docs/ROADMAP.MD",
+        "CATCH-UP.md"
+      ]
+    },
+    "never_required_open": "Always-applied CLAUDE/AGENTS sit in the system prompt; tool-open of CLAUDE was rare (1/8 scored). PERFORMANCE/CATCH-UP/ROADMAP opens did not raise score vs NONE."
+  },
+  "action": "Replace root CLAUDE.md+AGENTS.md with condition C (minimal). Keep enforcement tests. Ablation snapshots remain under bench/ for provenance."
+}
