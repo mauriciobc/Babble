@@ -94,10 +94,11 @@ def _finish_with(client, start, finish, on_ok=None, on_error=None):
     return start(finished)
 
 
-def default_year():
+def default_year(now=None):
     """The year a fresh report is about: this one in December, else the
-    last one."""
-    now = GLib.DateTime.new_now_local()
+    last one. `now` (a GLib.DateTime) is for tests that pin the date."""
+    if now is None:
+        now = GLib.DateTime.new_now_local()
     return now.get_year() if now.get_month() == 12 else now.get_year() - 1
 
 
@@ -356,8 +357,13 @@ class WrappedDialog(feedback.ToastDialog):
         year = self._state_year
         try:
             data = api_annual_reports.state_finish(client, result)
-        except GLib.Error:
-            self._empty(year)
+        except GLib.Error as error:
+            if error.code in (404, 410):
+                self._empty(year)
+                return
+            self.error_page.set_description(
+                summarize_error_markup(error))
+            self.stack.set_visible_child_name('error')
             return
         state = (data or {}).get('state')
         if state == 'eligible':

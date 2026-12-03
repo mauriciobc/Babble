@@ -471,7 +471,7 @@ def notification_request_row_accept_and_dismiss(rec):
 @scenario
 def suggestion_row_follow_and_dismiss(rec):
     page = types.SimpleNamespace(client=rec.client())
-    holder = Gtk.Box()
+    holder = rec.keep(Gtk.Box())  # the row holds its page weakly
     holder.client = page.client
     holder.paged = types.SimpleNamespace(remove_row=lambda row: None)
     row = explore.SuggestionRow(holder, {'account': account('7'),
@@ -479,6 +479,7 @@ def suggestion_row_follow_and_dismiss(rec):
     row._on_follow(row.follow_button)
     rec.settle()
     row._on_dismiss(row.dismiss_button)
+    rec.settle()
 
 @scenario
 def hashtag_page_follow_unfollow_feature(rec):

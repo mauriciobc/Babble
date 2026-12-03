@@ -133,9 +133,18 @@ def wrapped_loads_a_report_and_its_top_post(rec):
 
 @p2
 def wrapped_without_a_year_loads_the_index(rec):
+    from gi.repository import GLib
     from src import wrapped
-    rec.keep(wrapped.WrappedDialog(Gtk.Box(), rec.client()))
-    rec.settle()
+    # The default year follows the calendar (this year in December, else
+    # the last), so the scenario pins the date: June 2026 -> 2025.
+    real = wrapped.default_year
+    june = GLib.DateTime.new_local(2026, 6, 15, 12, 0, 0)
+    wrapped.default_year = lambda now=None: real(june)
+    try:
+        rec.keep(wrapped.WrappedDialog(Gtk.Box(), rec.client()))
+        rec.settle()
+    finally:
+        wrapped.default_year = real
 
 @p2
 def wrapped_generates_an_eligible_report(rec):
