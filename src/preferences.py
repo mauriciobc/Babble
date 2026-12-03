@@ -378,6 +378,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self._switch(posts, 'show-action-bar',
                      _('Post _Actions on Timelines'),
                      _('Actions stay available in each post’s menu'))
+        self._switch(posts, 'show-edit-badge', _('Show Edit _Badge'))
         page.add(posts)
 
         media = Adw.PreferencesGroup(title=_('Media'))
