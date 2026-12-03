@@ -23,7 +23,9 @@ from .capabilities import QUOTES_API_VERSION  # noqa: E402
 from .composedraft import _ThreadProgress  # noqa: E402
 from .composeoptions import VISIBILITIES, _has_setting  # noqa: E402
 from .composeschedule import _ScheduledReplacement  # noqa: E402
+from .drafts import drop_local_draft  # noqa: E402
 from .hashtagcompleter import remember  # noqa: E402
+from .mastodon import summarize_error  # noqa: E402
 from .threadchain import preview_tail  # noqa: E402
 from .weakconnect import connect_weak  # noqa: E402
 from .composeoptions import (default_language, default_visibility)  # noqa: E402
@@ -49,6 +51,7 @@ class ComposePost:
         if not self._validate_before_upload():
             return
         self._posting = True
+        self._post_round = {'sent': False, 'abandoned': None}
         self._inhibit_session()
         pending = [row for row in self.attachments()
                    if row.uploaded_id is None]
@@ -129,6 +132,9 @@ class ComposePost:
         self._show_error(_('Could not upload media'), message)
 
     def send_status(self):
+        post_round = self._post_round
+        if post_round is not None:
+            post_round['sent'] = True
         params = {
             'visibility': VISIBILITIES[self.visibility_row.get_selected()][0],
             'language': self._languages[self.language_row.get_selected()][0],
@@ -191,22 +197,20 @@ class ComposePost:
                 {'id': row.uploaded_id,
                  'description': row.alt_entry.get_text()}
                 for row in self.attachments() if row.existing]
-            context = (self.editing_id, self.uploads.generation)
+            context = (self.editing_id, post_round)
             api_statuses.edit_async(self.client, self.editing_id,
                                     self.text(), params=params,
                                     callback=lambda c, r:
                                     self.on_post_done(c, r, context))
         else:
-            context = (None, self.uploads.generation)
+            context = (None, post_round)
             api_statuses.post_async(self.client, self.text(), params=params,
                                     callback=lambda c, r:
                                     self.on_post_done(c, r, context))
 
     def on_post_done(self, client, result, _user_data=None):
-        editing_id, _generation = _user_data
-        # A new upload round cannot start while _posting, so the round
-        # only moves on when the session is abandoned.
-        abandoned = self._abandoned_post
+        editing_id, post_round = _user_data
+        abandoned = post_round.get('abandoned') if post_round else None
         if abandoned is not None:
             self._on_abandoned_post_done(client, result, editing_id,
                                          abandoned)
@@ -242,40 +246,77 @@ class ComposePost:
         the answer could come, so what is left is the local draft's fate,
         the hashtags to remember and a toast on the window it was sent
         from. No widget of the closed sheet is touched."""
-        reference = self._abandoned_window
-        self._abandoned_post = None
-        self._abandoned_window = None
-        self._posting = False
         try:
             if editing_id is not None:
                 status = api_statuses.edit_finish(client, result)
             else:
                 status = api_statuses.post_finish(client, result)
-        except GLib.Error:
+        except GLib.Error as e:
             # The saved draft stays; an edit or a scheduled entry had
             # none to keep.
-            # Translators: toast after switching account while a post was
-            # being sent and the send failed; the text was saved as a
-            # local draft.
-            message = _('Could not post. Your text was kept as a draft') \
-                if abandoned['kept'] else _('Could not post')
+            heading = self._kept_heading() if abandoned['raw'] is not None \
+                else _('Could not post')
+            detail = summarize_error(e.message)
+            message = heading + ': ' + detail if detail else heading
         else:
-            self.drop_saved_local_draft()
+            raw = abandoned['raw']
+            if raw is not None:
+                drop_local_draft(appsettings.settings(), raw)
+                if self._saved_local_raw == raw:
+                    self._saved_local_raw = None
+                    self._saved_local_content = None
             if isinstance(status, dict):
                 remember(self.client, status.get('tags'))
             if editing_id is not None:
                 message = _('Post edited')
             elif abandoned['scheduled']:
-                # Its removal was cancelled with the session.
+                # The removal of the original was cancelled with the
+                # session.
+
                 # Translators: toast after switching account while a
                 # scheduled post's replacement was being sent; the
-                # replacement is scheduled, the original still is too.
-                message = _('Post scheduled. The original scheduled post '
-                            'was not removed')
+                # original scheduled post is still there.
+                message = _('Post scheduled. Remove the original '
+                            'scheduled post yourself')
             elif abandoned['timed']:
                 message = _('Post scheduled')
             else:
                 message = _('Post sent')
+        self._toast_window(abandoned['window'], message)
+
+    def abandon_post(self, window):
+        """Called when the session is dropped (an account switch). A post
+        on its way is saved as a local draft first, and its outcome is
+        left for the answer to report on *window*, since the sheet will
+        be gone. A post whose request was never sent is reported now."""
+        post_round = self._post_round
+        self._post_round = None
+        if not self._posting:
+            return
+        self.save_local_draft(force_posting=True)
+        self._posting = False
+        kept = self.editing_id is None and self.scheduled_id is None \
+            and self._saved_local_raw is not None
+        outcome = {
+            'raw': self._saved_local_raw if kept else None,
+            'scheduled': self.scheduled_id is not None,
+            'timed': self.scheduled_at is not None,
+            'window': window.weak_ref() if window is not None else None}
+        if post_round is not None and post_round['sent']:
+            post_round['abandoned'] = outcome
+        elif kept:
+            # The upload round is cancelled, so no request will ever be
+            # sent and nothing will answer.
+            self._toast_window(outcome['window'], self._kept_heading())
+
+    @staticmethod
+    def _kept_heading():
+        # Translators: toast heading when a post could not be sent after
+        # switching account; the text is kept as a local draft.
+        return _('Post failed. Saved as a draft')
+
+    @staticmethod
+    def _toast_window(reference, message):
         window = reference() if reference is not None else None
         if window is not None:
             window.add_toast(Adw.Toast(title=message, use_markup=False))

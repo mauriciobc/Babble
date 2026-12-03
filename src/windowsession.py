@@ -201,7 +201,7 @@ class WindowSession:
         self.notifier.reset()
         # A cached composer also owns requests when not presented.
         if self.compose_dialog is not None:
-            self.compose_dialog.abandon_session()
+            self.compose_dialog.abandon_session(self)
         self.compose_dialog = None
         # navigation.clear() stops places (including home/notifications
         # via unregister_external) and must not sync_streaming.

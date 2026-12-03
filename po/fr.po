@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: babble\n"
 "Report-Msgid-Bugs-To: https://github.com/mauriciobc/Babble/issues\n"
-"POT-Creation-Date: 2026-12-03 12:53-0300\n"
+"POT-Creation-Date: 2026-12-03 13:17-0300\n"
 "PO-Revision-Date: 2026-10-10 00:00+0000\n"
 "Last-Translator: Babble contributors\n"
 "Language-Team: French\n"
@@ -1244,7 +1244,7 @@ msgstr "_Débloquer"
 
 #: src/adminfederation.py:125 src/adminfederation.py:342
 #: src/adminreports.py:422 src/catchup/page_controls.py:70
-#: src/composepost.py:419 src/collectionedit.py:41 src/feedback.py:120
+#: src/composepost.py:460 src/collectionedit.py:41 src/feedback.py:120
 #: src/feedback.py:148 src/feedchefbuilder.py:98 src/feedchefexperiment.py:248
 #: src/feedchefpages.py:706 src/hashtags.py:452 src/lists.py:170
 #: src/notificationctrl.py:658 src/profiledialogs.py:57
@@ -2607,79 +2607,79 @@ msgstr "Ouvrir le hashtag copié ?"
 msgid "Open copied collection?"
 msgstr "Ouvrir la collection copiée ?"
 
-#: src/compose.py:153 src/statusrow.py:580
+#: src/compose.py:152 src/statusrow.py:580
 msgid "Replying to a post"
 msgstr "Réponse à un message"
 
-#: src/compose.py:154
+#: src/compose.py:153
 msgid "_Cancel Reply"
 msgstr "_Annuler la réponse"
 
-#: src/compose.py:160
+#: src/compose.py:159
 msgid "_Clear Schedule"
 msgstr "_Annuler la programmation"
 
-#: src/compose.py:229
+#: src/compose.py:228
 msgid "Discard Draft"
 msgstr "Abandonner le brouillon"
 
-#: src/compose.py:234 src/composeschedule.py:379
+#: src/compose.py:233 src/composeschedule.py:379
 msgid "_Post"
 msgstr "_Publier"
 
-#: src/compose.py:236 src/composeschedule.py:381
+#: src/compose.py:235 src/composeschedule.py:381
 msgid "Post (Ctrl+Enter)"
 msgstr "Publier (Ctrl+Entrée)"
 
-#: src/compose.py:242 src/composeschedule.py:388 src/scheduled.py:110
+#: src/compose.py:241 src/composeschedule.py:388 src/scheduled.py:110
 msgid "Schedule Post"
 msgstr "Programmer le message"
 
-#: src/compose.py:269
+#: src/compose.py:268
 msgid "Post Text"
 msgstr "Texte du message"
 
-#: src/compose.py:287
+#: src/compose.py:286
 msgid "What’s on your mind?"
 msgstr "Qu’avez-vous en tête ?"
 
-#: src/compose.py:320 src/composeattach.py:473
+#: src/compose.py:319 src/composeattach.py:473
 msgid "Attach Media"
 msgstr "Joindre un média"
 
-#: src/compose.py:323
+#: src/compose.py:322
 msgid "Take Screenshot"
 msgstr "Prendre une capture d’écran"
 
-#: src/compose.py:326 src/composeoptions.py:164 src/collectionedit.py:94
+#: src/compose.py:325 src/composeoptions.py:164 src/collectionedit.py:94
 msgid "Content Warning"
 msgstr "Avertissement de contenu"
 
-#: src/compose.py:329 src/searchadvanced.py:52
+#: src/compose.py:328 src/searchadvanced.py:52
 msgid "Poll"
 msgstr "Sondage"
 
-#: src/compose.py:332
+#: src/compose.py:331
 msgid "Mention"
 msgstr "Mentionner"
 
-#: src/compose.py:336
+#: src/compose.py:335
 msgid "Insert Emoji"
 msgstr "Insérer un émoji"
 
-#: src/compose.py:341
+#: src/compose.py:340
 msgid "Keep Open for a Thread"
 msgstr "Garder ouvert pour un fil"
 
-#: src/compose.py:350
+#: src/compose.py:349
 msgid "Post Visibility"
 msgstr "Visibilité du message"
 
-#: src/compose.py:351
+#: src/compose.py:350
 msgid "Post Language"
 msgstr "Langue du message"
 
-#: src/compose.py:363
+#: src/compose.py:362
 msgid "Characters Left"
 msgstr "Caractères restants"
 
@@ -2901,74 +2901,74 @@ msgstr "_Ajouter un choix"
 msgid "Choice %d"
 msgstr "Choix %d"
 
-#: src/composepost.py:66
+#: src/composepost.py:69
 msgid "Post is too long"
 msgstr "Le message est trop long"
 
-#: src/composepost.py:69
+#: src/composepost.py:72
 msgid "Add content warning text"
 msgstr "Ajoutez le texte de l’avertissement de contenu"
 
-#: src/composepost.py:74
+#: src/composepost.py:77
 msgid "Add at least two poll choices"
 msgstr "Ajoutez au moins deux choix au sondage"
 
-#: src/composepost.py:77
+#: src/composepost.py:80
 msgid "Poll choices must be unique"
 msgstr "Les choix du sondage doivent être uniques"
 
-#: src/composepost.py:80
+#: src/composepost.py:83
 msgid "A poll cannot be combined with media"
 msgstr "Un sondage ne peut pas être combiné à des médias"
 
 #. Translators: why logging out or suspending is held back, as the
 #. session shows it while a post is being uploaded and sent.
-#: src/composepost.py:119
+#: src/composepost.py:122
 msgid "Sending a post"
 msgstr "Envoi d’un message"
 
-#: src/composepost.py:129
+#: src/composepost.py:132
 msgid "Could not upload media"
 msgstr "Impossible de téléverser le média"
 
-#: src/composepost.py:221 src/composepost.py:261
+#. The saved draft stays; an edit or a scheduled entry had
+#. none to keep.
+#: src/composepost.py:225 src/composepost.py:258
 msgid "Could not post"
 msgstr "Impossible de publier"
 
-#: src/composepost.py:225 src/composepost.py:267
+#: src/composepost.py:229 src/composepost.py:271
 msgid "Post edited"
 msgstr "Message modifié"
 
-#: src/composepost.py:227 src/composepost.py:276
+#: src/composepost.py:231 src/composepost.py:282
 msgid "Post scheduled"
 msgstr "Message programmé"
 
-#: src/composepost.py:229 src/composepost.py:278
+#: src/composepost.py:233 src/composepost.py:284
 msgid "Post sent"
 msgstr "Message envoyé"
 
-#. The saved draft stays; an edit or a scheduled entry had
-#. none to keep.
-#. Translators: toast after switching account while a post was
-#. being sent and the send failed; the text was saved as a
-#. local draft.
-#: src/composepost.py:260
-msgid "Could not post. Your text was kept as a draft"
-msgstr "Impossible de publier. Votre texte a été conservé comme brouillon"
-
-#. Its removal was cancelled with the session.
+#. The removal of the original was cancelled with the
+#. session.
 #. Translators: toast after switching account while a
 #. scheduled post's replacement was being sent; the
-#. replacement is scheduled, the original still is too.
-#: src/composepost.py:273
-msgid "Post scheduled. The original scheduled post was not removed"
-msgstr "Message programmé. Le message programmé d’origine n’a pas été supprimé"
+#. original scheduled post is still there.
+#: src/composepost.py:279
+msgid "Post scheduled. Remove the original scheduled post yourself"
+msgstr "Message programmé. Retirez vous-même le message programmé d’origine"
 
-#: src/composepost.py:348
+#. Translators: toast heading when a post could not be sent after
+#. switching account; the text is kept as a local draft.
+#: src/composepost.py:316
+msgid "Post failed. Saved as a draft"
+msgstr "Échec de la publication. Enregistré comme brouillon"
+
+#: src/composepost.py:389
 msgid "Could not remove original scheduled post"
 msgstr "Impossible de retirer le message programmé d’origine"
 
-#: src/composepost.py:367
+#: src/composepost.py:408
 msgid ""
 "The replacement was saved, but the original scheduled post could not be "
 "removed. Both may be published."
@@ -2976,19 +2976,19 @@ msgstr ""
 "La remplacement a été enregistré, mais le message programmé d’origine n’a "
 "pas pu être retiré. Les deux peuvent être publiés."
 
-#: src/composepost.py:369
+#: src/composepost.py:410
 msgid "_Retry Removal"
 msgstr "_Réessayer la suppression"
 
-#: src/composepost.py:416
+#: src/composepost.py:457
 msgid "Discard Draft?"
 msgstr "Abandonner le brouillon ?"
 
-#: src/composepost.py:417
+#: src/composepost.py:458
 msgid "The text, attachments and poll of this post will be lost"
 msgstr "Le texte, les pièces jointes et le sondage de ce message seront perdus"
 
-#: src/composepost.py:420 src/feedchefbuilder.py:458 src/profileedit.py:653
+#: src/composepost.py:461 src/feedchefbuilder.py:458 src/profileedit.py:653
 msgid "_Discard"
 msgstr "_Abandonner"
 
@@ -11265,6 +11265,7 @@ msgstr ""
 msgid "Your password is used once to sign in and is not stored"
 msgstr ""
 "Votre mot de passe sert une fois à vous connecter et n’est pas enregistré"
+
 
 #~ msgid "This attachment has no address to load."
 #~ msgstr "Cette pièce jointe n’a aucune adresse à charger."

@@ -198,7 +198,7 @@ reset_pool()
 set_text('post #Gaming')
 client.post_finish = lambda _result: {
     'id': '1', 'content': '<p>x</p>', 'tags': [{'name': 'Gaming'}]}
-view.on_post_done(client, StubMediaResult(), (None, view.uploads.generation))
+view.on_post_done(client, StubMediaResult(), (None, {'abandoned': None}))
 del client.post_finish
 check('on_post_done remembers published tags',
       the_pool() is not None
@@ -221,7 +221,7 @@ def _refuse(_result):
 
 
 client.post_finish = _refuse
-view.on_post_done(client, StubMediaResult(), (None, view.uploads.generation))
+view.on_post_done(client, StubMediaResult(), (None, {'abandoned': None}))
 del client.post_finish
 view._toast = _real_toast
 view.scheduled_at = None

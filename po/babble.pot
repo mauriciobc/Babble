@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: babble\n"
 "Report-Msgid-Bugs-To: https://github.com/mauriciobc/Babble/issues\n"
-"POT-Creation-Date: 2026-12-03 12:53-0300\n"
+"POT-Creation-Date: 2026-12-03 13:17-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1068,7 +1068,7 @@ msgstr ""
 
 #: src/adminfederation.py:125 src/adminfederation.py:342
 #: src/adminreports.py:422 src/catchup/page_controls.py:70
-#: src/composepost.py:419 src/collectionedit.py:41 src/feedback.py:120
+#: src/composepost.py:460 src/collectionedit.py:41 src/feedback.py:120
 #: src/feedback.py:148 src/feedchefbuilder.py:98 src/feedchefexperiment.py:248
 #: src/feedchefpages.py:706 src/hashtags.py:452 src/lists.py:170
 #: src/notificationctrl.py:658 src/profiledialogs.py:57
@@ -2392,79 +2392,79 @@ msgstr ""
 msgid "Open copied collection?"
 msgstr ""
 
-#: src/compose.py:153 src/statusrow.py:580
+#: src/compose.py:152 src/statusrow.py:580
 msgid "Replying to a post"
 msgstr ""
 
-#: src/compose.py:154
+#: src/compose.py:153
 msgid "_Cancel Reply"
 msgstr ""
 
-#: src/compose.py:160
+#: src/compose.py:159
 msgid "_Clear Schedule"
 msgstr ""
 
-#: src/compose.py:229
+#: src/compose.py:228
 msgid "Discard Draft"
 msgstr ""
 
-#: src/compose.py:234 src/composeschedule.py:379
+#: src/compose.py:233 src/composeschedule.py:379
 msgid "_Post"
 msgstr ""
 
-#: src/compose.py:236 src/composeschedule.py:381
+#: src/compose.py:235 src/composeschedule.py:381
 msgid "Post (Ctrl+Enter)"
 msgstr ""
 
-#: src/compose.py:242 src/composeschedule.py:388 src/scheduled.py:110
+#: src/compose.py:241 src/composeschedule.py:388 src/scheduled.py:110
 msgid "Schedule Post"
 msgstr ""
 
-#: src/compose.py:269
+#: src/compose.py:268
 msgid "Post Text"
 msgstr ""
 
-#: src/compose.py:287
+#: src/compose.py:286
 msgid "What’s on your mind?"
 msgstr ""
 
-#: src/compose.py:320 src/composeattach.py:473
+#: src/compose.py:319 src/composeattach.py:473
 msgid "Attach Media"
 msgstr ""
 
-#: src/compose.py:323
+#: src/compose.py:322
 msgid "Take Screenshot"
 msgstr ""
 
-#: src/compose.py:326 src/composeoptions.py:164 src/collectionedit.py:94
+#: src/compose.py:325 src/composeoptions.py:164 src/collectionedit.py:94
 msgid "Content Warning"
 msgstr ""
 
-#: src/compose.py:329 src/searchadvanced.py:52
+#: src/compose.py:328 src/searchadvanced.py:52
 msgid "Poll"
 msgstr ""
 
-#: src/compose.py:332
+#: src/compose.py:331
 msgid "Mention"
 msgstr ""
 
-#: src/compose.py:336
+#: src/compose.py:335
 msgid "Insert Emoji"
 msgstr ""
 
-#: src/compose.py:341
+#: src/compose.py:340
 msgid "Keep Open for a Thread"
 msgstr ""
 
-#: src/compose.py:350
+#: src/compose.py:349
 msgid "Post Visibility"
 msgstr ""
 
-#: src/compose.py:351
+#: src/compose.py:350
 msgid "Post Language"
 msgstr ""
 
-#: src/compose.py:363
+#: src/compose.py:362
 msgid "Characters Left"
 msgstr ""
 
@@ -2683,92 +2683,92 @@ msgstr ""
 msgid "Choice %d"
 msgstr ""
 
-#: src/composepost.py:66
+#: src/composepost.py:69
 msgid "Post is too long"
 msgstr ""
 
-#: src/composepost.py:69
+#: src/composepost.py:72
 msgid "Add content warning text"
 msgstr ""
 
-#: src/composepost.py:74
+#: src/composepost.py:77
 msgid "Add at least two poll choices"
 msgstr ""
 
-#: src/composepost.py:77
+#: src/composepost.py:80
 msgid "Poll choices must be unique"
 msgstr ""
 
-#: src/composepost.py:80
+#: src/composepost.py:83
 msgid "A poll cannot be combined with media"
 msgstr ""
 
 #. Translators: why logging out or suspending is held back, as the
 #. session shows it while a post is being uploaded and sent.
-#: src/composepost.py:119
+#: src/composepost.py:122
 msgid "Sending a post"
 msgstr ""
 
-#: src/composepost.py:129
+#: src/composepost.py:132
 msgid "Could not upload media"
-msgstr ""
-
-#: src/composepost.py:221 src/composepost.py:261
-msgid "Could not post"
-msgstr ""
-
-#: src/composepost.py:225 src/composepost.py:267
-msgid "Post edited"
-msgstr ""
-
-#: src/composepost.py:227 src/composepost.py:276
-msgid "Post scheduled"
-msgstr ""
-
-#: src/composepost.py:229 src/composepost.py:278
-msgid "Post sent"
 msgstr ""
 
 #. The saved draft stays; an edit or a scheduled entry had
 #. none to keep.
-#. Translators: toast after switching account while a post was
-#. being sent and the send failed; the text was saved as a
-#. local draft.
-#: src/composepost.py:260
-msgid "Could not post. Your text was kept as a draft"
+#: src/composepost.py:225 src/composepost.py:258
+msgid "Could not post"
 msgstr ""
 
-#. Its removal was cancelled with the session.
+#: src/composepost.py:229 src/composepost.py:271
+msgid "Post edited"
+msgstr ""
+
+#: src/composepost.py:231 src/composepost.py:282
+msgid "Post scheduled"
+msgstr ""
+
+#: src/composepost.py:233 src/composepost.py:284
+msgid "Post sent"
+msgstr ""
+
+#. The removal of the original was cancelled with the
+#. session.
 #. Translators: toast after switching account while a
 #. scheduled post's replacement was being sent; the
-#. replacement is scheduled, the original still is too.
-#: src/composepost.py:273
-msgid "Post scheduled. The original scheduled post was not removed"
+#. original scheduled post is still there.
+#: src/composepost.py:279
+msgid "Post scheduled. Remove the original scheduled post yourself"
 msgstr ""
 
-#: src/composepost.py:348
+#. Translators: toast heading when a post could not be sent after
+#. switching account; the text is kept as a local draft.
+#: src/composepost.py:316
+msgid "Post failed. Saved as a draft"
+msgstr ""
+
+#: src/composepost.py:389
 msgid "Could not remove original scheduled post"
 msgstr ""
 
-#: src/composepost.py:367
+#: src/composepost.py:408
 msgid ""
 "The replacement was saved, but the original scheduled post could not be "
 "removed. Both may be published."
 msgstr ""
 
-#: src/composepost.py:369
+#: src/composepost.py:410
 msgid "_Retry Removal"
 msgstr ""
 
-#: src/composepost.py:416
+#: src/composepost.py:457
 msgid "Discard Draft?"
 msgstr ""
 
-#: src/composepost.py:417
+#: src/composepost.py:458
 msgid "The text, attachments and poll of this post will be lost"
 msgstr ""
 
-#: src/composepost.py:420 src/feedchefbuilder.py:458 src/profileedit.py:653
+#: src/composepost.py:461 src/feedchefbuilder.py:458 src/profileedit.py:653
 msgid "_Discard"
 msgstr ""
 
