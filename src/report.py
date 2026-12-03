@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Report an account or post: a wizard in an Adw.Dialog.
 
 Steps (Tuba's Dialogs/Report, Phanpy's report-modal): choose a category,

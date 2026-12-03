@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Status detail views: who favourited / boosted / quoted a post, and
 the edit history of a post."""
 

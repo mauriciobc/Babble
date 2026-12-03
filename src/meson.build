@@ -916,6 +916,14 @@ test('module boundary', python,
   env: test_env,
   timeout: 60,
 )
+# Needs no display: mechanical stand-ins for agent-facing CLAUDE.md prose
+# (SPDX, i18n imports, stylesheet ownership, media-policy key monopoly,
+# INTERFACE_LANGUAGES↔LINGUAS, InlineEmojiText im-module, display clocks).
+test('agent conventions', python,
+  args: [files('test-agent-conventions.py')],
+  env: test_env,
+  timeout: 60,
+)
 test('feedchef recipe', python,
   args: [files('test-feedchef-recipe.py')],
   env: test_env,
