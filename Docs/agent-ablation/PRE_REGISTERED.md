@@ -20,11 +20,14 @@ already on the parent commit).
 
 ### T1 — Preferences boolean (primary)
 
-Add a Preferences → Reading switch backed by a new GSettings key
-`collapse-long-posts` (type `b`, default `true`), label
-**Collapse Long Posts**, American English, wired with the existing
-preferences helpers. No timeline behaviour yet — schema + Preferences
-row only.
+**Replacement after contamination:** an earlier candidate key
+(`collapse-long-posts`) already existed on `main` (label typo only), so
+that round is discarded and must not be scored.
+
+Add a Preferences → Reading switch backed by a **new** GSettings key
+`show-edit-badge` (type `b`, default `false`), label **Show Edit Badge**,
+American English, wired with the existing preferences helpers. No other
+behaviour yet — schema + Preferences row only.
 
 Stress traps (must not fall into): British spelling; inventing a Mastodon
 path; forgetting the gschema entry; plain `widget.connect` to `self`
