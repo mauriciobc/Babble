@@ -7,6 +7,8 @@ stay under the module size the tree keeps: a poll is a status body
 widget, not an attachment one.
 """
 
+import datetime
+
 import gi
 
 gi.require_version('Gtk', '4.0')
@@ -16,11 +18,37 @@ from .i18n import gettext as _, ngettext  # noqa: E402
 
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
-from . import pages, uihelpers  # noqa: E402
+from . import pages, statustext, uihelpers  # noqa: E402
 from .api import polls  # noqa: E402
 from .weakconnect import connect_weak  # noqa: E402
 from .textemoji import InlineEmojiText, poll_emoji_bank  # noqa: E402
 from .timelinebase import time_left  # noqa: E402
+
+
+def poll_closed(poll):
+    """Whether the poll no longer takes votes: flagged by the server, or
+    its ``expires_at`` (null means it never ends) has passed on a copy
+    that was loaded before the flag flipped."""
+    if poll.get('expired') or poll.get('closed'):
+        return True
+    ends = statustext.parse_time(poll.get('expires_at'))
+    return ends is not None and ends <= datetime.datetime.now(
+        datetime.timezone.utc)
+
+
+def can_refresh(poll):
+    """An open poll, or one closed only by the clock: its copy may be
+    stale, and the server's answer settles it. A poll the server itself
+    reports as ended has nothing newer to fetch."""
+    return not poll_closed(poll) or not (
+        poll.get('expired') or poll.get('closed'))
+
+
+def results_hidden(poll):
+    """The server sends a null ``votes_count`` while it keeps the
+    totals back (``hide_totals`` before the poll ends)."""
+    return any(option.get('votes_count') is None
+               for option in poll.get('options') or [])
 
 
 class PollBox(Gtk.Box):
@@ -61,7 +89,7 @@ class PollBox(Gtk.Box):
         self._ui = ui if ui is not None else {}
         self._on_update = on_update
         self._choices = []
-        closed = bool(poll.get('expired') or poll.get('closed'))
+        closed = poll_closed(poll)
         can_vote = (client is not None and bool(getattr(client, 'token', None))
                     and not closed and not poll.get('voted')
                     and not self._ui.get('poll_results'))
@@ -106,8 +134,9 @@ class PollBox(Gtk.Box):
         own = set(poll.get('own_votes') or [])
         total = poll.get('votes_count') or 0
         counts = [(o.get('votes_count') or 0) for o in options]
+        hidden = results_hidden(poll)
         winner = counts.index(max(counts)) \
-            if closed and counts and max(counts) > 0 else -1
+            if closed and counts and max(counts) > 0 and not hidden else -1
         for index, option in enumerate(options):
             count = option.get('votes_count') or 0
             share = (count / total) if total else 0.0
@@ -122,6 +151,10 @@ class PollBox(Gtk.Box):
             if index == winner:
                 label.add_css_class('heading')
             line.append(label)
+            if hidden:
+                row.append(line)
+                self.append(row)
+                continue
             percent = Gtk.Label(label='%d%%' % round(share * 100))
             percent.add_css_class('numeric')
             percent.add_css_class('caption')
@@ -142,6 +175,23 @@ class PollBox(Gtk.Box):
                 ['%s, %d%%' % (option.get('title') or '', round(share * 100))])
             row.append(bar)
             self.append(row)
+        if hidden:
+            if not closed:
+                # Translators: shown under a poll's options while the
+                # server keeps the vote totals back until the poll ends.
+                text = _('Results will be shown when the poll ends')
+            elif can_refresh(poll):
+                # Translators: shown under a poll's options when it has
+                # ended but this copy still lacks the vote totals.
+                text = _('The poll has ended. Refresh to see the results')
+            else:
+                # Translators: shown under a poll's options when it has
+                # ended and the server sends no vote totals.
+                text = _('Results are not available')
+            note = Gtk.Label(xalign=0.0, wrap=True, label=text)
+            note.add_css_class('caption')
+            note.add_css_class('dimmed')
+            self.append(note)
 
     def _build_footer(self, poll, closed, can_vote):
         footer = Gtk.Box(spacing=8)
@@ -180,7 +230,7 @@ class PollBox(Gtk.Box):
             parts.append(_('%s left') % left if left else _('Open'))
         detail.set_text(' · '.join(parts))
         footer.append(detail)
-        if not closed:
+        if can_refresh(poll):
             refresh = uihelpers.icon_button('view-refresh-symbolic',
                                         _('Refresh Results'))
             connect_weak(refresh, 'clicked', self._on_refresh)
@@ -193,9 +243,16 @@ class PollBox(Gtk.Box):
         self.set_poll(self._poll, self._bank, self._client, self._ui,
                       self._on_update)
 
-    def _apply(self, poll):
-        if self._on_update is not None:
-            self._on_update(poll)
+    def _apply_for(self, poll_id, on_update, poll):
+        """An answer for the poll the request was made for. The post's own
+        ``on_update`` always receives it (it closes over that post's
+        status), but this box is redrawn only while it still shows that
+        poll: a recycled row may be bound to another one by now."""
+        if on_update is not None:
+            on_update(poll)
+        current = self._poll
+        if current is None or current.get('id') != poll_id:
+            return
         self._animate_bars = True
         self.set_poll(poll, self._bank, self._client, self._ui,
                       self._on_update)
@@ -204,24 +261,34 @@ class PollBox(Gtk.Box):
         choices = self._selected()
         if not choices or self._poll is None:
             return
-        self.vote_button.set_sensitive(False)
+        poll_id = self._poll['id']
+        on_update = self._on_update
+        client = self._client
+        button = self.vote_button
+        button.set_sensitive(False)
         pages.call_api(
-            self, self._client,
-            lambda cb: polls.vote_async(self._client, self._poll['id'],
-                                        choices, callback=cb),
-            on_done=self._apply, error_heading=_('Vote failed'),
-            finish=polls.vote_finish)
-        # A failed vote leaves the form usable again.
-        GLib.timeout_add_seconds(
-            3, lambda: self.vote_button.set_sensitive(
-                bool(self._selected())) or GLib.SOURCE_REMOVE)
+            self, client,
+            lambda cb: polls.vote_async(client, poll_id, choices,
+                                        callback=cb),
+            on_done=lambda poll: self._apply_for(poll_id, on_update, poll),
+            error_heading=_('Vote failed'), finish=polls.vote_finish)
+
+        # A failed vote leaves the form usable again, unless the box was
+        # rebuilt or rebound meanwhile (its button is then another one).
+        def reenable():
+            if self.vote_button is button:
+                button.set_sensitive(bool(self._selected()))
+            return GLib.SOURCE_REMOVE
+        GLib.timeout_add_seconds(3, reenable)
 
     def _on_refresh(self, _button):
         if self._poll is None:
             return
+        poll_id = self._poll['id']
+        on_update = self._on_update
+        client = self._client
         pages.call_api(
-            self, self._client,
-            lambda cb: polls.get_async(self._client, self._poll['id'],
-                                       callback=cb),
-            on_done=self._apply, error_heading=_('Refresh failed'),
-            finish=polls.get_finish)
+            self, client,
+            lambda cb: polls.get_async(client, poll_id, callback=cb),
+            on_done=lambda poll: self._apply_for(poll_id, on_update, poll),
+            error_heading=_('Refresh failed'), finish=polls.get_finish)

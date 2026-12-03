@@ -13,10 +13,11 @@ gi.require_version('Adw', '1')
 
 from .i18n import gettext as _  # noqa: E402
 
-from gi.repository import Adw, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, Gtk  # noqa: E402
 
 from .compose import BabbleComposeView  # noqa: E402
 from .composeoptions import default_visibility  # noqa: E402
+from . import pagenav  # noqa: E402
 from .composepost import _end_inhibition  # noqa: E402
 from .weakconnect import connect_weak  # noqa: E402
 
@@ -144,11 +145,19 @@ class ComposeDialog(Adw.Dialog):
         if response == 'leave' and not self.view._cleanup_busy:
             self.force_close()
 
-    def abandon_session(self):
+    def abandon_session(self, window=None):
         view = self.view
         # Saved first, while the draft is still in the composer; it skips
-        # an edit, a scheduled replacement and a post still on its way.
+        # an edit and a scheduled replacement. A post on its way is saved
+        # too, and its outcome reported on the window (the session's own,
+        # else the one the sheet is in, else the active one).
+        if window is None:
+            window = pagenav.window_of(view)
+        if window is None:
+            app = Gio.Application.get_default()
+            window = app.get_active_window() if app is not None else None
         view.save_local_draft()
+        view.abandon_post(window)
         view.uploads.abandon()
         cancellable = view._cleanup_cancellable
         view._replacement = None
@@ -161,8 +170,8 @@ class ComposeDialog(Adw.Dialog):
         if view._cleanup_banner is not None:
             view._cleanup_banner.set_revealed(False)
         # The abandoned round never reaches _finish_posting, so the
-        # logout inhibition is returned here; _posting stays set so the
-        # closing dialog does not save the half-sent post as a draft.
+        # logout inhibition is returned here; the post was saved above,
+        # so the closing dialog's save finds the same content.
         _end_inhibition(view._inhibition)
         view.set_posting_ui(view._posting)
         if self.get_parent() is not None:
