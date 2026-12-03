@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: babble\n"
 "Report-Msgid-Bugs-To: https://github.com/mauriciobc/Babble/issues\n"
-"POT-Creation-Date: 2026-11-30 07:03-0300\n"
+"POT-Creation-Date: 2026-12-03 12:09-0300\n"
 "PO-Revision-Date: 2026-10-10 00:00+0000\n"
 "Last-Translator: Babble contributors\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -1997,7 +1997,7 @@ msgid "Preparing your catch-up…"
 msgstr "Preparando seu Catch Up…"
 
 #: src/catchup/page.py:482 src/explore.py:397 src/feedchef/sentence.py:60
-#: src/preferences.py:365 src/profile.py:432 src/search.py:541
+#: src/preferences.py:365 src/profile.py:437 src/search.py:541
 #: src/timelinepage.py:188
 msgid "Posts"
 msgstr "Publicações"
@@ -2237,7 +2237,7 @@ msgstr[0] "a última %d hora"
 msgstr[1] "as últimas %d horas"
 
 #: src/catchup/pipeline.py:138 src/feedchefqualityview.py:223
-#: src/filters.py:109 src/hashtags.py:51 src/profile.py:386 src/wrapped.py:502
+#: src/filters.py:109 src/hashtags.py:51 src/profile.py:391 src/wrapped.py:507
 #, python-format
 msgid "%d post"
 msgid_plural "%d posts"
@@ -2509,13 +2509,13 @@ msgid "Open in Browser"
 msgstr "Abrir no navegador"
 
 #: src/catchup/tiles_cards.py:180 src/catchup/tiles_cards.py:193
-#: src/feedchefbuilder.py:45 src/searchprovider.py:574
+#: src/feedchefbuilder.py:45 src/searchprovider.py:577
 #: plugins/nareal/babble_nareal.py:452
 msgid "Hashtag"
 msgstr "Hashtag"
 
 #: src/catchup/tiles_cards.py:199 src/explore.py:296 src/notificationrow.py:505
-#: src/profile.py:262
+#: src/profile.py:266
 msgid "Following"
 msgstr "Seguindo"
 
@@ -3081,7 +3081,7 @@ msgid_plural "%(first)s, %(second)s and %(count)d others"
 msgstr[0] "%(first)s, %(second)s e mais %(count)d"
 msgstr[1] "%(first)s, %(second)s e mais %(count)d"
 
-#: src/desktopnotify.py:227 src/profile.py:568
+#: src/desktopnotify.py:227 src/profile.py:596
 msgid "Follow Back"
 msgstr "Seguir de volta"
 
@@ -3329,7 +3329,7 @@ msgstr "Denunciar Coleção"
 msgid "Delete"
 msgstr "Excluir"
 
-#: src/collectionactions.py:76 src/hashtags.py:197 src/profile.py:100
+#: src/collectionactions.py:76 src/hashtags.py:197 src/profile.py:104
 #: src/statusmenu.py:81
 msgid "More Options"
 msgstr "Mais opções"
@@ -6554,12 +6554,12 @@ msgstr "Pausar"
 
 #. Translators: the Picture-in-Picture card button that puts the
 #. media back into the full-size viewer.
-#: src/mediapip.py:210 src/webpip.py:287
+#: src/mediapip.py:210 src/webpip.py:288
 msgid "Expand"
 msgstr "Expandir"
 
 #: src/mediapip.py:217 src/mediaviewerchrome.py:62 src/mediaviewerchrome.py:64
-#: src/webpip.py:293
+#: src/webpip.py:294
 msgid "Close"
 msgstr "_Fechar"
 
@@ -6679,7 +6679,7 @@ msgstr "Sair da tela cheia"
 msgid "Fullscreen"
 msgstr "Tela cheia"
 
-#: src/mediaviewerchrome.py:57 src/preferences.py:383 src/profile.py:436
+#: src/mediaviewerchrome.py:57 src/preferences.py:383 src/profile.py:441
 #: src/searchadvanced.py:51
 msgid "Media"
 msgstr "Mídia"
@@ -6883,7 +6883,7 @@ msgstr "%s denunciaram publicações"
 msgid "Mentions"
 msgstr "Menções"
 
-#: src/notificationcopy.py:62 src/wrapped.py:496
+#: src/notificationcopy.py:62 src/wrapped.py:501
 msgid "New Posts"
 msgstr "Novas publicações"
 
@@ -6933,7 +6933,7 @@ msgstr "Atualizações de Coleção"
 
 #. Desktop notification preferences use different headings where the
 #. context is "what to announce", not "what to show in the list".
-#: src/notificationcopy.py:81 src/wrapped.py:510
+#: src/notificationcopy.py:81 src/wrapped.py:515
 msgid "New Followers"
 msgstr "Novos seguidores"
 
@@ -6973,7 +6973,7 @@ msgstr "Publicações que você citou e que foram editadas"
 msgid "Server administrators only"
 msgstr "Somente administradores do servidor"
 
-#: src/notificationctrl.py:322 src/notificationctrl.py:332 src/pollbox.py:226
+#: src/notificationctrl.py:322 src/notificationctrl.py:332 src/pollbox.py:277
 #: src/timelinepage.py:564 src/timelinepage.py:570
 msgid "Refresh failed"
 msgstr "Falha ao atualizar"
@@ -7315,7 +7315,7 @@ msgstr "O Babble só se conecta por HTTPS: %s"
 msgid "Read More"
 msgstr "Ler mais"
 
-#: src/notificationpost.py:160 src/pollbox.py:175
+#: src/notificationpost.py:160 src/pollbox.py:208
 #, python-format
 msgid "%d vote"
 msgid_plural "%d votes"
@@ -7627,47 +7627,53 @@ msgstr ""
 msgid "_Open Plugins Folder"
 msgstr "_Abrir pasta de plugins"
 
-#: src/pollbox.py:119 src/statusviews.py:272
+#: src/pollbox.py:140 src/statusviews.py:272
 msgid "Your vote"
 msgstr "Seu voto"
 
-#: src/pollbox.py:149
+#. Translators: shown under a poll's options while the server
+#. keeps the vote totals back until the poll ends.
+#: src/pollbox.py:173
+msgid "Results will be shown when the poll ends"
+msgstr "Os resultados serão exibidos quando a enquete terminar"
+
+#: src/pollbox.py:182
 msgid "_Vote"
 msgstr "_Votar"
 
-#: src/pollbox.py:156
+#: src/pollbox.py:189
 msgid "Show _Results"
 msgstr "Mostrar _resultados"
 
-#: src/pollbox.py:162
+#: src/pollbox.py:195
 msgid "_Back to Voting"
 msgstr "_Voltar à votação"
 
-#: src/pollbox.py:173
+#: src/pollbox.py:206
 #, python-format
 msgid "%d voter"
 msgid_plural "%d voters"
 msgstr[0] "%d votante"
 msgstr[1] "%d votantes"
 
-#: src/pollbox.py:177
+#: src/pollbox.py:210
 msgid "Closed"
 msgstr "Encerrada"
 
-#: src/pollbox.py:180
+#: src/pollbox.py:213
 #, python-format
 msgid "%s left"
 msgstr "%s restantes"
 
-#: src/pollbox.py:180 src/scheduled.py:288
+#: src/pollbox.py:213 src/scheduled.py:288
 msgid "Open"
 msgstr "Abrir"
 
-#: src/pollbox.py:185
+#: src/pollbox.py:218
 msgid "Refresh Results"
 msgstr "Atualizar resultados"
 
-#: src/pollbox.py:212
+#: src/pollbox.py:257
 msgid "Vote failed"
 msgstr "Falha ao votar"
 
@@ -7744,7 +7750,7 @@ msgstr "Não em conexões medidas"
 msgid "Everyone"
 msgstr "Todos"
 
-#: src/preferences.py:77 src/profile.py:255
+#: src/preferences.py:77 src/profile.py:259
 msgid "Followers"
 msgstr "Seguidores"
 
@@ -8306,130 +8312,130 @@ msgstr "_Filtragem de notificações"
 msgid "Choose whose notifications reach you"
 msgstr "Escolha de quem as notificações chegam até você"
 
-#: src/profile.py:111
+#: src/profile.py:115
 msgid "Loading Profile"
 msgstr "Carregando perfil"
 
-#: src/profile.py:115
+#: src/profile.py:119
 msgid "Could Not Load Profile"
 msgstr "Não foi possível carregar o perfil"
 
-#: src/profile.py:132
+#: src/profile.py:136
 msgid "Profile"
 msgstr "Perfil"
 
-#: src/profile.py:256 src/profile.py:263
+#: src/profile.py:260 src/profile.py:267
 msgid "This user has chosen to not make this information available"
 msgstr "Este usuário optou por não disponibilizar esta informação"
 
-#: src/profile.py:257
+#: src/profile.py:261
 msgid "No Followers"
 msgstr "Nenhum seguidor"
 
-#: src/profile.py:264
+#: src/profile.py:268
 msgid "This User Doesn't Follow Anyone Yet"
 msgstr "Este usuário ainda não segue ninguém"
 
-#: src/profile.py:318
+#: src/profile.py:323
 msgid "Could not load familiar followers"
 msgstr "Não foi carregar seguidores familiares"
 
-#: src/profile.py:332
+#: src/profile.py:337
 #, python-format
 msgid "Followed by %(names)s and %(count)d other"
 msgid_plural "Followed by %(names)s and %(count)d others"
 msgstr[0] "Seguida por %(names)s e mais %(count)d"
 msgstr[1] "Seguida por %(names)s e mais %(count)d"
 
-#: src/profile.py:337
+#: src/profile.py:342
 #, python-format
 msgid "Followed by %s"
 msgstr "Seguida por %s"
 
-#: src/profile.py:339
+#: src/profile.py:344
 #, python-format
 msgid "Followed by %(names)s and %(last)s"
 msgstr "Seguida por %(names)s e %(last)s"
 
-#: src/profile.py:367
+#: src/profile.py:372
 msgid "No Followers You Know"
 msgstr "Nenhum seguidor que você conhece"
 
-#: src/profile.py:368
+#: src/profile.py:373
 msgid "Followers You Know"
 msgstr "Seguidores que você conhece"
 
-#: src/profile.py:373
+#: src/profile.py:378
 msgid "Could not load featured hashtags"
 msgstr "Não foi possível carregar hashtags em destaque"
 
-#: src/profile.py:376
+#: src/profile.py:381
 msgid "Featured Hashtags"
 msgstr "Hashtags em destaque"
 
-#: src/profile.py:399
+#: src/profile.py:404
 msgid "Could not load featured profiles"
 msgstr "Não foi possível carregar perfis em destaque"
 
-#: src/profile.py:402 src/profile.py:422
+#: src/profile.py:407 src/profile.py:427
 msgid "Featured Profiles"
 msgstr "Perfis em destaque"
 
-#: src/profile.py:410
+#: src/profile.py:415
 #, python-format
 msgid "Show All %d Profile"
 msgid_plural "Show All %d Profiles"
 msgstr[0] "Mostrar %d perfil"
 msgstr[1] "Mostrar todos os %d perfis"
 
-#: src/profile.py:421
+#: src/profile.py:426
 msgid "No Featured Profiles"
 msgstr "Nenhum perfil em destaque"
 
-#: src/profile.py:434 src/sidebarhost.py:323 src/statusrow.py:157
+#: src/profile.py:439 src/sidebarhost.py:323 src/statusrow.py:157
 msgid "Pinned"
 msgstr "Fixadas"
 
-#: src/profile.py:505
+#: src/profile.py:510
 msgid "Could not reload the profile"
 msgstr "Não foi possível recarregar o perfil"
 
-#: src/profile.py:530
+#: src/profile.py:555
 msgid "Could not load relationship"
 msgstr "Não foi possível carregar a relação"
 
-#: src/profile.py:552 src/profileedit.py:207
+#: src/profile.py:580 src/profileedit.py:207
 msgid "Edit Profile"
 msgstr "Editar perfil"
 
 #. The relationship request failed: an unknown state must not
 #. offer 'Follow' on an account that is already followed.
-#: src/profile.py:557 src/profile.py:571
+#: src/profile.py:585 src/profile.py:599
 msgid "Follow"
 msgstr "Seguir"
 
-#: src/profile.py:560 src/relations.py:128 src/relations.py:160
+#: src/profile.py:588 src/relations.py:128 src/relations.py:160
 msgid "Unblock"
 msgstr "Desbloquear"
 
-#: src/profile.py:562
+#: src/profile.py:590
 msgid "Unblock Domain"
 msgstr "Desbloquear domínio"
 
-#: src/profile.py:564
+#: src/profile.py:592
 msgid "Withdraw Request"
 msgstr "Retirar pedido"
 
-#: src/profile.py:566
+#: src/profile.py:594
 msgid "Unfollow"
 msgstr "Deixar de seguir"
 
-#: src/profile.py:586
+#: src/profile.py:614
 #, python-format
 msgid "Followed %s"
 msgstr "Seguindo %s"
 
-#: src/profile.py:587
+#: src/profile.py:615
 #, python-format
 msgid "Could not follow %s"
 msgstr "Não foi possível seguir %s"
@@ -9627,24 +9633,24 @@ msgstr "Aviso de conteúdo: %s"
 
 #. Translators: the last Activities-overview search result,
 #. which opens Babble's search; %s is what was typed.
-#: src/searchprovider.py:559
+#: src/searchprovider.py:562
 #, python-format
 msgid "Search for “%s”"
 msgstr "Buscar “%s”"
 
-#: src/searchprovider.py:560
+#: src/searchprovider.py:563
 msgid "Search people, hashtags and posts in Babble"
 msgstr "Buscar pessoas, hashtags e postagens no Babble"
 
-#: src/searchprovider.py:572
+#: src/searchprovider.py:575
 msgid "Followed hashtag"
 msgstr "Hashtag seguido"
 
-#: src/searchprovider.py:689
+#: src/searchprovider.py:692
 msgid "Could not open the profile"
 msgstr "Não foi possível abrir o perfil"
 
-#: src/searchprovider.py:702
+#: src/searchprovider.py:705
 msgid "Could not open the post"
 msgstr "Não foi possível abrir a postagem"
 
@@ -10833,98 +10839,98 @@ msgstr ""
 "Seu servidor não publicou um relatório para você. Os relatórios aparecem por "
 "volta do fim do ano para contas que publicaram."
 
-#: src/wrapped.py:365
+#: src/wrapped.py:370
 #, python-format
 msgid "Your %d Wrapped Is Ready to Make"
 msgstr "Seu Wrapped de %d está pronto para ser gerado"
 
-#: src/wrapped.py:366
+#: src/wrapped.py:371
 msgid "Your server can put it together now. It takes a little while."
 msgstr "Seu servidor pode montá-lo agora. Isso leva um tempinho."
 
-#: src/wrapped.py:367
+#: src/wrapped.py:372
 msgid "_Generate"
 msgstr "_Gerar"
 
-#: src/wrapped.py:371 src/wrapped.py:387
+#: src/wrapped.py:376 src/wrapped.py:392
 #, python-format
 msgid "Putting Your %d Wrapped Together"
 msgstr "Montando seu Wrapped de %d"
 
-#: src/wrapped.py:372 src/wrapped.py:388
+#: src/wrapped.py:377 src/wrapped.py:393
 msgid "Check again in a few minutes."
 msgstr "Verifique novamente em alguns minutos."
 
-#: src/wrapped.py:374 src/wrapped.py:389
+#: src/wrapped.py:379 src/wrapped.py:394
 msgid "_Check Again"
 msgstr "_Verificar novamente"
 
-#: src/wrapped.py:435 src/wrapped.py:462
+#: src/wrapped.py:440 src/wrapped.py:467
 #, python-format
 msgid "%d Wrapped"
 msgstr "Wrapped de %d"
 
-#: src/wrapped.py:472
+#: src/wrapped.py:477
 msgid "Your archetype"
 msgstr "Seu arquétipo"
 
-#: src/wrapped.py:500
+#: src/wrapped.py:505
 msgid "Most Used Hashtag"
 msgstr "Hashtag mais usada"
 
-#: src/wrapped.py:508
+#: src/wrapped.py:513
 msgid "Most Used App"
 msgstr "Aplicativo mais usado"
 
-#: src/wrapped.py:512
+#: src/wrapped.py:517
 msgid "New Follows"
 msgstr "Novos seguidos"
 
-#: src/wrapped.py:524
+#: src/wrapped.py:529
 msgid "Most Interactions"
 msgstr "Mais interações"
 
-#: src/wrapped.py:527
+#: src/wrapped.py:532
 msgid "Your Year"
 msgstr "Seu ano"
 
-#: src/wrapped.py:530
+#: src/wrapped.py:535
 msgid "Posts per Month"
 msgstr "Publicações por mês"
 
-#: src/wrapped.py:535
+#: src/wrapped.py:540
 msgid "New Followers per Month"
 msgstr "Novos seguidores por mês"
 
-#: src/wrapped.py:541
+#: src/wrapped.py:546
 msgid "Top Hashtags"
 msgstr "Principais hashtags"
 
-#: src/wrapped.py:545
+#: src/wrapped.py:550
 msgid "Top Apps"
 msgstr "Principais aplicativos"
 
-#: src/wrapped.py:549
+#: src/wrapped.py:554
 msgid "Most Favorited Post"
 msgstr "Publicação mais favoritada"
 
-#: src/wrapped.py:550
+#: src/wrapped.py:555
 msgid "Most Boosted Post"
 msgstr "Publicação mais impulsionada"
 
-#: src/wrapped.py:551
+#: src/wrapped.py:556
 msgid "Most Replied-to Post"
 msgstr "Publicação mais respondida"
 
-#: src/wrapped.py:684
+#: src/wrapped.py:689
 msgid "Could not render the image"
 msgstr "Não foi possível renderizar a imagem"
 
-#: src/wrapped.py:687
+#: src/wrapped.py:692
 msgid "Save Wrapped"
 msgstr "Salvar Wrapped"
 
-#: src/wrapped.py:702
+#: src/wrapped.py:707
 #, python-format
 msgid "Saved %d Wrapped"
 msgstr "Wrapped de %d salvo"

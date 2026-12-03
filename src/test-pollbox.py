@@ -6,6 +6,7 @@ flight; the answer must still reach the first post's own update, and
 must not redraw the box that now shows the second poll. No network;
 exits 77 (skip) without a display."""
 
+import datetime
 import os
 # Never the user's real dconf.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
@@ -130,6 +131,74 @@ box.set_poll(poll('B'), client=_Client(), ui={})
 box._choices[0].set_active(True)
 check('the new form has its own Vote button',
       box.vote_button is not old_button and box.vote_button.get_sensitive())
+
+
+
+def descendants(widget):
+    child = widget.get_first_child()
+    while child is not None:
+        yield child
+        yield from descendants(child)
+        child = child.get_next_sibling()
+
+
+def labels(box):
+    return [w.get_label() for w in descendants(box)
+            if isinstance(w, Gtk.Label)]
+
+
+def hours_from_now(hours):
+    when = datetime.datetime.now(datetime.timezone.utc) \
+        + datetime.timedelta(hours=hours)
+    return when.strftime('%Y-%m-%dT%H:%M:%S.000Z')
+
+
+# (a) Results the server keeps back (votes_count null): titles and the
+# reader's own mark, but no 0% and no empty bars.
+hidden = poll('H', voted=True)
+hidden['options'][0]['votes_count'] = None
+hidden['options'][1]['votes_count'] = None
+hidden['own_votes'] = [1]
+hidden['expires_at'] = hours_from_now(5)
+box = pollbox.PollBox()
+box.set_poll(hidden, client=_Client(), ui={})
+check('hidden results: no progress bar',
+      not any(isinstance(w, Gtk.ProgressBar) for w in descendants(box)))
+check('hidden results: no percentage',
+      not any('%' in (text or '') and text.rstrip('%').isdigit()
+              for text in labels(box)))
+check('hidden results: the caption says when they appear',
+      any('Results will be shown' in (text or '') for text in labels(box)))
+check('hidden results: the own vote is still marked',
+      any(isinstance(w, Gtk.Image)
+          and w.get_icon_name() == 'object-select-symbolic'
+          for w in descendants(box)))
+# The same through Show Results on a poll the reader can still vote in.
+open_hidden = poll('H2')
+open_hidden['options'][0]['votes_count'] = None
+box.set_poll(open_hidden, client=_Client(), ui={'poll_results': True})
+check('hidden results: Show Results draws no bar either',
+      not any(isinstance(w, Gtk.ProgressBar) for w in descendants(box)))
+
+# (b) The copy was loaded before the poll ended: expires_at is past.
+stale = poll('S')
+stale['expires_at'] = hours_from_now(-1)
+box = pollbox.PollBox()
+box.set_poll(stale, client=_Client(), ui={})
+check('ended poll: no vote form and no Vote button',
+      not box._choices and not hasattr(box, 'vote_button'))
+check('ended poll: the footer says Closed',
+      any('Closed' in (text or '') for text in labels(box)))
+
+# (c) No end date: the poll never ends and stays votable.
+endless = poll('E')
+endless['expires_at'] = None
+box = pollbox.PollBox()
+box.set_poll(endless, client=_Client(), ui={})
+check('a poll with no end date can still be voted in',
+      bool(box._choices) and box.vote_button.get_visible())
+check('a poll with no end date says Open',
+      any('Open' in (text or '') for text in labels(box)))
 
 if failures:
     print('%d failure(s)' % len(failures))
