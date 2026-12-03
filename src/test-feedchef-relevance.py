@@ -418,6 +418,7 @@ def spy(*args, **kwargs):
 relevancemod.relevance_scores = spy
 engine = FeedEngine(
     account_key='relevance#1', self_account_id='me',
+    ui_idle=lambda cb: cb(),  # no main loop here: await on the worker
     fetch_scope=lambda max_id, count: [dict(p) for p in mock],
     search_statuses=lambda query: [])
 done = threading.Event()
