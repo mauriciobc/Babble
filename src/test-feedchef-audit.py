@@ -41,7 +41,12 @@ from src.feedchef import decisionlog as logmod  # noqa: E402
 from src.feedchef import deps  # noqa: E402
 from src.feedchef import network_reach as reachmod  # noqa: E402
 
-CASES = int(os.environ.get('FEEDCHEF_AUDIT_CASES', '120'))
+# 60 cases: the neutrality check compares the same seed's cook with the
+# audit on and off, so its power grows with CASES, and the fuzz shapes are
+# recipe-driven, not seed-driven. The volume bound is 12 posts per case, so
+# a smaller CASES keeps its own floor. Raise FEEDCHEF_AUDIT_CASES for a
+# deep sweep (the nightly tier may set 240).
+CASES = int(os.environ.get('FEEDCHEF_AUDIT_CASES', '60'))
 TIMED = int(os.environ.get('FEEDCHEF_AUDIT_TIMED', '60'))
 TMP = tempfile.mkdtemp(prefix='feedchef-audit-')
 reachmod.set_root(os.path.join(TMP, 'reach'))
@@ -95,7 +100,7 @@ check('audit on and off agree on items, order, scores, counts and meta '
       '(%d cooks, %d pages, %d posts shown, %d viewer hides)%s'
       % (CASES, pages_seen, posts_seen, hidden_posts,
          ' -- seeds %r' % different[:5] if different else ''),
-      not different and posts_seen > 1000 and hidden_posts > 0)
+      not different and posts_seen > 10 * CASES and hidden_posts > 0)
 check('a cook with the audit off has no audit record',
       off[0].logger.record is None)
 

@@ -311,7 +311,13 @@ check('a snapshot that will not open drops itself, not the shown one',
       shown in after and broken not in after
       and set(before) - set(after) == {broken})
 page._on_show_snapshot(None, GLib.Variant('s', shown))
-settle(lambda: page.state == 'results' and page._snapshot_id == shown)
+# Re-showing the id the page still holds is a no-op by design
+# (`snapshot_id == self._snapshot_id: return`), so after the failed open the
+# page stays on the error page with the shown snapshot kept in the menu. A
+# settle waiting for `results` here used to burn its whole 15 s timeout.
+settle(lambda: False, timeout=0.3)
+check('re-showing the shown snapshot after a failed open is a no-op',
+      page.state == 'error' and shown in [m['id'] for m in page._metas])
 
 # What is on disk is JSON a third party can read, including the minimal
 # snapshot with nothing but metadata and posts.

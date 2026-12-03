@@ -60,9 +60,6 @@ BENCH_ALLOWED_HTTP = {
     'bench/v2/timeline_bench2.py': {
         'urllib.request':
             'reads /__stats from the fixture server it started itself'},
-    'bench/nareal_canary.py': {
-        'urllib.request':
-            'fetches a public HTML page; no token and no Mastodon API'},
 }
 
 # A transport to a server. `http.server` is deliberately absent: it is a
@@ -82,21 +79,54 @@ def _http_path(name):
     return None
 
 
-def http_imports(tree):
-    """(name, line) of every import that opens a network transport.
+def _dotted_names(imports, imports_from):
+    """(import node, name) of every module an import names, in any
+    spelling: `import src.postcache` and `from ..postcache import x`."""
+    for node in imports:
+        for alias in node.names:
+            yield node, alias.name
+    for node in imports_from:
+        base = node.module or ''
+        names = [base] + [base + '.' + alias.name if base else alias.name
+                          for alias in node.names]
+        for name in names:
+            yield node, name
 
-    `from urllib import request` and `import urllib.request` reach the same
-    transport, so a matcher on the first dotted part alone (which passed the
-    deleted volumetry harness) is not enough.
-    """
-    found = []
+
+def _own_name(name):
+    """The module name without its `src`/`babble` prefix."""
+    parts = [part for part in name.split('.') if part]
+    if parts and parts[0] in ('src', 'babble'):
+        parts = parts[1:]
+    return parts
+
+def node_buckets(tree):
+    """One walk of *tree*, classified once: (imports, imports_from,
+    calls, all_nodes)."""
+    imports, imports_from, calls, all_nodes = [], [], [], []
     for node in ast.walk(tree):
+        all_nodes.append(node)
+        if isinstance(node, ast.Import):
+            imports.append(node)
+        elif isinstance(node, ast.ImportFrom):
+            imports_from.append(node)
+        elif isinstance(node, ast.Call):
+            calls.append(node)
+    return imports, imports_from, calls, all_nodes
+
+def http_imports(imports, imports_from, node_order=None):
+    """(name, line) of every import that opens a network transport: a
+    dotted import and a from-import reach the same transport, so the
+    first dotted part alone is not enough (which passed the deleted
+    volumetry harness)."""
+    found = []
+    for node in node_order or imports + imports_from:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 target = _http_path(alias.name)
                 if target:
                     found.append((target, node.lineno))
-        elif isinstance(node, ast.ImportFrom) and not node.level:
+        elif not node.level:
             base = node.module or ''
             for alias in node.names:
                 target = _http_path(
@@ -107,23 +137,18 @@ def http_imports(tree):
                 target = _http_path(base)
                 if target:
                     found.append((target, node.lineno))
-    return found
+    return sorted(found, key=lambda item: item[1])
 
-
-def authorization_headers(tree):
-    """The lines that build an Authorization header themselves.
-
-    The value is what carries a token; a bench source that sets the header
-    owns a second credential path, outside the client that stores it.
-    """
+def authorization_headers(all_nodes):
+    """The lines that build an Authorization header themselves; a bench
+    source that sets the header owns a second credential path."""
     found = []
-    for node in ast.walk(tree):
+    for node in all_nodes:
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             text = node.value.strip().strip('"\'').strip().lower()
             if text == 'authorization':
                 found.append(node.lineno)
     return found
-
 
 def stem(path):
     """The module name of a source path, without its directory or suffix."""
@@ -145,15 +170,13 @@ def is_feedchef_path(path):
 def is_feedchef_test(name):
     return name.startswith('test-feedchef')
 
-def source_imports(tree):
-    """(module in src, line) for every src module a syntax tree imports.
-
-    The known import forms all yield the first owned module under `src`.
-    For the `src.catchup.rank_*` package, that means the rank module rather
-    than the package root.
-    """
+def source_imports(imports, imports_from):
+    """(module in src, line) for every src module a syntax tree imports:
+    the known import forms all yield the first owned module under `src`
+    (for `src.catchup.rank_*`, the rank module, not the package root).
+    Takes the buckets from `node_buckets`."""
     found = []
-    for node in ast.walk(tree):
+    for node in imports + imports_from:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 parts = alias.name.split('.')
@@ -185,25 +208,20 @@ def source_imports(tree):
                 module = (parts[2] if len(parts) > 2
                           and parts[1] == 'catchup' else parts[1])
                 found.append((module, node.lineno))
-    return found
+    return sorted(found, key=lambda item: item[1])
 
-
-def all_imports(tree):
-    """(module, line, relative) for every import a syntax tree makes.
-
-    This is the ranker's view: unlike `source_imports` it keeps the names
-    outside `src`, because R3 judges them by `sys.stdlib_module_names`.
-    """
+def all_imports(imports, imports_from):
+    """(module, line, relative) for every import — the ranker's view:
+    unlike `source_imports` it keeps the names outside `src`, which R3
+    judges by `sys.stdlib_module_names`."""
     found = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                found.append((alias.name, node.lineno, False))
-        elif isinstance(node, ast.ImportFrom):
-            relative = node.level > 0
-            found.append((node.module or '', node.lineno, relative))
-    return found
-
+    for node in imports:
+        for alias in node.names:
+            found.append((alias.name, node.lineno, False))
+    for node in imports_from:
+        relative = node.level > 0
+        found.append((node.module or '', node.lineno, relative))
+    return sorted(found, key=lambda item: item[1])
 
 def module_name(path):
     """The dotted name of a source under `src/` (`catchup.page`, `pages`,
@@ -220,64 +238,57 @@ def _is_type_checking(test):
             or isinstance(test, ast.Attribute)
             and test.attr == 'TYPE_CHECKING')
 
-def feedchef_import_lines(tree):
-    """(line, module, at_load) for each import of a Feed Chef module."""
+def feedchef_import_lines(tree, imports, imports_from):
+    """(line, module, at_load) per import of a Feed Chef module."""
     load = {id(node) for node in load_time_imports(tree)}
     found = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            names = [alias.name for alias in node.names]
-        elif isinstance(node, ast.ImportFrom):
-            base = node.module or ''
-            names = [base] + [(base + '.' if base else '') + alias.name
-                              for alias in node.names]
-        else:
-            continue
-        for name in names:
-            parts = [part for part in name.split('.') if part]
-            # The app is imported as `src` by the tests, `babble` installed.
-            if parts and parts[0] in ('src', 'babble'):
-                parts = parts[1:]
-            if parts and parts[0].startswith('feedchef'):
-                found.append((node.lineno, parts[0], id(node) in load))
-                break
+    seen = set()
+    for node, name in _dotted_names(imports, imports_from):
+        parts = _own_name(name)
+        if (parts and parts[0].startswith('feedchef')
+                and id(node) not in seen):
+            seen.add(id(node))
+            found.append((node.lineno, parts[0], id(node) in load))
     return found
 
-def postcache_import_lines(tree):
-    """The line of every import that names ``postcache``, in any form.
-
-    The engine package (R14) is the pure core: the post cache and its disk
-    policy belong to the page's controller (`src/feedchefcache.py`), which
-    hands the engine the bound it needs. So `import src.postcache`,
-    `from .. import postcache` and `from src import postcache` all count,
-    as does a function-body import — the rule is about the dependency, not
-    where it runs. An import by name (`importlib.import_module`) is not
-    seen, as in R10.
-    """
+def postcache_import_lines(imports, imports_from):
+    """The line of every import that names ``postcache``, in any form
+    (R14: the engine package is the pure core; the cache and its disk
+    policy belong to `src/feedchefcache.py`, which injects the bound).
+    A function-body import counts too — an import by name does not, as
+    in R10."""
     found = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            names = [alias.name for alias in node.names]
-        elif isinstance(node, ast.ImportFrom):
-            base = node.module or ''
-            # `from .. import postcache` names it in the alias and
-            # `from ..postcache` names it in the module; both spellings
-            # reach the same package, and both count.
-            names = [base] + [base + '.' + alias.name
-                              if base else alias.name
-                              for alias in node.names]
-        else:
-            continue
-        for name in names:
-            parts = [part for part in name.split('.') if part]
-            # The app is imported as `src` by the tests, `babble` installed.
-            if parts and parts[0] in ('src', 'babble'):
-                parts = parts[1:]
-            if parts and parts[0] == 'postcache':
-                found.append(node.lineno)
-                break
+    seen = set()
+    for node, name in _dotted_names(imports, imports_from):
+        parts = _own_name(name)
+        if parts and parts[0] == 'postcache' and id(node) not in seen:
+            seen.add(id(node))
+            found.append(node.lineno)
     return found
 
+def import_by_name_violations(calls):
+    """Lines importing a module by name (`importlib.import_module`,
+    `__import__`) in a toolkit file; takes the *calls* bucket."""
+    found = []
+    for node in calls:
+        func = node.func
+        if (isinstance(func, ast.Name) and func.id == '__import__'
+                or isinstance(func, ast.Attribute)
+                and func.attr == 'import_module'
+                and isinstance(func.value, ast.Name)
+                and func.value.id == 'importlib'):
+            found.append(node.lineno)
+    return found
+
+def tile_construction_violations(calls):
+    """(name, line) of each direct `StatusActions` / `StatusMenuButton`
+    construction; takes the *calls* bucket."""
+    found = []
+    for node in calls:
+        if (isinstance(node.func, ast.Attribute)
+                and node.func.attr in ('StatusActions', 'StatusMenuButton')):
+            found.append((node.func.attr, node.lineno))
+    return found
 
 def load_time_imports(tree):
     """The import statements that run when the module loads: everything
@@ -514,42 +525,49 @@ def defined_names(tree):
 def is_dunder(name):
     return name.startswith('__') and name.endswith('__')
 
-def pages_name_violations(sources):
-    """R11: every `pages.<name>` (read, assignment or deletion), every
-    `getattr`/`setattr` of a constant name on it and every
-    `from .pages import <name>` must name something `src/pages.py`
-    defines. A name that moved to another module and is still used
-    through `pages` would fail at run time, or, worse, a test's
-    `pages.x = fake` would patch nothing and pass."""
-    if 'src/pages.py' not in sources:
+def parse_all(sources, report=None):
+    """[(path, tree)] of every parsable source, each parsed once; an
+    unparsable one is appended to *report* and skipped."""
+    parsed = []
+    for path in sorted(sources):
+        try:
+            parsed.append((path, ast.parse(sources[path], filename=path)))
+        except SyntaxError as error:
+            if report is not None:
+                report.append('unparsable: %s:%d %s'
+                              % (path, error.lineno or 0, error.msg))
+    return parsed
+
+def pages_name_violations(sources, parsed=None):
+    """R11: every `pages.<name>` use, every `getattr`/`setattr` of a
+    constant name on it and every `from .pages import <name>` must name
+    something `src/pages.py` defines, or a moved name fails at run time
+    or a test's `pages.x = fake` patches nothing and passes."""
+    trees = dict(parsed if parsed is not None else parse_all(sources))
+    page_tree = trees.get('src/pages.py')
+    if page_tree is None:
         return []
-    try:
-        defined = defined_names(ast.parse(sources['src/pages.py']))
-    except SyntaxError:
-        return []
+    defined = defined_names(page_tree)
     found = []
     for path in sorted(sources):
-        if path == 'src/pages.py':
+        tree = trees.get(path)
+        if path == 'src/pages.py' or tree is None:
             continue
-        try:
-            tree = ast.parse(sources[path], filename=path)
-        except SyntaxError:
-            continue
+        imports, imports_from, _calls, all_nodes = node_buckets(tree)
         aliases, src_names = set(), set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) \
-                    and (node.module in (None, 'src')):
+        for node in imports:
+            for alias in node.names:
+                if alias.name == 'src.pages' and alias.asname:
+                    aliases.add(alias.asname)
+                elif alias.name in ('src', 'src.pages') \
+                        or alias.name.startswith('src.'):
+                    # `import src`, `import src.pages`, `import src as s`
+                    src_names.add(alias.asname or 'src')
+        for node in imports_from:
+            if node.module in (None, 'src'):
                 for alias in node.names:
                     if alias.name == 'pages':
                         aliases.add(alias.asname or 'pages')
-            elif isinstance(node, ast.Import):
-                for alias in node.names:
-                    if alias.name == 'src.pages' and alias.asname:
-                        aliases.add(alias.asname)
-                    elif alias.name in ('src', 'src.pages') \
-                            or alias.name.startswith('src.'):
-                        # `import src`, `import src.pages`, `import src as s`
-                        src_names.add(alias.asname or 'src')
 
         def is_pages(value, aliases=aliases, src_names=src_names):
             return ((isinstance(value, ast.Name) and value.id in aliases)
@@ -558,7 +576,7 @@ def pages_name_violations(sources):
                         and isinstance(value.value, ast.Name)
                         and value.value.id in src_names))
 
-        for node in ast.walk(tree):
+        for node in all_nodes:
             if isinstance(node, ast.Attribute) and is_pages(node.value) \
                     and node.attr not in defined \
                     and not is_dunder(node.attr):
@@ -587,22 +605,15 @@ def pages_name_violations(sources):
     return found
 
 def violations(sources: dict[str, str]) -> list[str]:
-    """Every boundary violation in *sources*, as `RULE file:line detail`.
-
-    *sources* maps a display path (`src/catchup/page.py`) to its source text,
-    so the self-checks can hand in a scratch copy without touching the
-    tree.
-    """
+    """Every boundary violation in *sources*, as `RULE file:line detail`;
+    *sources* maps a display path to its text, so the self-checks can hand
+    in a scratch copy without touching the tree."""
     found = []
-    for path in sorted(sources):
+    parsed = parse_all(sources, report=found)
+    for path, tree in parsed:
         importer = stem(path)
-        try:
-            tree = ast.parse(sources[path], filename=path)
-        except SyntaxError as error:
-            found.append('unparsable: %s:%d %s'
-                         % (path, error.lineno or 0, error.msg))
-            continue
-        for module, line in source_imports(tree):
+        buckets = node_buckets(tree)
+        for module, line in source_imports(*buckets[:2]):
             if (is_new_importer(importer) and module in CATCHUP
                     and module not in RANK
                     and not (path == 'src/navigation.py'
@@ -632,7 +643,8 @@ def violations(sources: dict[str, str]) -> list[str]:
         if (path.startswith('src/') and not is_feedchef_path(path)
                 and not importer.startswith(('feedchef', 'test-'))
                 and not path.startswith('src/testkit/')):
-            for line, module, at_load in feedchef_import_lines(tree):
+            for line, module, at_load in feedchef_import_lines(
+                    tree, buckets[0], buckets[1]):
                 if at_load:
                     found.append('R12: %s:%d imports %s at load time: '
                                  'Feed Chef is optional, import it inside '
@@ -644,7 +656,7 @@ def violations(sources: dict[str, str]) -> list[str]:
                                  % (path, line, module,
                                     ', '.join(sorted(FEEDCHEF_IMPORTERS))))
         if importer in TOOLKIT and path == 'src/%s.py' % importer:
-            for module, line in source_imports(tree):
+            for module, line in source_imports(buckets[0], buckets[1]):
                 if module in SIDECAR:
                     found.append('R10: %s:%d imports %s: the registry in '
                                  'linkhandlers replaces it'
@@ -652,38 +664,26 @@ def violations(sources: dict[str, str]) -> list[str]:
         if importer in TOOLKIT and path == 'src/%s.py' % importer:
             # An import by name (`importlib.import_module(...)`,
             # `__import__(...)`) is an import too, whatever it names.
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Call) and (
-                        (isinstance(node.func, ast.Name)
-                         and node.func.id == '__import__')
-                        or (isinstance(node.func, ast.Attribute)
-                            and node.func.attr == 'import_module')
-                        or (isinstance(node.func, ast.Name)
-                            and node.func.id == 'import_module')):
-                    found.append('R10: %s:%d imports a module by name: '
-                                 'the toolkit may not hide an import'
-                                 % (path, node.lineno))
+            for line in import_by_name_violations(buckets[2]):
+                found.append('R10: %s:%d imports a module by name: '
+                             'the toolkit may not hide an import'
+                             % (path, line))
         if path == 'src/linkhandlers.py':
-            for name, line, relative in all_imports(tree):
+            for name, line, relative in all_imports(buckets[0], buckets[1]):
                 if relative or name.split('.')[0] not in \
                         sys.stdlib_module_names:
                     found.append('R10: %s:%d imports %s: linkhandlers may '
                                  'use only the standard library'
                                  % (path, line, name or '.'))
         if path.startswith('src/catchup/tiles'):
-            for node in ast.walk(tree):
-                if (isinstance(node, ast.Call)
-                        and isinstance(node.func, ast.Attribute)
-                        and node.func.attr in ('StatusActions',
-                                               'StatusMenuButton')):
-                    found.append('R6: %s:%d constructs %s instead of '
-                                 'using tileactions'
-                                 % (path, node.lineno, node.func.attr))
+            for attr, line in tile_construction_violations(buckets[2]):
+                found.append('R6: %s:%d constructs %s instead of '
+                             'using tileactions' % (path, line, attr))
         if path.startswith(('src/catchup/rank.py',
                             'src/catchup/rank_diversity.py',
                             'src/catchup/rank_text.py',
                             'src/catchup/rank_model.py')):
-            for name, line, relative in all_imports(tree):
+            for name, line, relative in all_imports(buckets[0], buckets[1]):
                 if relative:
                     if (path.startswith('src/catchup/rank')
                             and name in ('rank_text', 'rank_model',
@@ -703,12 +703,12 @@ def violations(sources: dict[str, str]) -> list[str]:
             # source is judged, not a named pair, and a from-import is
             # resolved to the transport it reaches.
             allowed = BENCH_ALLOWED_HTTP.get(path, {})
-            for name, line in http_imports(tree):
+            for name, line in http_imports(buckets[0], buckets[1]):
                 if name in allowed:
                     continue
                 found.append('R4: %s:%d imports %s: the server is reached '
                              'through src/mastodon.py' % (path, line, name))
-            for line in authorization_headers(tree):
+            for line in authorization_headers(buckets[3]):
                 found.append('R4: %s:%d builds an Authorization header: the '
                              'client owns the token' % (path, line))
         if path.startswith('src/feedchef/'):
@@ -740,7 +740,7 @@ def violations(sources: dict[str, str]) -> list[str]:
             # (`src/feedchefcache.py`), which passes the engine the bound it
             # needs; an import here loads the reader's cache into the pure
             # core and makes a cook depend on the cache layout.
-            for line in postcache_import_lines(tree):
+            for line in postcache_import_lines(buckets[0], buckets[1]):
                 found.append(
                     'R14: %s:%d imports postcache: the engine package must '
                     'not reach the post cache, so its caller injects the '
@@ -750,7 +750,7 @@ def violations(sources: dict[str, str]) -> list[str]:
             # and its own core. No GObject, no gettext, no widgets, no
             # client: it builds a request and hands it to the client the
             # caller passes in, so it can be tested without a display.
-            for node in ast.walk(tree):
+            for node in buckets[0] + buckets[1]:
                 if isinstance(node, ast.Import):
                     for alias in node.names:
                         top = alias.name.split('.')[0]
@@ -786,7 +786,7 @@ def violations(sources: dict[str, str]) -> list[str]:
                                      % (path, node.lineno,
                                         '.' * node.level, node.module or ''))
     found.extend(load_time_cycles(sources))
-    found.extend(pages_name_violations(sources))
+    found.extend(pages_name_violations(sources, parsed))
     return found
 
 failures = 0

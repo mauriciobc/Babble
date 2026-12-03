@@ -104,7 +104,10 @@ check('the clip is much larger than the server burst',
       SIZE > 4 * 65536, str(SIZE))
 RATE = 50000
 slow = fixture.MediaServer(media_path, rate=RATE)
-webm_path = fixture.write_webm_clip(directory)
+# A 1 s clip: the unseekable-loop check bounds the gap between the two ends
+# of stream at 1.0-6.0 s, so a 1 s clip played twice (≈2.3 s with the
+# restart) still passes and the check costs half the wall clock.
+webm_path = fixture.write_webm_clip(directory, seconds=1)
 fast = fixture.MediaServer(media_path, webm=webm_path)
 
 window = Adw.ApplicationWindow(content=Gtk.Overlay(), default_width=900,
@@ -441,7 +444,7 @@ else:
               ['%.2f' % (b - a) for a, b in zip(ends, ends[1:], strict=False)],
               fast.requests.count('/loop.webm')))
     check('two ends of stream arrive', reached, str(len(ends)))
-    # A gap near the clip's 2 s means the clip really played again
+    # A gap near the clip's 1 s means the clip really played again
     # (measured: GstPlay restarts an unseekable souphttpsrc stream from
     # byte 0 with a new request), not an end reported twice at once.
     check('the unseekable loop replays the clip',

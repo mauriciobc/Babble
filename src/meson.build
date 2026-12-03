@@ -1317,9 +1317,8 @@ test('plugin menu', python,
   env: plugin_web_env,
   timeout: 120,
 )
-# A plugin driving a Na Real-style login form in the web column: script
-# bound to its origin, in an isolated world, following the JavaScript
-# setting.
+# A plugin driving a login form in the web column: script bound to its
+# origin, in an isolated world, following the JavaScript setting.
 test('plugin panel', python,
   args: [files('test-pluginpanel.py')],
   env: plugin_web_env,
@@ -1336,34 +1335,6 @@ test('hashpanel plugin', python,
   args: [files('test-hashpanel.py')],
   env: fatal_test_env,
   timeout: 60,
-)
-# The shipped Na Real plugin against a fake Na Real on loopback, in a real
-# web column: the exact handle it asks for, the login form filled but never
-# submitted, claimed links, the answer link, the share link and Compartilhar.
-test('nareal plugin', python,
-  args: [files('test-nareal.py')],
-  env: plugin_web_env,
-  timeout: 120,
-)
-test('nareal login', python,
-  args: [files('test-nareal-login.py')],
-  env: plugin_web_env,
-  timeout: 120,
-)
-test('nareal links', python,
-  args: [files('test-nareal-links.py')],
-  env: plugin_web_env,
-  timeout: 120,
-)
-test('nareal share', python,
-  args: [files('test-nareal-share.py')],
-  env: plugin_web_env,
-  timeout: 120,
-)
-test('nareal banner', python,
-  args: [files('test-nareal-banner.py')],
-  env: plugin_web_env,
-  timeout: 120,
 )
 # Needs no display: the port imports no gi at all.
 test('affinity', python,

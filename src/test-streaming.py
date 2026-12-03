@@ -3,6 +3,7 @@
 
 import json
 import os
+import subprocess
 # Never the user's real dconf: a test that builds a window restores the
 # real stored account, and one that finds no keyring entry forgets it.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
@@ -505,12 +506,32 @@ done = []
 keyringstore_module.store_secret_async(
     'babble-selftest.example', 'probe', 'round-trip-value',
     lambda error: done.append(error))
+# A machine with no secret service (every CI container) never answers: the
+# old 10 s wait burned its whole timeout before the 77-skip below. Probe
+# for a service cheaply first -- a session without org.freedesktop.secrets
+# on the bus cannot answer, whatever else is true.
+try:
+    bus = subprocess.run(['busctl', '--user', 'list'], capture_output=True,
+                         text=True, timeout=5)
+    has_secret_service = 'org.freedesktop.secrets' in bus.stdout
+except (OSError, subprocess.SubprocessError):
+    # No probe result is not evidence that the service is absent.
+    has_secret_service = True
+if failures:
+    print('%d failure(s)' % failures)
+    sys.exit(1)
+if not has_secret_service:
+    print('SKIP - no secret service on the session bus '
+          '(org.freedesktop.secrets absent)')
+    sys.exit(77)
 # Async get replaces get_sync: a missing service used to raise before
 # the callback was armed, and an async get may instead never answer
 # inside the wait. Either way it is the machine, and any earlier failure
 # is reported first. The check below is not reached in that case, so it
-# cannot pass on a store that never completed.
-if not pump_until(lambda: len(done) == 1, limit=10.0):
+# cannot pass on a store that never completed. A working service answers
+# at once, so a 3 s cap costs a working machine nothing and keeps an
+# unusable one (present on the bus, never answering) from burning 10 s.
+if not pump_until(lambda: len(done) == 1, limit=3.0):
     if failures:
         print('%d failure(s)' % failures)
         sys.exit(1)

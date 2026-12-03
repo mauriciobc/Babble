@@ -60,19 +60,6 @@ Na página de uma hashtag que ele acompanha, o plugin mostra de quem é o dia, o
 
 O plugin **só pergunta ao Hashpanel sobre as hashtags que ele acompanha**: abrir qualquer outra hashtag não envia nada ao Hashpanel. A página `Hashtag Panel` nas configurações permite trocar o servidor do Hashpanel.
 
-### Na Real
-
-O [Na Real](https://codeberg.org/thiagojedi/na-real) é um aplicativo de perguntas e respostas anônimas do fediverse: alguém faz uma pergunta a uma conta, sem se identificar, e a conta responde.
-
-O plugin acrescenta duas entradas ao **menu principal** do Babble:
-
-- `My Questions` — o painel com as perguntas dirigidas a você;
-- `Share My Questions Link` — o compositor, com um convite e o seu endereço público.
-
-Ele não acrescenta nada às publicações nem aos perfis. Como o Na Real é um aplicativo da web que precisa de JavaScript, o plugin o mostra na coluna web do Babble e programa um pouco a página: no formulário de entrada, o servidor da sua conta já vem preenchido (o clique em `Log in` continua sendo seu); nas listas de perguntas, o link `Ver postagem` abre o fio dentro do Babble; o botão de compartilhar do Na Real abre o compositor do Babble em vez de copiar o endereço; e a hashtag do próprio Na Real ganha uma linha que a abre.
-
-Cada instalação do Na Real é um servidor próprio, e qual usar é uma configuração do plugin.
-
 ## 9.5 Quando um plugin não funciona
 
 | Situação | O que aparece |

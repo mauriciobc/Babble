@@ -77,19 +77,6 @@
     </p>
   </section>
 
-  <section id="nareal">
-    <title>Na Real</title>
-    <p>
-      O <link href="https://codeberg.org/thiagojedi/na-real">Na Real</link>
-      é um aplicativo de perguntas e respostas anônimas do fediverse:
-      alguém faz uma pergunta a uma conta, sem se identificar, e a conta
-      responde. O plugin acrescenta duas entradas ao menu principal,
-      <gui>My Questions</gui> (o painel) e <gui>Share My Questions
-      Link</gui> (o compositor, com um convite e o seu endereço público), e
-      nada às publicações nem aos perfis.
-    </p>
-  </section>
-
   <section id="plugin-problems">
     <title>Quando um plugin não funciona</title>
     <p>

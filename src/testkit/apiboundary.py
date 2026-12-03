@@ -181,15 +181,17 @@ def _base_name(node):
         return node.attr
     return None
 
-def path_classes(tree, known=frozenset()):
+def path_classes(all_nodes, known=frozenset()):
     """(subclass names, forwarding ones) of PagedList / AccountListPage.
 
     Resolved through the class bases in this tree and the *known* names
     from other files, to a fixed point, so a subclass of a subclass counts.
     A *forwarding* class has an ``__init__(self, *args, ...)`` or none at
-    all: building it names the path at the call site."""
+    all: building it names the path at the call site. Takes the node
+    buckets from `node_buckets` (the *all_nodes* bucket, which holds every
+    node including the `ClassDef`s)."""
     classes = {}
-    for node in ast.walk(tree):
+    for node in all_nodes:
         if isinstance(node, ast.ClassDef):
             init = next((n for n in node.body
                          if isinstance(n, ast.FunctionDef)
@@ -307,32 +309,54 @@ def is_exempt(rel):
     return rel in EXEMPT_FILES or rel.startswith(EXEMPT_PREFIXES) \
         or os.path.basename(rel).startswith('test-')
 
-def import_names(tree):
-    """(local names of pages.call, local names of the pages module)."""
+def node_buckets(tree):
+    """One walk of *tree*, classified once: (imports, imports_from,
+    calls, all_nodes).
+
+    *imports*  — ast.Import nodes
+    *imports_from* — ast.ImportFrom nodes
+    *calls*    — ast.Call nodes
+    *all_nodes* — every node (list), for helpers that need full walks.
+    """
+    imports, imports_from, calls, all_nodes = [], [], [], []
+    for node in ast.walk(tree):
+        all_nodes.append(node)
+        if isinstance(node, ast.Import):
+            imports.append(node)
+        elif isinstance(node, ast.ImportFrom):
+            imports_from.append(node)
+        elif isinstance(node, ast.Call):
+            calls.append(node)
+    return imports, imports_from, calls, all_nodes
+
+
+def import_names(imports, imports_from):
+    """(local names of pages.call, local names of the pages module).
+
+    Takes the node buckets from `node_buckets`."""
     call_names, pages_names = set(), {'pages'}
-    for n in ast.walk(tree):
-        if isinstance(n, ast.ImportFrom):
-            module = (n.module or '').split('.')[-1]
-            for a in n.names:
-                if module == 'pages' and a.name == 'call':
-                    call_names.add(a.asname or a.name)
-                elif a.name == 'pages':
-                    pages_names.add(a.asname or a.name)
-        elif isinstance(n, ast.Import):
-            for a in n.names:
-                if a.name.split('.')[-1] == 'pages':
-                    pages_names.add(a.asname or 'pages')
+    for n in imports_from:
+        module = (n.module or '').split('.')[-1]
+        for a in n.names:
+            if module == 'pages' and a.name == 'call':
+                call_names.add(a.asname or a.name)
+            elif a.name == 'pages':
+                pages_names.add(a.asname or a.name)
+    for n in imports:
+        for a in n.names:
+            if a.name.split('.')[-1] == 'pages':
+                pages_names.add(a.asname or 'pages')
     return call_names, pages_names
 
-def api_import_names(tree):
+def api_import_names(imports_from):
     """{local name: module} of the `src.api` modules a tree imports.
 
     Only `from .api import accounts as api_accounts` (any dots) counts: a
-    name bound any other way is not a registered accessor."""
+    name bound any other way is not a registered accessor. Takes the node
+    buckets from `node_buckets`."""
     names = {}
-    for n in ast.walk(tree):
-        if isinstance(n, ast.ImportFrom) and (n.module or '') in (
-                'api', 'src.api'):
+    for n in imports_from:
+        if (n.module or '') in ('api', 'src.api'):
             for a in n.names:
                 if a.name in API_MODULES:
                     names[a.asname or a.name] = a.name
@@ -345,21 +369,23 @@ def scan_source(rel, source, known=frozenset()):
     if is_exempt(rel):
         return []
     tree = ast.parse(source, rel)
-    call_names, pages_names = import_names(tree)
-    derived, forwarding = path_classes(tree, known)
+    buckets = node_buckets(tree)
+    call_names, pages_names = import_names(buckets[0], buckets[1])
+    derived, forwarding = path_classes(buckets[3], known)
     visitor = Visitor(rel, call_names, pages_names, derived, forwarding,
-                      api_import_names(tree))
+                      api_import_names(buckets[1]))
     visitor.visit(tree)
     return visitor.found
 
 def derived_names(sources):
     """Names of PagedList subclasses across all (rel, source) pairs."""
-    trees = [ast.parse(src, rel) for rel, src in sources]
+    trees = [(node_buckets(ast.parse(src, rel))[3], rel)
+             for rel, src in sources]
     known = set()
     while True:
         before = len(known)
-        for tree in trees:
-            known |= path_classes(tree, known)[0]
+        for all_nodes, _rel in trees:
+            known |= path_classes(all_nodes, known)[0]
         if len(known) == before:
             return frozenset(known)
 
@@ -487,11 +513,17 @@ def client_members(source, sources=()):
                 names |= _class_body_names(node)
     return names
 
-def client_method_calls(rel, source, members):
+def client_method_calls(rel, source, members, buckets=None):
     """Lines calling `<client>.NAME_async/_finish` for a NAME the client no
-    longer has: a leftover call to a wrapper that moved into `src/api/`."""
+    longer has: a leftover call to a wrapper that moved into `src/api/`.
+
+    *buckets*, when given, are the node buckets of *source* from
+    `node_buckets`, so the caller that already parsed it saves the
+    re-parse and walk."""
     out = []
-    for node in ast.walk(ast.parse(source, rel)):
+    calls = buckets[2] if buckets is not None \
+        else node_buckets(ast.parse(source, rel))[2]
+    for node in calls:
         if not (isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute)
                 and node.func.attr.endswith(('_async', '_finish'))):

@@ -669,6 +669,8 @@ def collected(recipe):
 
 
 broke = []
+# Keep the full deterministic seed range: later seeds exercise recipe shapes
+# absent from the first ten, including alt-text filters and instance diversity.
 for seed in range(25):
     try:
         collected(fuzz.random_recipe(random.Random(seed)))
