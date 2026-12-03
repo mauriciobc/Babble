@@ -7876,7 +7876,7 @@ msgid "Reading"
 msgstr "Leitura"
 
 #: src/preferences.py:367
-msgid "Collapsed _Long Posts"
+msgid "Collapse _Long Posts"
 msgstr "_Publicações longas recolhidas"
 
 #: src/preferences.py:368
