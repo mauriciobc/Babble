@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: babble\n"
 "Report-Msgid-Bugs-To: https://github.com/mauriciobc/Babble/issues\n"
-"POT-Creation-Date: 2026-12-03 16:31-0300\n"
+"POT-Creation-Date: 2026-12-03 22:51+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1412,7 +1412,7 @@ msgid ""
 "communication with the reported account"
 msgstr ""
 
-#: src/adminreports.py:192 src/report.py:288
+#: src/adminreports.py:192 src/report.py:290
 msgid "Violated Rules"
 msgstr ""
 
@@ -2070,7 +2070,7 @@ msgstr ""
 msgid "All"
 msgstr ""
 
-#: src/catchup/pipeline.py:354 src/statusviews.py:224
+#: src/catchup/pipeline.py:354 src/statusviews.py:226
 msgid "Original"
 msgstr ""
 
@@ -2080,12 +2080,12 @@ msgstr ""
 
 #: src/catchup/pipeline.py:355 src/catchup/pipeline.py:373
 #: src/notificationcopy.py:63 src/preferences.py:561 src/statusrow.py:650
-#: src/statusviews.py:26 src/statusviews.py:113
+#: src/statusviews.py:28 src/statusviews.py:115
 msgid "Boosts"
 msgstr ""
 
-#: src/catchup/pipeline.py:355 src/notificationcopy.py:69 src/statusviews.py:26
-#: src/statusviews.py:114
+#: src/catchup/pipeline.py:355 src/notificationcopy.py:69 src/statusviews.py:28
+#: src/statusviews.py:116
 msgid "Quotes"
 msgstr ""
 
@@ -2827,7 +2827,7 @@ msgstr ""
 msgid "No messages"
 msgstr ""
 
-#: src/conversations.py:60 src/report.py:131 src/scheduled.py:411
+#: src/conversations.py:60 src/report.py:133 src/scheduled.py:411
 #, python-format
 msgid "%d attachment"
 msgid_plural "%d attachments"
@@ -3202,8 +3202,8 @@ msgid_plural "%d accounts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/collectionactions.py:223 src/linkrouting.py:175 src/report.py:225
-#: src/report.py:226 src/statusactions.py:164
+#: src/collectionactions.py:223 src/linkrouting.py:175 src/report.py:227
+#: src/report.py:228 src/statusactions.py:164
 msgid "Collection"
 msgstr ""
 
@@ -6180,30 +6180,30 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/mastodon.py:318
+#: src/mastodon.py:320
 msgid "Operation canceled"
 msgstr ""
 
-#: src/mastodon.py:323
+#: src/mastodon.py:325
 msgid "Request failed"
 msgstr ""
 
-#: src/mastodon.py:331
+#: src/mastodon.py:333
 msgid "Invalid address"
 msgstr ""
 
-#: src/mastodon.py:382
+#: src/mastodon.py:384
 msgid "The server returned an invalid JSON response."
 msgstr ""
 
-#: src/mastodon.py:396
+#: src/mastodon.py:398
 #, python-format
 msgid "Rate limited by this server. Trying again in %d second."
 msgid_plural "Rate limited by this server. Trying again in %d seconds."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/mastodon.py:441
+#: src/mastodon.py:443
 #, python-format
 msgid "Invalid address: %s"
 msgstr ""
@@ -6243,7 +6243,7 @@ msgstr ""
 msgid "Hide Sensitive Content"
 msgstr ""
 
-#: src/mediaexport.py:68 src/statusviews.py:145 src/statusviews.py:151
+#: src/mediaexport.py:68 src/statusviews.py:147 src/statusviews.py:153
 msgid "media"
 msgstr ""
 
@@ -6506,8 +6506,8 @@ msgstr ""
 msgid "Feed Chef"
 msgstr ""
 
-#: src/navigation.py:117 src/notificationcopy.py:64 src/statusviews.py:25
-#: src/statusviews.py:113 src/statusviews.py:115
+#: src/navigation.py:117 src/notificationcopy.py:64 src/statusviews.py:27
+#: src/statusviews.py:115 src/statusviews.py:117
 msgid "Favorites"
 msgstr ""
 
@@ -6515,7 +6515,7 @@ msgstr ""
 msgid "Bookmarks"
 msgstr ""
 
-#: src/navigation.py:400 src/statusviews.py:78
+#: src/navigation.py:400 src/statusviews.py:80
 msgid "No Favorites Yet"
 msgstr ""
 
@@ -7350,7 +7350,7 @@ msgstr ""
 msgid "_Open Plugins Folder"
 msgstr ""
 
-#: src/pollbox.py:148 src/statusviews.py:272
+#: src/pollbox.py:148 src/statusviews.py:274
 msgid "Your vote"
 msgstr ""
 
@@ -7578,7 +7578,7 @@ msgid "Reading"
 msgstr ""
 
 #: src/preferences.py:367
-msgid "Collapsed _Long Posts"
+msgid "Collapse _Long Posts"
 msgstr ""
 
 #: src/preferences.py:368
@@ -8842,125 +8842,125 @@ msgstr ""
 msgid "Media Not Stored by Your Server"
 msgstr ""
 
-#: src/report.py:36
+#: src/report.py:38
 msgid "It’s Spam"
 msgstr ""
 
-#: src/report.py:37
+#: src/report.py:39
 msgid "Malicious links, fake engagement or repetitive replies"
 msgstr ""
 
-#: src/report.py:38
+#: src/report.py:40
 msgid "Illegal Content"
 msgstr ""
 
-#: src/report.py:39
+#: src/report.py:41
 msgid "Content that breaks the law of your or the server’s country"
 msgstr ""
 
-#: src/report.py:41
+#: src/report.py:43
 msgid "Violates Server Rules"
 msgstr ""
 
-#: src/report.py:42
+#: src/report.py:44
 msgid "You are aware that it breaks specific rules"
 msgstr ""
 
-#: src/report.py:43
+#: src/report.py:45
 msgid "Something Else"
 msgstr ""
 
-#: src/report.py:44
+#: src/report.py:46
 msgid "The issue does not fit into the other categories"
 msgstr ""
 
-#: src/report.py:124
+#: src/report.py:126
 msgid "(No text)"
 msgstr ""
 
-#: src/report.py:134
+#: src/report.py:136
 msgid "Content warning"
 msgstr ""
 
-#: src/report.py:149
+#: src/report.py:151
 #, python-format
 msgid "Report @%s"
 msgstr ""
 
-#: src/report.py:194
+#: src/report.py:196
 msgid "_Next"
 msgstr ""
 
-#: src/report.py:234
+#: src/report.py:236
 msgid "Tell us what’s going on with this collection"
 msgstr ""
 
-#: src/report.py:236
+#: src/report.py:238
 msgid "Tell us what’s going on with this post"
 msgstr ""
 
-#: src/report.py:238
+#: src/report.py:240
 msgid "Tell us what’s going on with this account"
 msgstr ""
 
-#: src/report.py:240
+#: src/report.py:242
 msgid "Choose the best match"
 msgstr ""
 
-#: src/report.py:272
+#: src/report.py:274
 msgid "Which rules are being violated?"
 msgstr ""
 
-#: src/report.py:273 src/report.py:306
+#: src/report.py:275 src/report.py:308
 msgid "Select all that apply"
 msgstr ""
 
-#: src/report.py:303
+#: src/report.py:305
 msgid "Are there any other posts that back up this report?"
 msgstr ""
 
-#: src/report.py:305
+#: src/report.py:307
 msgid "Are there any posts that back up this report?"
 msgstr ""
 
-#: src/report.py:323
+#: src/report.py:325
 msgid "No Posts Found"
 msgstr ""
 
-#: src/report.py:325
+#: src/report.py:327
 msgid "You can still continue with the report."
 msgstr ""
 
-#: src/report.py:331
+#: src/report.py:333
 msgid "Select Posts"
 msgstr ""
 
-#: src/report.py:355
+#: src/report.py:357
 msgid "Is there anything else you think we should know?"
 msgstr ""
 
-#: src/report.py:361 src/report.py:390
+#: src/report.py:363 src/report.py:392
 msgid "Additional Comments"
 msgstr ""
 
-#: src/report.py:382
+#: src/report.py:384
 #, python-format
 msgid "Forward to %s"
 msgstr ""
 
-#: src/report.py:383
+#: src/report.py:385
 msgid "Also send a copy of the report to the moderators of that server"
 msgstr ""
 
-#: src/report.py:391
+#: src/report.py:393
 msgid "_Send Report"
 msgstr ""
 
-#: src/report.py:459
+#: src/report.py:461
 msgid "Could not send report"
 msgstr ""
 
-#: src/report.py:464
+#: src/report.py:466
 msgid "Report sent"
 msgstr ""
 
@@ -9970,50 +9970,50 @@ msgstr ""
 msgid "%sB"
 msgstr ""
 
-#: src/statusviews.py:82
+#: src/statusviews.py:84
 msgid "No Boosts Yet"
 msgstr ""
 
-#: src/statusviews.py:143
+#: src/statusviews.py:145
 msgid "text"
 msgstr ""
 
-#: src/statusviews.py:147
+#: src/statusviews.py:149
 msgid "poll"
 msgstr ""
 
-#: src/statusviews.py:149
+#: src/statusviews.py:151
 msgid "content warning"
 msgstr ""
 
-#: src/statusviews.py:152
+#: src/statusviews.py:154
 msgid "sensitivity"
 msgstr ""
 
-#: src/statusviews.py:166
+#: src/statusviews.py:168
 msgid "Loading Edit History"
 msgstr ""
 
-#: src/statusviews.py:166
+#: src/statusviews.py:168
 msgid "Could Not Load Edit History"
 msgstr ""
 
-#: src/statusviews.py:224
+#: src/statusviews.py:226
 #, python-format
 msgid "Edit %d"
 msgstr ""
 
-#: src/statusviews.py:231
+#: src/statusviews.py:233
 #, python-format
 msgid "%s ago"
 msgstr ""
 
-#: src/statusviews.py:241
+#: src/statusviews.py:243
 #, python-format
 msgid "Changed: %s"
 msgstr ""
 
-#: src/statusviews.py:284
+#: src/statusviews.py:286
 msgid "Edit History"
 msgstr ""
 
