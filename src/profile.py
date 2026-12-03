@@ -15,14 +15,14 @@ gi.require_version('Soup', '3.0')
 
 from .i18n import gettext as _, ngettext
 
-from gi.repository import (Adw, GLib, GObject, Gtk,  # noqa: E402
+from gi.repository import (Adw, Gio, GLib, GObject, Gtk,  # noqa: E402
                            Pango)
 
 from . import accountrows, feedback, pagenav, uihelpers  # noqa: E402
 from .api import accounts as api_accounts  # noqa: E402
 from .capabilities import ENDORSEMENTS_API_VERSION  # noqa: E402
 from .requestscope import RequestScope  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from .weakconnect import connect_weak, weak_method  # noqa: E402
 from .profileactions import (ProfileActions,  # noqa: E402
                               endorse_action_names)  # noqa: F401
 from .profileheader import ProfileHeader, plain_name  # noqa: E402
@@ -70,6 +70,10 @@ class ProfilePage(ProfileActions, Adw.Bin):
         self.viewer_id = viewer_id
         self.relationship = {}
         self._relationship_known = False
+        # The relationship read has its own generation and cancellable:
+        # a write's answer (set_relationship) supersedes a GET in flight.
+        self._relationship_gen = 0
+        self._relationship_cancellable = None
         self.menu_button = None
         self._busy = False
         self._content = False
@@ -278,6 +282,7 @@ class ProfilePage(ProfileActions, Adw.Bin):
 
     def close_requests(self):
         self._extras_scope.close()
+        self._cancel_relationship()
 
     def do_dispose(self):
         self.close_requests()
@@ -515,10 +520,30 @@ class ProfilePage(ProfileActions, Adw.Bin):
             self.update_follow_button()
             self.update_menu()
             return
-        api_accounts.relationships_async(
-            self.client, [self.account['id']], self.on_relationship_loaded)
+        self._cancel_relationship()
+        cancellable = Gio.Cancellable()
+        self._relationship_cancellable = cancellable
+        generation = self._relationship_gen
+        loaded = weak_method(self.on_relationship_loaded)
 
-    def on_relationship_loaded(self, client, result, _user_data=None):
+        def answer(client, result, _user_data=None):
+            loaded(client, result, generation)
+        api_accounts.relationships_async(
+            self.client, [self.account['id']], answer,
+            cancellable=cancellable)
+
+    def _cancel_relationship(self):
+        """Supersede the relationship read in flight: its answer, or its
+        cancellation, is then ignored."""
+        self._relationship_gen += 1
+        cancellable = self._relationship_cancellable
+        self._relationship_cancellable = None
+        if cancellable is not None:
+            cancellable.cancel()
+
+    def on_relationship_loaded(self, client, result, generation=None):
+        if generation is not None and generation != self._relationship_gen:
+            return
         try:
             self.relationship = api_accounts.relationships_finish(
                 client, result)
@@ -534,7 +559,10 @@ class ProfilePage(ProfileActions, Adw.Bin):
     def set_relationship(self, relationship):
         from .entities import lift
         if isinstance(relationship, dict) and 'id' in relationship:
+            # A write's answer is newer than any read still on its way.
+            self._cancel_relationship()
             self.relationship = lift(relationship)
+            self._relationship_known = True
         self.update_relationship_ui()
 
     def update_relationship_ui(self):
