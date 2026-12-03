@@ -7681,7 +7681,7 @@ msgstr "Die Ergebnisse werden angezeigt, sobald die Umfrage endet"
 #. ended but this copy still lacks the vote totals.
 #: src/pollbox.py:186
 msgid "The poll has ended. Refresh to see the results"
-msgstr "Die Umfrage ist beendet. Aktualisiere, um die Ergebnisse zu sehen"
+msgstr "Die Umfrage ist beendet. Aktualisieren Sie, um die Ergebnisse zu sehen"
 
 #. Translators: shown under a poll's options when it has
 #. ended and the server sends no vote totals.
