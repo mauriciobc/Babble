@@ -364,7 +364,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
 
         posts = Adw.PreferencesGroup(title=_('Posts'))
         self._switch(posts, 'collapse-long-posts',
-                     _('Collapsed _Long Posts'))
+                     _('C_ollapse Long Posts'))
         self._switch(posts, 'show-spoilers', _('S_poilers'),
                      _('Reveal posts with a content warning'))
         self._switch(posts, 'show-preview-cards',
