@@ -48,11 +48,10 @@ English and mirrored under `Docs/pt_BR/`).
 
 ## Judgment calls automation cannot catch
 
-- Prefer `weakconnect.connect_weak` / `weak_method` when a widget connects
-  a signal on something it owns to one of its own methods. Plain
-  `connect` makes a C-level cycle. These helpers use GObject weak refs,
-  never Python `weakref` on a widget. Run `timeline memory` after timeline /
-  notifications / profile / paged-view work.
+- `weakconnect sites` fails a new plain `connect` to a method of self; use
+  `connect_weak` / `weak_method` (GObject weak refs, never Python `weakref`
+  on a widget). Run `timeline memory` after timeline / notifications /
+  profile / paged-view work.
 - Cancel reads through `RequestScope` (`begin`/`start`/`close` in
   `do_dispose`, never `do_unroot`/`do_unmap`: a cached page is unrooted
   when the reader navigates away and must keep its answer). **Writes are never cancelled** and
