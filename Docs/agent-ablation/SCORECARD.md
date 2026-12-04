@@ -37,10 +37,13 @@ rules no test enforces:
   `Engine.release()`, lazy `StatusRow`, Flathub policy).
 - The judge-model step is not stated.
 
-**Applied decision: root = B.** B tied A and C, and keeps the brief's
-step-2 rules. C is not adopted until Phase 2 (checks for C16, C42, C43,
-C44, C46; C55 stays because no check can exist). Those entries stay in
-root `CLAUDE.md` until a check exists. `AGENTS.md` holds the harness.
+**Applied decision: root = B.** B tied A and C, and keeps the rules no
+test enforces. C is not adopted until the follow-up is done: separate PRs
+that add checks for C16, C42, C43 and the C44 media rules, then a re-run
+of the ablation with 3 replicates per condition, a separate judge model on
+blinded diffs, and a task that exercises the remaining rules. C46 and C55
+have no feasible check and stay. Those entries stay in root `CLAUDE.md`
+until a check exists. `AGENTS.md` holds the harness.
 Enforcement remains in `agent conventions` and the rest of the meson
 suite.
 

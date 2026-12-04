@@ -72,8 +72,8 @@ Primary agent-always files: `CLAUDE.md` + `AGENTS.md` only (**71190** bytes).
 | C15 | First load measured E2E under mutter GPU; no committed bench; report every run | JUDGMENT | Explicitly hand-run; `load_ms` disclaimed. Could become a harness later but acceptance (“report every run”) is judgment. | 562 |
 | C16 | Tests are standalone `ok/FAIL` scripts; exit 77; use `feedchefkit`; `release_widgets` | ENFORCEABLE | Shape is convention. **Propose** `test harness hygiene`: AST/meta checks that Feed Chef UI tests import kit + call `bootstrap`/`release_widgets` when globals hold widgets; display-skip tests accept `WAYLAND_DISPLAY` (76/77 already do; `test-streaming.py` is the odd one). **Status: harness facts kept in `AGENTS.md` until a check exists.** | 914 |
 | C17 | `BABBLE_SRCDIR`, schema dir, `G_DEBUG=fatal-criticals` | RESTATES | `src/meson.build` `test_env` / `fatal_test_env` | 120 |
-| C18 | Suite under headless mutter 1280×1024; Xvfb fallback; 185/1 skip anecdote | RESTATES (+ stale JUDGMENT) | SoT: `.github/workflows/ci.yml` + `src/meson.build` comments. Pass-count “185” is a snapshot (JUDGMENT/stale), not enforced. AGENTS.md duplicates this. | 1373 |
-| C19 | Pin `LANG=C` `LC_ALL=C` `GSK_RENDERER=cairo` | RESTATES | `src/meson.build` sets all three in every test env | 758 |
+| C18 | Suite under headless mutter 1280×1024; Xvfb fallback; 185/1 skip anecdote | RESTATES (+ stale JUDGMENT) | SoT: `.github/workflows/ci.yml` + `src/meson.build` comments. Pass-count “185” is a snapshot (JUDGMENT/stale), not enforced. AGENTS.md duplicates this. **Status: kept; now the whole of `AGENTS.md`.** | 1373 |
+| C19 | Pin `LANG=C` `LC_ALL=C` `GSK_RENDERER=cairo` | RESTATES | `src/meson.build` sets all three in every test env. **Status: kept in `AGENTS.md`.** | 758 |
 | C20 | New module → `src/meson.build` install list | RESTATES | `file size rule` → `src/test-file-size.py` | 266 |
 | C21 | Do not manually add CssProvider for `style.css` (AdwApplication loads it) | ENFORCEABLE | Not AST-checked today (manual scan: no non-test hits). **Propose** `stylesheet ownership`: fail if non-test `src/**/*.py` constructs `Gtk.CssProvider` loading resource/path `style.css`. | 266 |
 | C22 | Docs bilingual EN↔pt_BR mirror for formal items | RESTATES | `documentation` → `src/test-docs.py` | 745 |
@@ -110,7 +110,7 @@ Primary agent-always files: `CLAUDE.md` + `AGENTS.md` only (**71190** bytes).
 | C53 | Capability gating via `is_supported` / `capabilities.py` constants | RESTATES | `capability gates`, `version gate call sites`, `feature gates`, `api registry` min_version parity | 1516 |
 | C54 | Login OAuth scopes `read write` only; admin separate; register≡authorize | RESTATES | `account store` + `oauth loopback` / `oauth callback session` (`OAUTH_SCOPES`, `authorize_admin`) | 563 |
 | C55 | Flathub manifest human-only; no AI Flathub PRs | JUDGMENT | Policy (`Docs/flathub.md` / README). Cannot be code-enforced meaningfully. **Status: kept in root `CLAUDE.md` (human-only Flathub policy); no check can exist.** | 304 |
-| A01 | AGENTS.md test-harness recapitulation (mutter, 1280×1024, Xvfb exceptions, LANG/GSK, new test/module rules) | RESTATES | Duplicates C18–C20 / CI / `file size rule` / `settings isolation`. Safe deletion candidate if CLAUDE keeps one harness § or points only at `src/meson.build` + `ci.yml`. | 2207 |
+| A01 | AGENTS.md test-harness recapitulation (mutter, 1280×1024, Xvfb exceptions, LANG/GSK, new test/module rules) | RESTATES | Duplicates C18–C20 / CI / `file size rule` / `settings isolation`. Safe deletion candidate if CLAUDE keeps one harness § or points only at `src/meson.build` + `ci.yml`. **Status: kept, now the whole of `AGENTS.md`.** | 2207 |
 
 ---
 

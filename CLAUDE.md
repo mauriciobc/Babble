@@ -11,7 +11,8 @@ pytest suite; each check is a `src/test-*.py` registered in
 ```sh
 meson setup build
 meson compile -C build
-meson test -C build '<name>'              # one test; list names with --list
+meson test -C build --list                # test names
+meson test -C build '<name>'              # one test
 GSETTINGS_SCHEMA_DIR=$PWD/build/data python3 build/src/babble
 ```
 
@@ -19,7 +20,7 @@ Most tests need a display and skip (exit 77) without one. Run the suite
 under headless mutter at 1280x1024, as `AGENTS.md` shows. That file also
 covers the Xvfb requirement (`thread profile render` and `oauth callback`
 start their own Xvfb, so the `Xvfb` binary must be installed even under
-mutter), the env pins and hand-run isolation.
+mutter; they fail rather than skip without it), the env pins and hand-run isolation.
 
 Behavioural rules live in those meson tests (file size, module boundary,
 api boundary/registry/golden, agent conventions, ui strings, style css,
@@ -49,14 +50,17 @@ English and mirrored under `Docs/pt_BR/`).
 
 - Prefer `weakconnect.connect_weak` / `weak_method` when a widget connects
   a signal on something it owns to one of its own methods. Plain
-  `connect` makes a C-level cycle. Run `timeline memory` after timeline /
+  `connect` makes a C-level cycle. These helpers use GObject weak refs,
+  never Python `weakref` on a widget. Run `timeline memory` after timeline /
   notifications / profile / paged-view work.
 - Cancel reads through `RequestScope` (`begin`/`start`/`close` in
-  `do_dispose`, never `do_unmap`). **Writes are never cancelled** and
+  `do_dispose`, never `do_unroot`/`do_unmap`: a cached page is unrooted
+  when the reader navigates away and must keep its answer). **Writes are never cancelled** and
   never take a scope ticket. Prefer `pages.call_api` /
   `PagedList.mutate_row_api` for writes and always-wanted reads.
 - Tear media down only via `mediaengine.Engine.release()` (wait for
-  `STOPPED`). Gate load/play decisions through `mediapolicy`, not by
+  `STOPPED`); engine events reach the owner by `owner._engine_event(...)`,
+  never a closure capturing it (that leaked the stream). Gate load/play decisions through `mediapolicy`, not by
   reading the GSettings keys ad hoc. Inline GIFV engines use `gl=False`.
 - Keep new `StatusRow` features lazy; mutate `StatusItem` + `changed`
   instead of replacing model rows.

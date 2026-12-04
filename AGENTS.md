@@ -13,11 +13,11 @@ XDG_RUNTIME_DIR=$(mktemp -d) dbus-run-session -- \
 ```
 
 - The monitor must be 1280x1024. `compose widgets` and `timeline memory`
-  assert geometry and fail at any other size.
+  assert geometry and fail at smaller sizes (measured at 1024x768).
 - Fallback: `xvfb-run -a dbus-run-session -- meson test -C build -j1`.
 - `thread profile render` and `oauth callback` start their own Xvfb at
   1280x1024. The `Xvfb` binary must be installed even under mutter; they
-  crash, not skip, without it.
+  fail rather than skip without it.
 - Only `streaming helpers` is expected to skip under mutter (it needs a
   secret service).
 
@@ -47,6 +47,13 @@ builds a Feed Chef engine or page call `decisionlog.set_root(` or the
 kit's `bootstrap(`. Otherwise the run touches the reader's real settings,
 keyring account and audit logs. `settings isolation` and `state
 isolation` check this.
+
+The Feed Chef tests share `src/testkit/feedchefkit.py` (`check`/`finish`,
+`bootstrap` with the 77 skip, `pump`, `FakeEngine`, …). Import from it
+instead of copying a helper, and keep each script's own literal
+`GSETTINGS_BACKEND` line before the kit import. A page test that keeps
+widgets in module globals ends with `release_widgets(globals())`, or the
+final collection can crash GTK at exit.
 
 A new test is a standalone `src/test-*.py` printing `ok - …` / `FAIL - …`,
 registered in `src/meson.build`.

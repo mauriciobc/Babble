@@ -159,7 +159,8 @@ MEDIA_KEYS = (
 )
 MEDIA_LITERALS = set(MEDIA_KEYS) | {'changed::%s' % k for k in MEDIA_KEYS}
 # Any literal naming a key (a get/set/bind argument, a constant, a
-# `changed::` signal) is a violation outside these modules.
+# `changed::` signal) is a violation outside these modules. A key built
+# from fragments or an f-string is out of scope: only whole literals count.
 ALLOW_MEDIA_KEY = {
     'src/mediapolicy.py',   # the policy reads every gate key
     'src/preferences.py',   # Preferences binds and writes the switches
@@ -248,9 +249,12 @@ caught('im-module', 'a class that never pins it',
 # A display clock (time of day shown to a reader) belongs to statustext's
 # format_time(). Only wire formats are exempt: an ISO-like date/time or a
 # `T%H:%M` time that carries no display directive.
-CLOCK = re.compile(r'%[-_]?[IHkl]\S?%M|%[-_]?[IHkl]:%M')
-DISPLAY_DIRECTIVE = re.compile(r'%[-_]?[bBaApecxX]')
-WIRE = re.compile(r'%Y-%m-%d[T ]%H|T%H')
+HOUR = re.compile(r'%[-_]?[IHkl]')
+CLOCK_COMPANION = re.compile(r'%M|%p')
+CLOCK_SHORTHAND = re.compile(r'%[RTXrc]')
+DISPLAY_DIRECTIVE = re.compile(r'%[-_]?[bBaApecxXRTr]')
+# The T form, or the space form only with seconds and a zone offset.
+WIRE = re.compile(r'%Y-%m-%dT%H|T%H|%Y-%m-%d %H:%M:%S%[zZ]')
 ALLOW_CLOCK = {
     'src/statustext.py',
     'src/scheduled.py',
@@ -261,7 +265,14 @@ ALLOW_CLOCK = {
 def clock_violations(text):
     hits = []
     for line, value in string_constants(ast.parse(text)):
-        if '%' not in value or not CLOCK.search(value):
+        if '%' not in value:
+            continue
+        # %r, %c, %X and %T are also %-format conversions ('got %r'), so a
+        # shorthand counts only when the string is a bare strftime format:
+        # no letters outside its directives.
+        bare = not re.search(r'[A-Za-z]', re.sub(r'%[-_]?[A-Za-z]', '', value))
+        if not ((bare and CLOCK_SHORTHAND.search(value))
+                or (HOUR.search(value) and CLOCK_COMPANION.search(value))):
             continue
         if DISPLAY_DIRECTIVE.search(value) or not WIRE.search(value):
             hits.append(line)
@@ -280,10 +291,19 @@ caught('display clock', 'a bare 24-hour time',
        clock_violations("fmt = '%H:%M'\n"))
 caught('display clock', 'a 12-hour time with am/pm',
        clock_violations("fmt = '%I:%M %p'\n"))
+caught('display clock', 'an hour with am/pm and no minutes',
+       clock_violations("fmt = '%l %p'\n"))
+caught('display clock', 'the %R shorthand', clock_violations("fmt = '%R'\n"))
+caught('display clock', 'the %X shorthand', clock_violations("fmt = '%X'\n"))
+caught('display clock', 'a time with seconds and no date',
+       clock_violations("fmt = '%H:%M:%S'\n"))
+caught('display clock', 'a space-separated date and time without a zone',
+       clock_violations("fmt = '%Y-%m-%d %H:%M'\n"))
 check('display clock lets a wire format pass',
-      not clock_violations("fmt = '%Y-%m-%dT%H:%M:%S'\n")
+      not clock_violations("fmt = '%Y-%m-%dT%H:%M:%S%z'\n")
+      and not clock_violations("fmt = '%Y-%m-%dT%H:%M:%S'\n")
       and not clock_violations("fmt = 'T%H:%M'\n")
-      and not clock_violations("fmt = '%Y-%m-%d %H:%M'\n"))
+      and not clock_violations("fmt = '%Y-%m-%d %H:%M:%S%z'\n"))
 
 
 if failures:

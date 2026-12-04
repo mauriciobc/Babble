@@ -137,7 +137,7 @@
   ],
   "mechanical_winner": "C",
   "winner": "B",
-  "applied_decision": "root = B (tied A and C; keeps the brief's step-2 rules). C is not adopted until Phase 2.",
+  "applied_decision": "root = B (tied A and C; keeps the rules no test enforces). C is not adopted until the follow-up is done: PRs adding checks for C16, C42, C43 and the C44 media rules, then a re-run of the ablation with 3 replicates per condition, a separate judge model on blinded diffs, and a task that exercises the remaining rules.",
   "kept_in_root_until_check_exists": ["C16", "C42", "C43", "C44", "C46", "C55"],
   "ceiling_note": "All conditions saturated near 9\u201310; this task did not discriminate instruction volume.",
   "leaks": {
