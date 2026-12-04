@@ -53,11 +53,10 @@ English and mirrored under `Docs/pt_BR/`).
   `connect` makes a C-level cycle. These helpers use GObject weak refs,
   never Python `weakref` on a widget. Run `timeline memory` after timeline /
   notifications / profile / paged-view work.
-- Cancel reads through `RequestScope` (`begin`/`start`/`close` in
-  `do_dispose`, never `do_unroot`/`do_unmap`: a cached page is unrooted
-  when the reader navigates away and must keep its answer). **Writes are never cancelled** and
-  never take a scope ticket. Prefer `pages.call_api` /
-  `PagedList.mutate_row_api` for writes and always-wanted reads.
+- Put a read on a `RequestScope` when a newer one supersedes it or its page
+  can be freed; writes and always-wanted reads go through `pages.call_api` /
+  `PagedList.mutate_row_api`. A cached page keeps its answer when the reader
+  navigates away. `request scope adoption` enforces the rest.
 - Tear media down only via `mediaengine.Engine.release()` (wait for
   `STOPPED`); engine events reach the owner by `owner._engine_event(...)`,
   never a closure capturing it (that leaked the stream). Gate load/play decisions through `mediapolicy`, not by
