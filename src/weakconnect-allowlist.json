@@ -174,7 +174,7 @@
    "emitter": "emitter",
    "signal": "signal",
    "handler": "closure handler",
-   "reason": "judged: this is the weak-holding implementation itself (Context.connect wraps the callback in a GObject weak ref)"
+   "reason": "judged: Context holds emitters only by GObject weak ref and lives as long as the plugin; the weak-ref wrapping applies to the callback, not to this closure"
   },
   {
    "file": "src/pluginhost.py",
@@ -199,6 +199,14 @@
    "signal": "'response'",
    "handler": "self.on_discard_response",
    "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/profileheader.py",
+   "scope": "ProfileHeader._build_moved",
+   "emitter": "listbox",
+   "signal": "'row-activated'",
+   "handler": "self.page._on_account_row_activated",
+   "reason": "the open profile page cycle (audit 2026-12-03 follow-ups): the handler holds the page strongly; to be converted separately"
   },
   {
    "file": "src/statusactions.py",
