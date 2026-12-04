@@ -128,7 +128,17 @@
     "A median 9 vs B 9 (gap 0.0 < 2) \u2192 keep smaller B",
     "B median 9 vs C 9.0 (gap 0.0 < 2) \u2192 keep smaller C"
   ],
-  "winner": "C",
+  "status": "provisional",
+  "provisional_reasons": [
+    "Condition C has 2 of 3 replicates; the protocol requires 3.",
+    "The task hit a ceiling (9/9/9), so the 2-point rule could only pick delete.",
+    "No task exercised the judgment rules (weak connects, RequestScope, Engine.release, lazy StatusRow, Flathub policy).",
+    "The judge-model step is not stated."
+  ],
+  "mechanical_winner": "C",
+  "winner": "B",
+  "applied_decision": "root = B (tied A and C; keeps the brief's step-2 rules). C is not adopted until Phase 2.",
+  "kept_in_root_until_check_exists": ["C16", "C42", "C43", "C44", "C46", "C55"],
   "ceiling_note": "All conditions saturated near 9\u201310; this task did not discriminate instruction volume.",
   "leaks": {
     "opened_extra_md": {
@@ -146,5 +156,5 @@
     },
     "never_required_open": "Always-applied CLAUDE/AGENTS sit in the system prompt; tool-open of CLAUDE was rare (1/8 scored). PERFORMANCE/CATCH-UP/ROADMAP opens did not raise score vs NONE."
   },
-  "action": "Replace root CLAUDE.md+AGENTS.md with condition C (minimal). Keep enforcement tests. Ablation snapshots remain under bench/ for provenance."
+  "action": "Root CLAUDE.md is condition B plus harness notes; AGENTS.md holds the harness only. Keep enforcement tests. Ablation snapshots remain under bench/ for provenance."
 }

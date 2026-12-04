@@ -25,9 +25,24 @@ to change the median under the pre-registered rule.
 1. A vs B: gap 0 < 2 → keep **B**
 2. B vs C: gap 0 < 2 → keep **C**
 
-**Winner: C (minimal).** Root `CLAUDE.md` / `AGENTS.md` replaced with
-condition C. Enforcement remains in `agent conventions` and the rest of
-the meson suite.
+Mechanical result: C (minimal).
+
+**Status: provisional.** The result is not strong enough to delete the
+rules no test enforces:
+
+- C has 2 of 3 replicates. The protocol requires 3.
+- The task hit a ceiling (9/9/9), so the 2-point rule could only pick
+  "delete".
+- No task exercised the judgment rules (weak connects, `RequestScope`,
+  `Engine.release()`, lazy `StatusRow`, Flathub policy).
+- The judge-model step is not stated.
+
+**Applied decision: root = B.** B tied A and C, and keeps the brief's
+step-2 rules. C is not adopted until Phase 2 (checks for C16, C42, C43,
+C44, C46; C55 stays because no check can exist). Those entries stay in
+root `CLAUDE.md` until a check exists. `AGENTS.md` holds the harness.
+Enforcement remains in `agent conventions` and the rest of the meson
+suite.
 
 ## Leaks / opens
 

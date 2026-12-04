@@ -125,7 +125,7 @@ Restart with `--tracemalloc 10` (slow: use 3–5 cycles, not 10). Each probe lis
 
 ## 5. Fix and prove
 
-1. Fix the holder named in §4, following CLAUDE.md: `connect_weak`/`weak_method` with GObject weak refs, never Python `weakref` to a widget; caches as capped `OrderedDict` LRUs; lazy parts of `StatusRow` stay lazy.
+1. Fix the holder named in §4, following the weak-connect rule in CLAUDE.md: `connect_weak`/`weak_method` with GObject weak refs, never Python `weakref` to a widget; caches as capped `OrderedDict` LRUs; lazy parts of `StatusRow` stay lazy.
 2. Rerun the **same scenario, same cycle count**. Show: per-cycle growth before → after, and the count that was rising now flat.
 3. Add a regression test to `src/test-timeline-memory.py` (or a new `src/test-*.py` registered in `src/meson.build`). Use the existing pattern: build the object, take `obj.weak_ref()`, drop it, `gc.collect()`, run the main loop, assert the ref is `None`. Test the exact path that leaked (the signal, the dialog close), not a copy of it.
 4. Gate: `xvfb-run -a meson test -C build` and `./autoresearch.sh` must keep `live_rows=0`, `live_items=0`, with `retained_mb` no worse.

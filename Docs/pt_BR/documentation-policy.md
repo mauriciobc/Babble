@@ -51,8 +51,8 @@ O que o projeto documenta, quem o lê e quando ele é produzido. «Norma» desig
 
 | Item | Público | Formato | Norma | Produzido quando | Critério de completude | Estado |
 |---|---|---|---|---|---|---|
-| `CLAUDE.md` | Agentes de IA que editam o código | Markdown | 15289 | A cada alteração que quebra uma convenção | Arquitetura, comandos e as regras fáceis de quebrar | Atual |
-| `AGENTS.md` | Agentes de IA e contribuidores | Markdown | 15289 | A cada alteração no arnês de testes | O arnês, exatamente como é executado | Atual |
+| `CLAUDE.md` | Agentes de IA que editam o código | Markdown | 15289 | A cada alteração que quebra uma convenção | Comandos, um mapa de responsabilidades e as regras de julgamento que nenhum teste verifica | Atual |
+| `AGENTS.md` | Agentes de IA e contribuidores | Markdown | 15289 | A cada alteração no arnês de testes | O arnês: como a suíte é executada, seu ambiente e o isolamento de execuções manuais | Atual |
 | `PERFORMANCE.md` | Contribuidores | Markdown | 15289 (relatório) | A cada alteração de desempenho | A linha de base, o número atual e por que cada alteração foi feita | Atual |
 | `MEMORY-LEAKS.md` | Contribuidores | Markdown | 15289 (relatório) | A cada vazamento encontrado | O padrão, como verificá-lo e se já foi corrigido | Atual |
 | `CATCH-UP.md` | Contribuidores | Markdown | 15289 (especificação) | A cada alteração no Catch Up | O comportamento da funcionalidade, especificado | Atual |
