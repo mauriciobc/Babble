@@ -48,12 +48,10 @@ kit's `bootstrap(`. Otherwise the run touches the reader's real settings,
 keyring account and audit logs. `settings isolation` and `state
 isolation` check this.
 
-The Feed Chef tests share `src/testkit/feedchefkit.py` (`check`/`finish`,
-`bootstrap` with the 77 skip, `pump`, `FakeEngine`, …). Import from it
-instead of copying a helper, and keep each script's own literal
-`GSETTINGS_BACKEND` line before the kit import. A page test that keeps
-widgets in module globals ends with `release_widgets(globals())`, or the
-final collection can crash GTK at exit.
+The Feed Chef tests share `src/testkit/feedchefkit.py`; `test harness
+hygiene` checks how scripts use it (no redefined helpers, the settings
+line first, `release_widgets(globals())` for widget globals, and
+`WAYLAND_DISPLAY` in display guards).
 
 A new test is a standalone `src/test-*.py` printing `ok - …` / `FAIL - …`,
 registered in `src/meson.build`.
