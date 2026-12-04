@@ -6,30 +6,47 @@ Two rules, each proved on synthetic sources that must fail:
 
 1. Writes are never cancelled, so no write takes a scope ticket. A call to
    `call_api(...)` or `.mutate_row_api(...)` fails when an argument is a
-   ticket (`ticket.cancellable`, `ticket.callback(...)`, a name bound from
-   a scope's `begin()`/`start()`). So does a call to an `src/api/*`
-   `<name>_async` that sends a POST/PUT/PATCH/DELETE endpoint and is given
-   such an argument. Which functions write is read from the real modules:
-   a function is a write when a global it references (`co_names`) is a
-   registered `Endpoint` with a write verb, or a table of them (`ACTIONS`,
-   `TOGGLES`, ...) holding one. A function that sends through a table that
-   mixes reads and writes counts as a write (the conservative reading).
-   Gap: a ticket smuggled through an intermediate variable that is not
-   bound from `begin()`/`start()`/`_begin_request()` and is not named
-   `ticket`/`token` is not seen, and a write helper outside `src/api/`
-   that is not `call_api`/`mutate_row_api` is not known as a write.
+   ticket. A ticket is a name bound from a scope or stack `begin()`,
+   `start()` or `_begin_request()`, the bare name `ticket`, `self._ticket`,
+   `self._refresh_ticket`, `<ticket>.cancellable`, `<ticket>.callback(...)`,
+   and a name assigned from one of those (`cb = ticket.callback(h)`). A name
+   that merely contains "token" or "ticket" is not one (`token=client.token`
+   passes). The same holds for a call to an `src/api/*` `<name>_async` that
+   sends a POST/PUT/PATCH/DELETE endpoint. Which functions write is read
+   from the real modules: a function is a write when a global it
+   references (`co_names`) is a registered `Endpoint` with a write verb, or a
+   table of them (`ACTIONS`, `TOGGLES`, ...) holding one.
 
-2. A class that owns a scope (assigns `RequestScope()` or calls
-   `_paging_init`, which makes one) closes it from its own `do_dispose`,
-   directly or through its own methods (`close_requests`,
-   `_close_paging_scope`, `<scope>.close()`). `do_unroot`, `do_unmap` and
-   `do_hide` never close, cancel or supersede a scope: a cached page is
-   unrooted when the reader navigates away and must keep its answer.
-   `PagedPosts` is the one mixin that makes the scope for its subclasses;
+   Gaps, stated so nobody trusts more than this: a ticket smuggled through
+   a variable the rules above do not trace (a tuple, a dict, an attribute
+   other than the two named) is not seen; a write helper outside `src/api/`
+   other than `call_api`/`mutate_row_api` is not known as a write; an api
+   function imported as `from .api.statuses import x` or reached as
+   `import src.api.statuses` is not matched (only `from .api import mod`
+   aliases are); and a direct `core.send(...)`/`core.send_path(...)` with a
+   ticket is not seen. A verb cannot tell a write from a read: the
+   admin `measures` and `dimensions` queries, and
+   `POST /statuses/%s/translate`, are reads sent by POST (the admin ones
+   are allowlisted below), and an OAuth scope cannot classify either
+   (`DELETE /suggestions` carries `read`).
+
+2. A class that owns a scope (assigns `RequestScope()` itself, not in a
+   nested class, or calls `_paging_init`, which makes one) closes it from
+   its own `do_dispose`, directly or through its own methods
+   (`self.close_requests()`, `self._close_paging_scope()`,
+   `self._scope.close()` and the other `self.<name>_scope.close()` the code
+   uses, or a local `scope.close()`). A close inside a nested def is not
+   credited. `StateStack` and `PagedList` own a scope and are held to the
+   same rule: both close it in their own `do_dispose`. `do_unroot`,
+   `do_unmap`, `do_hide` and `do_unrealize` never close, cancel or
+   supersede a scope: a cached page is unrooted when the reader navigates
+   away and must keep its answer. `pages.PagedPosts` is the one mixin that
+   makes the scope for its subclasses (matched by file and class name);
    they are the owners checked.
 
-Existing exceptions live in `src/requestscope-allowlist.json`, keyed
-without line numbers; it may only shrink and a stale entry fails.
+Exceptions live in `src/requestscope-allowlist.json`, keyed without line
+numbers (`file`, `where`, `rule`, `detail`, `reason`), sorted, unique; it
+may only shrink and a stale entry fails.
 """
 import os
 # Never the user's real dconf.
@@ -49,17 +66,19 @@ sys.path.insert(0, srcdir)
 from src.api import core  # noqa: E402
 
 ALLOWLIST = os.path.join(srcdir, 'requestscope-allowlist.json')
+FIELDS = ('file', 'where', 'rule', 'detail', 'reason')
 WRITE_VERBS = ('POST', 'PUT', 'PATCH', 'DELETE')
 WRITE_HELPERS = ('call_api', 'mutate_row_api')
 TICKET_SOURCES = ('begin', 'start', '_begin_request')
-TICKET_NAME = re.compile(r'ticket|token', re.I)
+TICKET_ATTRS = ('_ticket', '_refresh_ticket')
 SCOPE_NAME = re.compile(r'scope|stack', re.I)
-CLOSERS = ('close_requests', '_close_paging_scope')
+# What the code really closes with: self.<x>_scope / self._scope, or a
+# local `scope` (pages.py), plus the two methods that do it.
+SCOPE_RECEIVER = re.compile(r'^(self\.\w*_?scope|scope)$')
+CLOSER_METHODS = ('close_requests', '_close_paging_scope')
 LIFECYCLE_NO_CLOSE = ('do_unroot', 'do_unmap', 'do_hide', 'do_unrealize')
-# Classes that build a scope for their subclasses; the subclasses are the
-# owners. Each exception is a mixin, named with its reason.
-MIXINS = {'PagedPosts': 'mixin: _paging_init makes the scope, '
-                        'TimelinePage and NotificationsPage close it'}
+# (file, class) pairs that build a scope for their subclasses.
+MIXINS = {('pages.py', 'PagedPosts')}
 
 failures = 0
 
@@ -105,39 +124,51 @@ def _writes(value):
 
 # -- rule 1 ---------------------------------------------------------------
 
-def _ticket_names(func):
-    """Names bound in *func* from a scope/stack `begin()`/`start()`."""
-    names = set()
-    for node in ast.walk(func):
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
-            f = node.value.func
-            if isinstance(f, ast.Attribute) and f.attr in TICKET_SOURCES:
-                recv = ast.unparse(f.value)
-                if f.attr == '_begin_request' or SCOPE_NAME.search(recv):
-                    for t in node.targets:
-                        if isinstance(t, ast.Name):
-                            names.add(t.id)
-    return names
-
-
-def _is_ticketish(expr, tainted):
+def _ticketish(expr, tainted):
+    """Whether *expr* is, or contains, a ticket."""
     for node in ast.walk(expr):
         if isinstance(node, ast.Name) and (
-                node.id in tainted or TICKET_NAME.search(node.id)):
+                node.id == 'ticket' or node.id in tainted):
             return True
-        if isinstance(node, ast.Attribute) and (
-                TICKET_NAME.search(node.attr)
-                or (node.attr in ('cancellable', 'callback')
-                    and _is_ticketish(node.value, tainted))):
+        if (isinstance(node, ast.Attribute) and node.attr in TICKET_ATTRS
+                and isinstance(node.value, ast.Name)
+                and node.value.id == 'self'):
             return True
     return False
+
+
+def _tainted_names(func):
+    """Names bound from a scope's begin()/start(), then every name
+    assigned from an expression that holds a ticket."""
+    names = set()
+    assigns = [n for n in ast.walk(func)
+               if isinstance(n, ast.Assign)
+               and all(isinstance(t, ast.Name) for t in n.targets)]
+    for node in assigns:
+        v = node.value
+        if isinstance(v, ast.Call) and isinstance(v.func, ast.Attribute) \
+                and v.func.attr in TICKET_SOURCES \
+                and (v.func.attr == '_begin_request'
+                     or SCOPE_NAME.search(ast.unparse(v.func.value))):
+            names.update(t.id for t in node.targets)
+    grew = True
+    while grew:
+        grew = False
+        for node in assigns:
+            if _ticketish(node.value, names):
+                for t in node.targets:
+                    if t.id not in names:
+                        names.add(t.id)
+                        grew = True
+    return names
 
 
 def _aliases(tree):
     """Local name -> src.api module name, for `from .api import x as y`."""
     out = {}
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module in ('api', 'src.api') \
+        if isinstance(node, ast.ImportFrom) \
+                and node.module in ('api', 'src.api') \
                 and node.level in (0, 1):
             for a in node.names:
                 out[a.asname or a.name] = a.name
@@ -151,7 +182,7 @@ def scan_writes(rel, source, writes):
     for func in ast.walk(tree):
         if not isinstance(func, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
-        tainted = _ticket_names(func)
+        tainted = _tainted_names(func)
         for call in ast.walk(func):
             if not isinstance(call, ast.Call):
                 continue
@@ -164,46 +195,63 @@ def scan_writes(rel, source, writes):
                     f.value, ast.Name) else None
             else:
                 continue
-            is_write = name in WRITE_HELPERS or (
-                mod is not None and (mod, name) in writes)
-            if not is_write:
+            if not (name in WRITE_HELPERS
+                    or (mod is not None and (mod, name) in writes)):
                 continue
             args = list(call.args) + [k.value for k in call.keywords]
-            if any(_is_ticketish(a, tainted) for a in args):
+            if any(_ticketish(a, tainted) for a in args):
                 found.append((rel, func.name, 'write-ticket', name))
     return sorted(set(found))
 
 
 # -- rule 2 ---------------------------------------------------------------
 
+def _walk_own(node):
+    """Walk *node* without entering a nested def, lambda or class."""
+    stack = list(ast.iter_child_nodes(node))
+    while stack:
+        n = stack.pop()
+        yield n
+        if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef,
+                              ast.Lambda, ast.ClassDef)):
+            stack.extend(ast.iter_child_nodes(n))
+
+
 def _is_closer(call):
     f = call.func
     if not isinstance(f, ast.Attribute):
         return False
-    if f.attr in CLOSERS:
-        return True
-    return f.attr == 'close' and bool(SCOPE_NAME.search(ast.unparse(f.value)))
+    recv = ast.unparse(f.value)
+    if f.attr in CLOSER_METHODS:
+        return recv == 'self'
+    return f.attr == 'close' and bool(SCOPE_RECEIVER.match(recv))
 
 
 def _cancels_scope(call):
+    """A call in a lifecycle method that closes or supersedes a scope."""
     f = call.func
     if not isinstance(f, ast.Attribute):
         return False
     if _is_closer(call):
         return True
-    recv = ast.unparse(f.value)
-    return f.attr in ('begin', 'cancel') and bool(SCOPE_NAME.search(recv))
+    return f.attr in ('begin', 'cancel') \
+        and bool(SCOPE_RECEIVER.match(ast.unparse(f.value)))
+
+
+def _methods(cls):
+    return {n.name: n for n in cls.body
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
 
 
 def _closes(cls, method, seen=None):
-    """Whether *method* of *cls* closes a scope, following self.<m>()."""
+    """Whether *method* of *cls* closes a scope, following self.<m>() and
+    ignoring anything inside a nested def."""
     seen = seen or set()
     if method.name in seen:
         return False
     seen.add(method.name)
-    methods = {n.name: n for n in cls.body
-               if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
-    for call in ast.walk(method):
+    methods = _methods(cls)
+    for call in _walk_own(method):
         if not isinstance(call, ast.Call):
             continue
         if _is_closer(call):
@@ -217,41 +265,42 @@ def _closes(cls, method, seen=None):
 
 
 def _owns_scope(cls):
-    for node in ast.walk(cls):
+    """Own body only: a nested class's RequestScope() is its own."""
+    for node in _walk_own_class(cls):
         if isinstance(node, ast.Call):
             f = node.func
             if isinstance(f, ast.Name) and f.id == 'RequestScope':
                 return True
-            if isinstance(f, ast.Attribute) and f.attr in (
-                    'RequestScope', '_paging_init'):
+            if isinstance(f, ast.Attribute) and f.attr == '_paging_init':
                 return True
     return False
+
+
+def _walk_own_class(cls):
+    stack = list(cls.body)
+    while stack:
+        n = stack.pop()
+        yield n
+        if not isinstance(n, ast.ClassDef):
+            stack.extend(ast.iter_child_nodes(n))
 
 
 def scan_scopes(rel, source):
     tree = ast.parse(source)
     found = []
     for cls in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)):
-        methods = {n.name: n for n in cls.body
-                   if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
-        if _owns_scope(cls) and cls.name not in MIXINS \
-                and cls.name not in ('StateStack', 'PagedList'):
+        methods = _methods(cls)
+        if _owns_scope(cls) and (rel, cls.name) not in MIXINS:
             dispose = methods.get('do_dispose')
             if dispose is None or not _closes(cls, dispose):
-                found.append((rel, cls.name, 'no-dispose-close', 'do_dispose'))
-        # StateStack and PagedList are owners too; they are held to the same.
-        if cls.name in ('StateStack', 'PagedList'):
-            dispose = methods.get('do_dispose')
-            if dispose is None or not _closes(cls, dispose):
-                found.append((rel, cls.name, 'no-dispose-close', 'do_dispose'))
+                found.append((rel, cls.name, 'no-dispose-close',
+                              'do_dispose'))
         for name in LIFECYCLE_NO_CLOSE:
             method = methods.get(name)
-            if method is None:
-                continue
-            for call in ast.walk(method):
-                if isinstance(call, ast.Call) and _cancels_scope(call):
-                    found.append((rel, cls.name, 'lifecycle-cancel', name))
-                    break
+            if method is not None and any(
+                    isinstance(c, ast.Call) and _cancels_scope(c)
+                    for c in ast.walk(method)):
+                found.append((rel, cls.name, 'lifecycle-cancel', name))
     return sorted(set(found))
 
 
@@ -262,8 +311,8 @@ def sources():
     for path in sorted(glob.glob(os.path.join(srcdir, '**', '*.py'),
                                  recursive=True)):
         rel = os.path.relpath(path, srcdir)
-        base = os.path.basename(rel)
-        if base.startswith('test-') or rel.startswith(('testkit', 'api' + os.sep)):
+        if os.path.basename(rel).startswith('test-') \
+                or rel.startswith(('testkit', 'api' + os.sep)):
             continue
         with open(path, encoding='utf-8') as handle:
             out.append((rel, handle.read()))
@@ -271,114 +320,151 @@ def sources():
 
 
 def key(entry):
-    return '%s :: %s :: %s :: %s' % entry
+    return '%s :: %s :: %s :: %s' % tuple(entry[:4])
+
+
+def synthetic(writes):
+    def w(src):
+        return scan_writes('x.py', src, writes)
+
+    def s(src, rel='x.py'):
+        return scan_scopes(rel, src)
+
+    imp = "from .api import statuses as api_statuses\n"
+    check('synthetic: a write api call with a ticket is caught', bool(w(
+        imp + "def f(self):\n"
+        "    ticket = self._scope.begin()\n"
+        "    api_statuses.post_async(self.client, 'x', "
+        "callback=ticket.callback(self.h), "
+        "cancellable=ticket.cancellable)\n")))
+    check('synthetic: a ticket under another name is caught', bool(w(
+        "def f(self):\n"
+        "    tok = self.stack.begin()\n"
+        "    call_api(self, c, lambda cb: api_write("
+        "cancellable=tok.cancellable), h, 'e')\n")))
+    check('synthetic: a callback kept in a variable is caught', bool(w(
+        "def f(self, ticket):\n"
+        "    cb = ticket.callback(self.h)\n"
+        "    call_api(self, c, start, cb, 'e')\n")))
+    check('synthetic: mutate_row_api with self._ticket is caught', bool(w(
+        "def f(self, row):\n"
+        "    self.mutate_row_api(row, self._ticket.callback(self.h), 1)\n")))
+    check('synthetic: a write with token=client.token passes', not w(
+        imp + "def f(self):\n"
+        "    api_statuses.post_async(self.client, 'x', "
+        "token=self.client.token, access_token=self.access_token)\n"
+        "    call_api(self, c, start, self.h, 'e', token=client.token)\n"))
+    check('synthetic: a write without a ticket passes', not w(
+        imp + "def f(self):\n"
+        "    api_statuses.post_async(self.client, 'x', callback=self.h)\n"
+        "    call_api(self, c, start, self.h, 'e')\n"))
+    check('synthetic: a read with a ticket passes', not w(
+        "from .api import timelines as api_timelines\n"
+        "def f(self):\n"
+        "    ticket = self._scope.begin()\n"
+        "    api_timelines.home_async(self.client, "
+        "callback=ticket.callback(self.h), "
+        "cancellable=ticket.cancellable)\n"))
+
+    bad = ("class P:\n"
+           "    def __init__(self):\n"
+           "        self._scope = RequestScope()\n"
+           "    def do_unmap(self):\n"
+           "        self._scope.close()\n")
+    got = s(bad)
+    check('synthetic: do_unmap closing a scope is caught',
+          any(e[2] == 'lifecycle-cancel' for e in got))
+    check('synthetic: an owner with no do_dispose is caught',
+          any(e[2] == 'no-dispose-close' for e in got))
+    for hook in ('do_unroot', 'do_hide', 'do_unrealize'):
+        check('synthetic: %s superseding a scope is caught' % hook, any(
+            e[2] == 'lifecycle-cancel' for e in s(
+                "class P:\n    def %s(self):\n"
+                "        self.close_requests()\n"
+                "        self._scope.begin()\n" % hook)))
+    check('synthetic: close from do_dispose through a method passes',
+          not s("class P:\n"
+                "    def __init__(self):\n"
+                "        self._scope = RequestScope()\n"
+                "    def close_requests(self):\n"
+                "        self._scope.close()\n"
+                "    def do_dispose(self):\n"
+                "        self.close_requests()\n"
+                "    def do_unmap(self):\n"
+                "        self.other()\n"))
+    check('synthetic: a _paging_init owner with no close is caught',
+          bool(s("class T:\n    def __init__(self):\n"
+                 "        self._paging_init()\n")))
+    check('synthetic: a close inside a nested def is not credited', bool(s(
+        "class P:\n"
+        "    def __init__(self):\n"
+        "        self._scope = RequestScope()\n"
+        "    def do_dispose(self):\n"
+        "        def later():\n"
+        "            self._scope.close()\n")))
+    check("synthetic: a nested class's scope is not the outer class's",
+          not s("class Outer:\n"
+                "    class Inner:\n"
+                "        def __init__(self):\n"
+                "            self._scope = RequestScope()\n"
+                "        def do_dispose(self):\n"
+                "            self._scope.close()\n"))
+    mixin = ("class PagedPosts:\n"
+             "    def _paging_init(self):\n"
+             "        self._scope = RequestScope()\n")
+    check('synthetic: the PagedPosts mixin is exempt in pages.py only',
+          not s(mixin, 'pages.py') and bool(s(mixin, 'other.py')))
+    check('synthetic: a non-scope .close() is not a scope close', bool(s(
+        "class P:\n"
+        "    def __init__(self):\n"
+        "        self._scope = RequestScope()\n"
+        "    def do_dispose(self):\n"
+        "        self.handle.close()\n")))
+
+
+def load_allowlist():
+    """The entries, with every structural problem reported as a FAIL."""
+    with open(ALLOWLIST, encoding='utf-8') as handle:
+        entries = json.load(handle)['entries']
+    good, keys = [], []
+    for i, e in enumerate(entries):
+        missing = [f for f in FIELDS if not e.get(f)]
+        check('allowlist entry %d has %s' % (i, ', '.join(FIELDS)),
+              not missing, 'missing %s' % ', '.join(missing))
+        if not missing:
+            good.append(e)
+            keys.append(key([e[f] for f in FIELDS]))
+    check('allowlist keys are unique', len(set(keys)) == len(keys))
+    check('allowlist is sorted by file, where, rule, detail',
+          keys == sorted(keys))
+    return {k: e for k, e in zip(keys, good, strict=True)}
 
 
 def main():
     writes = write_functions()
     check('the api modules yield write functions (cannot pass by checking '
           'nothing)', len(writes) >= 30, str(len(writes)))
-    check('a known write is a write',
-          ('statuses', 'toggle_async') in writes
+    check('a known write is a write', ('statuses', 'post_async') in writes
           or any(n.endswith('post_async') for _, n in writes))
     check('a known read is not a write',
           ('timelines', 'home_async') not in writes
           and ('instance', 'info_async') not in writes)
+    synthetic(writes)
 
-    # Synthetic negatives and a positive.
-    bad_write = (
-        "from .api import statuses as api_statuses\n"
-        "def f(self):\n"
-        "    ticket = self._scope.begin()\n"
-        "    api_statuses.post_async(self.client, 'x', "
-        "callback=ticket.callback(self.h), cancellable=ticket.cancellable)\n")
-    check('synthetic: a write api call with a ticket is caught',
-          bool(scan_writes('x.py', bad_write, writes)))
-    bad_helper = (
-        "def f(self, t):\n"
-        "    token = self.stack.begin()\n"
-        "    call_api(self, c, lambda cb: g(cancellable=token.cancellable),"
-        " h, 'e')\n")
-    check('synthetic: call_api with a ticket is caught',
-          bool(scan_writes('x.py', bad_helper, writes)))
-    bad_row = (
-        "def f(self, row):\n"
-        "    self.mutate_row_api(row, self._ticket.callback(self.h), 1)\n")
-    check('synthetic: mutate_row_api with a ticket is caught',
-          bool(scan_writes('x.py', bad_row, writes)))
-    good_write = (
-        "from .api import statuses as api_statuses\n"
-        "def f(self):\n"
-        "    api_statuses.post_async(self.client, 'x', callback=self.h)\n"
-        "    call_api(self, c, start, self.h, 'e')\n")
-    check('synthetic: a write without a ticket passes',
-          not scan_writes('x.py', good_write, writes))
-    good_read = (
-        "from .api import timelines as api_timelines\n"
-        "def f(self):\n"
-        "    ticket = self._scope.begin()\n"
-        "    api_timelines.home_async(self.client, "
-        "callback=ticket.callback(self.h), cancellable=ticket.cancellable)\n")
-    check('synthetic: a read with a ticket passes',
-          not scan_writes('x.py', good_read, writes))
-
-    owner_bad = (
-        "class P:\n"
-        "    def __init__(self):\n"
-        "        self._scope = RequestScope()\n"
-        "    def do_unmap(self):\n"
-        "        self._scope.close()\n")
-    got = scan_scopes('x.py', owner_bad)
-    check('synthetic: do_unmap closing a scope is caught',
-          any(e[2] == 'lifecycle-cancel' for e in got))
-    check('synthetic: an owner with no do_dispose is caught',
-          any(e[2] == 'no-dispose-close' for e in got))
-    unroot_bad = (
-        "class P:\n"
-        "    def do_unroot(self):\n"
-        "        self.close_requests()\n"
-        "        self._scope.begin()\n")
-    check('synthetic: do_unroot superseding a scope is caught',
-          any(e[2] == 'lifecycle-cancel'
-              for e in scan_scopes('x.py', unroot_bad)))
-    owner_good = (
-        "class P:\n"
-        "    def __init__(self):\n"
-        "        self._scope = RequestScope()\n"
-        "    def close_requests(self):\n"
-        "        self._scope.close()\n"
-        "    def do_dispose(self):\n"
-        "        self.close_requests()\n"
-        "    def do_unmap(self):\n"
-        "        self.other()\n")
-    check('synthetic: close from do_dispose through a method passes',
-          not scan_scopes('x.py', owner_good))
-    paging_bad = (
-        "class T:\n"
-        "    def __init__(self):\n"
-        "        self._paging_init()\n")
-    check('synthetic: a _paging_init owner with no close is caught',
-          bool(scan_scopes('x.py', paging_bad)))
-
-    # The real tree.
     found = []
     for rel, source in sources():
         found.extend(scan_writes(rel, source, writes))
         found.extend(scan_scopes(rel, source))
-    with open(ALLOWLIST, encoding='utf-8') as handle:
-        data = json.load(handle)
-    entries = {}
-    for e in data['entries']:
-        check('allowlist entry has a reason: %s' % e['scope'],
-              bool(e.get('reason')))
-        entries[key((e['file'], e['scope'], e['rule'], e['detail']))] = e
+    entries = load_allowlist()
     found_keys = {key(f) for f in found}
     new = sorted(found_keys - set(entries))
     stale = sorted(set(entries) - found_keys)
     for line in new:
-        print('FAIL - not on the allowlist: ' + line)
+        print('FAIL - %s -- fix the call, or add an entry with a reason to '
+              'src/requestscope-allowlist.json' % line)
     for line in stale:
-        print('FAIL - stale allowlist entry, remove it: ' + line)
+        print('FAIL - stale allowlist entry, remove it from '
+              'src/requestscope-allowlist.json: ' + line)
     check('no write takes a scope ticket and every scope owner closes it '
           'in do_dispose (outside the allowlist)', not new)
     check('no stale allowlist entry', not stale)

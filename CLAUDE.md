@@ -56,7 +56,8 @@ English and mirrored under `Docs/pt_BR/`).
 - Put a read on a `RequestScope` when a newer one supersedes it or its page
   can be freed; writes and always-wanted reads go through `pages.call_api` /
   `PagedList.mutate_row_api`. A cached page keeps its answer when the reader
-  navigates away. `request scope adoption` enforces the rest.
+  navigates away. `request scope adoption` enforces the rest
+  (exceptions: `src/requestscope-allowlist.json`).
 - Tear media down only via `mediaengine.Engine.release()` (wait for
   `STOPPED`); engine events reach the owner by `owner._engine_event(...)`,
   never a closure capturing it (that leaked the stream). Gate load/play decisions through `mediapolicy`, not by
