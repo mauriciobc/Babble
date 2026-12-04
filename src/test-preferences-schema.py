@@ -100,7 +100,7 @@ if os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'):
     check('ComboRow selected follows get_enum after set_string',
           row.get_selected() == nicks.index('small'))
 else:
-    print('ok - skip ComboRow enum index (no DISPLAY)')
+    print('ok - skip ComboRow enum index (no display)')
 
 if failures:
     print('%d failure(s)' % len(failures))

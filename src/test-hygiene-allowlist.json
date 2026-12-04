@@ -4,18 +4,11 @@
     {"script": "test-feedchef-candidates.py", "rule": "kit-redefinition", "reason": "Local status() and ids() take other arguments than the kit's (a bare id and plain dicts); no display, so the kit's page helpers do not apply."},
     {"script": "test-feedchef-cluster.py", "rule": "kit-redefinition", "reason": "Local ids() reads plain status dicts; the kit's ids() reads a page model."},
     {"script": "test-feedchef-optional.py", "rule": "kit-redefinition", "reason": "Local pump(done, seconds) waits on a condition; the kit's pump(iterations) does not."},
-    {"script": "test-feedchef-peek.py", "rule": "kit-redefinition", "reason": "Local ids(page) is a copy of the kit's; should import it. Predates the check."},
     {"script": "test-feedchef-pipeline.py", "rule": "kit-redefinition", "reason": "Local status() builds a fuller post (media, spoiler, wrapper) than the kit's."},
     {"script": "test-feedchef-refresh-regressions.py", "rule": "kit-redefinition", "reason": "Local ids() reads plain status dicts; the kit's ids() reads a page model."},
     {"script": "test-feedchef-refresh-state.py", "rule": "kit-redefinition", "reason": "Local ids() reads plain status dicts; the kit's ids() reads a page model."},
     {"script": "test-feedchef-refresh.py", "rule": "kit-redefinition", "reason": "Local status() and ids() take other arguments and read plain dicts."},
     {"script": "test-feedchef-window.py", "rule": "kit-redefinition", "reason": "Local pump(until, seconds) waits on a condition; the kit's pump(iterations) does not."},
-    {"script": "test-feedchef-audit-ui.py", "rule": "widget-globals", "reason": "Keeps a widget in a module global with no release_widgets(globals()); not yet verified safe to add."},
-    {"script": "test-feedchef-builder.py", "rule": "widget-globals", "reason": "Keeps a widget in a module global with no release_widgets(globals()); not yet verified safe to add."},
-    {"script": "test-feedchef-live.py", "rule": "widget-globals", "reason": "Keeps a widget in a module global with no release_widgets(globals()); not yet verified safe to add."},
-    {"script": "test-feedchef-peek-review.py", "rule": "widget-globals", "reason": "Keeps a widget in a module global with no release_widgets(globals()); not yet verified safe to add."},
-    {"script": "test-feedchef-peek.py", "rule": "widget-globals", "reason": "Keeps a widget in a module global with no release_widgets(globals()); not yet verified safe to add."},
-    {"script": "test-feedchef-ui.py", "rule": "widget-globals", "reason": "Keeps a widget in a module global with no release_widgets(globals()); not yet verified safe to add."},
-    {"script": "test-feedchef-window-ui.py", "rule": "widget-globals", "reason": "Keeps a widget in a module global with no release_widgets(globals()); not yet verified safe to add."}
+    {"script": "test-feedchef-audit-ui.py", "rule": "widget-globals", "reason": "Adding release_widgets(globals()) was tried: under headless mutter 'feedchef audit ui' failed 'copy: the clipboard holds the report' in 3 of 3 runs with it, and in 1 of 2 runs without it, so that test is flaky under meson (it passes run directly). Not attributable to the release; revisit once the clipboard check is stable."}
   ]
 }

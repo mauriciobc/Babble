@@ -17,7 +17,8 @@ sys.path.insert(0, srcdir)
 
 from src.testkit.feedchefkit import (  # noqa: E402
     Client, FakeEngine, bootstrap, check, descendants, failures, find,
-    freed, ids, install_ui_stubs, pump, pump_until, register_app, status)
+    freed, ids, install_ui_stubs, pump, pump_until, register_app, release_widgets,
+    status)
 
 _TMP = bootstrap('babble-feedchef-builder-')
 
@@ -703,4 +704,5 @@ for field, bad_value in (('decay_minutes', 'soon'),
 window.destroy()
 pump()
 
+release_widgets(globals())
 sys.exit(1 if failures else 0)

@@ -12,26 +12,33 @@ kit-redefinition
 widget-globals
     A script that keeps a GTK widget in a module global ends by calling
     ``release_widgets(globals())`` at module level, after the last such
-    global is made. Only scripts that import the kit are held to it, since
-    ``release_widgets`` is the kit's. "Keeps a widget in a module global"
-    means: an
-    assignment at module level (inside ``if``/``try``/``with``/``for``
-    blocks too, never inside a ``def`` or ``class``), or an assignment to a
-    name a function declares ``global``, whose value is a call of
+    global is made. This is enforced for Feed Chef kit importers only,
+    because ``release_widgets`` is the kit's; the other page tests do their
+    own teardown. "Keeps a widget in a module global" means an assignment
+    at module level (inside ``if``/``try``/``with``/``for`` blocks too,
+    never inside a ``def`` or ``class``), or an assignment to a name a
+    function declares ``global``, whose value is a call of
     ``Gtk.<Name>(...)``/``Adw.<Name>(...)`` (or ``.new(...)`` on one) where
     ``<Name>`` is not in ``NOT_WIDGETS`` (objects that are not widgets and
     that ``release_widgets`` would not drop). Page and dialog classes of
     Babble are not recognised: the rule is conservative on purpose.
 display-guard
-    A script that tests for a display (the string ``'DISPLAY'`` inside an
-    ``if`` test) tests for ``'WAYLAND_DISPLAY'`` in that same test, since
-    headless mutter sets only the latter. A script that starts its own
-    Xvfb (it mentions ``Xvfb`` in a string or uses ``start_xvfb``) is exempt:
-    it tests the ``DISPLAY`` it set itself.
+    Any read of ``DISPLAY`` (``os.environ.get('DISPLAY')``,
+    ``os.environ['DISPLAY']`` or ``'DISPLAY' in os.environ``), wherever it
+    sits, needs ``'WAYLAND_DISPLAY'`` in the same function, or in the same
+    module-level statement, since headless mutter sets only the latter. A
+    script that launches Xvfb (a call whose argv starts with the literal
+    ``'Xvfb'``, or ``start_xvfb``) or assigns ``os.environ['DISPLAY']``
+    itself is exempt: it reads the ``DISPLAY`` it set. Merely mentioning
+    Xvfb in a docstring does not exempt a script.
 kit-order
     A script that imports ``feedchefkit`` sets ``GSETTINGS_BACKEND`` (an
     ``os.environ.setdefault(...)`` or ``os.environ[...] =``) on a line
-    before the kit import, which imports ``gi``.
+    before the kit import, which imports ``gi``. This partly overlaps
+    ``settings isolation``, which only compares the line with a ``gi``
+    import; this rule adds the kit import (which imports ``gi`` itself, so
+    the regex there cannot see it) and fails a kit importer with no such
+    line at all.
 
 ``src/test-hygiene-allowlist.json`` lists violations that already existed:
 each entry names a script, a rule and a reason. The list may only shrink:
@@ -191,27 +198,70 @@ def _constants(node):
             if isinstance(n, ast.Constant) and isinstance(n.value, str)}
 
 
+def _is_display_key(node):
+    return isinstance(node, ast.Constant) and node.value == 'DISPLAY'
+
+
 def starts_own_xvfb(tree):
+    """The script launches Xvfb, uses ``start_xvfb`` or sets DISPLAY."""
     for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) \
-                and 'Xvfb' in node.value:
-            return True
         if isinstance(node, ast.ImportFrom) and any(
                 alias.name == 'start_xvfb' for alias in node.names):
+            return True
+        if isinstance(node, ast.Call):
+            func = node.func
+            if (isinstance(func, ast.Name) and func.id == 'start_xvfb') or (
+                    isinstance(func, ast.Attribute)
+                    and func.attr == 'start_xvfb'):
+                return True
+            argv = node.args[0] if node.args else None
+            if (isinstance(argv, (ast.List, ast.Tuple)) and argv.elts
+                    and isinstance(argv.elts[0], ast.Constant)
+                    and argv.elts[0].value == 'Xvfb'):
+                return True
+        if (isinstance(node, ast.Subscript) and _is_display_key(node.slice)
+                and isinstance(node.ctx, ast.Store)):
             return True
     return False
 
 
-def check_display_guard(tree):
-    found = []
-    if starts_own_xvfb(tree):
-        return found
+def _display_reads(tree):
+    """Nodes that read DISPLAY: ``.get('DISPLAY')``, ``['DISPLAY']`` and
+    ``'DISPLAY' in ...``."""
     for node in ast.walk(tree):
-        if isinstance(node, (ast.If, ast.IfExp)):
-            names = _constants(node.test)
-            if 'DISPLAY' in names and 'WAYLAND_DISPLAY' not in names:
-                found.append('tests DISPLAY without WAYLAND_DISPLAY '
-                             '(line %d)' % node.lineno)
+        if (isinstance(node, ast.Call) and node.args
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == 'get' and _is_display_key(node.args[0])):
+            yield node
+        elif (isinstance(node, ast.Subscript)
+                and isinstance(node.ctx, ast.Load)
+                and _is_display_key(node.slice)):
+            yield node
+        elif (isinstance(node, ast.Compare) and _is_display_key(node.left)
+                and any(isinstance(op, (ast.In, ast.NotIn))
+                        for op in node.ops)):
+            yield node
+
+
+def check_display_guard(tree):
+    if starts_own_xvfb(tree):
+        return []
+    scope_of = {}
+    for top in tree.body:
+        scopes = [top]
+        for node in ast.walk(top):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                scopes.append(node)
+        # Innermost scope wins: assign outer scopes first.
+        for scope in scopes:
+            for node in ast.walk(scope):
+                scope_of[node] = scope
+    found = []
+    for read in _display_reads(tree):
+        scope = scope_of.get(read)
+        if scope is None or 'WAYLAND_DISPLAY' not in _constants(scope):
+            found.append('reads DISPLAY without WAYLAND_DISPLAY in the '
+                         'same function or statement (line %d)' % read.lineno)
     return found
 
 
@@ -309,9 +359,34 @@ check('a widget local to a function is not a global',
                   '    return win\n'))
 check('a Gtk object that is not a widget is not flagged',
       not flagged(K + 'css = Gtk.CssProvider()\n'))
-check('a script that starts its own Xvfb may test DISPLAY alone',
-      not flagged("subprocess.Popen(['Xvfb'])\n"
+check('a script that launches Xvfb may test DISPLAY alone',
+      not flagged("subprocess.Popen(['Xvfb', ':99'])\n"
                   "if not os.environ.get('DISPLAY'):\n    pass\n"))
+check('a script that assigns DISPLAY itself may test it alone',
+      not flagged("os.environ['DISPLAY'] = ':99'\n"
+                  "if not os.environ.get('DISPLAY'):\n    pass\n"))
+check('a docstring that mentions Xvfb does not exempt a DISPLAY-only guard',
+      flagged('"""Runs under Xvfb."""\n'
+              "if not os.environ.get('DISPLAY'):\n    pass\n")
+      == {'display-guard'})
+check("'DISPLAY' in os.environ alone is flagged",
+      flagged("ok = 'DISPLAY' in os.environ\n") == {'display-guard'})
+check('os.environ[DISPLAY] read alone is flagged',
+      flagged("x = os.environ['DISPLAY']\n") == {'display-guard'})
+check('an if-expression on DISPLAY alone is flagged',
+      flagged("x = 1 if os.environ.get('DISPLAY') else 2\n")
+      == {'display-guard'})
+check('a DISPLAY read kept in a variable, tested later, is flagged',
+      flagged("skip = not os.environ.get('DISPLAY')\nif skip:\n    pass\n")
+      == {'display-guard'})
+check('DISPLAY and WAYLAND_DISPLAY in one function pass',
+      not flagged("def has_display():\n"
+                  "    a = os.environ.get('DISPLAY')\n"
+                  "    return a or os.environ.get('WAYLAND_DISPLAY')\n"))
+check('WAYLAND_DISPLAY in another function does not cover a read',
+      flagged("def a():\n    return os.environ.get('DISPLAY')\n"
+              "def b():\n    return os.environ.get('WAYLAND_DISPLAY')\n")
+      == {'display-guard'})
 check('DISPLAY alone in a guard is flagged',
       flagged("if not os.environ.get('DISPLAY'):\n    pass\n")
       == {'display-guard'})

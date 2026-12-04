@@ -51,7 +51,9 @@ isolation` check this.
 The Feed Chef tests share `src/testkit/feedchefkit.py`; `test harness
 hygiene` checks how scripts use it (no redefined helpers, the settings
 line first, `release_widgets(globals())` for widget globals, and
-`WAYLAND_DISPLAY` in display guards).
+`WAYLAND_DISPLAY` wherever `DISPLAY` is read). The widget-globals rule
+covers Feed Chef kit importers only; other page tests do their own
+teardown.
 
 A new test is a standalone `src/test-*.py` printing `ok - …` / `FAIL - …`,
 registered in `src/meson.build`.

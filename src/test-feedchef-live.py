@@ -20,7 +20,7 @@ sys.path.insert(0, srcdir)
 
 from src.testkit.feedchefkit import (  # noqa: E402
     Client, bootstrap, check, failures, find, install_ui_stubs, pump,
-    pump_until)
+    pump_until, release_widgets)
 
 _TMP = bootstrap('babble-feedchef-live-')
 
@@ -426,4 +426,5 @@ if not deps.unavailable_reason('segno'):
 window.destroy()
 pump()
 gc.collect()
+release_widgets(globals())
 sys.exit(1 if failures else 0)
