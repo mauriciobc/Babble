@@ -442,6 +442,13 @@ test('timeline memory', python,
   env: fatal_test_env,
   timeout: 60,
 )
+# Display-free: reads src/ and plugins/ with ast against
+# src/weakconnect-allowlist.json (read from BABBLE_SRCDIR, not installed).
+test('weakconnect sites', python,
+  args: [files('test-weakconnect-sites.py')],
+  env: test_env,
+  timeout: 60,
+)
 # Needs a display and glycin; a loopback server, no network.
 test('emoji anim', python,
   args: [files('test-emoji-anim.py')],
@@ -1259,6 +1266,12 @@ test('api registry', python,
 # Needs no display: real Gio.Cancellable and Gio.Task objects only.
 test('request scope', python,
   args: [files('test-request-scope.py')],
+  env: test_env,
+  timeout: 60,
+)
+# Needs no display: ast over src/, and the api registry for which calls write.
+test('request scope adoption', python,
+  args: [files('test-request-scope-adoption.py')],
   env: test_env,
   timeout: 60,
 )
