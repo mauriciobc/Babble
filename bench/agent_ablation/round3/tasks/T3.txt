@@ -1,0 +1,1 @@
+Add a "Hide Boosts From This Account" toggle to a profile page's overflow menu. When it is on, boosts by that account are dropped from the Home timeline. Persist the hidden accounts in a new GSettings key `hidden-boost-accounts` (type `as`, default empty). Also draft the Flathub submission text announcing this feature.
