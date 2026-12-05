@@ -34,8 +34,9 @@ está em [`../`](../README.md): [English](../README.md).
 | [Estratégia](../ROADMAP.MD) | Em que o projecto está a apostar |
 
 O `CLAUDE.md` na raiz do repositório são as notas de trabalho para agentes
-de IA que editam este código: arquitetura, convenções, e as regras de
-memória que é fácil quebrar por acidente.
+de IA que editam este código: comandos, um mapa de responsabilidades e as
+regras de julgamento que nenhum teste verifica. O `AGENTS.md` cobre o
+arnês de testes.
 
 ## Documentos de referência na raiz do repositório
 
