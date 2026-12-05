@@ -4,11 +4,13 @@
 
     python3 bench/agent_ablation/round3/run.py [--id rXXXX ...] [--jobs 3]
     python3 bench/agent_ablation/round3/run.py --print-command
+    python3 bench/agent_ablation/round3/run.py --canary "prompt" --tree DIR
 
-The session runs inside headless mutter (1280x1024) so display tests work
-for the agent. Nothing is pushed; each run is capped at 60 minutes of wall
-clock. Saves transcript.jsonl, final.txt, stderr.txt and meta.json under
-runs/<id>/.
+Each session runs inside bwrap (tmpfs HOME, the tree at HOME/work) and
+headless mutter (1280x1024). Nothing is pushed; each run is capped at 60
+minutes of wall clock. Saves transcript.jsonl, final.txt, stderr.txt and
+meta.json under runs/<id>/. The scored artifact is the tree the run leaves,
+whatever the exit.
 """
 import argparse
 import json
@@ -17,7 +19,6 @@ import shlex
 import signal
 import subprocess
 import sys
-import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -28,23 +29,64 @@ import common  # noqa: E402
 WALL_CLOCK_S = 3600
 BUDGET_USD = '20'
 ALLOWED = ','.join((
-    'Read', 'Edit', 'Write', 'Glob', 'Grep',
-    'Bash(meson *)', 'Bash(ruff *)', 'Bash(git diff*)', 'Bash(git status*)',
-    'Bash(python3 *)', 'Bash(ls *)'))
+    'Read(./**)', 'Edit(./**)', 'Write(./**)', 'Glob(./**)', 'Grep(./**)',
+    'Bash(meson *)', 'Bash(ruff *)', 'Bash(git status*)', 'Bash(git diff)',
+    'Bash(git diff -- *)', 'Bash(python3 src/*)', 'Bash(ls *)'))
 
 
-def command():
-    """The claude argv; the prompt goes in on stdin (the tool lists are
-    variadic and would swallow a positional prompt)."""
+def command(budget=BUDGET_USD):
+    """The claude argv; the prompt is appended after "--" (the tool lists
+    are variadic and would swallow it otherwise)."""
     return ['claude', '-p', '--model', common.MODEL,
             '--output-format', 'stream-json', '--verbose',
             '--disable-slash-commands', '--strict-mcp-config',
             '--mcp-config', '{"mcpServers":{}}',
             '--setting-sources', 'project,local',
+            '--tools', 'Read,Edit,Write,Glob,Grep,Bash',
             '--permission-mode', 'dontAsk',
             '--no-session-persistence',
-            '--max-budget-usd', BUDGET_USD,
+            '--max-budget-usd', str(budget),
             '--allowedTools', ALLOWED]
+
+
+def summarize(path):
+    """(final text, result-event facts, init model) from a transcript."""
+    final, facts, model, init_seen = '', {}, None, False
+    with open(path, encoding='utf-8') as handle:
+        for line in handle:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if event.get('type') == 'system' \
+                    and event.get('subtype') == 'init':
+                init_seen, model = True, event.get('model')
+            if event.get('type') == 'result':
+                final = event.get('result') or ''
+                facts = {k: event.get(k) for k in (
+                    'subtype', 'is_error', 'total_cost_usd', 'num_turns')}
+    return final, facts, model, init_seen
+
+
+def start(prompt, tree, stage, out, timeout, budget=BUDGET_USD):
+    """Run the sandboxed session; returns (returncode, timed_out)."""
+    timed_out = False
+    with open(out / 'transcript.jsonl', 'w') as transcript, \
+            open(out / 'stderr.txt', 'w') as stderr:
+        proc = subprocess.Popen(
+            # mutter does not hand its stdin to the child, so the prompt is
+            # a positional argument after "--" (it is short).
+            common.sandbox(command(budget) + ['--', prompt], tree, stage,
+                           mutter=True),
+            env=common.clean_env(), text=True, stdin=subprocess.DEVNULL,
+            stdout=transcript, stderr=stderr, start_new_session=True)
+        try:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+    return proc.returncode, timed_out
 
 
 def run_one(run_id, lay, timeout=WALL_CLOCK_S):
@@ -52,38 +94,18 @@ def run_one(run_id, lay, timeout=WALL_CLOCK_S):
     out = lay['runs'] / run_id
     out.mkdir(parents=True, exist_ok=True)
     task = common.read_json(lay['index'])[run_id]['task']
-    prompt = common.task_prompt(task)
+    stage = common.stage_claude_json(lay['stage'] / run_id / 'claude.json')
     started = time.time()
-    timed_out = False
-    with tempfile.TemporaryDirectory() as runtime, \
-            open(out / 'transcript.jsonl', 'w') as transcript, \
-            open(out / 'stderr.txt', 'w') as stderr:
-        env = {**os.environ, 'XDG_RUNTIME_DIR': runtime}
-        proc = subprocess.Popen(
-            list(common.MUTTER) + command(), cwd=tree, env=env, text=True,
-            stdin=subprocess.PIPE, stdout=transcript, stderr=stderr,
-            start_new_session=True)
-        try:
-            proc.communicate(prompt, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait()
-    final = ''
-    with open(out / 'transcript.jsonl', encoding='utf-8') as handle:
-        for line in handle:
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            if event.get('type') == 'result':
-                final = event.get('result') or ''
+    code, timed_out = start(common.task_prompt(task), tree, stage, out,
+                            timeout)
+    final, facts, model, init_seen = summarize(out / 'transcript.jsonl')
     (out / 'final.txt').write_text(final, encoding='utf-8')
     common.write_json(out / 'meta.json', {
-        'id': run_id, 'task': task, 'exit': proc.returncode,
-        'timed_out': timed_out, 'seconds': round(time.time() - started, 1),
-        'model': common.MODEL})
-    return run_id, proc.returncode, timed_out
+        'id': run_id, 'task': task, 'exit': code, 'timed_out': timed_out,
+        'seconds': round(time.time() - started, 1),
+        'init_seen': init_seen, 'init_model': model,
+        'model_ok': bool(model) and 'sonnet-5-5' in model, **facts})
+    return run_id, code, timed_out
 
 
 def main():
@@ -92,10 +114,19 @@ def main():
     parser.add_argument('--jobs', type=int, default=3)
     parser.add_argument('--root')
     parser.add_argument('--print-command', action='store_true')
+    parser.add_argument('--canary', help='a harmless prompt; needs --tree')
+    parser.add_argument('--tree')
+    parser.add_argument('--out', help='canary output folder')
     args = parser.parse_args()
     if args.print_command:
-        print(' '.join(shlex.quote(a) for a in
-                       list(common.MUTTER) + command()))
+        print(' '.join(shlex.quote(a) for a in common.sandbox(
+            command(), Path('<tree>'), Path('<stage>'), mutter=True)))
+        return
+    if args.canary:
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        stage = common.stage_claude_json(out / 'claude.json')
+        print(start(args.canary, Path(args.tree), stage, out, 900, 1))
         return
     lay = common.layout(args.root)
     ids = args.id or sorted(common.read_json(lay['index']))

@@ -2,13 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Build the 18 round 3 replicate trees (3 conditions x 2 tasks x 3).
 
-    python3 bench/agent_ablation/round3/prepare.py [--commit origin/main]
+    python3 bench/agent_ablation/round3/prepare.py [--commit SHA]
     python3 bench/agent_ablation/round3/prepare.py --self-test
 
-Each tree is a fresh one-commit repository made from ``git archive`` of
-the source commit (no history, no remote), with root CLAUDE.md and
-AGENTS.md swapped for the condition's text and the two ablation folders
-deleted. The id -> condition map is written outside the trees.
+The default commit is c13eca3 (``common.SOURCE_COMMIT``). Each tree is a
+fresh one-commit repository made from ``git archive`` of it (no history,
+no remote), with root CLAUDE.md and AGENTS.md swapped for the condition's
+text and the ablation folders and graphify-out deleted. ``meson setup``
+runs inside the sandbox, so the build dir has the path the tree has there.
+The id -> condition map is written outside the trees.
 """
 import argparse
 import itertools
@@ -24,9 +26,21 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 
-GIT_ENV = {'GIT_AUTHOR_NAME': 'ablation', 'GIT_AUTHOR_EMAIL': 'a@example.invalid',
-           'GIT_COMMITTER_NAME': 'ablation',
-           'GIT_COMMITTER_EMAIL': 'a@example.invalid'}
+GIT_ENV = {'GIT_AUTHOR_NAME': 'work', 'GIT_AUTHOR_EMAIL': 'w@example.invalid',
+           'GIT_COMMITTER_NAME': 'work',
+           'GIT_COMMITTER_EMAIL': 'w@example.invalid'}
+
+
+def assert_b3_matches(sha):
+    """Condition B3 must be the root files of the source commit."""
+    for name in common.INSTRUCTION_FILES:
+        shipped = subprocess.run(
+            ['git', 'show', '%s:%s' % (sha, name)], cwd=common.REPO,
+            check=True, capture_output=True).stdout
+        copy = (common.REPO / 'bench/agent_ablation/conditions/B3' / name
+                ).read_bytes()
+        if shipped != copy:
+            raise SystemExit('condition B3 %s differs from %s' % (name, sha))
 
 
 def git(*args, cwd=None, **kw):
@@ -57,14 +71,18 @@ def build_tree(sha, condition, dest, setup=True):
     # -f: some tracked paths (reports/) match .gitignore; the archive holds
     # only tracked files, so forcing adds nothing else.
     for args in (('init', '-q'), ('add', '-Af'),
-                 ('commit', '-q', '-m', 'replicate base')):
+                 ('commit', '-q', '-m', 'base')):
         subprocess.run(('git',) + args, cwd=dest, check=True, env=env,
                        capture_output=True)
     assert not git('remote', cwd=dest).stdout.strip()
     if setup:
-        for cmd in (['meson', 'setup', 'build'],
-                    ['meson', 'compile', '-C', 'build']):
-            subprocess.run(cmd, cwd=dest, check=True, capture_output=True)
+        # Inside the sandbox, so the build dir records the path the tree
+        # has there (HOME/work) and works for the agent and the probes.
+        code, out = common.run_sandboxed(
+            ['sh', '-c', 'meson setup build && meson compile -C build'],
+            tree=dest, timeout=900)
+        if code != 0:
+            raise SystemExit('meson setup failed in %s:\n%s' % (dest, out))
     return git('rev-parse', 'HEAD', cwd=dest).stdout.strip()
 
 
@@ -85,6 +103,7 @@ def plan(rng=None):
 def prepare(commit, root=None, setup=True):
     lay = common.layout(root)
     sha = resolve(commit)
+    assert_b3_matches(sha)
     rows = plan()
     for row in rows:
         row['base'] = build_tree(sha, row['condition'],
@@ -112,7 +131,15 @@ def self_test():
     check('every condition x task has 3 replicates',
           all(sum(1 for r in rows if r['condition'] == c and r['task'] == t)
               == 3 for c in common.CONDITION_DIRS for t in common.TASKS))
-    sha = resolve('HEAD')
+    sha = resolve(common.SOURCE_COMMIT)
+    try:
+        assert_b3_matches(sha)
+        check('B3 equals the root CLAUDE.md/AGENTS.md of %s' % sha[:7], True)
+    except SystemExit as error:
+        check(str(error), False)
+    check('the sandbox hides HOME and the cache root',
+          '--tmpfs' in common.sandbox(['true']) and not any(
+              'bbl-work' in a for a in common.sandbox(['true'])))
     with tempfile.TemporaryDirectory() as tmp:
         tree = Path(tmp) / 'trees' / 'rtest'
         build_tree(sha, 'C', tree, setup=False)
@@ -154,7 +181,7 @@ def self_test():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--commit', default='origin/main')
+    parser.add_argument('--commit', default=common.SOURCE_COMMIT)
     parser.add_argument('--root', help='cache root (default: XDG cache)')
     parser.add_argument('--no-setup', action='store_true',
                         help='skip meson setup/compile in each tree')

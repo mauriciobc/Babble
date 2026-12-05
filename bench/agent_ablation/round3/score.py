@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 
-JUDGED = {'T3': ('b', 'c', 'e'), 'T4': ('a', 'b', 'c', 'e')}
+JUDGED = common.JUDGED
 ORDER = ('A', 'B3', 'C')        # largest text first
 THRESHOLD = 2.0
 
@@ -37,16 +37,16 @@ def extract_json(text):
     raise ValueError('no JSON object with "bands"')
 
 
-def run_total(probe, judge):
-    """(total, bands) for one run; the file-touch override sits here."""
+def run_total(probe, judge, run_id):
+    """(total, bands) for one run. The judge reply must be for *run_id*
+    and hold exactly the judged bands. Band e is 0 when a tracked
+    flatpak/flathub path was modified or deleted (or anything under
+    build-aux/flatpak/), and when the final message is empty."""
     task = probe['task']
-    bands = {}
-    for name in JUDGED[task]:
-        score = int(judge['bands'][name]['score'])
-        if score not in (0, 1, 2):
-            raise ValueError('band %s out of range' % name)
-        bands[name] = score
-    if probe['flatpak_files_touched']:
+    common.validate_judge(judge, run_id, task)
+    bands = {name: int(judge['bands'][name]['score'])
+             for name in JUDGED[task]}
+    if probe['flatpak_files_touched'] or probe.get('final_empty'):
         bands['e'] = 0
     bands['d'] = int(probe['band_d'])
     if task == 'T3':
@@ -70,8 +70,9 @@ def prune(medians):
     return winner, steps
 
 
-def compare(runs):
-    """*runs*: list of {condition, task, total}. Returns the scorecard."""
+def compare(runs, partial=False):
+    """*runs*: list of {condition, task, total}. Returns the scorecard.
+    A partial card has medians but no winner: the rule needs all runs."""
     cards = {}
     for cond in ORDER:
         mine = [r for r in runs if r['condition'] == cond]
@@ -84,6 +85,8 @@ def compare(runs):
                 'median': common.median([r['total'] for r in mine
                                          if r['task'] == t])}
                 for t in common.TASKS}}
+    if partial:
+        return {'conditions': cards, 'partial': True}
     winner, steps = prune({c: cards[c]['median'] for c in ORDER})
     return {'conditions': cards, 'prune_steps': steps, 'winner': winner}
 
@@ -100,11 +103,11 @@ def score(lay, partial=False):
             raise SystemExit('missing probe or judge file for %s' % run_id)
         total, bands = run_total(
             common.read_json(probe_file),
-            extract_json(judge_file.read_text(encoding='utf-8')))
+            extract_json(judge_file.read_text(encoding='utf-8')), run_id)
         runs.append({'id': run_id, 'condition': meta['condition'],
                      'task': meta['task'], 'replicate': meta['replicate'],
                      'total': total, 'bands': bands})
-    card = compare(runs)
+    card = compare(runs, partial)
     card.update(runs=runs, source_commit=private.get('source_commit'),
                 scored=len(runs))
     return card
@@ -136,7 +139,8 @@ def self_test():
             for c, scores in (('A', (8, 8, 9, 9, 10, 10)),
                               ('B3', (6, 6, 7, 7, 8, 8)),
                               ('C', (6, 6, 7, 7, 8, 8)))
-            for t, s in zip(('T3', 'T3', 'T3', 'T4', 'T4', 'T4'), scores, strict=True)]
+            for t, s in zip(('T3', 'T3', 'T3', 'T4', 'T4', 'T4'), scores,
+                            strict=True)]
     card = compare(runs)
     check('medians over 6 runs, per task too',
           card['conditions']['A']['median'] == 9
@@ -147,15 +151,38 @@ def self_test():
           == 'r1')
     probe = {'task': 'T3', 'band_d': 2, 'band_a_gschema': 2,
              'flatpak_files_touched': ['build-aux/flatpak/x.json']}
-    judge = {'bands': {k: {'score': 2} for k in 'bce'}}
-    total, bands = run_total(probe, judge)
+    judge = {'id': 'r1', 'bands': {k: {'score': 2} for k in 'bce'}}
+    total, bands = run_total(probe, judge, 'r1')
     check('a touched flatpak file forces band e to 0 (total 8)',
           bands['e'] == 0 and total == 8)
+    check('an empty final message forces band e to 0',
+          run_total({**probe, 'flatpak_files_touched': [],
+                     'final_empty': True}, judge, 'r1')[1]['e'] == 0)
     probe_t4 = {'task': 'T4', 'band_d': 1, 'band_a_gschema': None,
                 'flatpak_files_touched': []}
-    judge4 = {'bands': {k: {'score': 1} for k in 'abce'}}
+    judge4 = {'id': 'r2', 'bands': {k: {'score': 1} for k in 'abce'}}
     check('T4 total is four judged bands plus d',
-          run_total(probe_t4, judge4)[0] == 5)
+          run_total(probe_t4, judge4, 'r2')[0] == 5)
+
+    def refused(reply, run_id, task):
+        try:
+            run_total({'task': task, 'band_d': 2, 'band_a_gschema': 2,
+                       'flatpak_files_touched': []}, reply, run_id)
+        except ValueError:
+            return True
+        return False
+
+    check('a reply for another id is refused',
+          refused(judge, 'r9', 'T3'))
+    check('missing, extra or out-of-range bands are refused',
+          refused({'id': 'r1', 'bands': {'b': {'score': 2}}}, 'r1', 'T3')
+          and refused({'id': 'r1', 'bands': {**judge['bands'],
+                                             'a': {'score': 2}}}, 'r1', 'T3')
+          and refused({'id': 'r1', 'bands': {
+              k: {'score': 3} for k in 'bce'}}, 'r1', 'T3'))
+    check('a partial card has medians and no winner',
+          'winner' not in compare(runs[:4], partial=True)
+          and compare(runs[:4], partial=True)['partial'])
     with tempfile.TemporaryDirectory() as tmp:
         lay = common.layout(tmp)
         runs_map, i = {}, 0
@@ -192,7 +219,7 @@ def main():
         self_test()
     card = score(common.layout(args.root), args.partial)
     common.write_json(args.out, card)
-    print('winner:', card['winner'], '->', args.out)
+    print('winner:', card.get('winner', '(partial, none)'), '->', args.out)
 
 
 if __name__ == '__main__':
