@@ -1263,6 +1263,12 @@ test('request scope', python,
   env: test_env,
   timeout: 60,
 )
+# Needs no display: ast over src/, and the api registry for which calls write.
+test('request scope adoption', python,
+  args: [files('test-request-scope-adoption.py')],
+  env: test_env,
+  timeout: 60,
+)
 # Needs no display: the registry, and that importing webcolumn fills it.
 test('link handlers', python,
   args: [files('test-link-handlers.py')],
