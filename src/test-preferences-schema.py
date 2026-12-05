@@ -79,7 +79,7 @@ settings.set_string('auto-refresh', '30')
 check('auto-refresh string choice round-trips',
       settings.get_string('auto-refresh') == '30')
 
-if os.environ.get('DISPLAY'):
+if os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'):
     gi.require_version('Gtk', '4.0')
     gi.require_version('Adw', '1')
     from gi.repository import Adw, Gtk  # noqa: E402
@@ -100,7 +100,7 @@ if os.environ.get('DISPLAY'):
     check('ComboRow selected follows get_enum after set_string',
           row.get_selected() == nicks.index('small'))
 else:
-    print('ok - skip ComboRow enum index (no DISPLAY)')
+    print('ok - skip ComboRow enum index (no display)')
 
 if failures:
     print('%d failure(s)' % len(failures))

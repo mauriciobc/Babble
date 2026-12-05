@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(srcdir)),
 sys.path.insert(0, srcdir)
 
 from src.testkit.feedchefkit import (  # noqa: E402
-    Client, bootstrap, check, failures, pump, pump_until)
+    Client, bootstrap, check, failures, pump, pump_until, release_widgets)
 
 _TMP = bootstrap('babble-feedchef-peek-review-')
 
@@ -349,6 +349,7 @@ good_cache.restore([['1', 1.5, None], ['2', 2, 0.25]])
 check('restore keeps finite rows', good_cache.ids() == ['1', '2']
       and good_cache.relevance('2') == 0.25)
 
+release_widgets(globals())
 print()
 print('%d failure(s)' % len(failures) if failures else 'all passed')
 sys.exit(1 if failures else 0)

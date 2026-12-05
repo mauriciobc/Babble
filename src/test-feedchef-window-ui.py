@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
 from src.testkit.feedchefkit import (  # noqa: E402
-    Client, bootstrap, check, failures, find, pump)
+    Client, bootstrap, check, failures, find, pump, release_widgets)
 
 _TMP = bootstrap('babble-feedchef-window-ui-')
 
@@ -90,4 +90,5 @@ check('window ui: 12 hours saves',
 
 window.destroy()
 pump()
+release_widgets(globals())
 sys.exit(1 if failures else 0)

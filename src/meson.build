@@ -917,6 +917,12 @@ test('state isolation', python,
   env: test_env,
   timeout: 60,
 )
+# Needs no display: it reads the test scripts' source only.
+test('test harness hygiene', python,
+  args: [files('test-test-hygiene.py')],
+  env: test_env,
+  timeout: 60,
+)
 # Needs no display: it reads the import graph only.
 test('module boundary', python,
   args: [files('test-module-boundary.py')],

@@ -28,7 +28,7 @@ def check(name, condition):
 check('compact_number is the shared formatter',
       search.compact_number(1200) == compact_count(1200))
 
-if os.environ.get('DISPLAY'):
+if os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'):
     import gi
     gi.require_version('Gtk', '4.0')
     gi.require_version('Adw', '1')
