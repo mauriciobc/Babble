@@ -1,0 +1,324 @@
+{
+ "entries": [
+  {
+   "file": "src/accounts.py",
+   "scope": "AccountSwitcher.refresh",
+   "emitter": "add",
+   "signal": "'clicked'",
+   "handler": "lambda _b: (self.popdown(), self.emit('add'))",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/accounts.py",
+   "scope": "AccountSwitcher.refresh",
+   "emitter": "listbox",
+   "signal": "'row-activated'",
+   "handler": "self._on_row_activated",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/accounts.py",
+   "scope": "AccountSwitcher.refresh",
+   "emitter": "remove",
+   "signal": "'clicked'",
+   "handler": "self._on_remove_clicked",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/adminaccounts.py",
+   "scope": "AccountsPage._open",
+   "emitter": "dialog",
+   "signal": "'closed'",
+   "handler": "self._on_dialog_closed",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/adminaccounts.py",
+   "scope": "AdminAccountDialog._on_take_action",
+   "emitter": "dialog",
+   "signal": "'took-action'",
+   "handler": "self._on_took_action",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/adminfederation.py",
+   "scope": "FederationBlocksPage._on_add",
+   "emitter": "dialog",
+   "signal": "'added'",
+   "handler": "lambda *_a: self.refresh()",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/adminfederation.py",
+   "scope": "IPBlocksPage._on_add",
+   "emitter": "dialog",
+   "signal": "'added'",
+   "handler": "lambda *_a: self.refresh()",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/adminreports.py",
+   "scope": "ReportDialog._on_take_action",
+   "emitter": "dialog",
+   "signal": "'took-action'",
+   "handler": "self._on_took_action",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/adminreports.py",
+   "scope": "ReportsPage._open",
+   "emitter": "dialog",
+   "signal": "'closed'",
+   "handler": "self._on_dialog_closed",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/composeattach.py",
+   "scope": "ComposeAttachments.on_remove",
+   "emitter": "toast",
+   "signal": "'button-clicked'",
+   "handler": "lambda _t: self.add_existing(media, position=position)",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/composeattach.py",
+   "scope": "ComposeAttachments.on_remove",
+   "emitter": "toast",
+   "signal": "'button-clicked'",
+   "handler": "lambda _t: self.add_path(row.path, alt=alt, position=position)",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/composepost.py",
+   "scope": "ComposePost.on_discard_clicked",
+   "emitter": "dialog",
+   "signal": "'response'",
+   "handler": "self.on_discard_response",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/hashtags.py",
+   "scope": "_TagsEditor.__init__",
+   "emitter": "self.entry",
+   "signal": "'apply'",
+   "handler": "self._on_apply",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/hashtags.py",
+   "scope": "_TagsEditor.add",
+   "emitter": "remove",
+   "signal": "'clicked'",
+   "handler": "self._on_remove_clicked",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/imagecache.py",
+   "scope": "Fetcher._start",
+   "emitter": "request.cancellable",
+   "signal": "'cancelled'",
+   "handler": "self._on_request_cancelled",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/main.py",
+   "scope": "BabbleApplication.__init__",
+   "emitter": "open_uri",
+   "signal": "'activate'",
+   "handler": "self.on_open_uri",
+   "reason": "judged: BabbleApplication lives for the whole process and the actions it connects die with it"
+  },
+  {
+   "file": "src/main.py",
+   "scope": "BabbleApplication.__init__",
+   "emitter": "opener",
+   "signal": "'activate'",
+   "handler": "self.on_open_notifications",
+   "reason": "judged: BabbleApplication lives for the whole process and the actions it connects die with it"
+  },
+  {
+   "file": "src/mediaengine.py",
+   "scope": "Engine.__init__",
+   "emitter": "pipeline",
+   "signal": "'deep-element-added'",
+   "handler": "self._on_deep_element",
+   "reason": "judged: Engine.release() disconnects every handler it tracked before dropping the pipeline (see CLAUDE.md, tearing a video down)"
+  },
+  {
+   "file": "src/mediaengine.py",
+   "scope": "Engine.__init__",
+   "emitter": "pipeline",
+   "signal": "'source-setup'",
+   "handler": "self._on_source_setup",
+   "reason": "judged: Engine.release() disconnects every handler it tracked before dropping the pipeline (see CLAUDE.md, tearing a video down)"
+  },
+  {
+   "file": "src/mediaexport.py",
+   "scope": "MediaExport._notify",
+   "emitter": "toast",
+   "signal": "'button-clicked'",
+   "handler": "self._on_show_folder",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/notificationctrl.py",
+   "scope": "NotificationController.on_announcement_view",
+   "emitter": "page",
+   "signal": "'unread-changed'",
+   "handler": "self._on_announcements_unread",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/plugincontext.py",
+   "scope": "Context.connect",
+   "emitter": "emitter",
+   "signal": "signal",
+   "handler": "closure handler",
+   "reason": "judged: Context holds emitters only by GObject weak ref and lives as long as the plugin; the weak-ref wrapping applies to the callback, not to this closure"
+  },
+  {
+   "file": "src/pluginhost.py",
+   "scope": "PluginHost.start",
+   "emitter": "self.settings",
+   "signal": "'changed::' + ACTIVE_KEY",
+   "handler": "lambda *_args: self.sync()",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/profile.py",
+   "scope": "ProfilePage._on_endorsements",
+   "emitter": "listbox",
+   "signal": "'row-activated'",
+   "handler": "self._on_account_row_activated",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/profileedit.py",
+   "scope": "ProfileEditDialog.on_close_attempt",
+   "emitter": "dialog",
+   "signal": "'response'",
+   "handler": "self.on_discard_response",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/profileheader.py",
+   "scope": "ProfileHeader._build_moved",
+   "emitter": "listbox",
+   "signal": "'row-activated'",
+   "handler": "self.page._on_account_row_activated",
+   "reason": "the open profile page cycle (audit 2026-12-03 follow-ups): the handler holds the page strongly; to be converted separately"
+  },
+  {
+   "file": "src/statusactions.py",
+   "scope": "StatusActions._present_boost_dialog",
+   "emitter": "dialog",
+   "signal": "'response'",
+   "handler": "closure on_response",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/streaming.py",
+   "scope": "StreamingManager._on_connected",
+   "emitter": "connection",
+   "signal": "'closed'",
+   "handler": "self._on_closed",
+   "reason": "judged: the manager owns the WebSocket connection it connects, and disconnects on close; both are torn down together"
+  },
+  {
+   "file": "src/streaming.py",
+   "scope": "StreamingManager._on_connected",
+   "emitter": "connection",
+   "signal": "'error'",
+   "handler": "self._on_error",
+   "reason": "judged: the manager owns the WebSocket connection it connects, and disconnects on close; both are torn down together"
+  },
+  {
+   "file": "src/streaming.py",
+   "scope": "StreamingManager._on_connected",
+   "emitter": "connection",
+   "signal": "'message'",
+   "handler": "self._on_message",
+   "reason": "judged: the manager owns the WebSocket connection it connects, and disconnects on close; both are torn down together"
+  },
+  {
+   "file": "src/sysstate.py",
+   "scope": "SystemState.__init__",
+   "emitter": "self._network",
+   "signal": "signal",
+   "handler": "self._on_network_signal",
+   "reason": "judged: process-lifetime singleton connecting to its own monitors; it is never freed, so no cycle is observable"
+  },
+  {
+   "file": "src/sysstate.py",
+   "scope": "SystemState.__init__",
+   "emitter": "self._power",
+   "signal": "'notify::power-saver-enabled'",
+   "handler": "self._on_power_changed",
+   "reason": "judged: process-lifetime singleton connecting to its own monitors; it is never freed, so no cycle is observable"
+  },
+  {
+   "file": "src/textemoji.py",
+   "scope": "InlineEmojiText._on_map",
+   "emitter": "manager",
+   "signal": "'notify::accent-color'",
+   "handler": "self._update_link_color",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/textemoji.py",
+   "scope": "InlineEmojiText._on_map",
+   "emitter": "manager",
+   "signal": "'notify::dark'",
+   "handler": "self._update_link_color",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/timelinepage.py",
+   "scope": "_RefreshGesture.__init__",
+   "emitter": "controller",
+   "signal": "'scroll'",
+   "handler": "self.on_scroll",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/window.py",
+   "scope": "BabbleWindow._setup_actions",
+   "emitter": "goto",
+   "signal": "'activate'",
+   "handler": "lambda _a, param: self.show_page(param.get_string())",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/window.py",
+   "scope": "BabbleWindow._setup_actions",
+   "emitter": "sidebar_mode",
+   "signal": "'change-state'",
+   "handler": "self._on_sidebar_mode_changed",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/window.py",
+   "scope": "BabbleWindow._setup_actions",
+   "emitter": "toggle_sidebar",
+   "signal": "'activate'",
+   "handler": "self._on_toggle_sidebar",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/windowlogin.py",
+   "scope": "WindowLogin._update_suggestions",
+   "emitter": "button",
+   "signal": "'clicked'",
+   "handler": "self.on_suggestion_clicked",
+   "reason": "baseline: predates the check"
+  },
+  {
+   "file": "src/windowplaces.py",
+   "scope": "WindowPlaces.ensure_notifications_page",
+   "emitter": "page",
+   "signal": "'unread-changed'",
+   "handler": "self.on_unread_changed",
+   "reason": "baseline: predates the check"
+  }
+ ]
+}

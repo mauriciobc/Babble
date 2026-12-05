@@ -39,10 +39,10 @@ rules no test enforces:
 
 **Applied decision: root = B.** B tied A and C, and keeps the rules no
 test enforces. C is not adopted until the follow-up is done: separate PRs
-that add checks for C16, C42, C43 (done: `request scope adoption`) and
-the C44 media rules, then a re-run of the ablation with 3 replicates per
-condition, a separate judge model on blinded diffs, and a task that
-exercises the remaining rules. C46 and C55
+that add checks for C16, C42 (done: `weakconnect sites`), C43 (done:
+`request scope adoption`) and the C44 media rules, then a re-run of the
+ablation with 3 replicates per condition, a separate judge model on
+blinded diffs, and a task that exercises the remaining rules. C46 and C55
 have no feasible check and stay. Those entries stay in root `CLAUDE.md`
 until a check exists. `AGENTS.md` holds the harness.
 Enforcement remains in `agent conventions` and the rest of the meson
