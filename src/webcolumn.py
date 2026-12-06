@@ -10,12 +10,12 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, GObject, Gtk
 
-from . import (appsettings, feedback, linkhandlers, linkrouting,  # noqa: E402
+from . import (appsettings, feedback, linkhandlers, linkrouting,
                pagenav, pluginlinks, uihelpers)
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
+from .weakconnect import connect_weak, weak_method
+from .i18n import gettext as _
 
 _available = None
 _session = None
@@ -38,7 +38,7 @@ def _network_session():
     written to disk, and nothing survives the app."""
     global _session
     if _session is None:
-        from gi.repository import WebKit  # noqa: E402
+        from gi.repository import WebKit
         _session = WebKit.NetworkSession.new_ephemeral()
         _session.set_itp_enabled(True)
         # Downloads are never offered; this is the safety net should one
@@ -49,7 +49,7 @@ def _network_session():
 
 
 # Re-export navigation helpers so callers and tests keep importing webcolumn.
-from .webcolumnnav import (  # noqa: E402, F401
+from .webcolumnnav import (  # noqa: F401
     classify_navigation, present_web, present_panel, watch_split,
     live_column, forward_action,
     LOAD, EXTERNAL, ROUTE, IGNORE)
@@ -76,7 +76,7 @@ class WebColumn(Adw.Bin):
 
     def __init__(self):
         super().__init__()
-        from gi.repository import WebKit  # noqa: E402
+        from gi.repository import WebKit
         self._webkit = WebKit
         self._disposed = False
         self._teardown_timer = 0  # source id while a teardown is deferred

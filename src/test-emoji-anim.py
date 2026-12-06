@@ -26,13 +26,13 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Gdk', '4.0')
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -41,7 +41,7 @@ if not os.environ.get('DISPLAY') \
 
 Adw.init()
 
-from src import emojianim, textemoji  # noqa: E402
+from src import emojianim, textemoji
 
 emojianim.DEFER_MS = 20
 

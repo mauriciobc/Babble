@@ -19,28 +19,28 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.api import accounts as _accounts  # noqa: E402
-from src.api import announcements as _announcements  # noqa: E402
-from src.api import filters as _filters  # noqa: E402
-from src.api import lists as _lists  # noqa: E402
-from src.api import relationships as _relationships  # noqa: E402
-from src.api import scheduled as _scheduled  # noqa: E402
-from src.api import search as _search  # noqa: E402
-from src.api import statuses as _statuses  # noqa: E402
-from src.api import tags as _tags  # noqa: E402
-from src.api import markers as _markers  # noqa: E402
-from src.api import notifications as _notifications  # noqa: E402
-from src.api import timelines as _timelines  # noqa: E402
-from src.api import trends as _trends  # noqa: E402
-from src.api import annual_reports as _annual_reports  # noqa: E402
-from src.api import conversations as _conversations  # noqa: E402
-from src.api import instance as _instance  # noqa: E402
-from src.api import suggestions as _suggestions  # noqa: E402
-from src.api import admin as _admin  # noqa: E402
-from src.api import collections_api as _collections_api  # noqa: E402
-from src.api import polls as _polls  # noqa: E402
-from src.api import reports as _reports  # noqa: E402
-from src.api import media as _media  # noqa: E402
+from src.api import accounts as _accounts
+from src.api import announcements as _announcements
+from src.api import filters as _filters
+from src.api import lists as _lists
+from src.api import relationships as _relationships
+from src.api import scheduled as _scheduled
+from src.api import search as _search
+from src.api import statuses as _statuses
+from src.api import tags as _tags
+from src.api import markers as _markers
+from src.api import notifications as _notifications
+from src.api import timelines as _timelines
+from src.api import trends as _trends
+from src.api import annual_reports as _annual_reports
+from src.api import conversations as _conversations
+from src.api import instance as _instance
+from src.api import suggestions as _suggestions
+from src.api import admin as _admin
+from src.api import collections_api as _collections_api
+from src.api import polls as _polls
+from src.api import reports as _reports
+from src.api import media as _media
 
 API_MODULES = {'accounts': _accounts, 'announcements': _announcements,
                'filters': _filters, 'lists': _lists,

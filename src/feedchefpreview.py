@@ -14,19 +14,19 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw  # noqa: E402
+from gi.repository import Adw
 
-from . import accounts  # noqa: E402
-from .feedback import ToastDialog  # noqa: E402
-from .feedchef import network_reach as reachmod  # noqa: E402
-from .feedchef.icons import icon_name  # noqa: E402
-from .feedchefbridge import make_engine  # noqa: E402
-from .feedchefsource import FeedChefSource  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .timelinepage import (TimelineFactory, TimelinePage,  # noqa: E402
+from . import accounts
+from .feedback import ToastDialog
+from .feedchef import network_reach as reachmod
+from .feedchef.icons import icon_name
+from .feedchefbridge import make_engine
+from .feedchefsource import FeedChefSource
+from .i18n import gettext as _
+from .timelinepage import (TimelineFactory, TimelinePage,
                            filter_context_for)
-from .appsettings import settings as app_settings  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from .appsettings import settings as app_settings
+from .weakconnect import connect_weak
 
 
 class CloseWhenFeedChefOff:

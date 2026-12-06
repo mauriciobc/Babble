@@ -28,7 +28,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
-from src import streaming, streamrouter  # noqa: E402
+from src import streaming, streamrouter
 
 failures = 0
 

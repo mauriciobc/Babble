@@ -15,8 +15,8 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
-from src import accounts  # noqa: E402,F401  (real, before catchup is faked)
-from src import navigation, pins  # noqa: E402
+from src import accounts  # real, before catchup is faked
+from src import navigation, pins
 
 
 ONE = {'id': '42', 'instance': 'https://one.example'}

@@ -27,8 +27,8 @@ root = os.path.dirname(srcdir)
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from testkit import moduleboundary as kit  # noqa: E402
-from testkit.moduleboundary import (check,  # noqa: E402
+from testkit import moduleboundary as kit
+from testkit.moduleboundary import (check,
                                    pages_name_violations, violations)
 
 # Catch Up's own modules are package submodules; the source parser records

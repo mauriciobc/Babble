@@ -20,21 +20,21 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Graphene', '1.0')
 
-from .i18n import gettext as _, ngettext  # noqa: E402
+from .i18n import gettext as _, ngettext
 
-from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gtk, Pango
 
-from . import charts  # noqa: E402
-from . import (accountrows, feedback, pagenav, pages,  # noqa: E402
+from . import charts
+from . import (accountrows, feedback, pagenav, pages,
                uihelpers)
-from .requestscope import RequestScope  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .api import annual_reports as api_annual_reports  # noqa: E402
-from .capabilities import ANNUAL_REPORT_STATE_API_VERSION  # noqa: E402
-from .api import statuses as api_statuses  # noqa: E402
-from .mastodon import (summarize_error,  # noqa: E402
+from .requestscope import RequestScope
+from .weakconnect import connect_weak, weak_method
+from .api import annual_reports as api_annual_reports
+from .capabilities import ANNUAL_REPORT_STATE_API_VERSION
+from .api import statuses as api_statuses
+from .mastodon import (summarize_error,
                        summarize_error_markup)
-from .statustext import compact_count  # noqa: E402
+from .statustext import compact_count
 
 # (name, description), the way Mastodon's own report words them.
 ARCHETYPES = {

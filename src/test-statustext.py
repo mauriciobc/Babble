@@ -24,14 +24,14 @@ srcdir = os.environ.get('BABBLE_SRCDIR', os.path.dirname(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src import statustext  # noqa: E402
-from src.statustext import (STATS_DAYS, clock_format,  # noqa: E402
+from src import statustext
+from src.statustext import (STATS_DAYS, clock_format,
                             compact_count, format_time, history_totals,
                             is_hashtag, is_launchable_uri, is_web_link,
                             parse_content, relative_time,
                             shorten_url_text)
 
-from gi.repository import Gio, GLib  # noqa: E402
+from gi.repository import Gio, GLib
 
 INTERFACE_SCHEMA = '''<?xml version="1.0" encoding="UTF-8"?>
 <schemalist>

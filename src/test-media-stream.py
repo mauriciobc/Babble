@@ -23,7 +23,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
@@ -31,7 +31,7 @@ gi.require_version('Gst', '1.0')
 gi.require_version('GstPbutils', '1.0')
 gi.require_version('GstPlay', '1.0')
 
-from gi.repository import Adw, GLib, Gst, GstPbutils, GstPlay, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gst, GstPbutils, GstPlay, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -40,7 +40,7 @@ if not os.environ.get('DISPLAY') \
 
 Adw.init()
 
-from src import mediaengine, mediastream  # noqa: E402
+from src import mediaengine, mediastream
 
 spec = importlib.util.spec_from_file_location(
     'media_fixture', os.path.join(srcdir, 'test-media-fixture.py'))
@@ -121,7 +121,7 @@ engine.seek = lambda position: calls.append(position)
 stream._seekable = False
 try:
     stream.seek(500000)
-except Exception as error:  # noqa: BLE001
+except Exception as error:
     calls.append(error)
 check('no seek is forwarded when not seekable', not calls, repr(calls))
 wait(lambda: not stream.get_property('seeking'), 2)

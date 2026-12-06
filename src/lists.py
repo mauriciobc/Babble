@@ -13,16 +13,16 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk
 
-from . import (accountrows, appsettings, feedback, pagenav,  # noqa: E402
+from . import (accountrows, appsettings, feedback, pagenav,
                pages, pins, uihelpers)
-from .api import accounts as api_accounts  # noqa: E402
-from .api import lists as api_lists  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .mastodon import summarize_error, summarize_error_markup  # noqa: E402
+from .api import accounts as api_accounts
+from .api import lists as api_lists
+from .weakconnect import connect_weak
+from .mastodon import summarize_error, summarize_error_markup
 
 FAVORITE_LISTS_KEY = 'favorite-lists-ids'
 SEARCH_DELAY_MS = 300

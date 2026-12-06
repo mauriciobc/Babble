@@ -24,7 +24,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -47,13 +47,13 @@ Adw.init()
 Gtk.Settings.get_default().set_property('gtk-enable-animations', False)
 Gio.Resource.load(bundle)._register()
 
-from src import appsettings, main as babble_main, mastodon, pins  # noqa: E402
-from src.desktopnotify import DesktopNotifier  # noqa: E402
-from src.navigation import Navigation  # noqa: E402
-from src.streaming import (FEDERATED, LOCAL, hashtag_stream,  # noqa: E402
+from src import appsettings, main as babble_main, mastodon, pins
+from src.desktopnotify import DesktopNotifier
+from src.navigation import Navigation
+from src.streaming import (FEDERATED, LOCAL, hashtag_stream,
                            list_stream)
-from src.timelinepage import TimelinePage  # noqa: E402
-from src.window import BabbleWindow  # noqa: E402
+from src.timelinepage import TimelinePage
+from src.window import BabbleWindow
 
 failures = []
 

@@ -41,8 +41,8 @@ criteria and the definitions of done are in the last part of this document
 
 ## Rules that apply to every task
 
-- New files carry `# SPDX-License-Identifier: GPL-3.0-or-later`; imports after
-  `gi.require_version` carry `# noqa: E402`; `ruff check src/` must pass.
+- New files carry `# SPDX-License-Identifier: GPL-3.0-or-later`;
+  `ruff check .` must pass.
 - A new test is a standalone `src/test-*.py` printing `ok - …` / `FAIL - …`,
   registered in `src/meson.build` with `test_env` (or `fatal_test_env` when it
   builds widgets). It exits 77 when there is no display, if it needs one.

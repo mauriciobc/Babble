@@ -29,12 +29,12 @@ plugin_dir = os.path.join(scratch, 'plugins')
 os.environ['BABBLE_PLUGIN_PATH'] = plugin_dir
 os.environ.setdefault('WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS', '1')
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -42,7 +42,7 @@ if not os.environ.get('DISPLAY') \
     sys.exit(77)
 try:
     gi.require_version('Peas', '2')
-    from gi.repository import Peas  # noqa: E402, F401
+    from gi.repository import Peas  # noqa: F401
 except (ImportError, ValueError):
     print('SKIP - libpeas 2 is not installed')
     sys.exit(77)
@@ -51,10 +51,10 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src import (appsettings, hashtags, linkrouting, pluginhost,  # noqa: E402
+from src import (appsettings, hashtags, linkrouting, pluginhost,
                  pluginspage, statusmenu)
-from src import plugin as api  # noqa: E402
-from src.timelinedata import StatusItem  # noqa: E402
+from src import plugin as api
+from src.timelinedata import StatusItem
 
 failures = []
 
@@ -505,10 +505,10 @@ check('the closed Plugins page is freed', freed(dialog_ref))
 window.destroy()
 
 # Plugin panels: the shared web column, loaded by a plugin. Needs WebKit.
-from src import webcolumn  # noqa: E402
+from src import webcolumn
 
 if webcolumn.available():
-    from src import pluginpanel  # noqa: E402
+    from src import pluginpanel
 
     class _PanelPage(http.server.BaseHTTPRequestHandler):
         def do_GET(self):

@@ -8,15 +8,15 @@ gi.require_version('Adw', '1')
 
 from .i18n import gettext as _
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from . import appsettings, feedback, pages  # noqa: E402
-from .api import notifications as api_notifications  # noqa: E402
-from .mastodon import summarize_error_markup  # noqa: E402
-from .notificationcopy import (FILTER_NOTIFICATION_TYPES,  # noqa: E402
+from . import appsettings, feedback, pages
+from .api import notifications as api_notifications
+from .mastodon import summarize_error_markup
+from .notificationcopy import (FILTER_NOTIFICATION_TYPES,
                                type_offered)
-from .notificationmodel import type_icon  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from .notificationmodel import type_icon
+from .weakconnect import connect_weak
 
 
 EXCLUDED_TYPES_KEY = 'notification-excluded-types'

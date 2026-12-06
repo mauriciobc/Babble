@@ -29,12 +29,12 @@ sys.path.insert(0, srcdir)
 
 os.environ.setdefault('GSETTINGS_SCHEMA_DIR', os.path.join(builddir, 'data'))
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gdk, GLib, Gio, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, Gio, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -44,13 +44,13 @@ if not os.environ.get('DISPLAY') \
 resource = Gio.Resource.load(os.path.join(builddir, 'src', 'babble.gresource'))
 resource._register()
 
-from src import mediaviewer, webcolumn, webpip  # noqa: E402
+from src import mediaviewer, webcolumn, webpip
 
 if not webcolumn.available():
     print('SKIP - WebKitGTK 6.0 is not available')
     sys.exit(77)
 
-from src.webcolumn import WebColumn  # noqa: E402
+from src.webcolumn import WebColumn
 
 failures = []
 

@@ -35,24 +35,24 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.mastodon import MastodonClient  # noqa: E402
-from src.textemoji import InlineEmojiText, status_emoji_bank  # noqa: E402
-from src.mediabox import BlurredPicture, snap_carousel_offset  # noqa: E402
-from src.timelinedata import (BoostCarouselItem, StatusItem,  # noqa: E402
+from src.mastodon import MastodonClient
+from src.textemoji import InlineEmojiText, status_emoji_bank
+from src.mediabox import BlurredPicture, snap_carousel_offset
+from src.timelinedata import (BoostCarouselItem, StatusItem,
                               TimelineModel, group_boosts,
                               filter_replies_from_non_follows,
                               matching_tag)
-from src.statusrow import StatusRow  # noqa: E402
-from src.statusactions import StatusActions  # noqa: E402
-from src.statusmenu import StatusMenuButton  # noqa: E402
-from src.statusrun import StatusRun, _shell_stamp  # noqa: E402
-from src.timelinepage import TimelinePage  # noqa: E402
-from src.timelinebase import (decodable_attachment_url,  # noqa: E402
+from src.statusrow import StatusRow
+from src.statusactions import StatusActions
+from src.statusmenu import StatusMenuButton
+from src.statusrun import StatusRun, _shell_stamp
+from src.timelinepage import TimelinePage
+from src.timelinebase import (decodable_attachment_url,
                               COLUMN_WIDTH)
-from src.statustext import parse_content, relative_time  # noqa: E402
+from src.statustext import parse_content, relative_time
 
-from testkit import timelinekit as kit  # noqa: E402
-from testkit.timelinekit import (_HomeFailureClient, _boost,  # noqa: E402
+from testkit import timelinekit as kit
+from testkit.timelinekit import (_HomeFailureClient, _boost,
                                  _post, check, settle)
 
 failure_client = _HomeFailureClient()

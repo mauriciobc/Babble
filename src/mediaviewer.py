@@ -37,21 +37,21 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Gdk', '4.0')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import (  # noqa: E402
+from gi.repository import (
     Adw, Gdk, Gio, GLib, GObject, Gtk,
 )
 
-from . import imagecache  # noqa: E402
-from . import mediainline  # noqa: E402
-from . import mediapip  # noqa: E402
-from . import appsettings, pagenav  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .mediaexport import MediaExport  # noqa: E402
-from .mediaplayback import MediaPlayback  # noqa: E402
-from .remotemedia import RemoteGate, media_url  # noqa: E402
-from .mediaviewerchrome import (  # noqa: E402
+from . import imagecache
+from . import mediainline
+from . import mediapip
+from . import appsettings, pagenav
+from .weakconnect import connect_weak
+from .mediaexport import MediaExport
+from .mediaplayback import MediaPlayback
+from .remotemedia import RemoteGate, media_url
+from .mediaviewerchrome import (
     MediaViewerChrome, _label,
 )
 

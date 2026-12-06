@@ -55,12 +55,12 @@ sys.path.insert(0, srcdir)
 
 # region weights
 
-from testkit.catchuprank import (Base,  # noqa: E402
+from testkit.catchuprank import (Base,
                                  cr, ids)
 from testkit.catchuprank_fixtures import (div_candidate,
                                           div_fixture_candidates, div_status,
                                           similarity_in_corpus)
-from testkit.catchuprank_golden import GOLDEN  # noqa: E402
+from testkit.catchuprank_golden import GOLDEN
 
 class TestEmbedding(Base):
     def test_produces_unit_norm_vectors_of_the_declared_dimension(self):

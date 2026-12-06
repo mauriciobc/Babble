@@ -15,7 +15,7 @@ import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import fixtures  # noqa: E402
+import fixtures
 
 TOTAL = int(sys.argv[1])
 ANCHOR = datetime.datetime.fromisoformat(sys.argv[2])

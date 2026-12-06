@@ -56,7 +56,7 @@ sys.path.insert(0, srcdir)
 
 # region weights
 
-from testkit.catchuprank import (ACTION_KEYS, HOUR, Base,  # noqa: E402
+from testkit.catchuprank import (ACTION_KEYS, HOUR, Base,
                                  cr, ctx, elk_ctx, ids, make_candidate, only_weights,
                                  pre_scored, raw)
 

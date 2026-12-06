@@ -10,15 +10,15 @@ gi.require_version('Adw', '1')
 
 from .i18n import gettext as _, ngettext
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from . import filterrules  # noqa: E402
-from . import pagenav, pages  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .api import statuses as api_statuses  # noqa: E402
-from .timelinebase import COLUMN_WIDTH  # noqa: E402
-from .timelinedata import StatusItem  # noqa: E402
-from .statusrow import StatusRow  # noqa: E402
+from . import filterrules
+from . import pagenav, pages
+from .weakconnect import connect_weak
+from .api import statuses as api_statuses
+from .timelinebase import COLUMN_WIDTH
+from .timelinedata import StatusItem
+from .statusrow import StatusRow
 
 MAX_NESTING = 5
 # Per-level nesting indent. Kept at 12 px so a full-depth thread still

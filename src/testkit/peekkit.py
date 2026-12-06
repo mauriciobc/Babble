@@ -12,12 +12,12 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GLib, GObject  # noqa: E402
+from gi.repository import Adw, GLib, GObject
 
-from src import feedchefpages  # noqa: E402
-from src.feedchef.engine import FeedResult  # noqa: E402
-from src.feedchef.recipe import default_recipe  # noqa: E402
-from src.testkit.feedchefkit import pump, pump_until  # noqa: E402
+from src import feedchefpages
+from src.feedchef.engine import FeedResult
+from src.feedchef.recipe import default_recipe
+from src.testkit.feedchefkit import pump, pump_until
 
 
 def status(number, text='post', author=None):

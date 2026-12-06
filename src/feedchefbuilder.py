@@ -8,24 +8,24 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, GObject, Gtk
 
-from . import accounts, pages  # noqa: E402
-from .api import lists as api_lists  # noqa: E402
-from .feedback import ToastDialog  # noqa: E402
-from .feedchef import deps  # noqa: E402
-from .feedchef.icons import ICONS, icon_name  # noqa: E402
-from .feedchef.storage import FeedRecipeStorage  # noqa: E402
-from .feedchefbuilderlive import LiveSummary  # noqa: E402
-from .feedchefmodes import Modes  # noqa: E402
-from .feedchefmodifiers import modifier_editors  # noqa: E402
-from .feedchefmodifiers import spin_row as _spin  # noqa: E402
-from .feedchefpreview import (CloseWhenFeedChefOff,  # noqa: E402
+from . import accounts, pages
+from .api import lists as api_lists
+from .feedback import ToastDialog
+from .feedchef import deps
+from .feedchef.icons import ICONS, icon_name
+from .feedchef.storage import FeedRecipeStorage
+from .feedchefbuilderlive import LiveSummary
+from .feedchefmodes import Modes
+from .feedchefmodifiers import modifier_editors
+from .feedchefmodifiers import spin_row as _spin
+from .feedchefpreview import (CloseWhenFeedChefOff,
                               FeedChefPreviewDialog)
-from .feedchefshare import FeedChefShareDialog  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .uihelpers import set_accessible_label  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from .feedchefshare import FeedChefShareDialog
+from .i18n import gettext as _
+from .uihelpers import set_accessible_label
+from .weakconnect import connect_weak
 
 SCOPES = ('home', 'local', 'federated', 'list')
 ORDERS = ('score', 'chronological')

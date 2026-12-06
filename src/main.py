@@ -273,7 +273,7 @@ class BabbleApplication(Adw.Application):
         if engine is not None:
             try:
                 engine.shutdown_all()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logging.exception('media engine shutdown failed')
         Adw.Application.do_shutdown(self)
 

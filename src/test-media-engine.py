@@ -23,13 +23,13 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Gst', '1.0')
 
-from gi.repository import Adw, GLib, Gst, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gst, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -38,7 +38,7 @@ if not os.environ.get('DISPLAY') \
 
 Adw.init()
 
-from src import mediaengine  # noqa: E402
+from src import mediaengine
 
 spec = importlib.util.spec_from_file_location(
     'media_fixture', os.path.join(srcdir, 'test-media-fixture.py'))

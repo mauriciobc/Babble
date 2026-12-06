@@ -10,13 +10,13 @@ import gi
 
 gi.require_version('Gtk', '4.0')
 
-from gi.repository import GLib  # noqa: E402
+from gi.repository import GLib
 
-from .api import accounts as api_accounts  # noqa: E402
-from .timelinebase import FOLLOW_CACHE_LIMIT, _own_account_id  # noqa: E402
-from .timelinedata import (  # noqa: E402
+from .api import accounts as api_accounts
+from .timelinebase import FOLLOW_CACHE_LIMIT, _own_account_id
+from .timelinedata import (
     filter_boosts, filter_replies_from_non_follows)
-from .weakconnect import weak_method  # noqa: E402
+from .weakconnect import weak_method
 
 
 # /accounts/relationships takes this many ids a call.

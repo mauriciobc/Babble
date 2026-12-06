@@ -17,11 +17,11 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk
 
-from . import appsettings, pluginhost, uihelpers  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from . import appsettings, pluginhost, uihelpers
+from .i18n import gettext as _
+from .weakconnect import connect_weak
 
 
 def user_plugins_dir():

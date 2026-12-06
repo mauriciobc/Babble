@@ -25,7 +25,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR', os.path.dirname(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.catchup import rank as _rank  # noqa: E402
+from src.catchup import rank as _rank
 
 
 
@@ -58,10 +58,10 @@ from src.catchup import rank as _rank  # noqa: E402
 
 # region weights
 
-from testkit.catchuprank import (ACTION_KEYS, HOUR, Base,  # noqa: E402
+from testkit.catchuprank import (ACTION_KEYS, HOUR, Base,
                                  cr, ctx, elk_ctx, ids, iso_ago,
                                  make_candidate, make_status, raw)
-from testkit.catchuprank_golden import GOLDEN  # noqa: E402
+from testkit.catchuprank_golden import GOLDEN
 
 class TestTieBreakIds(Base):
     """Equal scores break on the newer id first, and ids of different

@@ -9,15 +9,15 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Gtk  # noqa: E402
+from gi.repository import Gtk
 
-from ..charts import Sparkline  # noqa: E402
-from .. import (explore, hashtags, linkrouting,  # noqa: E402
+from ..charts import Sparkline
+from .. import (explore, hashtags, linkrouting,
                 uihelpers)
-from . import digest_layout  # noqa: E402
-from ..accounts import plain_name  # noqa: E402
-from ..weakconnect import connect_weak  # noqa: E402
-from .. import statustext  # noqa: E402
+from . import digest_layout
+from ..accounts import plain_name
+from ..weakconnect import connect_weak
+from .. import statustext
 from .geometry import (
     FOOTER_HEIGHT, NEWS_IMAGE_SHARE, ROW_HEIGHT, SHARER_AVATARS,
     TAG_AVATARS,

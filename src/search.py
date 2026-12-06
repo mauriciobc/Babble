@@ -15,17 +15,17 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, Gtk
 
-from . import (accountrows, appsettings, feedback, pagenav,  # noqa: E402
+from . import (accountrows, appsettings, feedback, pagenav,
                pages, uihelpers)
-from .api import search as api_search  # noqa: E402
-from .lists import error_text_markup  # noqa: E402
-from .requestscope import RequestScope  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .statustext import compact_count  # noqa: E402
+from .api import search as api_search
+from .lists import error_text_markup
+from .requestscope import RequestScope
+from .weakconnect import connect_weak
+from .statustext import compact_count
 
 RECENT_KEY = 'recent-searches'
 RECENT_MAX = 10
@@ -609,4 +609,4 @@ class SearchPage(Adw.Bin):
         dialog.present(self)
 
 
-from .searchadvanced import AdvancedSearchDialog  # noqa: E402, F401
+from .searchadvanced import AdvancedSearchDialog

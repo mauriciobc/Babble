@@ -23,15 +23,15 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import GLib, Gtk  # noqa: E402
+from gi.repository import GLib, Gtk
 
-from . import appsettings  # noqa: E402
-from . import uihelpers  # noqa: E402
-from .requestscope import RequestScope  # noqa: E402
-from .pipgeometry import CardGeometry  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from . import appsettings
+from . import uihelpers
+from .requestscope import RequestScope
+from .pipgeometry import CardGeometry
+from .weakconnect import connect_weak, weak_method
 
 CARD_WIDTH = 320
 CARD_HEIGHT = 180

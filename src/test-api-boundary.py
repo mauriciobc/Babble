@@ -110,8 +110,8 @@ sys.path.insert(0, srcdir)
 
 # The path accessors of `src.api`: a helper handed one of these names no
 # path of its own, so the site needs no allow-list entry.
-from testkit import apiboundary as kit  # noqa: E402
-from testkit.apiboundary import (check, check_client_calls,  # noqa: E402
+from testkit import apiboundary as kit
+from testkit.apiboundary import (check, check_client_calls,
                                  check_decode_calls, compare,
                                  derived_names, prune_entries, scan_source,
                                  source_files)

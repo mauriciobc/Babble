@@ -11,15 +11,15 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, Gio, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, Gtk
 
-from .compose import BabbleComposeView  # noqa: E402
-from .composeoptions import default_visibility  # noqa: E402
-from . import pagenav  # noqa: E402
-from .composepost import _end_inhibition  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from .compose import BabbleComposeView
+from .composeoptions import default_visibility
+from . import pagenav
+from .composepost import _end_inhibition
+from .weakconnect import connect_weak
 
 
 

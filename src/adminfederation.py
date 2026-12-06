@@ -7,9 +7,9 @@ Mastodon: docs.joinmastodon.org/methods/admin/domain_blocks/ and
 docs.joinmastodon.org/methods/admin/ip_blocks/.
 """
 
-from gi.repository import Adw, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, GObject, Gtk
 
-from . import feedback, pages, uihelpers  # noqa: E402
+from . import feedback, pages, uihelpers
 from .adminbase import (AddBar,
     CtxRef,
     bool_str,
@@ -17,9 +17,9 @@ from .adminbase import (AddBar,
     format_date,
     info_row)
 from .pages import send_api
-from .api import admin as admin_api  # noqa: E402
-from .i18n import gettext as _, ngettext  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from .api import admin as admin_api
+from .i18n import gettext as _, ngettext
+from .weakconnect import connect_weak, weak_method
 
 
 

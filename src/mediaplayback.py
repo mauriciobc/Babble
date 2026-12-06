@@ -27,16 +27,16 @@ gi.require_version('Adw', '1')
 gi.require_version('Gdk', '4.0')
 gi.require_version('Soup', '3.0')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
-from . import imagecache  # noqa: E402
-from . import mastodon  # noqa: E402
-from . import mediapolicy  # noqa: E402
-from . import appsettings  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .remotemedia import media_url  # noqa: E402
+from . import imagecache
+from . import mastodon
+from . import mediapolicy
+from . import appsettings
+from .weakconnect import connect_weak
+from .remotemedia import media_url
 
 CHUNK_SIZE = 64 * 1024
 

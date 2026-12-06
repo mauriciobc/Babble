@@ -5,9 +5,9 @@ Tuba: Dialogs/Admin/Report.vala, Views/Admin/Reports.vala,
 Widgets/Admin/Report*.vala. Mastodon: docs.joinmastodon.org/methods/admin/reports/.
 """
 
-from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, GObject, Gtk
 
-from . import feedback, pagenav, pages, uihelpers  # noqa: E402
+from . import feedback, pagenav, pages, uihelpers
 from .adminbase import (AccountSummary,
     CtxRef,
     account_handle,
@@ -17,9 +17,9 @@ from .adminbase import (AccountSummary,
     format_date,
     info_row)
 from .pages import send_api
-from .api import admin as admin_api  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from .api import admin as admin_api
+from .i18n import gettext as _
+from .weakconnect import connect_weak, weak_method
 
 
 

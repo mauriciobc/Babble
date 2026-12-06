@@ -18,7 +18,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gdk, GLib, Gio, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, Gio, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -29,7 +29,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-import importlib.util  # noqa: E402
+import importlib.util
 
 _spec = importlib.util.spec_from_file_location(
     'bskyfixtures', os.path.join(srcdir, 'test-bskyfixtures.py'))
@@ -38,10 +38,10 @@ _spec.loader.exec_module(fx)
 
 Adw.init()
 
-from src import bluesky, blueskycard, blueskythread  # noqa: E402
-from src import (appsettings, linkrouting, mediacache, pagenav,  # noqa: E402
+from src import bluesky, blueskycard, blueskythread
+from src import (appsettings, linkrouting, mediacache, pagenav,
                  statusrow, timelinedata)
-from src.mediabox import CardPreview  # noqa: E402
+from src.mediabox import CardPreview
 
 failures = []
 
@@ -324,7 +324,7 @@ check('card flips back with the setting',
                  blueskycard.BlueskyQuoteCard))
 
 # AC4: a handle is resolved before any AppView post call.
-import importlib  # noqa: E402
+import importlib
 real = importlib.reload(bluesky)
 sent = []
 

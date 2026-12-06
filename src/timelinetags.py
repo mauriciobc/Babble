@@ -12,11 +12,11 @@ import gi
 
 gi.require_version('Gtk', '4.0')
 
-from gi.repository import GLib  # noqa: E402
+from gi.repository import GLib
 
-from .api import accounts as api_accounts  # noqa: E402
-from .api import tags as api_tags  # noqa: E402
-from .timelinedata import matching_tag  # noqa: E402
+from .api import accounts as api_accounts
+from .api import tags as api_tags
+from .timelinedata import matching_tag
 
 
 class FollowedTags:

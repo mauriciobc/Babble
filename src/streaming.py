@@ -31,10 +31,10 @@ import gi
 
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Gio, GLib, GObject, Soup  # noqa: E402
+from gi.repository import Gio, GLib, GObject, Soup
 
-from . import sysstate  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from . import sysstate
+from .weakconnect import connect_weak
 
 BACKOFF_START = 2
 BACKOFF_MAX = 60

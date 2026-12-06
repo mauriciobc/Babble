@@ -15,14 +15,14 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from . import uihelpers  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .textemoji import InlineEmojiText  # noqa: E402
-from .timelinebase import _flag  # noqa: E402
+from . import uihelpers
+from .weakconnect import connect_weak, weak_method
+from .textemoji import InlineEmojiText
+from .timelinebase import _flag
 
 
 class StatusFold:

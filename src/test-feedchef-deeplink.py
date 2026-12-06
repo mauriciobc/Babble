@@ -11,9 +11,9 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from src.feedchef.recipe import default_recipe  # noqa: E402
-from src.feedchef.sharecodec import (  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from src.feedchef.recipe import default_recipe
+from src.feedchef.sharecodec import (
     is_feedchef_uri, parse_feedchef_uri, recipe_share_uri,
     try_parse_feedchef_uri,
 )
@@ -40,12 +40,12 @@ check('valid link still parses',
       try_parse_feedchef_uri(uri) is not None)
 
 # --- input limits: refused before any decoding, in no time ---
-import base64  # noqa: E402
-import json  # noqa: E402
-import time  # noqa: E402
-import zlib  # noqa: E402
+import base64
+import json
+import time
+import zlib
 
-from src.feedchef import sharecodec  # noqa: E402
+from src.feedchef import sharecodec
 
 real_decode = base64.urlsafe_b64decode
 decoded = []
@@ -141,7 +141,7 @@ finally:
     sharecodec._unb64 = real_unb64
 # Values of the wrong type, found by fuzzing every key of a recipe: each
 # used to escape as AttributeError or OverflowError.
-from src.feedchef.recipe import recipe_to_dict  # noqa: E402
+from src.feedchef.recipe import recipe_to_dict
 
 
 def with_value(path, value):

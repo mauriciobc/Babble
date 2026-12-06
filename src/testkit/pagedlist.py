@@ -15,9 +15,9 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib  # noqa: E402
+from gi.repository import Adw, Gio, GLib
 
-from src import pages  # noqa: E402
+from src import pages
 
 
 failures = []

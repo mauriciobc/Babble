@@ -20,11 +20,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(srcdir)),
                                 'bench'))
 sys.path.insert(0, srcdir)
 
-from src.testkit.feedchefkit import bootstrap, finish  # noqa: E402
+from src.testkit.feedchefkit import bootstrap, finish
 
 bootstrap('babble-feedchef-quality-ui-')
 
-from feedchefaudit.uikit import *  # noqa: E402
+from feedchefaudit.uikit import *
 
 # --- 5. the experiment --------------------------------------------------------
 
@@ -308,7 +308,7 @@ page = None
 state = optimizer.propose(make_recipe(), advice.recommend(make_recipe(),
                                                           SYN))
 storage.save_recipe(make_recipe())
-import time  # noqa: E402
+import time
 
 start = time.perf_counter()
 for _n in range(20):
@@ -323,8 +323,8 @@ history.analyze = real_analyze
 
 # The icons the screens name resolve, once the bundle is registered as the app
 # does.
-import glob  # noqa: E402
-from gi.repository import Gio  # noqa: E402
+import glob
+from gi.repository import Gio
 
 BUNDLES = sorted(glob.glob(os.path.join(
     os.environ.get('BABBLE_BUILDDIR', os.path.join(
@@ -335,9 +335,9 @@ APP = Adw.Application(application_id='io.github.mauriciobc.Babble',
                       flags=Gio.ApplicationFlags.NON_UNIQUE)
 APP.register(None)
 theme = Gtk.IconTheme.get_for_display(window.get_display())
-from src.feedchef.icons import icon_name  # noqa: E402
-from src.feedchefquality import ICONS as HEALTH_ICONS  # noqa: E402
-from src.feedchefnewrecipe import TEMPLATE_ICONS  # noqa: E402
+from src.feedchef.icons import icon_name
+from src.feedchefquality import ICONS as HEALTH_ICONS
+from src.feedchefnewrecipe import TEMPLATE_ICONS
 
 wanted = set(HEALTH_ICONS.values()) | {
     icon_name(e) for e in TEMPLATE_ICONS.values()} | {
@@ -491,7 +491,7 @@ builder.force_close()
 pump()
 
 
-from src import feedchefexperiment  # noqa: E402
+from src import feedchefexperiment
 
 # Two refreshes before the first score is in are one trial, not two: the
 # score of the first is held on the worker until the second has cooked.
@@ -609,7 +609,7 @@ for call in (ctls[0].sync, ctls[0].on_auto_refresh,
              lambda: ctls[2].update_ui(), lambda: ctls[2].clear()):
     try:
         call()
-    except Exception as error:  # noqa: BLE001 - any raise is the failure
+    except Exception as error:
         raised.append(error)
 check('late: a callback after the owner was freed does nothing (%s)'
       % raised, not raised)

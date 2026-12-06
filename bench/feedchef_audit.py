@@ -56,7 +56,7 @@ for path in (HERE, ROOT):
 
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
-from feedchefaudit.cli import main  # noqa: E402
+from feedchefaudit.cli import main
 
 if __name__ == '__main__':
     sys.exit(main())

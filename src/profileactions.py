@@ -13,14 +13,14 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, Gio, GLib  # noqa: E402
+from gi.repository import Adw, Gio, GLib
 
-from . import feedback, linkrouting, pagenav  # noqa: E402
-from .api import relationships as api_relationships  # noqa: E402
-from .capabilities import ENDORSE_API_VERSION  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from . import feedback, linkrouting, pagenav
+from .api import relationships as api_relationships
+from .capabilities import ENDORSE_API_VERSION
+from .weakconnect import connect_weak
 
 
 def endorse_action_names(endorse, endorse_api_supported):

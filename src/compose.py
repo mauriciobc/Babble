@@ -15,26 +15,26 @@ gi.require_version('Spelling', '1')
 
 from .i18n import gettext as _
 
-from gi.repository import (Adw, Gdk, Gio, GLib, GObject, Gtk,  # noqa: E402
+from gi.repository import (Adw, Gdk, Gio, GLib, GObject, Gtk,
                            GtkSource, Spelling)
 
-from . import emojichooser, pagenav, uihelpers  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .composeattach import ComposeAttachments, _prune_pasted_once  # noqa: E402
-from .composeschedule import (ComposeSchedule,  # noqa: E402
+from . import emojichooser, pagenav, uihelpers
+from .weakconnect import connect_weak, weak_method
+from .composeattach import ComposeAttachments, _prune_pasted_once
+from .composeschedule import (ComposeSchedule,
                               )
-from .composeupload import UploadRound  # noqa: E402
-from .composequote import QuotePaste  # noqa: E402
-from .hashtagcompleter import HashtagCompleter  # noqa: E402
-from .mentioncompleter import MentionCompleter  # noqa: E402
-from .mastodon import summarize_error  # noqa: E402
+from .composeupload import UploadRound
+from .composequote import QuotePaste
+from .hashtagcompleter import HashtagCompleter
+from .mentioncompleter import MentionCompleter
+from .mastodon import summarize_error
 # The same list Preferences offers as the default post language.
-from .preferences import LANGUAGES  # noqa: E402
-from .composedraft import ComposeDraft  # noqa: E402
+from .preferences import LANGUAGES
+from .composedraft import ComposeDraft
 from .composeoptions import (ComposeOptions, POLL_DURATIONS, VISIBILITIES,
-    _language_subtag, default_language)  # noqa: E402
-from .composepost import (ComposePost, _end_inhibition)  # noqa: E402
-from .composethread import ComposeThread  # noqa: E402
+    _language_subtag, default_language)
+from .composepost import (ComposePost, _end_inhibition)
+from .composethread import ComposeThread
 # Spell checking (libspelling) works on a GtkSource.Buffer; that buffer
 # is all the composer takes from GtkSourceView.
 GtkSource.init()

@@ -12,15 +12,15 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from . import navigation  # noqa: E402
-from . import sidebarmode  # noqa: E402
-from . import sidebarrail  # noqa: E402
-from .api import lists as api_lists  # noqa: E402
-from .sidebarcontrol import SidebarControl  # noqa: E402
+from . import navigation
+from . import sidebarmode
+from . import sidebarrail
+from .api import lists as api_lists
+from .sidebarcontrol import SidebarControl
 
 
 class SidebarHost:

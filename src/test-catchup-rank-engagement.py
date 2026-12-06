@@ -55,7 +55,7 @@ sys.path.insert(0, srcdir)
 
 # region weights
 
-from testkit.catchuprank import (ACTION_KEYS, HOUR, Base,  # noqa: E402
+from testkit.catchuprank import (ACTION_KEYS, HOUR, Base,
                                  cr, ctx, final, make_candidate, raw)
 
 class TestEngagementIsCoverageCorrected(Base):

@@ -34,12 +34,12 @@ sys.path.insert(0, srcdir)
 os.environ.setdefault('GSETTINGS_SCHEMA_DIR', os.path.join(builddir, 'data'))
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GLib, Gio  # noqa: E402
+from gi.repository import Adw, GLib, Gio
 
 if not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
     print('SKIP - no display available for widget rendering')
@@ -56,10 +56,10 @@ if not os.path.exists(bundle):
 Adw.init()
 Gio.Resource.load(bundle)._register()
 
-from src import (appsettings, main as babble_main, mastodon,  # noqa: E402
+from src import (appsettings, main as babble_main, mastodon,
                  pluginhost)
-from src import pluginmenu  # noqa: E402
-from src.window import BabbleWindow  # noqa: E402
+from src import pluginmenu
+from src.window import BabbleWindow
 
 failures = []
 
@@ -211,7 +211,7 @@ check('no plugin action exists on the window',
 host = pluginhost.host()
 check('the host starts', host.start())
 host.set_enabled('menuone', True)
-import menuone  # noqa: E402  (libpeas imported it)
+import menuone  # libpeas imported it
 
 check('a plugin with only a MainMenuExtension loads',
       'menuone' in host.contexts and 'menuone' not in host.errors
@@ -239,7 +239,7 @@ check('and the second reaches its own callback',
       and menuone.calls[1][1:] == (None, window))
 
 host.set_enabled('menutwo', True)
-import menutwo  # noqa: E402
+import menutwo
 
 check("a second plugin's entries coexist, in load order",
       labels(window) == ['_Alpha', 'Beta', '_Gamma'])

@@ -10,10 +10,10 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Gdk, GLib  # noqa: E402
+from gi.repository import Gdk, GLib
 
-from . import linkrouting, pagenav  # noqa: E402
-from .statustext import is_web_link  # noqa: E402
+from . import linkrouting, pagenav
+from .statustext import is_web_link
 
 LOAD = 'load'
 EXTERNAL = 'external'

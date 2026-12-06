@@ -23,7 +23,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Gdk', '4.0')
 
-from gi.repository import Adw, Gdk, Gio, GLib  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -41,8 +41,8 @@ if not os.path.exists(bundle):
     sys.exit(77)
 Gio.Resource.load(bundle)._register()
 
-from src import main as babble_main, mediacache, wrapped  # noqa: E402
-from src.window import BabbleWindow  # noqa: E402
+from src import main as babble_main, mediacache, wrapped
+from src.window import BabbleWindow
 
 failures = []
 

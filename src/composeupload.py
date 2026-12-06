@@ -13,11 +13,11 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Soup', '3.0')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Gio, GLib  # noqa: E402
+from gi.repository import Gio, GLib
 
-from .api import media as api_media  # noqa: E402
+from .api import media as api_media
 
 # An instance may take a few seconds to transcode an upload. Poll
 # GET /media/:id until it is ready, but never longer than this: a post

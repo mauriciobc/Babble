@@ -12,10 +12,10 @@ import gi
 
 gi.require_version('Gtk', '4.0')
 
-from gi.repository import Gtk, Pango  # noqa: E402
+from gi.repository import Gtk, Pango
 
-from .i18n import gettext as _  # noqa: E402
-from .textemoji import InlineEmojiText, emoji_bank  # noqa: E402
+from .i18n import gettext as _
+from .textemoji import InlineEmojiText, emoji_bank
 
 TAG_ICON = 'babble-hashtag-symbolic'
 

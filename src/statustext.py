@@ -31,7 +31,7 @@ except ImportError:  # loaded as a top-level module by the standalone tests
     from i18n import gettext as _
     from portals import session_bus as _session_bus_async
 
-from gi.repository import Gio, GLib  # noqa: E402
+from gi.repository import Gio, GLib
 
 
 class _ContentParser(HTMLParser):

@@ -17,13 +17,13 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from . import appsettings  # noqa: E402
-from .composeoptions import POLL_DURATIONS, VISIBILITIES  # noqa: E402
-from .drafts import Attachment, Draft, drop_local_draft  # noqa: E402
-from .preferences import LANGUAGES  # noqa: E402
-from .drafts import store_local_draft  # noqa: E402
+from . import appsettings
+from .composeoptions import POLL_DURATIONS, VISIBILITIES
+from .drafts import Attachment, Draft, drop_local_draft
+from .preferences import LANGUAGES
+from .drafts import store_local_draft
 
 
 

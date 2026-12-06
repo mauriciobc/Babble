@@ -10,18 +10,18 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk
 
-from . import collectionbase  # noqa: E402
-from . import accountrows, feedback, pagenav, pages, uihelpers  # noqa: E402
+from . import collectionbase
+from . import accountrows, feedback, pagenav, pages, uihelpers
 from .pages import send_api
-from .api import accounts as api_accounts  # noqa: E402
-from .api import collections_api  # noqa: E402
-from .collectionbase import _is_member, _items  # noqa: E402
-from .i18n import gettext as _, ngettext  # noqa: E402
-from .mastodon import summarize_error_markup  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .collectionbase import (collection_limit, format_date, owner_label)  # noqa: E402
+from .api import accounts as api_accounts
+from .api import collections_api
+from .collectionbase import _is_member, _items
+from .i18n import gettext as _, ngettext
+from .mastodon import summarize_error_markup
+from .weakconnect import connect_weak, weak_method
+from .collectionbase import (collection_limit, format_date, owner_label)
 
 
 

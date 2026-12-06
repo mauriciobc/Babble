@@ -8,13 +8,13 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, Gtk  # noqa: E402
+from gi.repository import Adw, Gtk
 
-from . import accountrows, feedback, pages, uihelpers  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .api import relationships as api_relationships  # noqa: E402
+from . import accountrows, feedback, pages, uihelpers
+from .weakconnect import connect_weak
+from .api import relationships as api_relationships
 
 
 def _account_label(account):

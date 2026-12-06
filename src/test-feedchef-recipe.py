@@ -13,16 +13,16 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from src.feedchef.recipe import (  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from src.feedchef.recipe import (
     default_recipe, migrate_recipe, recipe_from_dict, recipe_to_dict,
     validate_for_import, validate_for_save,
 )
-from src.feedchef.sharecodec import (  # noqa: E402
+from src.feedchef.sharecodec import (
     decode_recipe_b64, encode_recipe, is_feedchef_uri, parse_feedchef_uri,
     recipe_share_uri,
 )
-from src.feedchef import storage as storemod  # noqa: E402
+from src.feedchef import storage as storemod
 
 golden_path = os.path.join(srcdir, 'golden', 'feed-recipe-schema.json')
 with open(golden_path, encoding='utf-8') as handle:
@@ -148,13 +148,13 @@ with tempfile.TemporaryDirectory() as tmp:
           [item.id for item in b.load_recipes()] == ['bob-only'])
 
 # --- C1: the import schema ------------------------------------------------
-import copy  # noqa: E402
-import random  # noqa: E402
+import copy
+import random
 
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
-from feedchefaudit import fuzz  # noqa: E402
-from src.feedchef import cluster as clustermod  # noqa: E402
-from src.feedchef import recipeedit, recipeschema, templates  # noqa: E402
+from feedchefaudit import fuzz
+from src.feedchef import cluster as clustermod
+from src.feedchef import recipeedit, recipeschema, templates
 
 
 def base_dict():
@@ -348,7 +348,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check('and the file still lacks it', store3.load_recipes() == [])
 
 # --- C6: a link the decoder would refuse is never built (no segno needed) ---
-from src.feedchef import sharecodec  # noqa: E402
+from src.feedchef import sharecodec
 
 compressible = default_recipe('Inflates')
 compressible.diet.keyword_blocklist = ['a' * (sharecodec.MAX_INFLATED + 10)]

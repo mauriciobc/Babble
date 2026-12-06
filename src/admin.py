@@ -19,22 +19,22 @@ offers one extra authorization that asks for exactly those. Every page
 turns a 403 into an error state instead of crashing.
 """
 
-from .i18n import gettext as _, ngettext  # noqa: E402
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
-from .api import admin as admin_api  # noqa: E402
-from . import pagenav  # noqa: E402
-from .feedback import is_cancelled_error  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .adminaccounts import AccountsPage  # noqa: E402
+from .i18n import gettext as _, ngettext
+from gi.repository import Adw, GLib, Gtk
+from .api import admin as admin_api
+from . import pagenav
+from .feedback import is_cancelled_error
+from .weakconnect import connect_weak
+from .adminaccounts import AccountsPage
 from .adminbase import (
     PERM_BLOCKS, PERM_FEDERATION, PERM_REPORTS, PERM_USERS, Sparkline,
     StatePage, error_text, needs_admin_scopes, permission_allows,
-    role_permissions)  # noqa: E402
+    role_permissions)
 from .pages import send_api
 from .adminfederation import (
     DomainAllowsPage, EmailBlocksPage, FederationBlocksPage,
-    IPBlocksPage)  # noqa: E402
-from .adminreports import ReportsPage  # noqa: E402
+    IPBlocksPage)
+from .adminreports import ReportsPage
 
 
 # Helpers

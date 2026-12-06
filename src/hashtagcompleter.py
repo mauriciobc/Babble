@@ -18,13 +18,13 @@ gi.require_version('Gtk', '4.0')
 
 from .i18n import gettext as _, ngettext
 
-from gi.repository import GLib, Gtk, Pango  # noqa: E402
+from gi.repository import GLib, Gtk, Pango
 
-from .weakconnect import weak_method  # noqa: E402
-from .api import search as api_search  # noqa: E402
-from .api import tags as api_tags  # noqa: E402
-from .completer import MAX_SUGGESTIONS, TokenCompleter  # noqa: E402
-from .statustext import history_totals  # noqa: E402
+from .weakconnect import weak_method
+from .api import search as api_search
+from .api import tags as api_tags
+from .completer import MAX_SUGGESTIONS, TokenCompleter
+from .statustext import history_totals
 
 # What starts a hashtag: both hash signs Mastodon accepts.
 _TRIGGERS = ('#', '\uff03')

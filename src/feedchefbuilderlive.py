@@ -16,19 +16,19 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, GObject, Gtk
 
-from . import accounts  # noqa: E402
-from .feedchefcontroller import PageController, guarded  # noqa: E402
-from .feedchef.livecook import LiveCook  # noqa: E402
-from .feedchef.sentence import recipe_sentence  # noqa: E402
-from .feedchefbridge import make_engine  # noqa: E402
-from .feedchefexplain import WORDS  # noqa: E402
-from .feedchefsource import viewer_hides  # noqa: E402
-from .i18n import gettext as _, ngettext  # noqa: E402
-from . import feedback  # noqa: E402
-from .uihelpers import icon_button, set_accessible_label  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from . import accounts
+from .feedchefcontroller import PageController, guarded
+from .feedchef.livecook import LiveCook
+from .feedchef.sentence import recipe_sentence
+from .feedchefbridge import make_engine
+from .feedchefexplain import WORDS
+from .feedchefsource import viewer_hides
+from .i18n import gettext as _, ngettext
+from . import feedback
+from .uihelpers import icon_button, set_accessible_label
+from .weakconnect import connect_weak, weak_method
 
 # How long after the last edit the count is made again: the answer lands
 # well inside half a second of it.

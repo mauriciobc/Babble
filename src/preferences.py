@@ -14,17 +14,17 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, GLib, GObject, Gio, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, GObject, Gio, Gtk
 
-from . import feedback, portals, webcolumn  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .api import accounts as api_accounts  # noqa: E402
-from .capabilities import (NOTIFICATION_POLICY_API_VERSION,  # noqa: E402
+from . import feedback, portals, webcolumn
+from .weakconnect import connect_weak, weak_method
+from .api import accounts as api_accounts
+from .capabilities import (NOTIFICATION_POLICY_API_VERSION,
                            QUOTES_API_VERSION)
-from .notificationcopy import DESKTOP_NOTIFICATION_TYPES  # noqa: E402
-from .entities import (QUOTE_POLICIES as QUOTE_POLICY_CODES,  # noqa: E402
+from .notificationcopy import DESKTOP_NOTIFICATION_TYPES
+from .entities import (QUOTE_POLICIES as QUOTE_POLICY_CODES,
                        VISIBILITIES as VISIBILITY_CODES)
 
 

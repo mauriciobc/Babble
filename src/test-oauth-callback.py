@@ -24,12 +24,12 @@ builddir = os.environ.get('BABBLE_BUILDDIR') or os.path.join(
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.oauthpkce import OOB_REDIRECT  # noqa: E402
+from src.oauthpkce import OOB_REDIRECT
 
 # Own Xvfb + X11 backend: the window under test is a real one, so the
 # session's WAYLAND_DISPLAY must not leak in. The display has to be set
 # before GDK reads it, which is before ``import gi``.
-from testkit.xvfb import start_xvfb  # noqa: E402
+from testkit.xvfb import start_xvfb
 
 start_xvfb()
 os.environ.setdefault('GDK_BACKEND', 'x11')
@@ -39,13 +39,13 @@ os.environ.setdefault('GDK_BACKEND', 'x11')
 os.environ['GSETTINGS_SCHEMA_DIR'] = os.path.join(builddir, 'data')
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Adw, Gio  # noqa: E402
+from gi.repository import Adw, Gio
 
 if not os.environ.get('DISPLAY'):
     print('SKIP - no display available for widget rendering')
@@ -55,12 +55,12 @@ resource = Gio.Resource.load(os.path.join(builddir, 'src', 'babble.gresource'))
 resource._register()
 Adw.init()
 
-from src import emojichooser  # noqa: E402
-from src import textemoji  # noqa: E402
-from src.oauthpkce import (OAUTH_REDIRECT)  # noqa: E402
-from gettext import gettext as _  # noqa: E402
+from src import emojichooser
+from src import textemoji
+from src.oauthpkce import (OAUTH_REDIRECT)
+from gettext import gettext as _
 
-from testkit import oauthkit as kit  # noqa: E402
+from testkit import oauthkit as kit
 from testkit.oauthkit import (REDIRECT_URI,
     SECOND_URI,
     STATE,
@@ -69,7 +69,7 @@ from testkit.oauthkit import (REDIRECT_URI,
     check,
     fresh_window,
     pump,
-    start_attempt)  # noqa: E402
+    start_attempt)
 
 # --- The same redirect twice: one exchange, one toast -------------------
 

@@ -24,16 +24,16 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from src.feedchef import contract  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import diet as dietmod  # noqa: E402
-from src.feedchef import kitchen as kitchenmod  # noqa: E402
-from src.feedchef import network_reach as reachmod  # noqa: E402
-from src.feedchef import pantry as pantrymod  # noqa: E402
-from src.feedchef import sentiment as sentmod  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef.recipe import (  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from src.feedchef import contract
+from src.feedchef import decisionlog as logmod
+from src.feedchef import diet as dietmod
+from src.feedchef import kitchen as kitchenmod
+from src.feedchef import network_reach as reachmod
+from src.feedchef import pantry as pantrymod
+from src.feedchef import sentiment as sentmod
+from src.feedchef.engine import FeedEngine
+from src.feedchef.recipe import (
     Modifier, NetworkReachConfig, default_recipe,
 )
 

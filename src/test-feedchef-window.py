@@ -24,23 +24,23 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
+from src.testkit.feedchefkit import check, failures
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gio', '2.0')
 
-from gi.repository import GLib  # noqa: E402
+from gi.repository import GLib
 
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import window as windowmod  # noqa: E402
-from src.feedchef import network_reach as reachmod  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef.recipe import (Modifier, default_recipe,  # noqa: E402
+from src.feedchef import decisionlog as logmod
+from src.feedchef import window as windowmod
+from src.feedchef import network_reach as reachmod
+from src.feedchef.engine import FeedEngine
+from src.feedchef.recipe import (Modifier, default_recipe,
                                  recipe_from_dict, validate_for_import,
                                  window_hours)
-from src.feedchef.window import page_cap  # noqa: E402
-from src.feedchefsource import FeedChefSource  # noqa: E402
+from src.feedchef.window import page_cap
+from src.feedchefsource import FeedChefSource
 
 # The real pause between window pages is a second; the checks below do
 # not wait for it (the one that does, sets its own).

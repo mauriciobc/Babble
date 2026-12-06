@@ -6,7 +6,7 @@ import gi
 
 gi.require_version('Gio', '2.0')
 
-from gi.repository import Gio  # noqa: E402
+from gi.repository import Gio
 
 SCHEMA_ID = 'io.github.mauriciobc.Babble'
 

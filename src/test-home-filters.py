@@ -16,7 +16,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -27,7 +27,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src import appsettings, timelinedata, timelinepage  # noqa: E402
+from src import appsettings, timelinedata, timelinepage
 
 
 failures = []
@@ -327,7 +327,7 @@ page._stream_scope.begin()
 raised = None
 try:
     client.answer(0, following=('21',))
-except Exception as error:      # noqa: BLE001
+except Exception as error:
     raised = error
 check('a superseded lookup raises nothing', raised is None)
 check('and inserts nothing', '00010' not in ids(page))
@@ -348,7 +348,7 @@ gc.collect()
 raised = None
 try:
     client.answer(0, following=('21',))
-except Exception as error:      # noqa: BLE001
+except Exception as error:
     raised = error
 check('a lookup answered after its page was freed raises nothing',
       raised is None)

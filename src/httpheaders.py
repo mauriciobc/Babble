@@ -15,7 +15,7 @@ import gi
 
 gi.require_version('GLib', '2.0')
 
-from gi.repository import GLib  # noqa: E402
+from gi.repository import GLib
 # A parsed number below this is not an instant: 2000-01-01T00:00:00Z. It
 # rejects the handful of strings that read as floats without being times
 # -- 'nan', 'inf', '-1', '0' -- which would otherwise reach int() in the

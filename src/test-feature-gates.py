@@ -27,7 +27,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -45,8 +45,8 @@ if not os.path.exists(bundle):
     sys.exit(77)
 Gio.Resource.load(bundle)._register()
 
-from src import capabilities as caps  # noqa: E402
-from src.mastodon import MastodonClient  # noqa: E402
+from src import capabilities as caps
+from src.mastodon import MastodonClient
 
 Adw.init()
 Gtk.init()
@@ -100,7 +100,7 @@ def around(gate):
 
 
 # -- 1. Wrapped: /state and /generate are API 8 ------------------------
-from src import wrapped  # noqa: E402
+from src import wrapped
 
 STATE = ('GET', '/annual_reports/2025/state')
 for label, version in around(caps.ANNUAL_REPORT_STATE_API_VERSION):
@@ -132,8 +132,8 @@ check('the report index/read is not gated: GET /annual_reports/2025 sent',
       bool(client.sent('GET', '/annual_reports/2025')), client.requests)
 
 # -- 2. Notifications: policy, requests and unread_count are 4.3.0 -----
-from src import notificationpolicy, notifications  # noqa: E402
-from src.api import notifications as api_notifications  # noqa: E402
+from src import notificationpolicy, notifications
+from src.api import notifications as api_notifications
 
 
 def menu_actions(model):
@@ -210,7 +210,7 @@ check('and its change is sent', new.changed_payload() == {'for_bots': 'filter'},
       new.changed_payload())
 
 # -- 4. Filters: Blur Media is API 5 -----------------------------------
-from src import filters  # noqa: E402
+from src import filters
 
 gate = caps.FILTER_BLUR_API_VERSION
 
@@ -239,7 +239,7 @@ check('the payload action follows the filtered list, not the full table',
       page.collect()['filter_action'] == 'hide', page.collect())
 
 # -- 5. Quotes: the default policy is API 7 ----------------------------
-from src import preferences  # noqa: E402
+from src import preferences
 
 gate = caps.QUOTES_API_VERSION
 
@@ -288,7 +288,7 @@ for label, version in around(gate) + [('unknown', UNKNOWN)]:
           (dialog.policy_row is not None) == keep)
 
 # Compose: quote parameters of a post.
-from src import compose  # noqa: E402
+from src import compose
 
 
 def compose_params(version):
@@ -318,7 +318,7 @@ for label, version in around(gate) + [('unknown', UNKNOWN)]:
           has != known_old, form)
 
 # -- 6. Endorsements: GET /accounts/:id/endorsements is 4.4.0 ----------
-from src import profile  # noqa: E402
+from src import profile
 
 gate = caps.ENDORSEMENTS_API_VERSION
 ENDORSEMENTS = ('GET', '/accounts/7/endorsements')
@@ -338,7 +338,7 @@ for label, version in around(gate) + [('unknown', UNKNOWN)]:
           bool(client.sent(*ENDORSEMENTS)) == want, client.requests)
 
 # -- 7. Notification types: the entity page's version history ---------
-from src.notificationcopy import type_offered  # noqa: E402
+from src.notificationcopy import type_offered
 
 for kind, gate in caps.NOTIFICATION_TYPE_API_VERSIONS.items():
     for label, version in around(gate) + [('unknown', UNKNOWN)]:

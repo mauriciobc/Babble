@@ -11,16 +11,16 @@ gi.require_version('Adw', '1')
 
 from .i18n import gettext as _, ngettext
 
-from gi.repository import GLib, Gtk, Pango  # noqa: E402
+from gi.repository import GLib, Gtk, Pango
 
-from . import filterrules  # noqa: E402
-from . import linkrouting  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .textemoji import EMOJI_RE, status_emoji_bank  # noqa: E402
-from .statustext import parse_content, shorten_url_text  # noqa: E402
-from .timelinebase import status_filter  # noqa: E402
-from .mediabox import BlurredPicture  # noqa: E402
-from .mediaopen import MediaOpener  # noqa: E402
+from . import filterrules
+from . import linkrouting
+from .weakconnect import connect_weak
+from .textemoji import EMOJI_RE, status_emoji_bank
+from .statustext import parse_content, shorten_url_text
+from .timelinebase import status_filter
+from .mediabox import BlurredPicture
+from .mediaopen import MediaOpener
 
 
 class NotificationPost(MediaOpener, Gtk.Box):
