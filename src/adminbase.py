@@ -87,26 +87,6 @@ def account_name(admin_account):
     return account.get('display_name') or admin_account.get('username') \
         or account.get('acct', '')
 
-def send(client, start, finish, on_ok=None, on_error=None):
-    """One request; *on_ok(data)* or *on_error(GLib.Error)*.
-
-    *start(callback)* queues it, so the path is never spelled here:
-    ``lambda cb: admin_api.measures_async(client, body, callback=cb)``;
-    *finish* is that module's ``<name>_finish``
-    (``admin_api.measures_finish``)."""
-
-    def finished(_client, result, _data=None):
-        try:
-            data = finish(client, result)
-        except GLib.Error as error:
-            if on_error is not None:
-                on_error(error)
-            return
-        if on_ok is not None:
-            on_ok(data)
-
-    return start(finished)
-
 def bool_str(value):
     return 'true' if value else 'false'
 

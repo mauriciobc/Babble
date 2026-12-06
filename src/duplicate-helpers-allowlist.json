@@ -1,0 +1,33 @@
+{
+ "comment": "Duplicates test-duplicate-helpers.py finds that stay on purpose, keyed by their members (path:qualified.name, sorted). The list may only shrink: an entry that no longer matches fails the test. Not installed; test data.",
+ "entries": [
+  {
+   "members": [
+    "src/catchup/fetch.py:CatchUpRun._clear_timer",
+    "src/feedchefbuilderlive.py:LiveSummary._cancel_timer"
+   ],
+   "reason": "Removing a GLib source and zeroing the id is per-object state; a shared function would need the attribute name and save nothing."
+  },
+  {
+   "members": [
+    "src/catchup/tiles.py:_AvatarStack.do_dispose",
+    "src/composedialog.py:_ComposeWidth.do_dispose"
+   ],
+   "reason": "GTK asks every widget that parents children itself to unparent them in its own do_dispose; a mixin would hide a vfunc the class must own."
+  },
+  {
+   "members": [
+    "src/feedchef/network_reach.py:_path",
+    "src/feedchef/storage.py:_path"
+   ],
+   "reason": "Same text, different function: each _dir() is its own module's folder (feed-chef-reach in the cache, feed-chef in data)."
+  },
+  {
+   "members": [
+    "src/feedchef/textutil.py:_StripHTML._opens_quote_line",
+    "src/statustext.py:_ContentParser._is_quote_inline"
+   ],
+   "reason": "textutil.py imports no gi, so the Feed Chef ranker loads without GTK, and statustext.py imports gi; the app may not import src/feedchef/ unguarded (module boundary)."
+  }
+ ]
+}

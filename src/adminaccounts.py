@@ -16,8 +16,8 @@ from .adminbase import (CtxRef,
     count_badge_label,
     format_date,
     info_row,
-    send,
     status_label)
+from .pages import send_api
 from .adminreports import TakeActionDialog
 from .api import admin as admin_api
 from .i18n import gettext as _
@@ -168,12 +168,12 @@ class UndoRow(Adw.ActionRow):
             self.button.set_sensitive(True)
             self.dialog.error(_('Could not undo the action'), error)
 
-        send(self.dialog.client,
-             lambda cb: admin_api.account_review_async(
-                 self.dialog.client, self.dialog.account_id, self.endpoint,
-                 callback=cb),
-             admin_api.account_review_finish,
-             ok, failed)
+        send_api(self.dialog.client,
+                 lambda cb: admin_api.account_review_async(
+                     self.dialog.client, self.dialog.account_id, self.endpoint,
+                     callback=cb),
+                 admin_api.account_review_finish,
+                 ok, failed)
 
 class AdminAccountDialog(feedback.ToastDialog):
     def __init__(self, ctx, item):
@@ -260,11 +260,11 @@ class AdminAccountDialog(feedback.ToastDialog):
                 self.approval_row.set_sensitive(True)
                 self.error(_('Could not review the account'), error)
 
-            send(self.client,
-                 lambda cb: admin_api.account_review_async(
-                     self.client, self.account_id, endpoint, callback=cb),
-                 admin_api.account_review_finish,
-                 ok, failed)
+            send_api(self.client,
+                     lambda cb: admin_api.account_review_async(
+                         self.client, self.account_id, endpoint, callback=cb),
+                     admin_api.account_review_finish,
+                     ok, failed)
 
         feedback.confirm(self, heading % self.handle, None, label, go,
                       destructive=endpoint == 'reject')
