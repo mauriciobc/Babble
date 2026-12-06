@@ -211,7 +211,6 @@ def _add_tags(recipe, severity, kind, source, reason, params, impact):
                  impact, manual=True)]
 
 
-
 # -- rule-based (moshidon's RuleBasedRecommender) ---------------------------------
 
 def rule_based(ctx: Context) -> list[Recommendation]:
@@ -525,7 +524,6 @@ def recommend(recipe: FeedRecipe, metrics: dict[str, Any] | None,
         seen.add(key)
         unique.append(rec)
     return unique
-
 
 
 # -- words --------------------------------------------------------------------

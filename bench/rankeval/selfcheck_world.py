@@ -40,7 +40,6 @@ from rankeval.synthetic import (Checks,
 from src import affinity, mastodon
 
 
-
 def check_world(checks, work, gates_path):
     """The five-day world: which days are judged, what the labels are,
     what a candidate's counters came from, and the whole-future rewrite."""

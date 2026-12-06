@@ -28,7 +28,6 @@ from .preferences import LANGUAGES  # noqa: E402
 from .weakconnect import connect_weak  # noqa: E402
 
 
-
 DEFAULT_CHAR_LIMIT = 500
 
 URL_PLACEHOLDER_CHARS = 23

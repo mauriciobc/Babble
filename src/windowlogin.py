@@ -26,7 +26,6 @@ from .oauthpkce import OAUTH_REDIRECT, normalize_instance  # noqa: E402
 from .weakconnect import connect_weak, weak_method  # noqa: E402
 
 
-
 # One-click alternatives for the login suggestions row, ranked from the
 # public JoinMastodon server directory (api.joinmastodon.org/servers)
 # by weekly active users, largest communities first.

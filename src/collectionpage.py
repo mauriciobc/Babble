@@ -17,7 +17,6 @@ from .weakconnect import connect_weak  # noqa: E402
 from .collectionbase import remember_account  # noqa: E402
 
 
-
 class CollectionPage(Adw.Bin):
     """GET /collections/:id: header, description and the members."""
 

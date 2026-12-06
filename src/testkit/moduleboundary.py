@@ -17,6 +17,8 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
 root = os.path.dirname(srcdir)
 
+# Catch Up's own modules are package submodules; the source parser records
+# their first module under `src` for each supported import form.
 CATCHUP = frozenset({
     'catchup', 'page', 'page_controls', 'pipeline', 'fetch', 'rows', 'store',
     'digest', 'digest_layout', 'rank', 'rank_diversity', 'rank_text',
@@ -33,12 +35,7 @@ FEEDCHEF_ALLOWED = frozenset({
     # Sibling UI/bridge modules may import the package; the package itself
     # must not import Catch Up fetch/page/store/tiles/rank or navigation.
 })
-FEEDCHEF_FORBIDDEN = frozenset({
-    'catchup', 'page', 'page_controls', 'pipeline', 'fetch', 'rows', 'store',
-    'digest', 'digest_layout', 'rank', 'rank_diversity', 'rank_text',
-    'rank_model', 'tiles', 'tiles_render', 'tiles_cards', 'geometry',
-    'navigation',
-})
+FEEDCHEF_FORBIDDEN = CATCHUP | {'navigation'}
 
 # R12: Feed Chef is optional (the `feed-chef-enabled` key), so with it off
 # nothing of it may be imported. Outside the Feed Chef modules themselves
@@ -444,6 +441,9 @@ def load_time_cycles(sources):
                      % (' -> '.join(steps), start))
     return found
 
+# R10: the page toolkit and the link registry sit below the plugin and
+# web-column modules and may not import them anywhere, function bodies
+# included; those modules register through `linkhandlers` instead.
 TOOLKIT = frozenset({'pages', 'pagenav', 'feedback', 'linkrouting',
                      'appsettings', 'weakconnect', 'linkhandlers',
                      'uihelpers', 'accountrows'})

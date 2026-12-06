@@ -22,7 +22,6 @@ from .i18n import gettext as _, ngettext  # noqa: E402
 from .weakconnect import connect_weak, weak_method  # noqa: E402
 
 
-
 class RuleList(CtxRef, Adw.Bin):
     """List of block/allow rules with delete buttons and an add
     control: shared by the four rule pages."""

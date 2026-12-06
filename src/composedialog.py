@@ -22,7 +22,6 @@ from .composepost import _end_inhibition  # noqa: E402
 from .weakconnect import connect_weak  # noqa: E402
 
 
-
 # The composer dialog's width when the window has room for it.
 COMPOSE_WIDTH = 600
 

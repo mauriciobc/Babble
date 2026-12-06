@@ -22,7 +22,6 @@ from .i18n import gettext as _  # noqa: E402
 from .weakconnect import connect_weak, weak_method  # noqa: E402
 
 
-
 CATEGORIES = (
     ('spam', _('Spam')),
     ('violation', _('Rule Violation')),

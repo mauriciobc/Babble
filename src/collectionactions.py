@@ -23,7 +23,6 @@ from .weakconnect import connect_weak, weak_method  # noqa: E402
 from .collectionbase import (_send_api, collection_limit, format_date, owner_label)  # noqa: E402
 
 
-
 class CollectionActions:
     """Copy URL, edit, remove myself and delete for one collection."""
 

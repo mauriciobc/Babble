@@ -19,7 +19,6 @@ from .timelinepage import TimelinePage  # noqa: E402
 from .weakconnect import connect_weak  # noqa: E402
 
 
-
 class AccountStatuses:
     """TimelinePage source over /accounts/:id/statuses.
 

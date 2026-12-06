@@ -21,7 +21,6 @@ from .statustext import format_time  # noqa: E402
 from .weakconnect import connect_weak  # noqa: E402
 
 
-
 # Role permission bits (Mastodon UserRole::FLAGS)
 PERM_ADMINISTRATOR = 1
 

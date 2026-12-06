@@ -453,7 +453,6 @@ class TestCompactCount(unittest.TestCase):
         self.assertEqual(compact_count(999), '999')
 
 
-
 class HistoryTotalsTest(unittest.TestCase):
     HISTORY = [{'uses': '5', 'accounts': '3'}, {'uses': '4', 'accounts': '2'},
                {'uses': '100', 'accounts': '50'}]

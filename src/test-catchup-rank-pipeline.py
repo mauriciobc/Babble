@@ -28,37 +28,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# Computed by the TypeScript (see the module docstring).
-
-
-
-
-# region weights
-
 from testkit.catchuprank import (HOUR, NOW, Base,  # noqa: E402
                                  cr, ctx, ids, make_candidate, make_status, raw)
 from testkit.catchuprank_fixtures import (FIXTURE_IN_NETWORK, fixture_candidates,
@@ -134,7 +103,6 @@ class TestRankPipeline(Base):
         self.assertIsNone(source.score)
         with self.assertRaises(dataclasses.FrozenInstanceError):
             result.score = 0
-
 
     def test_accepts_plain_status_dicts(self):
         statuses = make_fixture_statuses()
@@ -395,39 +363,6 @@ class TestMatchesTheTypeScript(Base):
                  cr.weight_sums(cr.X_WEIGHTS)), misc['sums'], strict=True):
             for key, value in expected.items():
                 self.assertAlmostEqual(getattr(got, key), value, delta=1e-9)
-
-
-# endregion
-
-
-# region diversity fixtures
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# endregion
-
-# region html to text
 
 
 if __name__ == '__main__':

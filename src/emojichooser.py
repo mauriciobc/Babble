@@ -121,8 +121,6 @@ def remember_recent(shortcode):
                       ([shortcode] + recent)[:RECENT_LIMIT])
 
 
-
-
 # Images
 
 class _ImageTarget:

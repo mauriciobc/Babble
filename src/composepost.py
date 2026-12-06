@@ -31,7 +31,6 @@ from .weakconnect import connect_weak  # noqa: E402
 from .composeoptions import (default_language, default_visibility)  # noqa: E402
 
 
-
 def _end_inhibition(inhibition):
     """Give back the logout and suspend inhibition a composer holds in
     the dict *inhibition*, if any."""

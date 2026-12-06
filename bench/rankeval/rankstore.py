@@ -9,7 +9,6 @@ import urllib.parse
 from rankeval.shared import SYNTHETIC_INSTANCE, counts
 
 
-
 # The schema version in `PRAGMA user_version`. Bump it when a table changes.
 SCHEMA_VERSION = 1
 

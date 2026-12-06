@@ -28,36 +28,6 @@ sys.path.insert(0, srcdir)
 from src.catchup import rank as _rank  # noqa: E402
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# Computed by the TypeScript (see the module docstring).
-
-
-
-
-# region weights
-
 from testkit.catchuprank import (ACTION_KEYS, HOUR, Base,  # noqa: E402
                                  cr, ctx, elk_ctx, ids, iso_ago,
                                  make_candidate, make_status, raw)
@@ -223,11 +193,6 @@ class TestOffsetScore(Base):
         self.assertEqual(cr.offset_score(5, zero), 5)
 
 
-# endregion
-
-# region helpers
-
-
 class TestLogNorm(Base):
     def test_is_zero_at_zero_and_saturates_at_one(self):
         self.assertEqual(cr.log_norm(0, 300), 0)
@@ -353,11 +318,6 @@ class TestAffinityResolver(Base):
             ctx(affinity=cr.AffinityResolver(author=lambda _id: 1)))
         cold = cr.predict_actions(make_candidate(author_id='nobody'), ctx())
         self.assertGreater(warm['favorite'], cold['favorite'])
-
-
-# endregion
-
-# region recency
 
 
 class TestRecencyMultiplier(Base):
@@ -540,12 +500,6 @@ class TestLanguage(Base):
         self.assertAlmostEqual(
             raw(make_candidate(favourites=30, language='ja'),
                 ctx(viewer_languages=None)), base, 12)
-
-
-# endregion
-
-
-# region features
 
 
 class TestFeatures(Base):

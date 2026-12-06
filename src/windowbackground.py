@@ -20,7 +20,6 @@ from .timelinepage import TimelinePage  # noqa: E402
 from .weakconnect import connect_weak, weak_method  # noqa: E402
 
 
-
 class WindowBackground:
     def _setup_streaming(self):
         self.notifications_badge = Gtk.Label(visible=False)

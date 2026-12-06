@@ -21,7 +21,6 @@ from .collectionbase import (
     remember_account)  # noqa: E402
 
 
-
 class CollectionEditDialog(feedback.ToastDialog):
     """Create (``collection`` None) or edit a collection. In edit mode the
     member changes are applied as they are made; the details are saved

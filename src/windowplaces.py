@@ -25,7 +25,6 @@ from .timelinepage import ApiTimelineSource, TimelinePage  # noqa: E402
 from .weakconnect import connect_weak  # noqa: E402
 
 
-
 # Opt-in for public timelines the server has closed to most accounts but
 # still serves to this one (the "View live and topic feeds" permission).
 SHOW_RESTRICTED_KEY = 'show-restricted-feeds'

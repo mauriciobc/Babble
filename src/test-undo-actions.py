@@ -215,7 +215,6 @@ class Menu:
         return self.page
 
 
-
 def delete(menu, item):
     StatusMenuButton._delete_with_undo(menu, item)
 

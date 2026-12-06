@@ -32,7 +32,6 @@ from .weakconnect import connect_weak  # noqa: E402
 from .mastodon import summarize_error  # noqa: E402
 
 
-
 class WindowSession:
     def restore_account(self):
         account = self.get_stored_account()

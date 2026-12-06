@@ -435,8 +435,6 @@ class BoostCarousel(Gtk.Box):
             < adjustment.get_upper() - adjustment.get_page_size() - 0.5)
 
 
-
-
 def _media_badge(text, halign):
     badge = Gtk.Label(label=text, halign=halign, valign=Gtk.Align.END,
                       margin_bottom=6, margin_start=6, margin_end=6,

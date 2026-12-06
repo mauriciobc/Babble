@@ -99,7 +99,6 @@ if '--quit-child' in sys.argv:
     sys.exit(0)
 
 
-
 # --- WP3: one pull closes a long min_id gap -------------------------------
 
 

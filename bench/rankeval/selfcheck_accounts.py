@@ -29,7 +29,6 @@ from src import keyringstore
 from src.api import relationships as api_relationships, statuses as api_statuses
 
 
-
 def check_accounts(checks):
     """The managed-account commands, with no server and no keyring.
 

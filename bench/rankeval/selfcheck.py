@@ -42,7 +42,6 @@ from rankeval.synthetic import (FIXTURE_GATES,
     synthetic_world)
 
 
-
 def check_metrics(checks):
     """Recall@k and the other four metrics, on an ordering worked out by
     hand.

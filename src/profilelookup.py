@@ -20,7 +20,6 @@ from .mastodon import summarize_error_markup  # noqa: E402
 from .profile import ProfilePage  # noqa: E402
 
 
-
 class LookupProfilePage(ProfilePage):
     """Profile page that resolves an @user@instance handle first: the
     instance's account lookup, then a resolving search for remote

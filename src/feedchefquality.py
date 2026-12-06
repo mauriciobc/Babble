@@ -180,7 +180,6 @@ class HealthBadge(Gtk.Box):
         self.update_property([Gtk.AccessibleProperty.LABEL],
                              [_('Recipe health: %s') % text])
 
-
     def set_compact(self, compact):
         """Icon only (a narrow list); the accessible name stays."""
         self.compact = compact

@@ -24,37 +24,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# Computed by the TypeScript (see the module docstring).
-
-
-
-
-# region weights
-
 from testkit.catchuprank import (Base,  # noqa: E402
                                  cr)
 from testkit.catchuprank_fixtures import (TOKEN_TEXTS,
@@ -132,11 +101,6 @@ class TestHtmlToText(Base):
 
     def test_trims_with_javascript_whitespace(self):
         self.assertEqual(cr.html_to_text('﻿<p> x </p>　'), 'x')
-
-
-# endregion
-
-# region tokenizer
 
 
 class TestTokenizer(Base):
@@ -297,17 +261,6 @@ class TestMultilingual(Base):
         self.assertEqual(len(from_ts), len(texts))
         for text, expected in zip(texts, from_ts, strict=True):
             self.assertEqual(cr.tokenize_text(text), expected, text)
-
-
-
-
-
-
-
-
-# endregion
-
-# region embedding
 
 
 if __name__ == '__main__':

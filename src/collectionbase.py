@@ -19,7 +19,6 @@ from .api import accounts as api_accounts  # noqa: E402
 from .i18n import gettext as _  # noqa: E402
 
 
-
 MAX_MEMBERS = 25
 
 DEFAULT_LIMIT = 10

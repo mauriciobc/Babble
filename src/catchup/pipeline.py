@@ -175,7 +175,6 @@ def iso(moment):
 # Worker thread plumbing
 
 
-
 # --------------------------------------------------------------------------
 # The digest of one snapshot (worker thread, pure data)
 
@@ -410,7 +409,6 @@ def view_summary(state, author_name=None):
 
 # --------------------------------------------------------------------------
 # The fetch loop (3.1, 3.2)
-
 
 
 def make_snapshot(result, account_key, period):

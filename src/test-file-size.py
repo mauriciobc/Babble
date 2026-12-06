@@ -170,7 +170,6 @@ check('every module over the limit declares why (%d undeclared)'
       % len(undeclared), not undeclared)
 
 
-
 # install_data (src/meson.build) is maintained by hand and nothing checked
 # it: a module left off it is missing from the installed app, and the
 # failure appears only at runtime, on a user's machine, as an ImportError.

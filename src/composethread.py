@@ -19,9 +19,6 @@ from .composedraft import _ThreadProgress  # noqa: E402
 from .threadchain import own_thread, plain_text, preview_tail  # noqa: E402
 
 
-
-
-
 class ComposeThread:
     def _build_preview(self):
         # The end of the post before, for picking a thread up where it

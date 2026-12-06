@@ -491,7 +491,6 @@ class NotificationRow(ColumnBox):
         api_relationships.answer_request_async(
             client, item.actors[0]['id'], action, callback=done)
 
-
     def _add_follow_back(self, item):
         actor = item.actors[0]
         client = self.client

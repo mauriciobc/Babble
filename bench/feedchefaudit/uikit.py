@@ -43,7 +43,6 @@ from src.testkit.feedchefkit import pump_until as _pump_until  # noqa: E402
 _TMP = os.path.dirname(os.environ['XDG_DATA_HOME'])
 
 
-
 def pump_until(condition, seconds=8.0):
     return _pump_until(condition, seconds)
 
