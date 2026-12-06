@@ -20,7 +20,6 @@ from .mastodon import summarize_error_markup
 from .profile import ProfilePage
 
 
-
 class LookupProfilePage(ProfilePage):
     """Profile page that resolves an @user@instance handle first: the
     instance's account lookup, then a resolving search for remote

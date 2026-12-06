@@ -17,7 +17,6 @@ from .weakconnect import connect_weak
 from .collectionbase import remember_account
 
 
-
 class CollectionPage(Adw.Bin):
     """GET /collections/:id: header, description and the members."""
 

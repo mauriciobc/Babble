@@ -42,6 +42,8 @@ from src.api import polls as _polls
 from src.api import reports as _reports
 from src.api import media as _media
 
+# The resource modules are pure Python (no GI): their tables say which
+# verbs and list kinds a literal may name.
 API_MODULES = {'accounts': _accounts, 'announcements': _announcements,
                'filters': _filters, 'lists': _lists,
                'relationships': _relationships, 'scheduled': _scheduled,
@@ -54,12 +56,19 @@ API_MODULES = {'accounts': _accounts, 'announcements': _announcements,
                'collections_api': _collections_api, 'polls': _polls,
                'reports': _reports, 'media': _media}
 
+# The path accessors of `src.api`: a helper handed one of these names no
+# path of its own, so the site needs no allow-list entry.
 ACCESSORS = ('list_path', 'search_path', 'familiar_followers_path')
 
+# Files that are the boundary itself.
 EXEMPT_FILES = frozenset({'src/mastodon.py'})
 
 EXEMPT_PREFIXES = ('src/api/',)
 
+# mechanism -> (layer, positional index of the path, keyword name of it,
+#               files it applies to or None for all)
+# `send` and `_send` are common local names, so they only count in the
+# modules that define the generic helper of that name.
 MECHANISMS = {
     'request_async': ('raw', 1, 'path', None),
     'send_path': ('raw', 2, 'path', None),
@@ -74,15 +83,27 @@ MECHANISMS = {
                           {'src/profile.py', 'src/profileactions.py'}),
 }
 
+# `core.send_path(client, method, path, ...)` is the one sender of a path a
+# caller supplies. It is allowed only with a bare variable path (a name or
+# an attribute chain such as `self.fetch_path`, never a literal, a template
+# or a call) and only in the files that hold the generic helpers: those
+# helpers get the path from a caller this test already checks where it names
+# it. A literal anywhere, or a variable in any other file, is a site and
+# fails: the allow-list is empty and stays so.
 SEND_PATH_FILES = frozenset({'src/completer.py', 'src/pages.py',
                              'src/timelinepage.py', 'src/timelinesource.py'})
 
 HOOK_NAME = 'search_request'
 
+# Methods whose use as a value (not a call) or through getattr is a failure:
+# the scan could not see where the path goes.
 ALIASED = frozenset({'request_async'})
 
+# Classes whose constructor takes a path: a subclass hands it on through
+# `super().__init__(client, '/path', ...)`, which names the path too.
 PATH_BASES = frozenset({'PagedList', 'AccountListPage'})
 
+# Mechanisms whose first argument names a verb of the relationships table.
 VERB_MECHANISMS = frozenset({'send_relationship'})
 
 def mechanism_of(call, rel, call_names, pages_names, derived, in_derived):
@@ -486,6 +507,8 @@ def _class_body_names(node):
 
 CLIENT_NAMES = ('client', '_client')
 
+# Receivers that are named like a client but are not a MastodonClient. Keep
+# this short, each with its reason.
 NOT_A_CLIENT = {}
 
 def client_members(source, sources=()):
@@ -583,6 +606,15 @@ def check_client_calls():
             check(not found, 'client calls: %s' % rel)
     check(scanned > 50, 'client calls: scanned %d files' % scanned)
 
+# The decode rule. Sending goes through `src/api`, and so must decoding: a
+# UI module takes the answer with the api module's own `<name>_finish`, or
+# `api.core.finish` / `finish_paged` for a request a generic helper started
+# from a caller-supplied path. A direct `client.request_finish` /
+# `request_finish_paged` would bypass any validation or unpacking a
+# `*_finish` gains later, and would let one request be decoded two ways.
+# `src/mastodon.py` (the transport) and `src/api/` (core.finish itself) are
+# the only places that name them. File -> reason for an explicit exception;
+# empty, and each entry would need a reason.
 DECODE_NAMES = ('request_finish', 'request_finish_paged')
 
 DECODE_EXCEPTIONS = {}

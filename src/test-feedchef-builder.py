@@ -77,7 +77,6 @@ def header_button(dialog, label):
                 lambda b: b.get_label() == label)[0]
 
 
-
 PREVIEW_BATCHES = []
 mood = default_recipe('Mood')
 mood.kitchen.modifiers = [Modifier(type='trending', growth_threshold=0.4)]

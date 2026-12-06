@@ -32,7 +32,6 @@ from .weakconnect import connect_weak
 from .mastodon import summarize_error
 
 
-
 class WindowSession:
     def restore_account(self):
         account = self.get_stored_account()

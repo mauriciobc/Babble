@@ -221,7 +221,6 @@ pump(lambda: (gc.collect(), ref() is None)[1], 8)
 check('hidden column is freed', ref() is None)
 
 
-
 # Policy handler glue, with fake decisions
 
 from gi.repository import WebKit

@@ -20,7 +20,6 @@ from .api import accounts as api_accounts
 from .i18n import gettext as _
 
 
-
 MAX_MEMBERS = 25
 
 DEFAULT_LIMIT = 10

@@ -28,7 +28,6 @@ FAVORITE_LISTS_KEY = 'favorite-lists-ids'
 SEARCH_DELAY_MS = 300
 
 
-
 def reply_policies():
     """(API value, label), in the order of the editor's combo row."""
     return (

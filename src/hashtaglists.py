@@ -28,8 +28,6 @@ from .hashtags import (
     present_multi_hashtag_editor, push_hashtag, push_multi_hashtag)
 
 
-
-
 class HashtagRow(Adw.ActionRow):
     """'#name' with the usage line; activating opens the hashtag."""
 

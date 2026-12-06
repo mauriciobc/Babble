@@ -18,7 +18,6 @@ from .i18n import gettext as _, ngettext
 from .weakconnect import connect_weak
 
 
-
 # Seconds, as Mastodon's ``duration`` parameter wants them.
 # The api_versions.mastodon value that introduced the ``endorse`` and
 # ``unendorse`` aliases. Before it the route only answered ``pin`` and

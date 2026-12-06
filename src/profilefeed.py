@@ -19,7 +19,6 @@ from .timelinepage import TimelinePage
 from .weakconnect import connect_weak
 
 
-
 class AccountStatuses:
     """TimelinePage source over /accounts/:id/statuses.
 

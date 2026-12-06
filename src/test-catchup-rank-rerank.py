@@ -40,38 +40,6 @@ from testkit.catchuprank_fixtures import (adjacent_runs,
 from testkit.catchuprank_golden import GOLDEN
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# Computed by the TypeScript (see the module docstring).
-
-
-
-
-# region weights
-
-
 class TestDiversityRerank(Base):
     def test_breaks_up_same_author_and_same_topic_runs(self):
         feed = clustered_feed()
@@ -349,11 +317,6 @@ class TestDiversityRerank(Base):
                          GOLDEN['rerank_theta'])
 
 
-# endregion
-
-# region Catch Up deviations
-
-
 class TestCatchUpDeviations(Base):
     def test_no_hard_age_cut_old_posts_keep_a_rankable_score(self):
         old = make_candidate(id='old', age_ms=200 * HOUR, favourites=400)
@@ -402,9 +365,6 @@ class TestCatchUpDeviations(Base):
         empty = cr.score_candidate(
             cr.Candidate(status), ctx(cr.ForYouSignals()))
         self.assertEqual(with_null.raw_score, empty.raw_score)
-
-
-# endregion
 
 
 if __name__ == '__main__':

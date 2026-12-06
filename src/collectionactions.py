@@ -24,7 +24,6 @@ from .weakconnect import connect_weak, weak_method
 from .collectionbase import (collection_limit, format_date, owner_label)
 
 
-
 class CollectionActions:
     """Copy URL, edit, remove myself and delete for one collection."""
 

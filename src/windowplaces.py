@@ -25,7 +25,6 @@ from .timelinepage import ApiTimelineSource, TimelinePage
 from .weakconnect import connect_weak
 
 
-
 # Opt-in for public timelines the server has closed to most accounts but
 # still serves to this one (the "View live and topic feeds" permission).
 SHOW_RESTRICTED_KEY = 'show-restricted-feeds'

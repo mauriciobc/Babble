@@ -21,7 +21,6 @@ from .statustext import format_time
 from .weakconnect import connect_weak
 
 
-
 # Role permission bits (Mastodon UserRole::FLAGS)
 PERM_ADMINISTRATOR = 1
 

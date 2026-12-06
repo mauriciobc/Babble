@@ -91,8 +91,6 @@ def help_available():
     return help_viewer() is not None and help_pages_installed()
 
 
-
-
 @Gtk.Template(resource_path='/io/github/mauriciobc/Babble/window.ui')
 class BabbleWindow(WindowLogin, WindowSession, WindowPlaces,
                    WindowBackground, Adw.ApplicationWindow):
@@ -580,7 +578,6 @@ class BabbleWindow(WindowLogin, WindowSession, WindowPlaces,
         # Server bodies can be whole HTML pages; the summariser strips
         # them to one short plain line.
         self.show_toast('%s: %s' % (heading, summarize_error(body)))
-
 
     # The templates bind a handler only when it lives on this class, so
     # each of these is the decorated entry point and the body is on the

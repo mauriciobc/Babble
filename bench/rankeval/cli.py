@@ -19,7 +19,6 @@ from rankeval.evaluate import aggregate, evaluate
 from rankeval.selfcheck_world import self_test
 
 
-
 # The clock the bench's posts are aged against, so two machines rank the
 # same ages and not the same wall-clock offsets.
 BENCH_NOW = datetime.datetime(2026, 10, 21, 12, tzinfo=datetime.timezone.utc)

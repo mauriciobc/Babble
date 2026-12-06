@@ -84,11 +84,9 @@ if HAVE_KMEDOIDS:
     seen_threads = {}
     real_fit = clustermod.fit
 
-
     def spy(*args, **kwargs):
         seen_threads['fit'] = threading.current_thread()
         return real_fit(*args, **kwargs)
-
 
     clustermod.fit = spy
     engine = FeedEngine(
@@ -113,7 +111,6 @@ if HAVE_KMEDOIDS:
           not {'numpy', 'kmedoids'} & deps._warned
           and box and not isinstance(box[0], BaseException)
           and len(box[0].items) == 4)
-
 
 
 # --- Java's PostSimilarityCalculatorTest -------------------------------------

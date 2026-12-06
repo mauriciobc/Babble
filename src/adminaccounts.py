@@ -24,7 +24,6 @@ from .i18n import gettext as _
 from .weakconnect import connect_weak, weak_method
 
 
-
 class AdminAccountRow(Adw.ActionRow):
     def __init__(self, client, item, on_open, **kwargs):
         super().__init__(activatable=True, use_markup=False,

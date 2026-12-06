@@ -191,7 +191,6 @@ class MediaViewer(RemoteGate, MediaPlayback, MediaExport, MediaViewerChrome,
                 self._on_fullscreen_changed)
         self.show_index(index)
 
-
     def _on_close_clicked(self, _button):
         self.close()
 
@@ -230,7 +229,6 @@ class MediaViewer(RemoteGate, MediaPlayback, MediaExport, MediaViewerChrome,
 
     def _on_zoom_fit_clicked(self, _button):
         self.picture.zoom_fit()
-
 
     def go_next(self):
         if self.index + 1 < len(self.attachments):

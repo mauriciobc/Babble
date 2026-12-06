@@ -25,37 +25,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# Computed by the TypeScript (see the module docstring).
-
-
-
-
-# region weights
-
 from testkit.catchuprank import (ACTION_KEYS, HOUR, Base,
                                  cr, ctx, elk_ctx, ids, make_candidate, only_weights,
                                  pre_scored, raw)
@@ -258,12 +227,6 @@ class TestBaseRates(Base):
         self.assertEqual(doubled['reply'], base['reply'])
 
 
-# endregion
-
-
-# region scoring
-
-
 class TestScoreCandidate(Base):
     def test_is_exactly_the_sum_of_one_head_when_the_others_are_zeroed(self):
         context = ctx(weights=only_weights(favorite=1))
@@ -464,11 +427,6 @@ class TestNegativeBand(Base):
         self.assertGreater(a, b)
 
 
-# endregion
-
-# region adjustments
-
-
 class TestDiversityMultiplier(Base):
     def test_matches_one_minus_floor_times_decay_to_the_k_plus_floor(self):
         p = cr.DEFAULT_RANKING_PARAMS
@@ -647,11 +605,6 @@ class TestEffectiveOonFactor(Base):
             params={'new_user_age_threshold_ms': 24 * HOUR})), 0.75)
 
 
-# endregion
-
-# region boosts
-
-
 class TestBoostsJudgedByContent(Base):
     def boost_of_age(self, age_ms, favourites):
         return make_candidate(
@@ -703,12 +656,6 @@ class TestBoostsJudgedByContent(Base):
         self.assertTrue(f.has_video)
         self.assertTrue(f.has_image)
         self.assertEqual(f.video_duration_ms, 30_000)
-
-
-# endregion
-
-
-# region pipeline
 
 
 if __name__ == '__main__':

@@ -22,7 +22,6 @@ from .composepost import _end_inhibition
 from .weakconnect import connect_weak
 
 
-
 # The composer dialog's width when the window has room for it.
 COMPOSE_WIDTH = 600
 

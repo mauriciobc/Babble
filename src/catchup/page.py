@@ -195,7 +195,6 @@ class CatchUpPage(PageControls, Adw.Bin):
     # ----------------------------------------------------------------------
     # Static pages
 
-
     # ----------------------------------------------------------------------
     # Loading snapshots from disk
 
@@ -494,7 +493,6 @@ class CatchUpPage(PageControls, Adw.Bin):
 
     # The block above the posts
 
-
     # List item factories
 
     def _on_item_setup(self, _factory, list_item):
@@ -685,7 +683,6 @@ class CatchUpPage(PageControls, Adw.Bin):
 
     # ----------------------------------------------------------------------
     # Controls <-> view state
-
 
     # ----------------------------------------------------------------------
     # Keyboard (2.6)

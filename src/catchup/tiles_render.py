@@ -65,8 +65,6 @@ def _queue_build(tile):
         _idle[0] = GLib.idle_add(_drain, priority=GLib.PRIORITY_DEFAULT_IDLE)
 
 
-
-
 class _Tile(Gtk.Widget):
     """A card in one cell: focusable, labelled for assistive tech, opens
     what it shows. The content is built when the tile is first mapped (one

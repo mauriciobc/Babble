@@ -19,9 +19,6 @@ from .composedraft import _ThreadProgress
 from .threadchain import own_thread, plain_text, preview_tail
 
 
-
-
-
 class ComposeThread:
     def _build_preview(self):
         # The end of the post before, for picking a thread up where it

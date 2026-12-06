@@ -35,7 +35,6 @@ def fresh_logs(name):
     return root
 
 
-
 words = MARKED
 
 # --- templates, smart defaults, modes and the slider ---------------------

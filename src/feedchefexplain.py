@@ -28,7 +28,6 @@ from .i18n import gettext as _, ngettext
 from .weakconnect import connect_weak, weak_method
 
 
-
 def language_name(code):
     """A language code in the reader's language, or None when the desktop
     has no name for it."""

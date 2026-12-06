@@ -22,7 +22,6 @@ from .collectionbase import (
 from .pages import send_api
 
 
-
 class CollectionEditDialog(feedback.ToastDialog):
     """Create (``collection`` None) or edit a collection. In edit mode the
     member changes are applied as they are made; the details are saved

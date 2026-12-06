@@ -49,17 +49,6 @@ from testkit.catchuppage import (CACHE, FakeClient, KEY,
 # The page
 
 
-
-
-
-
-
-
-
-
-
-
-
 shutil.rmtree(CACHE, ignore_errors=True)
 os.makedirs(CACHE)
 catchupstore.set_root(os.path.join(CACHE, 'catch-up'))

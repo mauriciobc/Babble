@@ -24,7 +24,6 @@ from rankeval.shared import SYNTHETIC_INSTANCE, VIEWER_ACCT, VIEWER_ID
 from src import affinity
 
 
-
 class Checks:
     """`ok - …` lines, and `FAIL - …` for what did not hold."""
 

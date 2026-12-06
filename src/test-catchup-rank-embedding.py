@@ -24,37 +24,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# Computed by the TypeScript (see the module docstring).
-
-
-
-
-# region weights
-
 from testkit.catchuprank import (Base,
                                  cr, ids)
 from testkit.catchuprank_fixtures import (div_candidate,
@@ -327,12 +296,6 @@ class TestEmbedding(Base):
             self.assertAlmostEqual(idf[token], expected, delta=1e-12)
 
 
-# endregion
-
-
-# region conversation dedupe
-
-
 class TestDedupeConversations(Base):
     # max_per_conversation=1 is the faithful port of home-mixer's filter.
 
@@ -501,11 +464,6 @@ class TestDedupeConversations(Base):
                          GOLDEN['dedupe3'])
         self.assertEqual(ids(cr.dedupe_conversations(candidates, 1)),
                          GOLDEN['dedupe1'])
-
-
-# endregion
-
-# region rerank
 
 
 if __name__ == '__main__':

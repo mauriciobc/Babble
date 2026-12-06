@@ -28,7 +28,6 @@ from .preferences import LANGUAGES
 from .weakconnect import connect_weak
 
 
-
 DEFAULT_CHAR_LIMIT = 500
 
 URL_PLACEHOLDER_CHARS = 23

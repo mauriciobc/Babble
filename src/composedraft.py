@@ -26,7 +26,6 @@ from .preferences import LANGUAGES
 from .drafts import store_local_draft
 
 
-
 @dataclass(frozen=True)
 class _ThreadProgress:
     """Where the composer stands in a thread: the number shown in the
