@@ -29,7 +29,8 @@ from .adminaccounts import AccountsPage  # noqa: E402
 from .adminbase import (
     PERM_BLOCKS, PERM_FEDERATION, PERM_REPORTS, PERM_USERS, Sparkline,
     StatePage, error_text, needs_admin_scopes, permission_allows,
-    role_permissions, send)  # noqa: E402
+    role_permissions)  # noqa: E402
+from .pages import send_api
 from .adminfederation import (
     DomainAllowsPage, EmailBlocksPage, FederationBlocksPage,
     IPBlocksPage)  # noqa: E402
@@ -87,7 +88,7 @@ class DashboardPage(StatePage):
     def refresh(self):
         # One begin() for the pair: measures and dimensions share a
         # generation so a period toggle cancels both; the second leg
-        # joins through start(). send() stays write-only elsewhere.
+        # joins through start(). send_api() stays write-only elsewhere.
         token = self.stack.begin()
         start, end = self._window()
         self._fan_in = {'token': token, 'pending': 2,
@@ -341,12 +342,12 @@ class AdminDialog(Adw.Dialog):
         the token never asked for the scopes, which is what the extra
         authorization below fixes.
         """
-        send(self.client,
-             lambda cb: admin_api.accounts_probe_async(self.client,
-                                                       callback=cb),
-             admin_api.accounts_probe_finish,
-             on_ok=lambda _data: self._on_scopes_ok(on_done),
-             on_error=lambda error: self._on_scopes_error(error, on_done))
+        send_api(self.client,
+                 lambda cb: admin_api.accounts_probe_async(self.client,
+                                                           callback=cb),
+                 admin_api.accounts_probe_finish,
+                 on_ok=lambda _data: self._on_scopes_ok(on_done),
+                 on_error=lambda error: self._on_scopes_error(error, on_done))
 
     def _on_scopes_ok(self, on_done):
         self._authorized = True

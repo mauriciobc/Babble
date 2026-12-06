@@ -17,8 +17,9 @@ from .collectionpage import MemberRow  # noqa: E402
 from .i18n import gettext as _  # noqa: E402
 from .weakconnect import connect_weak  # noqa: E402
 from .collectionbase import (
-    _is_member, _send_api, default_language_code, language_options,
+    _is_member, default_language_code, language_options,
     remember_account)  # noqa: E402
+from .pages import send_api
 
 
 
@@ -163,14 +164,14 @@ class CollectionEditDialog(feedback.ToastDialog):
                 self._add_member(account, item)
 
         self.members_group.set_sensitive(False)
-        _send_api(self.client,
-                  lambda cb: collections_api.get_async(
-                      self.client, self.collection['id'], callback=cb),
-                  collections_api.get_finish,
-                  lambda data: (ok(data),
-                                self.members_group.set_sensitive(True)),
-                  lambda e: (self.error(_('Could not load the members'), e),
-                             self.members_group.set_sensitive(True)))
+        send_api(self.client,
+                 lambda cb: collections_api.get_async(
+                     self.client, self.collection['id'], callback=cb),
+                 collections_api.get_finish,
+                 lambda data: (ok(data),
+                               self.members_group.set_sensitive(True)),
+                 lambda e: (self.error(_('Could not load the members'), e),
+                            self.members_group.set_sensitive(True)))
 
     def _add_member(self, account, item=None):
         if account['id'] in self.members or len(self.members) >= MAX_MEMBERS:
@@ -206,7 +207,7 @@ class CollectionEditDialog(feedback.ToastDialog):
             self._remove_member(account['id'])
             return
         entry['row'].set_sensitive(False)
-        _send_api(
+        send_api(
             self.client,
             lambda cb: collections_api.remove_item_async(
                 self.client, self.collection['id'], entry['item']['id'],
@@ -214,7 +215,7 @@ class CollectionEditDialog(feedback.ToastDialog):
             collections_api.remove_item_finish,
             lambda _d: self._remove_member(account['id']),
             lambda e: (entry['row'].set_sensitive(True),
-                       self.error(_('Could not remove the account'), e)))
+                      self.error(_('Could not remove the account'), e)))
 
     def _invite(self, account, row):
         if not self.edit_mode:
@@ -226,7 +227,7 @@ class CollectionEditDialog(feedback.ToastDialog):
             row.set_sensitive(True)
             self._add_member(account, data.get('collection_item'))
 
-        _send_api(
+        send_api(
             self.client,
             lambda cb: collections_api.add_item_async(
                 self.client, self.collection['id'], account['id'],
@@ -234,7 +235,7 @@ class CollectionEditDialog(feedback.ToastDialog):
             collections_api.add_item_finish,
             ok,
             lambda e: (row.set_sensitive(True),
-                       self.error(_('Could not add the account'), e)))
+                      self.error(_('Could not add the account'), e)))
 
     def _on_search_changed(self, *_args):
         self._search_id += 1
@@ -257,7 +258,7 @@ class CollectionEditDialog(feedback.ToastDialog):
                 remember_account(self.client, account)
                 self._add_result(account)
 
-        _send_api(
+        send_api(
             self.client,
             lambda cb: api_accounts.search_async(
                 self.client,
@@ -355,23 +356,23 @@ class CollectionEditDialog(feedback.ToastDialog):
             if not changes:
                 ok(None)
                 return
-            _send_api(self.client,
-                      lambda cb: collections_api.update_async(
-                          self.client, original['id'], changes,
-                          callback=cb),
-                      collections_api.update_finish,
-                      ok, failed)
+            send_api(self.client,
+                     lambda cb: collections_api.update_async(
+                         self.client, original['id'], changes,
+                         callback=cb),
+                     collections_api.update_finish,
+                     ok, failed)
         else:
             if not body['description']:
                 del body['description']
             if body['tag_name'] is None:
                 del body['tag_name']
             body['account_ids'] = list(self.members)
-            _send_api(self.client,
-                      lambda cb: collections_api.create_async(
-                          self.client, body, callback=cb),
-                      collections_api.create_finish,
-                      ok, failed)
+            send_api(self.client,
+                     lambda cb: collections_api.create_async(
+                         self.client, body, callback=cb),
+                     collections_api.create_finish,
+                     ok, failed)
 
     @staticmethod
     def _original(collection, key):

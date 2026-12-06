@@ -117,12 +117,6 @@ def open_recipe(widget, client, account, recipe):
                              tag='recipe-open:%s' % recipe.id)
 
 
-def _card_text(status):
-    """The shown body and warning of a card, as a translation is of it."""
-    shown = status.get('reblog') or status
-    return (shown.get('content'), shown.get('spoiler_text') or '')
-
-
 def bind_carousel_rows(carousel, payloads):
     """Bind every wrapper and card of *carousel* to the pool's wrappers.
 
@@ -154,8 +148,8 @@ def bind_carousel_rows(carousel, payloads):
             continue
         position = positions.pop(0)
         if carousel.boosts[position] is not inner:
-            if _card_text({'reblog': carousel.boosts[position]}) \
-                    != _card_text(wrapper):
+            shown = timelinedata.shown_text
+            if shown({'reblog': carousel.boosts[position]}) != shown(wrapper):
                 carousel.translation = None
             carousel.boosts[position] = inner
             changed = True

@@ -7,7 +7,8 @@
   list of rows)
 * loading: :class:`StateStack`, :func:`make_loading_page`,
   :func:`make_error_page`, :func:`configure_empty_page`
-* requests: :func:`call_api` for one-shot calls
+* requests: :func:`call_api` for one-shot calls that toast a failure,
+  :func:`send_api` for one whose caller handles the failure
 
 Not here, on purpose: the window and page navigation (:mod:`pagenav`),
 toasts, errors and dialogs (:mod:`feedback`), links (:mod:`linkrouting`),
@@ -345,30 +346,37 @@ class PagedPosts:
         return near_bottom(adjustment, self.PRELOAD)
 
 
-def call_api(widget, client, start, on_done=None, error_heading=None,
-             finish=None):
-    """Fire one request and hand the decoded body to *on_done(data)*;
-    failures toast *error_heading* (default 'Action failed').
+def send_api(client, start, finish, on_ok=None, on_error=None):
+    """Fire one request; *on_ok(data)* gets the decoded body, *on_error*
+    the GLib.Error.
 
     *start(callback)* queues the request, so the path is never spelled
     here: ``lambda cb: statuses.get_async(client, id, callback=cb)``.
-    *finish(client, result)* decodes the answer; pass the api module's own
-    ``<name>_finish`` to honour its validation or unpacking. It defaults to
-    ``api.core.finish``, the decoder of a request with no ``_finish`` of its
-    own."""
-    decode = finish or api_core.finish
-
+    *finish(client, result)* is the api module's own ``<name>_finish``, so
+    its validation or unpacking applies."""
     def finished(_client, result, _data=None):
         try:
-            data = decode(client, result)
+            data = finish(client, result)
         except GLib.Error as error:
-            feedback.report_error(widget, error_heading or _('Action failed'),
-                                  error)
+            if on_error is not None:
+                on_error(error)
             return
-        if on_done is not None:
-            on_done(data)
+        if on_ok is not None:
+            on_ok(data)
 
     return start(finished)
+
+
+def call_api(widget, client, start, on_done=None, error_heading=None,
+             finish=None):
+    """:func:`send_api` whose failure toasts *error_heading* (default
+    'Action failed'). *finish* defaults to ``api.core.finish``, the
+    decoder of a request with no ``_finish`` of its own."""
+    def failed(error):
+        feedback.report_error(widget, error_heading or _('Action failed'),
+                              error)
+
+    return send_api(client, start, finish or api_core.finish, on_done, failed)
 
 
 class StateStack(Gtk.Stack):

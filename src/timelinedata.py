@@ -372,7 +372,7 @@ def filter_boosts(statuses):
     return [s for s in statuses if not s.get('reblog')]
 
 
-def _shown_text(status):
+def shown_text(status):
     """The text a translation is of: the shown post's body and warning."""
     shown = status.get('reblog') or status
     return (shown.get('content'), shown.get('spoiler_text') or '')
@@ -387,7 +387,7 @@ def bind_row_payload(item, payload):
             or item.raw is payload \
             or id_str(payload.get('id')) != id_str(item.raw.get('id')):
         return False
-    if _shown_text(item.raw) == _shown_text(payload):
+    if shown_text(item.raw) == shown_text(payload):
         item._set_data(payload)
         item.emit('changed')
     else:
