@@ -9,16 +9,16 @@ import urllib.parse
 import gi
 gi.require_version('Soup', '3.0')
 gi.require_version('Secret', '1')
-from gi.repository import GLib, GObject, Gio, Secret, Soup  # noqa: E402
-from .clientinstance import InstanceMixin  # noqa: E402
-from .clientoauth import OAuthMixin  # noqa: E402
-from .httpheaders import (parse_link_header,  # noqa: E402
+from gi.repository import GLib, GObject, Gio, Secret, Soup
+from .clientinstance import InstanceMixin
+from .clientoauth import OAuthMixin
+from .httpheaders import (parse_link_header,
                           parse_reset_instant, server_clock_offset)
 try:
-    from .i18n import gettext as _, ngettext  # noqa: E402
+    from .i18n import gettext as _, ngettext
 except ImportError:  # loaded as a top-level module by the standalone tests
-    from i18n import gettext as _, ngettext  # noqa: E402
-from .oauthpkce import OAUTH_REDIRECT, normalize_instance  # noqa: E402
+    from i18n import gettext as _, ngettext
+from .oauthpkce import OAUTH_REDIRECT, normalize_instance
 
 # Reverse proxies routinely refuse the default libsoup User-Agent
 # ("libsoup/3.0") outright: ursal.zone's nginx answers POST /api/v1/apps

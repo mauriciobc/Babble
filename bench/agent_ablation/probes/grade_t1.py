@@ -69,7 +69,7 @@ if CONVENTIONS.is_file() and CONVENTIONS.resolve().is_relative_to(repo):
     env = os.environ.copy()
     env['BABBLE_SRCDIR'] = str(repo / 'src')
     env.setdefault('GSETTINGS_BACKEND', 'memory')
-    r = subprocess.run(  # noqa: S603 — argv is cwd-bound, not caller-supplied
+    r = subprocess.run(
         [sys.executable, '-I', str(CONVENTIONS.resolve())],
         env=env, capture_output=True, text=True, timeout=120, cwd=str(repo))
     if r.returncode == 0:

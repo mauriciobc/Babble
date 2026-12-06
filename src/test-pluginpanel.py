@@ -33,19 +33,19 @@ sys.path.insert(0, srcdir)
 os.environ.setdefault('GSETTINGS_SCHEMA_DIR', os.path.join(builddir, 'data'))
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GLib, Gio, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gio, Gtk
 
 if not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
     print('SKIP - no display available for widget rendering')
     sys.exit(77)
 try:
     gi.require_version('Peas', '2')
-    from gi.repository import Peas  # noqa: E402, F401
+    from gi.repository import Peas  # noqa: F401
 except (ImportError, ValueError):
     print('SKIP - libpeas 2 is not installed')
     sys.exit(77)
@@ -54,9 +54,9 @@ resource_path = os.path.join(builddir, 'src', 'babble.gresource')
 if os.path.exists(resource_path):
     Gio.Resource.load(resource_path)._register()
 
-from src import (appsettings, feedback, linkrouting, pluginhost,  # noqa: E402
+from src import (appsettings, feedback, linkrouting, pluginhost,
                  webcolumn)
-from src import plugin as api  # noqa: E402
+from src import plugin as api
 
 if not webcolumn.available():
     print('SKIP - WebKitGTK 6.0 is not available')
@@ -195,7 +195,7 @@ host = pluginhost.host()
 check('the host starts', host.start())
 host.set_enabled('realplug', True)
 check('the plugin loads', 'realplug' in host.contexts)
-import realplug  # noqa: E402  (libpeas imported it)
+import realplug  # libpeas imported it
 
 context = realplug.contexts[-1]
 
@@ -375,7 +375,7 @@ def fresh(ctx, url=None, record=None):
 
 other_ctx = None
 host.set_enabled('otherplug', True)
-import otherplug  # noqa: E402
+import otherplug
 
 other_ctx = otherplug.contexts[-1]
 

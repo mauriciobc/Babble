@@ -12,12 +12,12 @@ from .i18n import gettext as _, ngettext
 
 gi.require_version('Gtk', '4.0')
 
-from gi.repository import GLib, Gtk  # noqa: E402
+from gi.repository import GLib, Gtk
 
-from . import feedback  # noqa: E402
-from . import portals  # noqa: E402
-from .timelinepage import TimelinePage  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from . import feedback
+from . import portals
+from .timelinepage import TimelinePage
+from .weakconnect import connect_weak, weak_method
 
 
 

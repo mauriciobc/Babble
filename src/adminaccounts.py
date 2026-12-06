@@ -5,9 +5,9 @@ Tuba: Dialogs/Admin/Account.vala, Views/Admin/Accounts.vala,
 Widgets/Admin/Account*.vala. Mastodon: docs.joinmastodon.org/methods/admin/accounts/.
 """
 
-from gi.repository import Adw, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, GObject, Gtk
 
-from . import feedback, pages, uihelpers  # noqa: E402
+from . import feedback, pages, uihelpers
 from .adminbase import (CtxRef,
     account_handle,
     AccountSummary,
@@ -18,10 +18,10 @@ from .adminbase import (CtxRef,
     info_row,
     send,
     status_label)
-from .adminreports import TakeActionDialog  # noqa: E402
-from .api import admin as admin_api  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from .adminreports import TakeActionDialog
+from .api import admin as admin_api
+from .i18n import gettext as _
+from .weakconnect import connect_weak, weak_method
 
 
 

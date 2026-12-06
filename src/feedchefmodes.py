@@ -19,14 +19,14 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gtk  # noqa: E402
+from gi.repository import Adw, Gtk
 
-from .feedchef import recipeedit, templates  # noqa: E402
-from .feedchefcontroller import PageController, guarded  # noqa: E402
-from .feedchefexplain import WORDS  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .uihelpers import set_accessible_label  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from .feedchef import recipeedit, templates
+from .feedchefcontroller import PageController, guarded
+from .feedchefexplain import WORDS
+from .i18n import gettext as _
+from .uihelpers import set_accessible_label
+from .weakconnect import connect_weak
 
 
 def mapped(recipe):

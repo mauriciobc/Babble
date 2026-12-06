@@ -21,23 +21,23 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
+from src.testkit.feedchefkit import check, failures
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gio', '2.0')
 
-from gi.repository import Gio, GLib, GObject  # noqa: E402
+from gi.repository import Gio, GLib, GObject
 
-from src.feedchef import contract  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import kitchen as kitchenmod  # noqa: E402
-from src.feedchef import network_reach as reachmod  # noqa: E402
-from src.feedchef import pantry as pantrymod  # noqa: E402
-from src.feedchef import textutil  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
-from src.feedchefsource import FeedChefSource, viewer_hides  # noqa: E402
+from src.feedchef import contract
+from src.feedchef import decisionlog as logmod
+from src.feedchef import kitchen as kitchenmod
+from src.feedchef import network_reach as reachmod
+from src.feedchef import pantry as pantrymod
+from src.feedchef import textutil
+from src.feedchef.engine import FeedEngine
+from src.feedchef.recipe import Modifier, default_recipe
+from src.feedchefsource import FeedChefSource, viewer_hides
 
 NOW = datetime.now(timezone.utc)
 TMP = tempfile.mkdtemp(prefix='feedchef-regressions-')
@@ -561,7 +561,7 @@ check('more like this: the next cook is not delayed (%.2fs)'
 pantrymod._mlt_cache.clear()
 
 # A single search that blocks past the budget is cut at the budget too.
-import threading  # noqa: E402
+import threading
 
 release_search = threading.Event()
 
@@ -587,7 +587,7 @@ pantrymod._mlt_cache.clear()
 
 # --- 9. shutdown paths -----------------------------------------------------
 
-import threading  # noqa: E402
+import threading
 
 # Work queued behind a cook still runs when the engine shuts down; the cook
 # itself sees the cancel and leaves.

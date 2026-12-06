@@ -15,7 +15,7 @@ import uuid
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
-from .recipeschema import check_schema, is_number, is_whole  # noqa: F401
+from .recipeschema import check_schema, is_number, is_whole
 
 
 def _norm_tag(tag: str) -> str:

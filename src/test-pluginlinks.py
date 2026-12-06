@@ -36,12 +36,12 @@ sys.path.insert(0, srcdir)
 os.environ.setdefault('GSETTINGS_SCHEMA_DIR', os.path.join(builddir, 'data'))
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GLib, Gio, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gio, Gtk
 
 if not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
     print('SKIP - no display available for widget rendering')
@@ -56,10 +56,10 @@ resource_path = os.path.join(builddir, 'src', 'babble.gresource')
 if os.path.exists(resource_path):
     Gio.Resource.load(resource_path)._register()
 
-from src import (accounts, appsettings, linkrouting, pluginhost,  # noqa: E402
+from src import (accounts, appsettings, linkrouting, pluginhost,
                  pluginlinks, textemoji)
-from src import plugin as api  # noqa: E402
-from src import webcolumn  # noqa: E402
+from src import plugin as api
+from src import webcolumn
 
 failures = []
 
@@ -271,7 +271,7 @@ def reset():
 check('the host starts', host.start())
 host.set_enabled('accountplug', True)
 check('the plugin loads', 'accountplug' in host.contexts)
-import accountplug  # noqa: E402  (libpeas imported it)
+import accountplug  # libpeas imported it
 
 ctx = accountplug.contexts[-1]
 check('Context.account is None with nobody signed in', ctx.account is None)
@@ -308,7 +308,7 @@ host.set_enabled('accountplug', False)
 
 # Link claiming.
 host.set_enabled('linkone', True)
-import linkone  # noqa: E402
+import linkone
 
 one = linkone.contexts[-1]
 check('a plugin with only a link extension loads',
@@ -331,7 +331,7 @@ check('and fediverse routing never ran', resolved == [] and launched == []
 # A registered claim comes before every other routing in open_link: the
 # Bluesky card, a tag (the renderer's tag= and a /tags/ path) and a mention.
 # Each recorder below would fire if the claim did not win.
-from src import blueskycard, hashtags, pagenav  # noqa: E402
+from src import blueskycard, hashtags, pagenav
 routed = []
 real_routes = (blueskycard.open_post, hashtags.push_hashtag,
                pagenav.open_profile, blueskycard._flag)
@@ -426,7 +426,7 @@ one.settings.set('origins', [CLAIMED])
 
 # First enabled wins.
 host.set_enabled('linktwo', True)
-import linktwo  # noqa: E402
+import linktwo
 
 linktwo.contexts[-1].settings.set('origins', [CLAIMED])
 linkrouting.open_link(anchor, URL)
@@ -470,7 +470,7 @@ linkrouting.open_link(anchor, boom)
 check('and its links are routed normally afterwards', shown == [boom])
 
 host.set_enabled('linkloop', True)
-import linkloop  # noqa: E402
+import linkloop
 
 reset()
 loop = 'https://loop.example/a'

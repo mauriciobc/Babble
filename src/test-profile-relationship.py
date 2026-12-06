@@ -11,10 +11,10 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
-from gi.repository import Gio, GLib  # noqa: E402
+from gi.repository import Gio, GLib
 
-from src import feedback  # noqa: E402
-from src.profile import ProfilePage, endorse_action_names  # noqa: E402
+from src import feedback
+from src.profile import ProfilePage, endorse_action_names
 
 failures = []
 
@@ -130,8 +130,8 @@ check('a non-404 stops the endorse ladder',
 
 # The regular-posts cursor is the oldest id as a number: a page that
 # crosses a digit boundary must not take '100000001' for the oldest.
-from src import profile as _profile  # noqa: E402
-from src import profilefeed as _profilefeed  # noqa: E402
+from src import profile as _profile
+from src import profilefeed as _profilefeed
 _real_finish = _profile.api_accounts.statuses_finish
 _profile.api_accounts.statuses_finish = lambda client, result: [
     {'id': '100000001'}, {'id': '99999999'}]

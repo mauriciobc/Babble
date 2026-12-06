@@ -63,7 +63,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.api import core  # noqa: E402
+from src.api import core
 
 ALLOWLIST = os.path.join(srcdir, 'requestscope-allowlist.json')
 FIELDS = ('file', 'where', 'rule', 'detail', 'reason')

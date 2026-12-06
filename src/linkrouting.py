@@ -16,13 +16,13 @@ import gi
 
 gi.require_version('GLib', '2.0')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import GLib  # noqa: E402
+from gi.repository import GLib
 
-from . import appsettings, linkhandlers, pagenav  # noqa: E402
-from .api import search as api_search  # noqa: E402
-from .statustext import is_web_link, split_url  # noqa: E402
+from . import appsettings, linkhandlers, pagenav
+from .api import search as api_search
+from .statustext import is_web_link, split_url
 
 TRACKING_PARAMS = re.compile(
     r'^(utm_[a-z_]+|fbclid|gclid|dclid|msclkid|mc_eid|mc_cid|igshid|'

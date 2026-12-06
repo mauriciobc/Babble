@@ -24,8 +24,9 @@ extend-exclude = [
 # pycodestyle errors and warnings, pyflakes, and the bugs that
 # actually bite. Deliberately not the full default set: a linter that
 # reports 489 findings on a codebase that is otherwise clean trains
-# people to ignore it.
-select = ["E", "W", "F", "B"]
+# people to ignore it. RUF100 fails a `# noqa` that suppresses nothing,
+# so a suppression copied from a neighbouring line cannot pile up.
+select = ["E", "W", "F", "B", "RUF100"]
 ignore = [
     # Every module calls gi.require_version() between the import and
     # the gi.repository import it guards, which is exactly what E402

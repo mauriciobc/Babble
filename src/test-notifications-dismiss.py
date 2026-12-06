@@ -36,13 +36,13 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.api import notifications as api_notifications  # noqa: E402
-from src.mastodon import MastodonClient  # noqa: E402
-from src import filterrules  # noqa: E402
-from src.mediabox import BlurredPicture  # noqa: E402
-from src.timelinedata import StatusItem  # noqa: E402
-from src.notificationrow import NotificationPost, NotificationRow  # noqa: E402
-from src.notifications import (NotificationRequestRow,  # noqa: E402
+from src.api import notifications as api_notifications
+from src.mastodon import MastodonClient
+from src import filterrules
+from src.mediabox import BlurredPicture
+from src.timelinedata import StatusItem
+from src.notificationrow import NotificationPost, NotificationRow
+from src.notifications import (NotificationRequestRow,
                                NotificationsPage)
 
 failures = []
@@ -118,17 +118,17 @@ FIXTURES = [MENTION, FOLLOW, FAV_A, FAV_B, FAV_C, REBLOG, POLL, EDIT,
 # Single-actor group then a two-actor cross-page merge.
 FAV_D = make_notification('945', 'favourite', ACTOR3,
                           '2026-10-05T11:30:00.000Z', STATUS)
-from src import desktopnotify  # noqa: E402
+from src import desktopnotify
 
-from testkit import notificationskit as kit  # noqa: E402
+from testkit import notificationskit as kit
 from testkit.notificationskit import (FollowClient,
     _live_error_result,
     body_text,
     collect,
     notification_rows,
     pump_until,
-    visible_text)  # noqa: E402
-from testkit.notificationskit import client, page  # noqa: E402
+    visible_text)
+from testkit.notificationskit import client, page
 
 # The live anonymous fetch: /api/v1/notifications without a token.
 live_client = MastodonClient('https://fosstodon.org')

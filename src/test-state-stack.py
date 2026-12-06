@@ -16,7 +16,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GObject, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GObject, Gio, GLib, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -34,12 +34,12 @@ if os.path.exists(bundle):
 
 Adw.init()
 
-from src import feedback, pages  # noqa: E402
-from src.collectionpage import CollectionPage  # noqa: E402
-from src.filters import FiltersList  # noqa: E402
-from src.statusviews import EditHistoryView  # noqa: E402
-from src.thread import ThreadPage  # noqa: E402
-from src.timelinedata import StatusItem  # noqa: E402
+from src import feedback, pages
+from src.collectionpage import CollectionPage
+from src.filters import FiltersList
+from src.statusviews import EditHistoryView
+from src.thread import ThreadPage
+from src.timelinedata import StatusItem
 
 failures = []
 

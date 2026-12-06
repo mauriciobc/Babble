@@ -14,16 +14,16 @@ gi.require_version('Adw', '1')
 
 from .i18n import gettext as _
 
-from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, GObject, Gtk
 
-from .api import announcements as api_announcements  # noqa: E402
-from . import feedback  # noqa: E402
-from .pages import PagedList  # noqa: E402
-from .uihelpers import set_accessible_label  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .textemoji import InlineEmojiText, emoji_bank_from  # noqa: E402
-from .statustext import format_time, parse_content  # noqa: E402
-from .mediacache import AvatarCache  # noqa: E402
+from .api import announcements as api_announcements
+from . import feedback
+from .pages import PagedList
+from .uihelpers import set_accessible_label
+from .weakconnect import connect_weak
+from .textemoji import InlineEmojiText, emoji_bank_from
+from .statustext import format_time, parse_content
+from .mediacache import AvatarCache
 
 
 def _local(iso):

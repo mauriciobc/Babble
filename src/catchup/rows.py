@@ -8,17 +8,17 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from ..i18n import gettext as _, ngettext  # noqa: E402
+from ..i18n import gettext as _, ngettext
 
-from gi.repository import Adw, GObject, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, GObject, Gtk, Pango
 
-from .. import accounts as account_store, appsettings  # noqa: E402
-from .digest import plain_text  # noqa: E402
-from ..mediacache import AvatarCache, _TextureCache  # noqa: E402
-from ..mediaopen import MediaOpener  # noqa: E402
-from ..statustext import compact_count, relative_time  # noqa: E402
-from ..timelinedata import StatusItem  # noqa: E402
-from .pipeline import MAX_THUMBS, PEEK_CHARS, THUMB_SIZE, posts_phrase  # noqa: E402
+from .. import accounts as account_store, appsettings
+from .digest import plain_text
+from ..mediacache import AvatarCache, _TextureCache
+from ..mediaopen import MediaOpener
+from ..statustext import compact_count, relative_time
+from ..timelinedata import StatusItem
+from .pipeline import MAX_THUMBS, PEEK_CHARS, THUMB_SIZE, posts_phrase
 class CatchUpItem(StatusItem):
     """A :class:`StatusItem` the list's models can filter and sort without
     calling back into Python: ``matches`` feeds a ``Gtk.BoolFilter``,

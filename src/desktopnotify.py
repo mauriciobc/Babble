@@ -19,16 +19,16 @@ import gi
 
 gi.require_version('Gtk', '4.0')
 
-from .i18n import gettext as _, ngettext  # noqa: E402
+from .i18n import gettext as _, ngettext
 
-from gi.repository import GLib, Gio, GObject  # noqa: E402
+from gi.repository import GLib, Gio, GObject
 
-from . import sysstate  # noqa: E402
-from .accounts import plain_name, strip_shortcodes  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .notificationcopy import (DESKTOP_TITLE_DEFAULT,  # noqa: E402
+from . import sysstate
+from .accounts import plain_name, strip_shortcodes
+from .weakconnect import connect_weak
+from .notificationcopy import (DESKTOP_TITLE_DEFAULT,
                                DESKTOP_TITLES)
-from .statustext import parse_content  # noqa: E402
+from .statustext import parse_content
 
 POLL_SECONDS = 60
 BODY_LIMIT = 200
@@ -354,12 +354,12 @@ class DesktopNotifier(GObject.Object):
             self.handle(notification)
 
 
-from .timelinebase import id_key as _id_key  # noqa: E402
-from .accounts import account_key, find_account_by_key  # noqa: E402
-from .mastodon import MastodonClient, summarize_error  # noqa: E402
-from .api import notifications as api_notifications  # noqa: E402
-from .api import relationships as api_relationships  # noqa: E402
-from .api import statuses as api_statuses  # noqa: E402
+from .timelinebase import id_key as _id_key
+from .accounts import account_key, find_account_by_key
+from .mastodon import MastodonClient, summarize_error
+from .api import notifications as api_notifications
+from .api import relationships as api_relationships
+from .api import statuses as api_statuses
 
 # Kinds whose post is someone else's and can be favourited or boosted
 # straight from the notification.

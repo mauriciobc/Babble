@@ -10,20 +10,20 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from ..i18n import gettext as _  # noqa: E402
+from ..i18n import gettext as _
 
-from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
-from .. import feedback, uihelpers  # noqa: E402
-from ..weakconnect import connect_weak, weak_method  # noqa: E402
-from . import store as catchupstore  # noqa: E402
-from ..accounts import plain_name as _plain_name  # noqa: E402
-from .digest_layout import SORTS  # noqa: E402
-from .pipeline import (  # noqa: E402
+from .. import feedback, uihelpers
+from ..weakconnect import connect_weak, weak_method
+from . import store as catchupstore
+from ..accounts import plain_name as _plain_name
+from .digest_layout import SORTS
+from .pipeline import (
     CATEGORIES, DEFAULT_PERIOD, LOW_ACTIVITY_PERIOD, MAX_CHIPS, TOAST_DELAY_MS,
     ViewState, category_name, derive_view, period_label, period_menu_label,
     snapshot_label, sort_name, view_summary)
-from .rows import CatchUpRow, PostsBar, _AuthorChip  # noqa: E402
+from .rows import CatchUpRow, PostsBar, _AuthorChip
 
 class PageControls:
     """Methods for the page's controls; state remains owned by CatchUpPage."""

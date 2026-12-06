@@ -14,11 +14,11 @@ gi.require_version('Adw', '1')
 
 from .i18n import gettext as _
 
-from gi.repository import Adw, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gtk, Pango
 
-from . import accountrows  # noqa: E402
-from .api import accounts as api_accounts  # noqa: E402
-from .completer import (MAX_SUGGESTIONS, SEARCH_DELAY_MS,  # noqa: E402, F401
+from . import accountrows
+from .api import accounts as api_accounts
+from .completer import (MAX_SUGGESTIONS, SEARCH_DELAY_MS,  # noqa: F401
                         TokenCompleter)
 
 # The mention being typed, ending at the cursor: an @ not glued to a

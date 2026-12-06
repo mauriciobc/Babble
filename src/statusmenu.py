@@ -11,17 +11,17 @@ gi.require_version('Graphene', '1.0')
 
 from .i18n import gettext as _
 
-from gi.repository import (GLib, GObject, Gio,  # noqa: E402
+from gi.repository import (GLib, GObject, Gio,
                            Gtk)
 
-from . import (feedback, pagenav, pages, pluginhost,  # noqa: E402
+from . import (feedback, pagenav, pages, pluginhost,
                uihelpers)
-from .api import relationships as api_relationships  # noqa: E402
-from .api import statuses as api_statuses  # noqa: E402
-from .blueskycard import view_on_bluesky  # noqa: E402
-from .bskytext import bridged_ref  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .textemoji import (launch_uri,  # noqa: E402
+from .api import relationships as api_relationships
+from .api import statuses as api_statuses
+from .blueskycard import view_on_bluesky
+from .bskytext import bridged_ref
+from .weakconnect import connect_weak, weak_method
+from .textemoji import (launch_uri,
                         )
 
 """The overflow menu on a post."""

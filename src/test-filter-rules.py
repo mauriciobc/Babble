@@ -27,7 +27,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
-from src import filterrules  # noqa: E402
+from src import filterrules
 
 failures = 0
 
@@ -146,8 +146,8 @@ check('nonsense is None, not an exception',
 
 # The two callers, which is where the disagreement was.
 
-from src.catchup import digest as catchupdigest  # noqa: E402
-from src import statusrun, timelinebase, timelinepage  # noqa: E402
+from src.catchup import digest as catchupdigest
+from src import statusrun, timelinebase, timelinepage
 
 
 class FakeSource:

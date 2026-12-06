@@ -44,9 +44,9 @@ os.environ['XDG_CACHE_HOME'] = os.path.join(_STATE, 'cache')
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 os.environ.setdefault('BENCH_TOTAL', '120')
 
-import timeline_bench as tb  # noqa: E402
+import timeline_bench as tb
 
-from gi.repository import Adw, Gdk, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gtk
 
 PAGES = 3
 

@@ -110,10 +110,10 @@ FIXTURES = [MENTION, FOLLOW, FAV_A, FAV_B, FAV_C, REBLOG, POLL, EDIT,
 # Single-actor group then a two-actor cross-page merge.
 FAV_D = make_notification('945', 'favourite', ACTOR3,
                           '2026-10-05T11:30:00.000Z', STATUS)
-from testkit import notificationskit as kit  # noqa: E402
+from testkit import notificationskit as kit
 
 # Desktop notification buttons and their app actions.
-from src import desktopnotify  # noqa: E402
+from src import desktopnotify
 
 recorded_buttons = []
 _orig_add_button = Gio.Notification.add_button_with_target
@@ -306,7 +306,7 @@ check('reply after the switch opens the composer',
       stub_win.replies == [('60', STATUS['account']['acct'], 'public')])
 
 # An account no longer stored: toast, no switch, no composer.
-import src.feedback  # noqa: E402
+import src.feedback
 toasts = []
 _orig_toast = src.feedback.show_toast
 src.feedback.show_toast = lambda w, text, *a, **k: toasts.append(text)

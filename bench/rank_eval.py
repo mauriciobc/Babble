@@ -115,7 +115,7 @@ for path in (HERE, ROOT):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from rankeval.cli import main  # noqa: E402
+from rankeval.cli import main
 
 if __name__ == '__main__':
     sys.exit(main())

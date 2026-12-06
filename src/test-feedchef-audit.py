@@ -28,18 +28,18 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(srcdir))
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from feedchefaudit import evaluate as evalmod  # noqa: E402
-from feedchefaudit import fuzz  # noqa: E402
-from feedchefaudit import replay as replaymod  # noqa: E402
-from feedchefaudit.collect import collect  # noqa: E402
-from feedchefaudit.records import expand, load  # noqa: E402
-from src.feedchef import audit as auditmod  # noqa: E402
-from src.feedchef import auditbuild as auditbuildmod  # noqa: E402
-from src.feedchef import auditreport, words  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import deps  # noqa: E402
-from src.feedchef import network_reach as reachmod  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from feedchefaudit import evaluate as evalmod
+from feedchefaudit import fuzz
+from feedchefaudit import replay as replaymod
+from feedchefaudit.collect import collect
+from feedchefaudit.records import expand, load
+from src.feedchef import audit as auditmod
+from src.feedchef import auditbuild as auditbuildmod
+from src.feedchef import auditreport, words
+from src.feedchef import decisionlog as logmod
+from src.feedchef import deps
+from src.feedchef import network_reach as reachmod
 
 # 60 cases: the neutrality check compares the same seed's cook with the
 # audit on and off, so its power grows with CASES, and the fuzz shapes are
@@ -243,11 +243,11 @@ check('clear removes every log and sidecar (%d cooks)' % removed,
 
 # --- the source: one cook id per refresh session, the audit of a post ------
 
-from gi.repository import GLib  # noqa: E402
+from gi.repository import GLib
 
-from src import feedchefbridge  # noqa: E402
-from src.feedchef.engine import FeedResult  # noqa: E402
-from src.feedchefsource import FeedChefSource, viewer_hides  # noqa: E402
+from src import feedchefbridge
+from src.feedchef.engine import FeedResult
+from src.feedchefsource import FeedChefSource, viewer_hides
 
 
 class _Logger:
@@ -333,8 +333,8 @@ check('capture adds at most 5 ms (p95) per 40-post page (%.2f ms)' % p95,
 # What keeps it there: what is the same for every record of a process is
 # asked once (the installed version of the language detector, the text of a
 # post that the diet, the contract, the guard and the audit all read).
-from src.feedchef import langguess as langmod  # noqa: E402
-from src.feedchef import textutil as textmod  # noqa: E402
+from src.feedchef import langguess as langmod
+from src.feedchef import textutil as textmod
 check('the capture reads nothing twice: the detector\'s version and the '
       'text of a post are cached (%s, %s)' % (
           langmod.version.cache_info(), textmod._strip.cache_info()),
@@ -348,15 +348,15 @@ check('the capture reads nothing twice: the detector\'s version and the '
 
 # --- defects an adversarial review found --------------------------------
 
-import ast  # noqa: E402
-import logging  # noqa: E402
-import threading  # noqa: E402
-from datetime import timedelta  # noqa: E402
+import ast
+import logging
+import threading
+from datetime import timedelta
 
-from src.feedchef import kitchen as kitchenmod  # noqa: E402
-from src.feedchef import pantry as pantrymod  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef.recipe import Modifier  # noqa: E402
+from src.feedchef import kitchen as kitchenmod
+from src.feedchef import pantry as pantrymod
+from src.feedchef.engine import FeedEngine
+from src.feedchef.recipe import Modifier
 
 
 def post(sid, author='a1', text='a plain note about the weather today',
@@ -444,7 +444,7 @@ check('and passes evaluate', evalmod.evaluate_record(page).ok()
       and evalmod.evaluate_cook([page]).overall() == 'PASS')
 
 # 6. a preview leaves no audit record.
-from src import feedchefbridge  # noqa: E402
+from src import feedchefbridge
 
 check('make_engine(audit=False) makes an engine with no audit, True is '
       'the default',

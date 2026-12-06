@@ -9,34 +9,34 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, GObject, Gtk
 
-from . import accounts, feedback, pagenav, timelinedata  # noqa: E402
-from .pins import pin_entry  # noqa: E402
-from . import feedchefexplain  # noqa: E402
-from .appsettings import settings as app_settings  # noqa: E402
-from .feedchef import relax  # noqa: E402
-from .feedchef.sentence import chef_line, list_subtitle  # noqa: E402
-from .feedchefbridge import make_engine  # noqa: E402
-from .feedchefcache import CacheController  # noqa: E402
-from .feedchefbuilder import (FeedChefBuilderDialog,  # noqa: E402
+from . import accounts, feedback, pagenav, timelinedata
+from .pins import pin_entry
+from . import feedchefexplain
+from .appsettings import settings as app_settings
+from .feedchef import relax
+from .feedchef.sentence import chef_line, list_subtitle
+from .feedchefbridge import make_engine
+from .feedchefcache import CacheController
+from .feedchefbuilder import (FeedChefBuilderDialog,
                               storage_for)
-from .feedchefexperiment import ExperimentController  # noqa: E402
-from .feedcheffocus import FocusController  # noqa: E402
-from .feedchefmodifiers import heat_label  # noqa: E402
-from .feedchefpeek import PeekController  # noqa: E402
-from .feedchefpreview import (CloseWhenFeedChefOff,  # noqa: E402
+from .feedchefexperiment import ExperimentController
+from .feedcheffocus import FocusController
+from .feedchefmodifiers import heat_label
+from .feedchefpeek import PeekController
+from .feedchefpreview import (CloseWhenFeedChefOff,
                               FeedChefPreviewDialog)
-from .feedchefrefreshctl import RefreshController  # noqa: E402
-from .feedchefrefreshjournal import canonical_items  # noqa: E402
-from .feedchefsource import FeedChefSource  # noqa: E402
-from .feedchefwindowctl import WindowController  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .pages import PagedPosts  # noqa: E402
-from .rowdecor import Decoration  # noqa: E402
-from .timelinepage import TimelinePage  # noqa: E402
-from .uihelpers import icon_button  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from .feedchefrefreshctl import RefreshController
+from .feedchefrefreshjournal import canonical_items
+from .feedchefsource import FeedChefSource
+from .feedchefwindowctl import WindowController
+from .i18n import gettext as _
+from .pages import PagedPosts
+from .rowdecor import Decoration
+from .timelinepage import TimelinePage
+from .uihelpers import icon_button
+from .weakconnect import connect_weak, weak_method
 
 ICON = 'babble-feed-chef-symbolic'
 PINNED_KEY = 'favorite-feedchef-ids'

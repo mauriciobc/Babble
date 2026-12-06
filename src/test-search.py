@@ -11,8 +11,8 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
-from src import pagenav, search  # noqa: E402
-from src.statustext import compact_count  # noqa: E402
+from src import pagenav, search
+from src.statustext import compact_count
 
 failures = []
 

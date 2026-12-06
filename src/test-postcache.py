@@ -19,8 +19,8 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src import postcache  # noqa: E402
-from src.testkit.feedchefkit import check, failures  # noqa: E402
+from src import postcache
+from src.testkit.feedchefkit import check, failures
 
 root = os.path.join(_TMP, 'posts')
 postcache.set_root(root)
@@ -76,9 +76,9 @@ check('removing the login removes every snapshot',
 
 # --- hardening: damaged, empty, oversize, concurrent, private, pruned -----
 
-import json  # noqa: E402
-import threading  # noqa: E402
-import time  # noqa: E402
+import json
+import threading
+import time
 
 path = postcache.save(account, recipe, fp, {'posts': posts, 'source': state})
 with open(path, 'w', encoding='utf-8') as handle:

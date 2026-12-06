@@ -24,17 +24,17 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
-from src.testkit.feedchefkit import check, failures, pump_until  # noqa: E402
+from src.testkit.feedchefkit import check, failures, pump_until
 
-from gi.repository import GLib  # noqa: E402
+from gi.repository import GLib
 
-from src import feedchefbridge, postcache  # noqa: E402
-from src.feedchef import candidates as candmod  # noqa: E402
-from src.feedchef import decisionlog, network_reach  # noqa: E402
-from src.feedchef import pantry as pantrymod  # noqa: E402
-from src.feedchef import refresh as refreshmod  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef.recipe import default_recipe  # noqa: E402
+from src import feedchefbridge, postcache
+from src.feedchef import candidates as candmod
+from src.feedchef import decisionlog, network_reach
+from src.feedchef import pantry as pantrymod
+from src.feedchef import refresh as refreshmod
+from src.feedchef.engine import FeedEngine
+from src.feedchef.recipe import default_recipe
 
 _TMP = tempfile.TemporaryDirectory()
 decisionlog.set_root(os.path.join(_TMP.name, 'logs'))

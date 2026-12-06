@@ -20,11 +20,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(srcdir)),
                                 'bench'))
 sys.path.insert(0, srcdir)
 
-from src.testkit.feedchefkit import bootstrap, finish  # noqa: E402
+from src.testkit.feedchefkit import bootstrap, finish
 
 bootstrap('babble-feedchef-quality-ui-')
 
-from feedchefaudit.uikit import *  # noqa: E402
+from feedchefaudit.uikit import *
 
 # --- 1. the Kitchen Report's Quality section ---------------------------------
 
@@ -285,7 +285,7 @@ again = listing = None
 
 # A corrupt log blanks only its recipe's badge, and says so once; the folder
 # is read once for all the recipes.
-import logging  # noqa: E402
+import logging
 
 for rid, text in (('hl-corrupt', '{{{ not json'),
                   ('hl-shape', json.dumps({'audit': {'posts': 5}}))):

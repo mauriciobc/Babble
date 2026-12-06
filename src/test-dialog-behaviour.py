@@ -40,7 +40,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Graphene', '1.0')
 
-from gi.repository import Adw, Gio, GLib, Graphene, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Graphene, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -58,9 +58,9 @@ if not os.path.exists(bundle):
     sys.exit(77)
 Gio.Resource.load(bundle)._register()
 
-from src import (collectionedit, lists, main as babble_main,  # noqa: E402
+from src import (collectionedit, lists, main as babble_main,
                  notificationpolicy, profileedit, search, wrapped)
-from src.window import BabbleWindow  # noqa: E402
+from src.window import BabbleWindow
 
 failures = []
 
@@ -172,7 +172,7 @@ check('the PATCH carries only the changed field',
 # Preferences dialog, which is still open when the policy closes. A
 # toast on the window would be covered by it, so the confirmation must
 # land on the Preferences dialog's own overlay.
-from src import preferences  # noqa: E402
+from src import preferences
 
 prefs = preferences.PreferencesDialog(window)
 prefs.present(window)
@@ -337,7 +337,7 @@ tabbed = dict(account, show_media=True, show_media_replies=True,
               show_featured=True)
 try:
     tabs = profileedit.ProfileEditDialog(_Client(), tabbed, window)
-except Exception as error:  # noqa: BLE001 - the failure is the finding
+except Exception as error:
     tabs = None
     check('the editor builds for an account with profile tabs', False,
           repr(error))

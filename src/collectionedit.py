@@ -6,19 +6,19 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from . import feedback, uihelpers  # noqa: E402
-from .api import accounts as api_accounts  # noqa: E402
-from .api import collections_api  # noqa: E402
-from .collectionactions import can_invite  # noqa: E402
-from .collectionbase import MAX_MEMBERS, SEARCH_DELAY_MS  # noqa: E402
-from .collectionpage import MemberRow  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from . import feedback, uihelpers
+from .api import accounts as api_accounts
+from .api import collections_api
+from .collectionactions import can_invite
+from .collectionbase import MAX_MEMBERS, SEARCH_DELAY_MS
+from .collectionpage import MemberRow
+from .i18n import gettext as _
+from .weakconnect import connect_weak
 from .collectionbase import (
     _is_member, _send_api, default_language_code, language_options,
-    remember_account)  # noqa: E402
+    remember_account)
 
 
 

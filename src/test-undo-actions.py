@@ -20,7 +20,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio  # noqa: E402
+from gi.repository import Adw, Gio
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -40,11 +40,11 @@ Gio.Resource.load(bundle)._register()
 
 Adw.init()
 
-from src import feedback, pagenav  # noqa: E402
-from src.entities import lift  # noqa: E402
-from src.statusactions import StatusActions  # noqa: E402
-from src.statusmenu import StatusMenuButton  # noqa: E402
-from src.timelinedata import StatusItem, TimelineModel  # noqa: E402
+from src import feedback, pagenav
+from src.entities import lift
+from src.statusactions import StatusActions
+from src.statusmenu import StatusMenuButton
+from src.timelinedata import StatusItem, TimelineModel
 
 failures = []
 
@@ -298,7 +298,7 @@ feedback.show_toast = real_toast
 # The model's treatment of plain rows, boost rows and boost carousels. These
 # pin what take_status, remove_status, trim and replace_status do with each
 # kind of row, so the model can answer them through the items themselves.
-from src.timelinedata import BoostCarouselItem  # noqa: E402
+from src.timelinedata import BoostCarouselItem
 
 
 def boost(wrapper_id, boosted_id):

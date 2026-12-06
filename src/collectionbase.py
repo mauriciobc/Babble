@@ -12,11 +12,11 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Gio, GLib  # noqa: E402
+from gi.repository import Gio, GLib
 
-from . import accountrows, appsettings, feedback, pagenav  # noqa: E402
-from .api import accounts as api_accounts  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
+from . import accountrows, appsettings, feedback, pagenav
+from .api import accounts as api_accounts
+from .i18n import gettext as _
 
 
 

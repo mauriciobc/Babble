@@ -26,12 +26,12 @@ import sys
 import traceback
 import weakref
 
-from gi.repository import GLib, GObject, Gio  # noqa: E402
+from gi.repository import GLib, GObject, Gio
 
-from . import plugin as api  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .plugincontext import Context as _Context  # noqa: E402
-from .plugincontext import _Settings, post_of  # noqa: E402, F401
+from . import plugin as api
+from .i18n import gettext as _
+from .plugincontext import Context as _Context
+from .plugincontext import _Settings, post_of  # noqa: F401
 
 ACTIVE_KEY = 'active-plugins'
 API_KEY = 'Babble-Api'  # X-Babble-Api= in the .plugin file

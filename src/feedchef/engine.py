@@ -21,14 +21,14 @@ from . import stages
 from . import window as windowmod
 from .recipe import FeedRecipe
 from .stages import CookArgs, FeedResult
-from .stages import ScopeFetchError  # noqa: F401  (the page imports it here)
+from .stages import ScopeFetchError  # the page imports it here
 
 log = logging.getLogger('babble.feedchef')
 
 def _main_idle(cb):
     """Default delivery: the main context, never this thread. Workers
     that drop their callbacks must not finalize their GObjects here."""
-    from gi.repository import GLib  # noqa: E402
+    from gi.repository import GLib
     GLib.idle_add(cb)
 
 

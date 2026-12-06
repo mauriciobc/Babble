@@ -16,13 +16,13 @@ gi.require_version('Adw', '1')
 gi.require_version('Gdk', '4.0')
 gi.require_version('Pango', '1.0')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
-from . import uihelpers  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .mediazoom import ZoomPicture  # noqa: E402
+from . import uihelpers
+from .weakconnect import connect_weak
+from .mediazoom import ZoomPicture
 
 # Below this the box gives its inset back and the photo takes the whole
 # window: the window's own narrow layout starts at the same width.

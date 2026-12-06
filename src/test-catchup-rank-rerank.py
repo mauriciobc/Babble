@@ -22,9 +22,9 @@ srcdir = os.environ.get('BABBLE_SRCDIR', os.path.dirname(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from testkit.catchuprank import cr, ctx, elk_ctx, ids, make_candidate, make_status, raw  # noqa: E402
+from testkit.catchuprank import cr, ctx, elk_ctx, ids, make_candidate, make_status, raw
 from testkit.catchuprank import (HOUR,
-    Base)  # noqa: E402
+    Base)
 from testkit.catchuprank_fixtures import (adjacent_runs,
     author_of,
     by_score,
@@ -36,8 +36,8 @@ from testkit.catchuprank_fixtures import (adjacent_runs,
     mean_score,
     tail_rho,
     topic_of,
-    varied_feed)  # noqa: E402
-from testkit.catchuprank_golden import GOLDEN  # noqa: E402
+    varied_feed)
+from testkit.catchuprank_golden import GOLDEN
 
 
 

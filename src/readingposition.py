@@ -21,11 +21,11 @@ import gi
 
 gi.require_version('Gtk', '4.0')
 
-from gi.repository import GLib, Gtk  # noqa: E402
+from gi.repository import GLib, Gtk
 
-from . import appsettings  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .timelinedata import BoostCarouselItem  # noqa: E402
+from . import appsettings
+from .weakconnect import connect_weak
+from .timelinedata import BoostCarouselItem
 
 SAVE_DELAY_MS = 2000
 # Most frames a pinned post is nudged back into place while rows settle.

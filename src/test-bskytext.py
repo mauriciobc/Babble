@@ -11,15 +11,15 @@ srcdir = os.environ.get('BABBLE_SRCDIR', os.path.dirname(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-import importlib.util  # noqa: E402
+import importlib.util
 
 _spec = importlib.util.spec_from_file_location(
     'bskyfixtures', os.path.join(srcdir, 'test-bskyfixtures.py'))
 fx = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(fx)
 
-from src import bskytext  # noqa: E402
-from src.statustext import parse_content  # noqa: E402
+from src import bskytext
+from src.statustext import parse_content
 
 DID = fx.DID
 RKEY = fx.RKEY

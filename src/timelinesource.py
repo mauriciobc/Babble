@@ -7,10 +7,10 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Gio  # noqa: E402
+from gi.repository import Gio
 
-from .api import core as api_core  # noqa: E402
-from .timelinebase import PAGE_SIZE, _EMPTY_PAGED_ENVELOPE  # noqa: E402
+from .api import core as api_core
+from .timelinebase import PAGE_SIZE, _EMPTY_PAGED_ENVELOPE
 
 
 class ApiTimelineSource:

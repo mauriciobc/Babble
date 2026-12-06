@@ -11,9 +11,9 @@ import hashlib
 import secrets as _secrets
 
 try:
-    from .i18n import gettext as _  # noqa: E402
+    from .i18n import gettext as _
 except ImportError:  # loaded as a top-level module by the standalone tests
-    from i18n import gettext as _  # noqa: E402
+    from i18n import gettext as _
 # RFC 7636 code_verifier: 43-128 chars from the unreserved set. 32
 # random bytes encode to 43 characters, the shortest legal value.
 CODE_VERIFIER_BYTES = 32

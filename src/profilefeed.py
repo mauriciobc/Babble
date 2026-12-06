@@ -11,12 +11,12 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GLib  # noqa: E402
+from gi.repository import Adw, GLib
 
-from .api import accounts as api_accounts  # noqa: E402
-from .timelinebase import COLUMN_WIDTH, id_key  # noqa: E402
-from .timelinepage import TimelinePage  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from .api import accounts as api_accounts
+from .timelinebase import COLUMN_WIDTH, id_key
+from .timelinepage import TimelinePage
+from .weakconnect import connect_weak
 
 
 

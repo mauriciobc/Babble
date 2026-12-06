@@ -29,14 +29,14 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
 gi.require_version('GstPlay', '1.0')
 
-from gi.repository import Adw, GLib, GObject, GstPlay, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, GObject, GstPlay, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -45,8 +45,8 @@ if not os.environ.get('DISPLAY') \
 
 Adw.init()
 
-from src import mediaengine, mediaplayback, mediaviewer  # noqa: E402
-from src import mediapolicy, sysstate  # noqa: E402
+from src import mediaengine, mediaplayback, mediaviewer
+from src import mediapolicy, sysstate
 
 spec = importlib.util.spec_from_file_location(
     'media_fixture', os.path.join(srcdir, 'test-media-fixture.py'))
@@ -355,7 +355,7 @@ finally:
     monitor.set_property('power-saver', False)
 
 # (e3) The viewer remembers the volume of video and audio, not a GIFV's.
-from src import appsettings  # noqa: E402
+from src import appsettings
 
 store = appsettings.settings()
 store.reset('media-viewer-volume')

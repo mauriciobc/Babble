@@ -32,7 +32,7 @@ import gi
 
 gi.require_version('Gtk', '4.0')
 
-from gi.repository import GObject, Gtk  # noqa: E402
+from gi.repository import GObject, Gtk
 
 # Why a stream may not start by itself (see stream_deferral).
 DEFER_NEVER = 'never'

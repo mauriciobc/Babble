@@ -50,7 +50,7 @@ import math
 import re
 from html.parser import HTMLParser
 
-from .. import filterrules  # noqa: E402
+from .. import filterrules
 
 # --------------------------------------------------------------------------
 # Constants

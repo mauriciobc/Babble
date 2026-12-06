@@ -8,17 +8,17 @@ helpers and the add bar. It imports nothing from ``admin``; the pages do
 the importing.
 """
 
-from urllib.parse import urlsplit  # noqa: E402
+from urllib.parse import urlsplit
 
-from gi.repository import Adw, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, GLib, Gtk, Pango
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from . import charts  # noqa: E402
-from . import pages, uihelpers  # noqa: E402
-from .mastodon import summarize_error  # noqa: E402
-from .statustext import format_time  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from . import charts
+from . import pages, uihelpers
+from .mastodon import summarize_error
+from .statustext import format_time
+from .weakconnect import connect_weak
 
 
 

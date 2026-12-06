@@ -14,22 +14,22 @@ from .i18n import gettext as _
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib  # noqa: E402
+from gi.repository import Adw, Gio, GLib
 
-from . import accounts as account_store  # noqa: E402
-from . import appsettings  # noqa: E402
-from . import auth  # noqa: E402
-from . import drafts  # noqa: E402
-from . import emojichooser  # noqa: E402
-from . import feedback  # noqa: E402
-from .api import accounts as api_accounts  # noqa: E402
-from .capabilities import COLLECTIONS_API_VERSION  # noqa: E402
-from .keyringstore import clear_secret_async  # noqa: E402
-from .mastodon import MastodonClient, keyring_problem  # noqa: E402
-from .mediacache import AvatarCache  # noqa: E402
-from .statustext import relative_time  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .mastodon import summarize_error  # noqa: E402
+from . import accounts as account_store
+from . import appsettings
+from . import auth
+from . import drafts
+from . import emojichooser
+from . import feedback
+from .api import accounts as api_accounts
+from .capabilities import COLLECTIONS_API_VERSION
+from .keyringstore import clear_secret_async
+from .mastodon import MastodonClient, keyring_problem
+from .mediacache import AvatarCache
+from .statustext import relative_time
+from .weakconnect import connect_weak
+from .mastodon import summarize_error
 
 
 

@@ -10,12 +10,12 @@ gi.require_version('GdkPixbuf', '2.0')
 gi.require_version('Graphene', '1.0')
 
 
-import difflib  # noqa: E402
+import difflib
 
-from gi.repository import (GObject, Gio,  # noqa: E402
+from gi.repository import (GObject, Gio,
                            )
 
-from .weakconnect import connect_weak  # noqa: E402
+from .weakconnect import connect_weak
 from .statustext import (relative_time)
 
 """Status rows' data: StatusItem, boost grouping and TimelineModel."""

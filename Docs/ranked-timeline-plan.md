@@ -668,8 +668,7 @@ A task is done when all of these hold, and the §1.4 report shows each:
    (`src/test-file-size.py:150` and `:180-196`). So a task that adds the
    first string to a module touches `po/POTFILES.in`, even if its Touches
    list forgets to say so. Every new file starts with
-   `# SPDX-License-Identifier: GPL-3.0-or-later`, and imports after
-   `gi.require_version` carry `# noqa: E402`.
+   `# SPDX-License-Identifier: GPL-3.0-or-later`.
 7. **Tests.** Every new test is a standalone script that prints
    `ok - …` / `FAIL - …` and exits non-zero on failure. It is registered in
    `src/meson.build` with `test_env`, or with `fatal_test_env` if it builds

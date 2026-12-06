@@ -23,10 +23,10 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Adw, Gdk, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, Gtk, Pango
 
-from . import emojianim, imagecache  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from . import emojianim, imagecache
+from .weakconnect import connect_weak, weak_method
 
 EMOJI_RE = re.compile(r':([A-Za-z0-9_+\-]+):')
 

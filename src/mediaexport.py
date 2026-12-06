@@ -22,15 +22,15 @@ gi.require_version('Adw', '1')
 gi.require_version('Gdk', '4.0')
 gi.require_version('Gsk', '4.0')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import (  # noqa: E402
+from gi.repository import (
     Adw, Gdk, Gio, GLib, GObject, Graphene, Gsk, Gtk,
 )
 
-from . import feedback  # noqa: E402
-from .mediaplayback import download  # noqa: E402
-from .remotemedia import media_url  # noqa: E402
+from . import feedback
+from .mediaplayback import download
+from .remotemedia import media_url
 
 # Open With copies older than this are deleted before the next one is
 # downloaded; the app they were handed to has long since read them.

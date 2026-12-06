@@ -12,16 +12,16 @@ gi.require_version('Graphene', '1.0')
 
 from .i18n import gettext as _
 
-from gi.repository import (GLib, Gio,  # noqa: E402
+from gi.repository import (GLib, Gio,
                            )
 
-from . import filterrules  # noqa: E402
-from .entities import (QUOTE_POLICIES as QUOTE_POLICY_CODES,  # noqa: E402
+from . import filterrules
+from .entities import (QUOTE_POLICIES as QUOTE_POLICY_CODES,
                        Status,
                        VISIBILITIES, attachment_still_url)
-from . import appsettings, pagenav, pages  # noqa: E402
-from . import statustext  # noqa: E402
-from .statustext import (format_time, is_hashtag, parse_content,  # noqa: E402
+from . import appsettings, pagenav, pages
+from . import statustext
+from .statustext import (format_time, is_hashtag, parse_content,
                          shorten_url_text)
 
 """Shared timeline constants and the small helpers every seam uses."""

@@ -32,22 +32,22 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 root = os.path.dirname(srcdir)
 sys.path.insert(0, root)
 
-from src.testkit.feedchefkit import check, failures, pump_until  # noqa: E402
+from src.testkit.feedchefkit import check, failures, pump_until
 
-from gi.repository import GLib  # noqa: E402
+from gi.repository import GLib
 
-from src import postcache  # noqa: E402
-from src.entities import lift  # noqa: E402
-from src.feedchef import candidates as candmod  # noqa: E402
-from src.feedchef import decisionlog, network_reach  # noqa: E402
-from src.feedchef import pantry as pantrymod  # noqa: E402
-from src.feedchef import refresh as refreshmod  # noqa: E402
-from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef.recipe import default_recipe, recipe_to_dict  # noqa: E402
-from src import feedchefrefreshsource as refreshsource  # noqa: E402
-from src import timelinedata  # noqa: E402
-from src.feedchefsource import FeedChefSource  # noqa: E402
+from src import postcache
+from src.entities import lift
+from src.feedchef import candidates as candmod
+from src.feedchef import decisionlog, network_reach
+from src.feedchef import pantry as pantrymod
+from src.feedchef import refresh as refreshmod
+from src.feedchef import storage as storagemod
+from src.feedchef.engine import FeedEngine
+from src.feedchef.recipe import default_recipe, recipe_to_dict
+from src import feedchefrefreshsource as refreshsource
+from src import timelinedata
+from src.feedchefsource import FeedChefSource
 
 TimelineModel = timelinedata.TimelineModel
 # The binding helpers are what this file proves; a missing one is a red
@@ -345,7 +345,7 @@ engine.shutdown()
 
 # The audit validation accepts the new non-negative integer.
 sys.path.insert(0, os.path.join(root, 'bench'))
-from feedchefaudit import validate as auditvalidate  # noqa: E402
+from feedchefaudit import validate as auditvalidate
 engine, _state, _calls = make_engine(newer=[post(9)])
 engine.audit = True
 engine.persist_log = True

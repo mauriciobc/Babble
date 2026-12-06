@@ -20,18 +20,18 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw  # noqa: E402
+from gi.repository import Adw
 
-from . import accounts, feedback  # noqa: E402
-from .feedchef import advice, history, optimizer  # noqa: E402
-from .feedchef import health as healthmod  # noqa: E402
-from .feedchef.recipe import recipe_to_dict  # noqa: E402
-from .feedchefcontroller import PageController, guarded  # noqa: E402
-from .feedchefqualityview import QualityContext  # noqa: E402
-from .feedchefquality import (ALERTED, HEALTH, feed_chef_on,  # noqa: E402
+from . import accounts, feedback
+from .feedchef import advice, history, optimizer
+from .feedchef import health as healthmod
+from .feedchef.recipe import recipe_to_dict
+from .feedchefcontroller import PageController, guarded
+from .feedchefqualityview import QualityContext
+from .feedchefquality import (ALERTED, HEALTH, feed_chef_on,
                               health_key, worker)
-from .i18n import gettext as _, ngettext  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from .i18n import gettext as _, ngettext
+from .weakconnect import connect_weak, weak_method
 
 # The suggestions a reader said no to, by recipe identity: asked again only
 # once the recipe has changed.

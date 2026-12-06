@@ -8,14 +8,14 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, GObject, Gtk
 
-from .feedback import ToastDialog  # noqa: E402
-from .feedchef import templates  # noqa: E402
-from .feedchef.icons import icon_name  # noqa: E402
-from .feedchefexplain import WORDS  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from .feedback import ToastDialog
+from .feedchef import templates
+from .feedchef.icons import icon_name
+from .feedchefexplain import WORDS
+from .i18n import gettext as _
+from .weakconnect import connect_weak
 
 # The recipe icon each template starts with (Blank keeps the default).
 TEMPLATE_ICONS = {'recent_news': 'NEWS', 'viral': 'STAR', 'topic': 'TAG',

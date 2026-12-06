@@ -15,21 +15,21 @@ gi.require_version('Soup', '3.0')
 
 from .i18n import gettext as _, ngettext
 
-from gi.repository import (Adw, Gio, GLib, GObject, Gtk,  # noqa: E402
+from gi.repository import (Adw, Gio, GLib, GObject, Gtk,
                            Pango)
 
-from . import accountrows, feedback, pagenav, uihelpers  # noqa: E402
-from .api import accounts as api_accounts  # noqa: E402
-from .capabilities import ENDORSEMENTS_API_VERSION  # noqa: E402
-from .requestscope import RequestScope  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .profileactions import (ProfileActions,  # noqa: E402
+from . import accountrows, feedback, pagenav, uihelpers
+from .api import accounts as api_accounts
+from .capabilities import ENDORSEMENTS_API_VERSION
+from .requestscope import RequestScope
+from .weakconnect import connect_weak, weak_method
+from .profileactions import (ProfileActions,
                               endorse_action_names)  # noqa: F401
-from .profileheader import ProfileHeader, plain_name  # noqa: E402
-from .mediacache import AvatarCache  # noqa: E402
-from .timelinebase import COLUMN_WIDTH  # noqa: E402
-from .profiledialogs import _request_result  # noqa: E402
-from .profilefeed import (AccountStatuses, ProfileDialog, ProfileTimeline)  # noqa: E402
+from .profileheader import ProfileHeader, plain_name
+from .mediacache import AvatarCache
+from .timelinebase import COLUMN_WIDTH
+from .profiledialogs import _request_result
+from .profilefeed import (AccountStatuses, ProfileDialog, ProfileTimeline)
 def push_profile(view, client, account, acct=None):
     """Show *account* (dict) or the *acct* handle in a profile sheet over
     the window that owns *view*."""

@@ -11,11 +11,11 @@ gi.require_version('GdkPixbuf', '2.0')
 gi.require_version('Graphene', '1.0')
 
 
-from gi.repository import (GLib, GObject, Gio,  # noqa: E402
+from gi.repository import (GLib, GObject, Gio,
                            Gtk)
 
-from . import filterrules  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from . import filterrules
+from .weakconnect import connect_weak
 
 """Run shells: several posts by one author drawn as one card."""
 from .timelinebase import CARD_SHELLS_KEPT

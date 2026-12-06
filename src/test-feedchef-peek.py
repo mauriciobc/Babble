@@ -21,37 +21,37 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(srcdir)),
                                 'bench'))
 sys.path.insert(0, srcdir)
 
-from src.testkit.feedchefkit import (  # noqa: E402
+from src.testkit.feedchefkit import (
     Client, bootstrap, check, failures, freed, ids, pump, pump_until,
     release_widgets)
 
 _TMP = bootstrap('babble-feedchef-peek-')
 
-import copy  # noqa: E402
-import gc  # noqa: E402
-import statistics  # noqa: E402
-import threading  # noqa: E402
-from datetime import timedelta  # noqa: E402
+import copy
+import gc
+import statistics
+import threading
+from datetime import timedelta
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from feedchefaudit import evaluate as evalmod  # noqa: E402
-from feedchefaudit import fuzz  # noqa: E402
-from feedchefaudit import replay as replaymod  # noqa: E402
-from feedchefaudit.records import Loaded, expand, load  # noqa: E402
+from feedchefaudit import evaluate as evalmod
+from feedchefaudit import fuzz
+from feedchefaudit import replay as replaymod
+from feedchefaudit.records import Loaded, expand, load
 from src import (appsettings, feedback, sysstate)
-from src.testkit import peekkit  # noqa: E402
-from src.testkit.peekkit import (FakeMonitor, PeekEngine,  # noqa: E402
+from src.testkit import peekkit
+from src.testkit.peekkit import (FakeMonitor, PeekEngine,
                                  status)
-from src.feedchef import auditreport, smartmerge  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef import kitchen as kitchenmod  # noqa: E402
-from src.feedchef import pantry as pantrymod  # noqa: E402
-from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
-from src.feedchef.refresh import RefreshResult  # noqa: E402
-from src.feedchef.stages import FeedResult  # noqa: E402
+from src.feedchef import auditreport, smartmerge
+from src.feedchef import decisionlog as logmod
+from src.feedchef import storage as storagemod
+from src.feedchef.engine import FeedEngine
+from src.feedchef import kitchen as kitchenmod
+from src.feedchef import pantry as pantrymod
+from src.feedchef.recipe import Modifier, default_recipe
+from src.feedchef.refresh import RefreshResult
+from src.feedchef.stages import FeedResult
 
 
 def enable_recomposition(engine, items, *, scores=None):

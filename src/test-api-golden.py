@@ -54,7 +54,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Adw, Gio  # noqa: E402
+from gi.repository import Adw, Gio
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -74,11 +74,11 @@ Gio.Resource.load(bundle)._register()
 
 Adw.init()
 
-from testkit import golden_scenarios1  # noqa: E402,F401
-from testkit import golden_scenarios2  # noqa: E402,F401
-from testkit import golden_scenarios3  # noqa: E402,F401
-from testkit import goldenkit as kit  # noqa: E402
-from testkit.goldenkit import Recorder  # noqa: E402
+from testkit import golden_scenarios1  # noqa: F401
+from testkit import golden_scenarios2  # noqa: F401
+from testkit import golden_scenarios3  # noqa: F401
+from testkit import goldenkit as kit
+from testkit.goldenkit import Recorder
 
 
 # Run

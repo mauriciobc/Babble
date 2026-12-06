@@ -14,10 +14,10 @@ from .i18n import gettext as _, ngettext
 from gi.repository import (Adw, GLib, GObject, Gtk, Pango)
 
 from .entities import (STATUS_MERGE_KEYS as MERGE_KEYS)
-from . import (appsettings, feedback, linkrouting, pagenav,  # noqa: E402
+from . import (appsettings, feedback, linkrouting, pagenav,
                pages, uihelpers)
-from .api import statuses as api_statuses  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from .api import statuses as api_statuses
+from .weakconnect import connect_weak
 from .textemoji import (InlineEmojiText, emoji_bank)
 
 """Quote and collection cards, and the reply/boost/favourite bar."""

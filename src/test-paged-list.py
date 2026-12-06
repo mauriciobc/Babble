@@ -26,7 +26,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -39,9 +39,9 @@ sys.path.insert(0, srcdir)
 
 Adw.init()
 
-from src import (feedback, hashtaglists, pages, scheduled,  # noqa: E402
+from src import (feedback, hashtaglists, pages, scheduled,
                  weakconnect)
-from src.api import core as api_core  # noqa: E402
+from src.api import core as api_core
 
 failures = []
 CONTEXT = GLib.MainContext.default()

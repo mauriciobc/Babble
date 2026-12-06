@@ -26,10 +26,10 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 root = os.path.dirname(srcdir)
 sys.path.insert(0, root)
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from src import postcache  # noqa: E402
-from src.feedchef import candidates as cand  # noqa: E402
-from src.timelinebase import id_key as timeline_id_key  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from src import postcache
+from src.feedchef import candidates as cand
+from src.timelinebase import id_key as timeline_id_key
 
 
 def status(status_id, **fields):

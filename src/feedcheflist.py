@@ -14,25 +14,25 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, GObject, Gtk
 
-from . import accounts, feedback, pagenav, postcache  # noqa: E402
-from . import feedchefexplain  # noqa: E402
-from . import scrollkeep  # noqa: E402
-from .appsettings import settings as app_settings  # noqa: E402
-from .feedchef.icons import icon_name  # noqa: E402
-from .feedchef.sharecodec import handle_of, recipe_share_uri  # noqa: E402
-from .feedchefbuilder import (FeedChefBuilderDialog,  # noqa: E402
+from . import accounts, feedback, pagenav, postcache
+from . import feedchefexplain
+from . import scrollkeep
+from .appsettings import settings as app_settings
+from .feedchef.icons import icon_name
+from .feedchef.sharecodec import handle_of, recipe_share_uri
+from .feedchefbuilder import (FeedChefBuilderDialog,
                               storage_for)
-from .feedchefnewrecipe import NewRecipeDialog  # noqa: E402
-from .feedchefpages import (ICON, PINNED_KEY,  # noqa: E402
+from .feedchefnewrecipe import NewRecipeDialog
+from .feedchefpages import (ICON, PINNED_KEY,
                             open_recipe, recipe_stored, recipe_subtitle)
-from .feedchefquality import ListHealth  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .pins import pin_entry  # noqa: E402
-from .timelinebase import COLUMN_WIDTH  # noqa: E402
-from .uihelpers import set_accessible_label  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from .feedchefquality import ListHealth
+from .i18n import gettext as _
+from .pins import pin_entry
+from .timelinebase import COLUMN_WIDTH
+from .uihelpers import set_accessible_label
+from .weakconnect import connect_weak, weak_method
 
 
 class FeedChefListPage(Adw.Bin):

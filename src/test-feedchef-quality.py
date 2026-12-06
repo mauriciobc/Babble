@@ -21,20 +21,20 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(srcdir))
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from src.feedchef import advice, health  # noqa: E402
-from src.feedchef import quality, recipeedit  # noqa: E402
-from src.feedchef import audit as auditmod  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import network_reach as reachmod  # noqa: E402
-from src.feedchef.recipe import (Modifier, recipe_to_dict,  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from src.feedchef import advice, health
+from src.feedchef import quality, recipeedit
+from src.feedchef import audit as auditmod
+from src.feedchef import decisionlog as logmod
+from src.feedchef import network_reach as reachmod
+from src.feedchef.recipe import (Modifier, recipe_to_dict,
                                  validate_for_import)
 
 # What the quality layer needs is pure: nothing here may have loaded numpy
 # (the clustering worker's, not the metrics').
 check_modules = {'numpy': 'numpy' in sys.modules}
-from feedchefaudit import fuzz  # noqa: E402
-from feedchefaudit.qualitykit import (MARKED, by_id, heats,  # noqa: E402
+from feedchefaudit import fuzz
+from feedchefaudit.qualitykit import (MARKED, by_id, heats,
                                       metrics, plain, stored)
 
 TMP = tempfile.mkdtemp(prefix='feedchef-quality-')
@@ -47,7 +47,7 @@ def fresh_logs(name):
     return root
 
 
-import ast  # noqa: E402
+import ast
 imports = set()
 for name in ('advice', 'health', 'optimizer', 'quality', 'recipeedit',
              'templates'):

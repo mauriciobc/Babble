@@ -14,16 +14,16 @@ gi.require_version('Adw', '1')
 from .api import conversations as api_conversations
 from .i18n import gettext as _, ngettext
 
-import re  # noqa: E402
+import re
 
-from gi.repository import Adw, GLib, Gio, GObject, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, GLib, Gio, GObject, Gtk, Pango
 
-from . import feedback, pagenav  # noqa: E402
-from .pages import PagedList  # noqa: E402
-from .uihelpers import set_accessible_label  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .statustext import parse_content, relative_time  # noqa: E402
-from .mediacache import AvatarCache  # noqa: E402
+from . import feedback, pagenav
+from .pages import PagedList
+from .uihelpers import set_accessible_label
+from .weakconnect import connect_weak
+from .statustext import parse_content, relative_time
+from .mediacache import AvatarCache
 
 MAX_AVATARS = 3
 

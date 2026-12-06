@@ -15,27 +15,27 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from src.feedchef.diet import pass_diet  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef.kitchen import (  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from src.feedchef.diet import pass_diet
+from src.feedchef.engine import FeedEngine
+from src.feedchef.kitchen import (
     apply_heat, base_score, diversity_pass, freshness_factor, score_statuses,
 )
-from src.feedchef.network_reach import (  # noqa: E402
+from src.feedchef.network_reach import (
     NetworkReachCalculator, apply_network_reach,
 )
-from src.feedchef.pantry import (  # noqa: E402
+from src.feedchef.pantry import (
     build_pantry, merge_pantry, oldest_id, scope_cursor,
 )
-from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.textutil import (  # noqa: E402
+from src.feedchef import storage as storagemod
+from src.feedchef.textutil import (
     STOP_WORDS, extract_focus, focus_tokens,
 )
-from src.feedchef.recipe import (  # noqa: E402
+from src.feedchef.recipe import (
     DietConfig, HardFilters, Modifier, NetworkReachConfig, default_recipe,
 )
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import network_reach as reachmod  # noqa: E402
+from src.feedchef import decisionlog as logmod
+from src.feedchef import network_reach as reachmod
 
 # Every engine below logs and caches: keep it all out of the reader's
 # real state and cache folders, for the whole run.
@@ -95,7 +95,7 @@ neg = pass_diet(status('3n', content='x'), diet, sentiment=lambda _s: -0.4)
 check('positive_only filters negative compound', neg.verdict == 'FILTERED')
 
 # --- sentiment (vendored VADER / LeIA) ---
-from src.feedchef.sentiment import compound_score, pick_engine  # noqa: E402
+from src.feedchef.sentiment import compound_score, pick_engine
 check('pt language picks LeIA', pick_engine('pt-BR') == 'leia')
 check('en language picks VADER', pick_engine('en') == 'vader')
 check('VADER positive compound',
@@ -325,7 +325,7 @@ check('cancel skips obsolete on_done', done_box['called'] is False)
 cancel_engine.shutdown()
 
 # --- the sentiment engines load on the worker, never on the main thread ---
-from src.feedchef import sentiment as sentimentmod  # noqa: E402
+from src.feedchef import sentiment as sentimentmod
 
 _loaded_on = []
 _real_analyzer = sentimentmod._analyzer
@@ -509,7 +509,7 @@ stuck.fetch_scope = lambda max_id, count: [status('z')]
 stuck.process_feed(default_recipe('x'), max_id=None, count=40,
                    on_stage=None, on_done=lambda r: second.update(ok=True),
                    on_error=lambda e: None)
-from gi.repository import GLib as _GLib  # noqa: E402  (default delivery)
+from gi.repository import GLib as _GLib
 _ctx = _GLib.MainContext.default()
 for _i in range(40):
     while _ctx.iteration(False):
@@ -526,9 +526,9 @@ stuck.shutdown()
 # Bridge: the API layer calls a Gio callback with (source, result) only —
 # the real failure behind "missing 1 required positional argument '_data'",
 # which every fake-fetch test above missed.
-from gi.repository import GLib  # noqa: E402
+from gi.repository import GLib
 
-from src import feedchefbridge  # noqa: E402
+from src import feedchefbridge
 
 
 def two_arg_start(client, callback=None, cancellable=None):
@@ -567,7 +567,7 @@ check('bridge: worker wait takes a two-argument callback (%r)'
 # --- newer-than ingestion: the wire shape of min_id ---
 # The refresh delta asks with min_id, never with max_id; the same call
 # must keep sending the endpoint's own params (local, list id, tag).
-from src.feedchef.stages import ScopeFetchError  # noqa: E402
+from src.feedchef.stages import ScopeFetchError
 
 
 class _TimelineClient:
@@ -684,9 +684,9 @@ plain_engine.shutdown()
 # A Gio.Task result is propagated only once; decoding it a second time
 # after a failed first decode was a GLib critical ("result_set") and hid the
 # HTTP error behind "Invalid type". Run under fatal criticals (meson).
-import http.server  # noqa: E402
+import http.server
 
-from src.mastodon import MastodonClient  # noqa: E402
+from src.mastodon import MastodonClient
 
 
 class _NotFound(http.server.BaseHTTPRequestHandler):

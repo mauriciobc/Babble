@@ -13,14 +13,14 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 
 # Gtk pulls in the GObject type system TimelineModel needs.
-from src.timelinedata import TimelineModel  # noqa: E402
-from src.homefilters import HomeFilters  # noqa: E402
-from src.timelinebase import id_key  # noqa: E402
+from src.timelinedata import TimelineModel
+from src.homefilters import HomeFilters
+from src.timelinebase import id_key
 
 failures = []
 

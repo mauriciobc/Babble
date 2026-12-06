@@ -16,7 +16,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib  # noqa: E402
+from gi.repository import Adw, Gio, GLib
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -36,10 +36,10 @@ Gio.Resource.load(bundle)._register()
 
 Adw.init()
 
-from src import feedback  # noqa: E402
-from src.entities import lift  # noqa: E402
-from src.statusactions import StatusActions  # noqa: E402
-from src.timelinedata import StatusItem  # noqa: E402
+from src import feedback
+from src.entities import lift
+from src.statusactions import StatusActions
+from src.timelinedata import StatusItem
 
 failures = []
 

@@ -26,16 +26,16 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from . import feedback  # noqa: E402
-from .api import core as api_core  # noqa: E402
-from .mastodon import summarize_error_markup  # noqa: E402
-from .requestscope import RequestScope  # noqa: E402
-from .uihelpers import make_error_page, make_loading_page  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from . import feedback
+from .api import core as api_core
+from .mastodon import summarize_error_markup
+from .requestscope import RequestScope
+from .uihelpers import make_error_page, make_loading_page
+from .weakconnect import connect_weak, weak_method
 
 _log = logging.getLogger(__name__)
 

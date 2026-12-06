@@ -25,25 +25,25 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.testkit.feedchefkit import (  # noqa: E402
+from src.testkit.feedchefkit import (
     Client, bootstrap, check, failures, ids, install_ui_stubs, pump,
     pump_until, register_app, release_widgets)
 
 _TMP = bootstrap('babble-feedchef-refresh-viewer-')
 
-from gi.repository import Adw, GLib  # noqa: E402
+from gi.repository import Adw, GLib
 
-from src import (feedback, feedchefbuilder, feedchefpages,  # noqa: E402
+from src import (feedback, feedchefbuilder, feedchefpages,
                   homefilters, postcache)
-from src.feedchef import candidates as candmod  # noqa: E402
-from src.feedchef import decisionlog, stages  # noqa: E402
-from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef.recipe import default_recipe  # noqa: E402
-from src.feedchef.refresh import RefreshResult  # noqa: E402
-from src.feedchefpeek import PeekResult  # noqa: E402
-from src.feedchefsource import FeedChefSource  # noqa: E402
-from src.timelinedata import BoostCarouselItem  # noqa: E402
+from src.feedchef import candidates as candmod
+from src.feedchef import decisionlog, stages
+from src.feedchef import storage as storagemod
+from src.feedchef.engine import FeedEngine
+from src.feedchef.recipe import default_recipe
+from src.feedchef.refresh import RefreshResult
+from src.feedchefpeek import PeekResult
+from src.feedchefsource import FeedChefSource
+from src.timelinedata import BoostCarouselItem
 
 BUNDLES, app = register_app()
 storagemod.set_root(os.path.join(_TMP, 'recipes'))

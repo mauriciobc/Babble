@@ -35,17 +35,17 @@ import gi
 gi.require_version('Soup', '3.0')
 
 try:
-    from .i18n import gettext as _  # noqa: E402
+    from .i18n import gettext as _
 except ImportError:  # loaded as a top-level module by the standalone tests
-    from i18n import gettext as _  # noqa: E402
+    from i18n import gettext as _
 
-from gi.repository import Gio, GLib, GObject, Soup  # noqa: E402
+from gi.repository import Gio, GLib, GObject, Soup
 
-from .weakconnect import weak_method  # noqa: E402
-from .api import accounts as api_accounts  # noqa: E402
-from .accounts import account_key  # noqa: E402
-from .mastodon import MastodonClient, keyring_problem  # noqa: E402
-from .oauthpkce import (ADMIN_SCOPES, LOOPBACK_CALLBACK_PATH,  # noqa: E402
+from .weakconnect import weak_method
+from .api import accounts as api_accounts
+from .accounts import account_key
+from .mastodon import MastodonClient, keyring_problem
+from .oauthpkce import (ADMIN_SCOPES, LOOPBACK_CALLBACK_PATH,
                         OAUTH_REDIRECT, OAUTH_SCOPES, OOB_REDIRECT,
                         loopback_redirect)
 

@@ -10,13 +10,13 @@ import json
 import traceback
 from urllib.parse import urlencode
 
-from gi.repository import GLib, GObject  # noqa: E402
+from gi.repository import GLib, GObject
 
-from . import accounts  # noqa: E402
-from . import plugin as api  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .pluginsupport import PluginSettings as _Settings  # noqa: E402
-from .pluginsupport import Scope as _Scope  # noqa: E402
+from . import accounts
+from . import plugin as api
+from .i18n import gettext as _
+from .pluginsupport import PluginSettings as _Settings
+from .pluginsupport import Scope as _Scope
 
 SECRET_PREFIX = 'babble-plugin:'
 

@@ -52,7 +52,7 @@ import gi
 
 gi.require_version('Soup', '3.0')
 
-from gi.repository import GLib, Gio, Soup  # noqa: E402
+from gi.repository import GLib, Gio, Soup
 
 # The same bound mastodon.py gives every session: libsoup defaults to
 # zero, meaning "wait forever", and a stalled peer would then leave the

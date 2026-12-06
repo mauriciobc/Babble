@@ -16,11 +16,11 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Gio, GLib  # noqa: E402
+from gi.repository import Gio, GLib
 
-from src.mastodon import MastodonClient  # noqa: E402
-from src.oauthpkce import OAUTH_REDIRECT  # noqa: E402
-from src.window import BabbleWindow  # noqa: E402
+from src.mastodon import MastodonClient
+from src.oauthpkce import OAUTH_REDIRECT
+from src.window import BabbleWindow
 
 STATE = 'state-for-this-attempt'
 SCHEMA = 'io.github.mauriciobc.Babble'

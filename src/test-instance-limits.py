@@ -26,7 +26,7 @@ if not os.environ.get('DISPLAY') \
 
 os.environ['XDG_CACHE_HOME'] = tempfile.mkdtemp(prefix='babble-test-cache-')
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
@@ -34,7 +34,7 @@ gi.require_version('Soup', '3.0')
 gi.require_version('GtkSource', '5')
 gi.require_version('Spelling', '1')
 
-from gi.repository import Gio, Gtk  # noqa: E402
+from gi.repository import Gio, Gtk
 
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 srcroot = os.path.dirname(os.path.abspath(srcdir))
@@ -46,12 +46,12 @@ builddir = os.environ.get('BABBLE_BUILDDIR') or os.path.dirname(
     or os.path.join(srcroot, 'build', 'data'))
 Gio.Resource.load(os.path.join(builddir, 'src', 'babble.gresource'))._register()
 
-from src.mastodon import MastodonClient  # noqa: E402
-from src.compose import BabbleComposeView  # noqa: E402
-from src.composeoptions import (POLL_DURATIONS,  # noqa: E402
+from src.mastodon import MastodonClient
+from src.compose import BabbleComposeView
+from src.composeoptions import (POLL_DURATIONS,
                                poll_duration_choices)
-from src.composeattach import AttachmentRow  # noqa: E402
-from src.api import notifications as api_notifications  # noqa: E402
+from src.composeattach import AttachmentRow
+from src.api import notifications as api_notifications
 
 failures = []
 
@@ -223,10 +223,10 @@ check('counter: a URL counts as the advertised reserved length',
 
 # Unread badge
 
-from src.notificationctrl import (UNREAD_COUNT_LIMIT,  # noqa: E402
+from src.notificationctrl import (UNREAD_COUNT_LIMIT,
                                   unread_badge_text,
                                   NotificationController)
-import types  # noqa: E402
+import types
 
 check('badge: zero shows nothing', unread_badge_text(0) == '')
 check('badge: a small count is exact', unread_badge_text(7) == '7')

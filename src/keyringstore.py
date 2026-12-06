@@ -11,7 +11,7 @@ import gi
 
 gi.require_version('Secret', '1')
 
-from gi.repository import Gio, GLib, GObject, Secret  # noqa: E402
+from gi.repository import Gio, GLib, GObject, Secret
 SECRET_SCHEMA = Secret.Schema.new('io.github.mauriciobc.Babble',
                                   Secret.SchemaFlags.NONE,
                                   {

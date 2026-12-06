@@ -38,14 +38,14 @@ STREAM = int(os.environ.get('BENCH_STREAM', '12'))
 SCROLL_STEPS = int(os.environ.get('BENCH_SCROLL_STEPS', '24'))
 QUIET = float(os.environ.get('BENCH_QUIET_MS', '80')) / 1000.0
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Soup', '3.0')
-from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, Gtk
 
-import fixtures  # noqa: E402
+import fixtures
 
 # PyGObject's MainContext.iteration override pauses the asyncio event
 # loop around every call (~65 us each), which the real app, running under

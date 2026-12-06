@@ -10,14 +10,14 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _, ngettext  # noqa: E402
+from .i18n import gettext as _, ngettext
 
-from gi.repository import Adw, Gdk, GLib, Gio, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, Gio, GObject, Gtk
 
-from . import feedback, pagenav, uihelpers  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .api import accounts as api_accounts  # noqa: E402
-from .mastodon import summarize_error  # noqa: E402
+from . import feedback, pagenav, uihelpers
+from .weakconnect import connect_weak
+from .api import accounts as api_accounts
+from .mastodon import summarize_error
 
 DEFAULT_LIMITS = {
     'max_display_name_length': 30,

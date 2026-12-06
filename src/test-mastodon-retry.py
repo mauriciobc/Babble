@@ -11,13 +11,13 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Gio, GLib  # noqa: E402
+from gi.repository import Gio, GLib
 
-from src.mastodon import (IDEMPOTENT_METHODS, REST_RETRY_MAX,  # noqa: E402
+from src.mastodon import (IDEMPOTENT_METHODS, REST_RETRY_MAX,
                           MastodonClient, rest_backoff_seconds,
                           rest_should_retry)
 
