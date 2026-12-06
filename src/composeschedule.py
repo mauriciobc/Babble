@@ -14,12 +14,12 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import GLib, GObject  # noqa: E402
+from gi.repository import GLib, GObject
 
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .entities import VISIBILITIES as VISIBILITY_CODES  # noqa: E402
+from .weakconnect import connect_weak, weak_method
+from .entities import VISIBILITIES as VISIBILITY_CODES
 
 
 @dataclass(frozen=True)

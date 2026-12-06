@@ -3,7 +3,7 @@
 
 from dataclasses import dataclass
 
-from .digest import (  # noqa: E402
+from .digest import (
     _acct_id, _ts, bin_by_time, content_length, content_of, plain_text)
 
 

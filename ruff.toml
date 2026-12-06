@@ -24,8 +24,9 @@ extend-exclude = [
 # pycodestyle errors and warnings, pyflakes, and the bugs that
 # actually bite. Deliberately not the full default set: a linter that
 # reports 489 findings on a codebase that is otherwise clean trains
-# people to ignore it.
-select = ["E", "W", "F", "B", "E303"]
+# people to ignore it. RUF100 fails a `# noqa` that suppresses nothing,
+# so a suppression copied from a neighbouring line cannot pile up.
+select = ["E", "W", "F", "B", "E303", "RUF100"]
 # E303 (too many blank lines) is a preview rule, and only the preview rules
 # named here run. A hole of blank lines is what a module split leaves behind
 # with the comments of the code that moved; E303 fails it.

@@ -11,10 +11,10 @@ from .i18n import gettext as _
 
 from gi.repository import (Adw, Gdk, Gtk, Pango)
 
-from . import filterrules  # noqa: E402
-from . import pagenav, uihelpers  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from . import blueskycard  # noqa: E402
+from . import filterrules
+from . import pagenav, uihelpers
+from .weakconnect import connect_weak
+from . import blueskycard
 from .blueskycard import (bridged_badge, card_wanted, fill_card_box,
                            wants_inline_dropped)
 from .statustext import parse_content

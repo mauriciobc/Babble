@@ -41,12 +41,12 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Soup', '3.0')
-from gi.repository import Gio, GLib  # noqa: E402
+from gi.repository import Gio, GLib
 
-from src import imagecache  # noqa: E402
+from src import imagecache
 
 FAILURES = []
 PIXEL = b'\x89PNG\r\n\x1a\nnot-really-a-png-but-bytes-are-bytes'

@@ -35,13 +35,13 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.catchup import digest as catchupdigest, digest_layout  # noqa: E402
-from src.catchup import pipeline as catchup  # noqa: E402
-from src.catchup import store as catchupstore  # noqa: E402
-from src.catchup import fetch as catchuprun  # noqa: E402
+from src.catchup import digest as catchupdigest, digest_layout
+from src.catchup import pipeline as catchup
+from src.catchup import store as catchupstore
+from src.catchup import fetch as catchuprun
 
-from testkit import catchuppage as kit  # noqa: E402
-from testkit.catchuppage import (FakeClient, KEY,  # noqa: E402
+from testkit import catchuppage as kit
+from testkit.catchuppage import (FakeClient, KEY,
                                  NOW, check, settle, timeline)
 
 # Ordering and filtering: the same as catchupdigest, over cached keys

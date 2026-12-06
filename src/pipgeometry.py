@@ -14,9 +14,9 @@ import gi
 
 gi.require_version('Gtk', '4.0')
 
-from gi.repository import Gdk  # noqa: E402
+from gi.repository import Gdk
 
-from .weakconnect import connect_weak  # noqa: E402
+from .weakconnect import connect_weak
 
 CORNER_MARGIN = 24
 # A drag shorter than this in both axes is a tap, not a flick: the

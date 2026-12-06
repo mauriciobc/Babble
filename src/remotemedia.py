@@ -22,12 +22,12 @@ import gi
 gi.require_version('Adw', '1')
 gi.require_version('Gtk', '4.0')
 
-from .i18n import gettext as _  # noqa: E402
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from .i18n import gettext as _
+from gi.repository import Adw, GLib, Gtk
 
-from . import mediapolicy  # noqa: E402
-from . import appsettings  # noqa: E402
-from .weakconnect import weak_method  # noqa: E402
+from . import mediapolicy
+from . import appsettings
+from .weakconnect import weak_method
 
 
 def media_url(attachment):

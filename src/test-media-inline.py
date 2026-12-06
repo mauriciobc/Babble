@@ -33,14 +33,14 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Gdk', '4.0')
 gi.require_version('GstPlay', '1.0')
 
-from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -56,10 +56,10 @@ if not os.path.exists(bundle):
     sys.exit(77)
 Gio.Resource.load(bundle)._register()
 
-from src import mediaengine, mediainline, mediaviewer  # noqa: E402
-from src import appsettings, sysstate  # noqa: E402
-from src.mediabox import MediaBox  # noqa: E402
-from src.mediastream import EngineStream  # noqa: E402
+from src import mediaengine, mediainline, mediaviewer
+from src import appsettings, sysstate
+from src.mediabox import MediaBox
+from src.mediastream import EngineStream
 
 spec = importlib.util.spec_from_file_location(
     'media_fixture', os.path.join(srcdir, 'test-media-fixture.py'))

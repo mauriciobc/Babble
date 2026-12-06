@@ -6,9 +6,9 @@ settings file and the scope that owns what an extension connected."""
 import json
 import os
 
-from gi.repository import GLib, GObject, Gio  # noqa: E402
+from gi.repository import GLib, GObject, Gio
 
-from . import plugin as api  # noqa: E402
+from . import plugin as api
 
 
 class PluginSettings(api.Settings):

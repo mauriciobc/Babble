@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
 
-from testkit.catchuprank import (ACTION_KEYS, HOUR, Base,  # noqa: E402
+from testkit.catchuprank import (ACTION_KEYS, HOUR, Base,
                                  cr, ctx, elk_ctx, ids, make_candidate, only_weights,
                                  pre_scored, raw)
 

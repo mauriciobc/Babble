@@ -5,9 +5,9 @@ Tuba: Dialogs/Admin/Report.vala, Views/Admin/Reports.vala,
 Widgets/Admin/Report*.vala. Mastodon: docs.joinmastodon.org/methods/admin/reports/.
 """
 
-from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, GObject, Gtk
 
-from . import feedback, pagenav, pages, uihelpers  # noqa: E402
+from . import feedback, pagenav, pages, uihelpers
 from .adminbase import (AccountSummary,
     CtxRef,
     account_handle,
@@ -15,11 +15,11 @@ from .adminbase import (AccountSummary,
     bool_str,
     count_badge_label,
     format_date,
-    info_row,
-    send)
-from .api import admin as admin_api  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+    info_row)
+from .pages import send_api
+from .api import admin as admin_api
+from .i18n import gettext as _
+from .weakconnect import connect_weak, weak_method
 
 
 CATEGORIES = (
@@ -271,12 +271,12 @@ class ReportDialog(feedback.ToastDialog):
         self.should_refresh = True
 
         def put(body):
-            send(self.client,
-                 lambda cb: admin_api.report_update_async(
-                     self.client, self.report_id, body, callback=cb),
-                 admin_api.report_update_finish,
-                 on_error=lambda e: self.error(_('Could not update the '
-                                                 'report'), e))
+            send_api(self.client,
+                     lambda cb: admin_api.report_update_async(
+                         self.client, self.report_id, body, callback=cb),
+                     admin_api.report_update_finish,
+                     on_error=lambda e: self.error(_('Could not update the '
+                                                     'report'), e))
 
         # Mastodon refuses a category change while rules are attached:
         # clear them first.
@@ -300,11 +300,11 @@ class ReportDialog(feedback.ToastDialog):
                 self.resolve_button.set_sensitive(True)
                 self.error(_('Could not update the report'), error)
 
-            send(self.client,
-                 lambda cb: admin_api.report_transition_async(
-                     self.client, self.report_id, path, callback=cb),
-                 admin_api.report_transition_finish,
-                 ok, failed)
+            send_api(self.client,
+                     lambda cb: admin_api.report_transition_async(
+                         self.client, self.report_id, path, callback=cb),
+                     admin_api.report_transition_finish,
+                     ok, failed)
 
         feedback.confirm(self, heading, body, label, go, destructive=False)
 
@@ -380,11 +380,12 @@ class AssignedRow(Adw.ActionRow):
             self.button.set_sensitive(True)
             self.dialog.error(_('Could not change the assignment'), error)
 
-        send(self.dialog.client,
-             lambda cb: admin_api.report_transition_async(
-                 self.dialog.client, self.report_id, endpoint, callback=cb),
-             admin_api.report_transition_finish,
-             ok, failed)
+        send_api(self.dialog.client,
+                 lambda cb: admin_api.report_transition_async(
+                     self.dialog.client, self.report_id, endpoint,
+                     callback=cb),
+                 admin_api.report_transition_finish,
+                 ok, failed)
 
 class TakeActionDialog(feedback.ToastDialog):
     """POST /admin/accounts/:id/action."""
@@ -470,8 +471,8 @@ class TakeActionDialog(feedback.ToastDialog):
             self.page.set_sensitive(True)
             self.error(_('Could not take action'), error)
 
-        send(self.client,
-             lambda cb: admin_api.account_action_async(
-                 self.client, self.account_id, form, callback=cb),
-             admin_api.account_action_finish,
-             ok, failed)
+        send_api(self.client,
+                 lambda cb: admin_api.account_action_async(
+                     self.client, self.account_id, form, callback=cb),
+                 admin_api.account_action_finish,
+                 ok, failed)

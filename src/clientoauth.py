@@ -15,19 +15,19 @@ import gi
 gi.require_version('Soup', '3.0')
 
 try:
-    from .i18n import gettext as _  # noqa: E402
+    from .i18n import gettext as _
 except ImportError:  # loaded as a top-level module by the standalone tests
-    from i18n import gettext as _  # noqa: E402
+    from i18n import gettext as _
 
-from gi.repository import Gio, GLib  # noqa: E402
+from gi.repository import Gio, GLib
 
 from .keyringstore import (clear_secret_async,
     load_secret_async,
-    store_secret_async)  # noqa: E402
-from .oauthpkce import APP_WEBSITE, CLIENT_CREDENTIALS_KIND  # noqa: E402
+    store_secret_async)
+from .oauthpkce import APP_WEBSITE, CLIENT_CREDENTIALS_KIND
 from .oauthpkce import (
     OAUTH_REDIRECT, OAUTH_SCOPES, REDIRECT_URIS, code_challenge,
-    generate_code_verifier, new_state)  # noqa: E402
+    generate_code_verifier, new_state)
 
 
 class OAuthMixin:

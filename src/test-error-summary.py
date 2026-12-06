@@ -15,9 +15,9 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
-from gi.repository import Gio, GLib  # noqa: E402
+from gi.repository import Gio, GLib
 
-from src.mastodon import summarize_error, summarize_error_markup  # noqa: E402
+from src.mastodon import summarize_error, summarize_error_markup
 
 # The exact nginx 403 page ursal.zone served to the default libsoup
 # session: markup parsing of this body left the Adw.Toast empty, which is

@@ -9,7 +9,7 @@ gi.require_version('Gsk', '4.0')
 gi.require_version('Graphene', '1.0')
 gi.require_version('Pango', '1.0')
 
-from gi.repository import (  # noqa: E402
+from gi.repository import (
     Adw, Gdk, GObject, Graphene, Gsk, Gtk, Pango)
 
 from ..i18n import gettext as _

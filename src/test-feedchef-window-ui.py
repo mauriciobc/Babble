@@ -14,19 +14,19 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.testkit.feedchefkit import (  # noqa: E402
+from src.testkit.feedchefkit import (
     Client, bootstrap, check, failures, find, pump, release_widgets)
 
 _TMP = bootstrap('babble-feedchef-window-ui-')
 
-import glob  # noqa: E402
-from types import SimpleNamespace  # noqa: E402
+import glob
+from types import SimpleNamespace
 
-from gi.repository import Adw, Gio, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, Gtk
 
-from src import feedchefbuilder, feedchefbuilderlive, feedcheflist  # noqa: E402
-from src import feedchefpages  # noqa: E402
-from src.feedchef.recipe import default_recipe  # noqa: E402
+from src import feedchefbuilder, feedchefbuilderlive, feedcheflist
+from src import feedchefpages
+from src.feedchef.recipe import default_recipe
 
 Adw.init()
 BUILDDIR = os.environ.get('BABBLE_BUILDDIR') or os.path.join(

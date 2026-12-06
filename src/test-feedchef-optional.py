@@ -24,7 +24,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -44,10 +44,10 @@ Adw.init()
 Gtk.Settings.get_default().set_property('gtk-enable-animations', False)
 Gio.Resource.load(bundle)._register()
 
-from src import main as babble_main, mastodon  # noqa: E402
-from src.appsettings import settings as app_settings  # noqa: E402
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from src.window import BabbleWindow  # noqa: E402
+from src import main as babble_main, mastodon
+from src.appsettings import settings as app_settings
+from src.testkit.feedchefkit import check, failures
+from src.window import BabbleWindow
 
 KIT = 'src.testkit.feedchefkit'
 
@@ -129,18 +129,18 @@ check('off: still no Feed Chef module after asking for them',
       not feedchef_modules())
 
 # Storing a recipe imports Feed Chef, so it waits until the off checks are in.
-from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.recipe import default_recipe  # noqa: E402
+from src.feedchef import storage as storagemod
+from src.feedchef.recipe import default_recipe
 storagemod.set_root(tempfile.mkdtemp(prefix='babble-feedchef-optional-'))
-from src import accounts, pins  # noqa: E402
-from src import feedchefpages  # noqa: E402
-from src.feedchef import deps  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
+from src import accounts, pins
+from src import feedchefpages
+from src.feedchef import deps
+from src.feedchef.engine import FeedEngine
 
 # No network: the page would preload the follow list and cook at once.
 FeedEngine.init_preload = lambda self: None
 feedchefpages.FeedChefTimelinePage.ensure_loaded = lambda self: None
-from src import feedchefpreview  # noqa: E402
+from src import feedchefpreview
 feedchefpreview.FeedChefPreviewPage.ensure_loaded = lambda self: None
 
 recipe = default_recipe('Optional')
@@ -152,7 +152,7 @@ settings.set_strv('favorite-feedchef-ids',
 check('off: pinning a recipe adds nothing while off', tag not in items)
 
 rss_off = rss_kib()
-from src.feedchef.sharecodec import recipe_share_uri  # noqa: E402
+from src.feedchef.sharecodec import recipe_share_uri
 presented = []
 real_present_import = feedchefpages.present_import
 feedchefpages.present_import = lambda win, account, imported: \
@@ -193,8 +193,8 @@ print('ok - rss delta: off %d KiB, on with a recipe page %d KiB (+%d KiB)'
       % (rss_off, rss_kib(), rss_kib() - rss_off))
 
 # Dialogs with their own engines close when the key goes off.
-from src.feedchefbuilder import FeedChefBuilderDialog  # noqa: E402
-from src.feedchefpreview import FeedChefPreviewDialog  # noqa: E402
+from src.feedchefbuilder import FeedChefBuilderDialog
+from src.feedchefpreview import FeedChefPreviewDialog
 window.present()
 preview = FeedChefPreviewDialog(window.client, window.account, recipe)
 builder = FeedChefBuilderDialog(window.client, window.account, recipe)
@@ -206,7 +206,7 @@ builder.present(window)
 preview_engine = preview.timeline.engine
 
 # What the quality layer cached for the session goes with the key.
-from src import feedchefexperiment, feedchefquality  # noqa: E402
+from src import feedchefexperiment, feedchefquality
 feedchefquality.HEALTH[('account', 'recipe')] = object()
 feedchefquality.ALERTED.add(('account', 'recipe'))
 feedchefexperiment.DECLINED.add(('identity', 'change'))
@@ -228,9 +228,9 @@ check('off again: its engine was shut down',
       engine._executor._shutdown and engine._cancel.is_set())
 
 # Links: signed out, the worker, the order, a changed world.
-from src.feedchef.sharecodec import MAX_LINK_CHARS  # noqa: E402
-from src.feedchef import sharecodec  # noqa: E402
-import gc  # noqa: E402
+from src.feedchef.sharecodec import MAX_LINK_CHARS
+from src.feedchef import sharecodec
+import gc
 
 shown = []
 real_show_toast = BabbleWindow.show_toast

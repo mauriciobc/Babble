@@ -27,23 +27,23 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.testkit.feedchefkit import (  # noqa: E402
+from src.testkit.feedchefkit import (
     Client, bootstrap, check, failures, ids, install_ui_stubs, pump,
     pump_until, register_app, release_widgets)
 
 _TMP = bootstrap('babble-feedchef-refresh-ui-')
 
-from gi.repository import Adw, Gio, GLib  # noqa: E402
+from gi.repository import Adw, Gio, GLib
 
-from src import feedback, feedchefbuilder, feedchefpages  # noqa: E402
-from src.feedchef import candidates as candmod  # noqa: E402
-from src.feedchef import decisionlog, stages  # noqa: E402
-from src.feedchefwindowctl import TOP_SLACK  # noqa: E402
-from src.feedchef import storage as storagemod  # noqa: E402
-from src import feedchefrefreshsource as taskmod  # noqa: E402
-from src.feedchef.recipe import default_recipe  # noqa: E402
-from src.feedchef.refresh import RefreshResult  # noqa: E402
-from src.feedchefsource import FeedChefSource  # noqa: E402
+from src import feedback, feedchefbuilder, feedchefpages
+from src.feedchef import candidates as candmod
+from src.feedchef import decisionlog, stages
+from src.feedchefwindowctl import TOP_SLACK
+from src.feedchef import storage as storagemod
+from src import feedchefrefreshsource as taskmod
+from src.feedchef.recipe import default_recipe
+from src.feedchef.refresh import RefreshResult
+from src.feedchefsource import FeedChefSource
 
 BUNDLES, app = register_app()
 storagemod.set_root(os.path.join(_TMP, 'recipes'))

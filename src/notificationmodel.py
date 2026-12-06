@@ -15,14 +15,14 @@ gi.require_version('Gtk', '4.0')
 
 from .i18n import gettext as _, ngettext
 
-from gi.repository import Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Gio, GLib, GObject, Gtk
 
-from .entities import lift  # noqa: E402
-from .notificationcopy import (LIST_TITLE_DEFAULT, LIST_TITLES)  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .statustext import relative_time  # noqa: E402
-from .timelinedata import StatusItem  # noqa: E402
-from .timelinebase import id_key  # noqa: E402
+from .entities import lift
+from .notificationcopy import (LIST_TITLE_DEFAULT, LIST_TITLES)
+from .weakconnect import connect_weak
+from .statustext import relative_time
+from .timelinedata import StatusItem
+from .timelinebase import id_key
 
 
 # Icon for each Mastodon notification type; unknown types fall back to

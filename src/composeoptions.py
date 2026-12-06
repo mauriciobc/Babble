@@ -18,14 +18,14 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _, ngettext  # noqa: E402
+from .i18n import gettext as _, ngettext
 
-from gi.repository import Adw, Gio, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, Gtk
 
-from . import appsettings, uihelpers  # noqa: E402
-from .drafts import Poll  # noqa: E402
-from .preferences import LANGUAGES  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from . import appsettings, uihelpers
+from .drafts import Poll
+from .preferences import LANGUAGES
+from .weakconnect import connect_weak
 
 
 DEFAULT_CHAR_LIMIT = 500

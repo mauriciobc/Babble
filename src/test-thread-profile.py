@@ -65,7 +65,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
 if not os.environ.get('DISPLAY'):
     print('SKIP - no display available for widget rendering')
@@ -75,16 +75,16 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.api import timelines as api_timelines  # noqa: E402
-from src.api import trends as api_trends  # noqa: E402
-from src.mastodon import MastodonClient  # noqa: E402
-from src.profile import ProfilePage  # noqa: E402
-from src.profilefeed import AccountStatuses  # noqa: E402
-from src.profileheader import format_count  # noqa: E402
-from src.statusrow import StatusRow  # noqa: E402
-from src.thread import ThreadPage, ThreadReply  # noqa: E402
-from src.timelinedata import StatusItem  # noqa: E402
-from src.timelinepage import TimelinePage  # noqa: E402
+from src.api import timelines as api_timelines
+from src.api import trends as api_trends
+from src.mastodon import MastodonClient
+from src.profile import ProfilePage
+from src.profilefeed import AccountStatuses
+from src.profileheader import format_count
+from src.statusrow import StatusRow
+from src.thread import ThreadPage, ThreadReply
+from src.timelinedata import StatusItem
+from src.timelinepage import TimelinePage
 
 failures = []
 

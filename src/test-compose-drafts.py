@@ -18,12 +18,12 @@ if not os.environ.get('DISPLAY') \
 cache_home = tempfile.mkdtemp(prefix='babble-test-cache-')
 os.environ['XDG_CACHE_HOME'] = cache_home
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import (Adw, Gio, Gtk)  # noqa: E402
+from gi.repository import (Adw, Gio, Gtk)
 
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 srcroot = os.path.dirname(os.path.abspath(srcdir))
@@ -38,8 +38,8 @@ Gio.Resource.load(os.path.join(builddir, 'src', 'babble.gresource'))._register()
 Adw.init()
 Gtk.init()
 
-from testkit import composekit as kit  # noqa: E402
-from testkit.composekit import (  # noqa: E402
+from testkit import composekit as kit
+from testkit.composekit import (
     check, collect_toasts, local_settings, posts, pump, set_text,
     settle_until)
 from src import scheduled

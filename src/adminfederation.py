@@ -7,19 +7,19 @@ Mastodon: docs.joinmastodon.org/methods/admin/domain_blocks/ and
 docs.joinmastodon.org/methods/admin/ip_blocks/.
 """
 
-from gi.repository import Adw, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, GObject, Gtk
 
-from . import feedback, pages, uihelpers  # noqa: E402
+from . import feedback, pages, uihelpers
 from .adminbase import (AddBar,
     CtxRef,
     bool_str,
     delete_button,
     format_date,
-    info_row,
-    send)
-from .api import admin as admin_api  # noqa: E402
-from .i18n import gettext as _, ngettext  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+    info_row)
+from .pages import send_api
+from .api import admin as admin_api
+from .i18n import gettext as _, ngettext
+from .weakconnect import connect_weak, weak_method
 
 
 class RuleList(CtxRef, Adw.Bin):
@@ -51,11 +51,11 @@ class RuleList(CtxRef, Adw.Bin):
                 row.set_sensitive(True)
                 self.ctx.error(_('Could not remove the entry'), error)
 
-            send(self.ctx.client,
-                 lambda cb: admin_api.rule_delete_async(
-                     self.ctx.client, self.kind, item_id, callback=cb),
-                 admin_api.rule_delete_finish,
-                 ok, failed)
+            send_api(self.ctx.client,
+                     lambda cb: admin_api.rule_delete_async(
+                         self.ctx.client, self.kind, item_id, callback=cb),
+                     admin_api.rule_delete_finish,
+                     ok, failed)
 
         feedback.confirm(self.ctx, heading, None, label, go)
 
@@ -187,11 +187,11 @@ class AddFederationBlockDialog(feedback.ToastDialog):
             self.page.set_sensitive(True)
             self.error(_('Could not add the block'), error)
 
-        send(self.client,
-             lambda cb: admin_api.rule_create_async(
-                 self.client, 'domain_blocks', form, callback=cb),
-             admin_api.rule_create_finish,
-             ok, failed)
+        send_api(self.client,
+                 lambda cb: admin_api.rule_create_async(
+                     self.client, 'domain_blocks', form, callback=cb),
+                 admin_api.rule_create_finish,
+                 ok, failed)
 
 class DomainAllowsPage(RuleList):
     def __init__(self, ctx, **kwargs):
@@ -219,14 +219,14 @@ class DomainAllowsPage(RuleList):
                 self.bar.clear()
                 self.refresh()
 
-            send(self.ctx.client,
-                 lambda cb: admin_api.rule_create_async(
-                     self.ctx.client, 'domain_allows', {'domain': domain},
-                     callback=cb),
-                 admin_api.rule_create_finish,
-                 ok,
-                 lambda e: self.ctx.error(_('Could not allow the server'),
-                                          e))
+            send_api(self.ctx.client,
+                     lambda cb: admin_api.rule_create_async(
+                         self.ctx.client, 'domain_allows', {'domain': domain},
+                         callback=cb),
+                     admin_api.rule_create_finish,
+                     ok,
+                     lambda e: self.ctx.error(_('Could not allow the server'),
+                                              e))
 
         feedback.confirm(self.ctx, _('Allow Federation with %s?') % domain,
                       None, _('_Allow'), go, destructive=False)
@@ -265,14 +265,14 @@ class EmailBlocksPage(RuleList):
                 self.bar.clear()
                 self.refresh()
 
-            send(self.ctx.client,
-                 lambda cb: admin_api.rule_create_async(
-                     self.ctx.client, 'email_domain_blocks',
-                     {'domain': domain}, callback=cb),
-                 admin_api.rule_create_finish,
-                 ok,
-                 lambda e: self.ctx.error(_('Could not block the domain'),
-                                          e))
+            send_api(self.ctx.client,
+                     lambda cb: admin_api.rule_create_async(
+                         self.ctx.client, 'email_domain_blocks',
+                         {'domain': domain}, callback=cb),
+                     admin_api.rule_create_finish,
+                     ok,
+                     lambda e: self.ctx.error(_('Could not block the domain'),
+                                              e))
 
         feedback.confirm(
             self.ctx, _('Block %s?') % domain,
@@ -391,8 +391,8 @@ class AddIPBlockDialog(feedback.ToastDialog):
             self.page.set_sensitive(True)
             self.error(_('Could not add the rule'), error)
 
-        send(self.client,
-             lambda cb: admin_api.rule_create_async(
-                 self.client, 'ip_blocks', form, callback=cb),
-             admin_api.rule_create_finish,
-             ok, failed)
+        send_api(self.client,
+                 lambda cb: admin_api.rule_create_async(
+                     self.client, 'ip_blocks', form, callback=cb),
+                 admin_api.rule_create_finish,
+                 ok, failed)

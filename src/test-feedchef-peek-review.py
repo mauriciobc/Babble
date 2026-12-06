@@ -20,30 +20,30 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(srcdir)),
                                 'bench'))
 sys.path.insert(0, srcdir)
 
-from src.testkit.feedchefkit import (  # noqa: E402
+from src.testkit.feedchefkit import (
     Client, bootstrap, check, failures, pump, pump_until, release_widgets)
 
 _TMP = bootstrap('babble-feedchef-peek-review-')
 
-import copy  # noqa: E402
-import threading  # noqa: E402
-from datetime import timedelta  # noqa: E402
+import copy
+import threading
+from datetime import timedelta
 
-from gi.repository import Adw, Gtk  # noqa: E402
+from gi.repository import Adw, Gtk
 
-from feedchefaudit import evaluate as evalmod  # noqa: E402
-from feedchefaudit import fuzz  # noqa: E402
-from feedchefaudit.records import Loaded, expand, load  # noqa: E402
+from feedchefaudit import evaluate as evalmod
+from feedchefaudit import fuzz
+from feedchefaudit.records import Loaded, expand, load
 from src import (appsettings, feedback, feedchefpeek, sysstate)
-from src.statusrun import StatusRunRow  # noqa: E402
-from src.testkit import peekkit  # noqa: E402
-from src.testkit.peekkit import FakeMonitor, status  # noqa: E402
-from src.feedchef import smartmerge  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef import kitchen as kitchenmod  # noqa: E402
-from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
+from src.statusrun import StatusRunRow
+from src.testkit import peekkit
+from src.testkit.peekkit import FakeMonitor, status
+from src.feedchef import smartmerge
+from src.feedchef import decisionlog as logmod
+from src.feedchef import storage as storagemod
+from src.feedchef.engine import FeedEngine
+from src.feedchef import kitchen as kitchenmod
+from src.feedchef.recipe import Modifier, default_recipe
 
 cap_recipe = fuzz.default_recipe('caps')
 cap_recipe.kitchen.modifiers = [Modifier(
@@ -220,7 +220,7 @@ check('boosts: a window with a carousel row (no score) is refused whole',
       and page.source.peeked is None)
 
 # TL2: only the head window is diffed; the tail is never touched.
-from src.timelinedata import TimelineModel  # noqa: E402
+from src.timelinedata import TimelineModel
 model = TimelineModel()
 model.append_old([status(n) for n in range(1, 71)])
 tail_before = [model.get_item(i) for i in range(50, 70)]

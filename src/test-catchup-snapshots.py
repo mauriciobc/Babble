@@ -25,7 +25,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import GLib, Gtk  # noqa: E402
+from gi.repository import GLib, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -36,12 +36,12 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.catchup import digest as catchupdigest, digest_layout  # noqa: E402
-from src.catchup import pipeline as catchup  # noqa: E402
-from src.catchup import store as catchupstore  # noqa: E402
+from src.catchup import digest as catchupdigest, digest_layout
+from src.catchup import pipeline as catchup
+from src.catchup import store as catchupstore
 
-from testkit import catchuppage as kit  # noqa: E402
-from testkit.catchuppage import (CACHE, FakeClient, KEY,  # noqa: E402
+from testkit import catchuppage as kit
+from testkit.catchuppage import (CACHE, FakeClient, KEY,
                                  StubHighlights,
                                  check, in_range, listed_ids, make_page,
                                  posts_listed, settle)
@@ -55,8 +55,8 @@ catchupstore.set_root(os.path.join(CACHE, 'catch-up'))
 
 # Opening the page pre-warms the ranker's tokenizer patterns on a worker
 # thread (rank_text.prewarm), so the first ranking does not pay for them.
-import threading                                       # noqa: E402
-from src.catchup import rank_text                      # noqa: E402
+import threading
+from src.catchup import rank_text
 
 prewarm_calls = []
 prewarm_saved = rank_text.prewarm

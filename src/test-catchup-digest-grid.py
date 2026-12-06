@@ -20,7 +20,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR', os.path.dirname(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from testkit.catchupdigest import (boost, cd,  # noqa: E402
+from testkit.catchupdigest import (boost, cd,
                                    link_card, make_news,
                                    make_tags, occupancy, ranked_posts,
                                    status)

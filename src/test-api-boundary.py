@@ -104,8 +104,8 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from testkit import apiboundary as kit  # noqa: E402
-from testkit.apiboundary import (check, check_client_calls,  # noqa: E402
+from testkit import apiboundary as kit
+from testkit.apiboundary import (check, check_client_calls,
                                  check_decode_calls, compare,
                                  derived_names, prune_entries, scan_source,
                                  source_files)

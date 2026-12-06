@@ -13,18 +13,18 @@ gi.require_version('Graphene', '1.0')
 
 from .i18n import gettext as _, ngettext
 
-from gi.repository import (Adw, GLib,  # noqa: E402
+from gi.repository import (Adw, GLib,
                            Gtk)
 
 _log = logging.getLogger(__name__)
 
-from . import filterrules  # noqa: E402
-from . import appsettings, feedback, uihelpers  # noqa: E402
-from .api import timelines as api_timelines  # noqa: E402
-from .pages import PagedPosts  # noqa: E402
-from .requestscope import RequestScope  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .mastodon import summarize_error_markup  # noqa: E402
+from . import filterrules
+from . import appsettings, feedback, uihelpers
+from .api import timelines as api_timelines
+from .pages import PagedPosts
+from .requestscope import RequestScope
+from .weakconnect import connect_weak
+from .mastodon import summarize_error_markup
 
 """The scrolling timeline page and its API source."""
 from .homefilters import HomeFilters
@@ -90,7 +90,7 @@ def filter_context_for(source):
     return filterrules.HOME
 
 
-from .timelinesource import ApiTimelineSource  # noqa: E402, F401
+from .timelinesource import ApiTimelineSource  # noqa: F401
 
 def _auto_refresh_tick(page_ref):
     page = page_ref()

@@ -23,14 +23,14 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Gdk', '4.0')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Gdk, Gio, GObject, Gtk  # noqa: E402
+from gi.repository import Gdk, Gio, GObject, Gtk
 
-from . import mediainline  # noqa: E402
-from . import uihelpers  # noqa: E402
-from .pipgeometry import CardGeometry  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from . import mediainline
+from . import uihelpers
+from .pipgeometry import CardGeometry
+from .weakconnect import connect_weak
 
 CARD_WIDTH = 240
 MIN_CARD_HEIGHT = 135

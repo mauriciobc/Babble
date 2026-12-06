@@ -12,23 +12,23 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk
 
-from . import appsettings, pagenav  # noqa: E402
-from .api import scheduled as api_scheduled  # noqa: E402
-from .api import statuses as api_statuses  # noqa: E402
-from .capabilities import QUOTES_API_VERSION  # noqa: E402
-from .composedraft import _ThreadProgress  # noqa: E402
-from .composeoptions import VISIBILITIES, _has_setting  # noqa: E402
-from .composeschedule import _ScheduledReplacement  # noqa: E402
-from .drafts import drop_local_draft  # noqa: E402
-from .hashtagcompleter import remember  # noqa: E402
-from .mastodon import summarize_error  # noqa: E402
-from .threadchain import preview_tail  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .composeoptions import (default_language, default_visibility)  # noqa: E402
+from . import appsettings, pagenav
+from .api import scheduled as api_scheduled
+from .api import statuses as api_statuses
+from .capabilities import QUOTES_API_VERSION
+from .composedraft import _ThreadProgress
+from .composeoptions import VISIBILITIES, _has_setting
+from .composeschedule import _ScheduledReplacement
+from .drafts import drop_local_draft
+from .hashtagcompleter import remember
+from .mastodon import summarize_error
+from .threadchain import preview_tail
+from .weakconnect import connect_weak
+from .composeoptions import (default_language, default_visibility)
 
 
 def _end_inhibition(inhibition):

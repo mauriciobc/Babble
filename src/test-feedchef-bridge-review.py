@@ -26,13 +26,13 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
-from src.testkit.feedchefkit import bootstrap, check, failures  # noqa: E402
+from src.testkit.feedchefkit import bootstrap, check, failures
 
-from gi.repository import GLib  # noqa: E402
+from gi.repository import GLib
 
-from src import feedchefbridge  # noqa: E402
-from src.feedchef import decisionlog, network_reach  # noqa: E402
-from src.feedchef.recipe import (  # noqa: E402
+from src import feedchefbridge
+from src.feedchef import decisionlog, network_reach
+from src.feedchef.recipe import (
     normalize_hashtags, recipe_from_dict,
 )
 

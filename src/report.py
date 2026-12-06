@@ -15,16 +15,16 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _, ngettext  # noqa: E402
+from .i18n import gettext as _, ngettext
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from . import (accountrows, feedback, pagenav, pages,  # noqa: E402
+from . import (accountrows, feedback, pagenav, pages,
                uihelpers)
-from .weakconnect import connect_weak  # noqa: E402
-from .api import accounts as api_accounts  # noqa: E402
-from .api import reports  # noqa: E402
-from .mastodon import summarize_error  # noqa: E402
+from .weakconnect import connect_weak
+from .api import accounts as api_accounts
+from .api import reports
+from .mastodon import summarize_error
 
 COMMENT_MAX = 1000
 EXCERPT_MAX = 200

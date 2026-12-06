@@ -25,13 +25,13 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, GObject, Gtk
 
-from .catchup import store as catchupstore  # noqa: E402
-from .postcache import forget_account as forget_cached_posts  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from .catchup import store as catchupstore
+from .postcache import forget_account as forget_cached_posts
+from .weakconnect import connect_weak
 
 _SHORTCODE = re.compile(r':[A-Za-z0-9_]{2,}:')
 

@@ -20,11 +20,11 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(srcdir))
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
-from src.testkit.feedchefkit import check, finish  # noqa: E402
-from feedchefaudit import fuzz  # noqa: E402
-from src.feedchef import audit as auditmod  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import health as healthmod, history  # noqa: E402
+from src.testkit.feedchefkit import check, finish
+from feedchefaudit import fuzz
+from src.feedchef import audit as auditmod
+from src.feedchef import decisionlog as logmod
+from src.feedchef import health as healthmod, history
 
 TMP = tempfile.mkdtemp(prefix='feedchef-audit-privacy-')
 

@@ -14,12 +14,12 @@ import gi
 
 gi.require_version('Gtk', '4.0')
 
-from .i18n import gettext as _, ngettext  # noqa: E402
+from .i18n import gettext as _, ngettext
 
-from gi.repository import GObject, Gtk  # noqa: E402
+from gi.repository import GObject, Gtk
 
-from . import uihelpers  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from . import uihelpers
+from .weakconnect import connect_weak
 
 _ROW_HEIGHT = 36
 _ICON_SIZE = 16

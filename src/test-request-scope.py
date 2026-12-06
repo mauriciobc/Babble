@@ -12,13 +12,13 @@ import functools
 import gc
 import sys
 
-from gi.repository import GLib, GObject, Gio  # noqa: E402
+from gi.repository import GLib, GObject, Gio
 
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.requestscope import RequestScope, Ticket  # noqa: E402
+from src.requestscope import RequestScope, Ticket
 
 failures = []
 

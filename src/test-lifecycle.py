@@ -30,7 +30,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Gio  # noqa: E402
+from gi.repository import Gio
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -68,7 +68,7 @@ if not load_bundle():
     print('SKIP - no compiled babble.gresource; run meson compile first')
     sys.exit(77)
 
-from src import main as babble_main  # noqa: E402
+from src import main as babble_main
 
 # --- link routing's handlers are registered by the application --------
 # Routing imports neither the plugin claimer nor the web column; they
@@ -77,7 +77,7 @@ from src import main as babble_main  # noqa: E402
 # back from sys.modules, straight after importing the shell and before
 # anything else here could import them: importing them in this test would
 # fill the registry itself and make the check vacuous.
-from src import linkhandlers  # noqa: E402
+from src import linkhandlers
 
 pluginlinks = sys.modules.get('src.pluginlinks')
 webcolumn = sys.modules.get('src.webcolumn')
@@ -89,9 +89,9 @@ check('the shell registers the web column as the in-app opener',
       webcolumn is not None
       and linkhandlers._web_opener is webcolumn._open_in_column)
 
-from src import preferences  # noqa: E402
-from src import window as babble_window  # noqa: E402
-from src.window import APP_ID, DOCS_URL, HELP_URI, BabbleWindow  # noqa: E402
+from src import preferences
+from src import window as babble_window
+from src.window import APP_ID, DOCS_URL, HELP_URI, BabbleWindow
 
 app = babble_main.BabbleApplication(version='test')
 
@@ -249,8 +249,8 @@ check('F1 opens the online docs when help cannot resolve',
       opened == [DOCS_URL], repr(opened))
 
 # --- pending links are capped, the oldest dropped ----------------------
-import types  # noqa: E402
-from gi.repository import Gtk  # noqa: E402
+import types
+from gi.repository import Gtk
 
 stack = Gtk.Stack()
 stack.add_named(Gtk.Label(), 'login')

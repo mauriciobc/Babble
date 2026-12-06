@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
 
-from testkit.catchuprank import (ACTION_KEYS, HOUR, Base,  # noqa: E402
+from testkit.catchuprank import (ACTION_KEYS, HOUR, Base,
                                  cr, ctx, final, make_candidate, raw)
 
 class TestEngagementIsCoverageCorrected(Base):

@@ -13,14 +13,14 @@ import gi
 gi.require_version('Gtk', '4.0')
 
 try:
-    from .i18n import gettext as _  # noqa: E402
+    from .i18n import gettext as _
 except ImportError:  # loaded as a top-level module by the standalone tests
-    from i18n import gettext as _  # noqa: E402
+    from i18n import gettext as _
 
-from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, GObject, Gtk
 
-from . import linkrouting  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from . import linkrouting
+from .weakconnect import connect_weak, weak_method
 
 # A clipboard holds more than links, and a URL someone cut out of a
 # document can be short and still not what they meant. Only a single

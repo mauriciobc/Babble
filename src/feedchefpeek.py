@@ -31,18 +31,18 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw  # noqa: E402
+from gi.repository import Adw
 
-from . import appsettings, feedback, sysstate  # noqa: E402
-from .feedchefcontroller import PageController, guarded  # noqa: E402
-from .feedchef import candidates as candmod  # noqa: E402
-from .feedchef import smartmerge  # noqa: E402
-from .feedchefrefreshjournal import canonical_items  # noqa: E402
-from .feedchef.smartmerge import (PEEK_INTERVAL_S,  # noqa: E402
+from . import appsettings, feedback, sysstate
+from .feedchefcontroller import PageController, guarded
+from .feedchef import candidates as candmod
+from .feedchef import smartmerge
+from .feedchefrefreshjournal import canonical_items
+from .feedchef.smartmerge import (PEEK_INTERVAL_S,
                                   PEEK_PAGE_BASE, ScoreCache)
-from .i18n import ngettext  # noqa: E402
-from .statusrun import StatusRunRow  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from .i18n import ngettext
+from .statusrun import StatusRunRow
+from .weakconnect import connect_weak, weak_method
 
 _log = logging.getLogger(__name__)
 

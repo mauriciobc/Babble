@@ -5,9 +5,9 @@ Tuba: Dialogs/Admin/Account.vala, Views/Admin/Accounts.vala,
 Widgets/Admin/Account*.vala. Mastodon: docs.joinmastodon.org/methods/admin/accounts/.
 """
 
-from gi.repository import Adw, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, GObject, Gtk
 
-from . import feedback, pages, uihelpers  # noqa: E402
+from . import feedback, pages, uihelpers
 from .adminbase import (CtxRef,
     account_handle,
     AccountSummary,
@@ -16,12 +16,12 @@ from .adminbase import (CtxRef,
     count_badge_label,
     format_date,
     info_row,
-    send,
     status_label)
-from .adminreports import TakeActionDialog  # noqa: E402
-from .api import admin as admin_api  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from .pages import send_api
+from .adminreports import TakeActionDialog
+from .api import admin as admin_api
+from .i18n import gettext as _
+from .weakconnect import connect_weak, weak_method
 
 
 class AdminAccountRow(Adw.ActionRow):
@@ -167,12 +167,12 @@ class UndoRow(Adw.ActionRow):
             self.button.set_sensitive(True)
             self.dialog.error(_('Could not undo the action'), error)
 
-        send(self.dialog.client,
-             lambda cb: admin_api.account_review_async(
-                 self.dialog.client, self.dialog.account_id, self.endpoint,
-                 callback=cb),
-             admin_api.account_review_finish,
-             ok, failed)
+        send_api(self.dialog.client,
+                 lambda cb: admin_api.account_review_async(
+                     self.dialog.client, self.dialog.account_id, self.endpoint,
+                     callback=cb),
+                 admin_api.account_review_finish,
+                 ok, failed)
 
 class AdminAccountDialog(feedback.ToastDialog):
     def __init__(self, ctx, item):
@@ -259,11 +259,11 @@ class AdminAccountDialog(feedback.ToastDialog):
                 self.approval_row.set_sensitive(True)
                 self.error(_('Could not review the account'), error)
 
-            send(self.client,
-                 lambda cb: admin_api.account_review_async(
-                     self.client, self.account_id, endpoint, callback=cb),
-                 admin_api.account_review_finish,
-                 ok, failed)
+            send_api(self.client,
+                     lambda cb: admin_api.account_review_async(
+                         self.client, self.account_id, endpoint, callback=cb),
+                     admin_api.account_review_finish,
+                     ok, failed)
 
         feedback.confirm(self, heading % self.handle, None, label, go,
                       destructive=endpoint == 'reject')

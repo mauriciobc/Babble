@@ -13,16 +13,16 @@ from .i18n import gettext as _, ngettext
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gtk  # noqa: E402
+from gi.repository import Adw, Gtk
 
-from . import accounts as account_store  # noqa: E402
-from . import pagenav  # noqa: E402
-from . import uihelpers  # noqa: E402
-from . import webcolumn  # noqa: E402
-from .api import timelines as api_timelines  # noqa: E402
-from .api.notifications import unread_badge_text  # noqa: E402
-from .timelinepage import ApiTimelineSource, TimelinePage  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from . import accounts as account_store
+from . import pagenav
+from . import uihelpers
+from . import webcolumn
+from .api import timelines as api_timelines
+from .api.notifications import unread_badge_text
+from .timelinepage import ApiTimelineSource, TimelinePage
+from .weakconnect import connect_weak
 
 
 # Opt-in for public timelines the server has closed to most accounts but

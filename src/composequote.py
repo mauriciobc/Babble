@@ -16,12 +16,12 @@ import gi
 
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GLib  # noqa: E402
+from gi.repository import Adw, GLib
 
-from .i18n import gettext as _  # noqa: E402
-from . import linkrouting  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .api import search as api_search  # noqa: E402
+from .i18n import gettext as _
+from . import linkrouting
+from .weakconnect import connect_weak
+from .api import search as api_search
 
 
 class QuotePaste:

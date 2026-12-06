@@ -19,15 +19,15 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk
 
-from .feedchef import advice, history, optimizer, quality  # noqa: E402
-from .feedchef import health as healthmod  # noqa: E402
-from .feedchefcontroller import PageController, guarded  # noqa: E402
-from .feedchefquality import HealthBadge, worker  # noqa: E402
-from .i18n import gettext as _, ngettext  # noqa: E402
-from .uihelpers import set_accessible_label  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from .feedchef import advice, history, optimizer, quality
+from .feedchef import health as healthmod
+from .feedchefcontroller import PageController, guarded
+from .feedchefquality import HealthBadge, worker
+from .i18n import gettext as _, ngettext
+from .uihelpers import set_accessible_label
+from .weakconnect import connect_weak, weak_method
 
 # The most suggestions the section lists: the rest are less severe.
 MAX_SUGGESTIONS = 6

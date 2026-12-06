@@ -12,19 +12,19 @@ gi.require_version('Adw', '1')
 
 from .i18n import gettext as _, ngettext
 
-from gi.repository import Adw, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gtk, Pango
 
-from . import bluesky  # noqa: E402
-from . import bskytext  # noqa: E402
-from . import linkrouting, pagenav, pages, uihelpers  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .blueskycard import BlueskyQuoteCard  # noqa: E402
-from .mediabox import CardPreview, MediaBox, status_picture  # noqa: E402
-from .mediacache import AvatarCache, _TextureCache  # noqa: E402
-from .statustext import compact_count, relative_time  # noqa: E402
-from .textemoji import InlineEmojiText  # noqa: E402
-from .thread import INDENT, MAX_NESTING  # noqa: E402
-from .timelinebase import COLUMN_WIDTH, absolute_time  # noqa: E402
+from . import bluesky
+from . import bskytext
+from . import linkrouting, pagenav, pages, uihelpers
+from .weakconnect import connect_weak, weak_method
+from .blueskycard import BlueskyQuoteCard
+from .mediabox import CardPreview, MediaBox, status_picture
+from .mediacache import AvatarCache, _TextureCache
+from .statustext import compact_count, relative_time
+from .textemoji import InlineEmojiText
+from .thread import INDENT, MAX_NESTING
+from .timelinebase import COLUMN_WIDTH, absolute_time
 
 MAX_REPLIES = 60
 THREAD_POST = 'app.bsky.feed.defs#threadViewPost'

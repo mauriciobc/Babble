@@ -39,16 +39,16 @@ srcdir = os.environ.get('BABBLE_SRCDIR', os.path.dirname(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.api import core  # noqa: E402
-from src.api import accounts, announcements, filters, lists  # noqa: E402, F401
-from src.api import relationships, scheduled, search, statuses  # noqa: E402, F401
-from src.api import tags  # noqa: E402, F401
-from src.api import markers, notifications, timelines, trends  # noqa: E402, F401
-from src.api import annual_reports, conversations, instance  # noqa: E402, F401
-from src.api import suggestions  # noqa: E402, F401
-from src.api import admin  # noqa: E402, F401
-from src.api import collections_api, polls, reports  # noqa: E402, F401
-from src.api import media  # noqa: E402, F401
+from src.api import core
+from src.api import accounts, announcements, filters, lists
+from src.api import relationships, scheduled, search, statuses
+from src.api import tags
+from src.api import markers, notifications, timelines, trends
+from src.api import annual_reports, conversations, instance
+from src.api import suggestions
+from src.api import admin
+from src.api import collections_api, polls, reports
+from src.api import media
 
 RESOURCE_MODULES = (statuses, accounts, relationships, lists, filters,
                     announcements, scheduled, tags, search, timelines,
@@ -262,7 +262,7 @@ print('registry holds %d endpoint(s)' % len(core.registry))
 # `min_version` is the gate a caller asks. src/api may not import
 # capabilities (R8), so the number is written out there and held equal to
 # the constant here.
-from src import capabilities  # noqa: E402
+from src import capabilities
 
 GATED = {
     'annual_reports.state': capabilities.ANNUAL_REPORT_STATE_API_VERSION,

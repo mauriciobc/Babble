@@ -18,14 +18,14 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _, ngettext  # noqa: E402
+from .i18n import gettext as _, ngettext
 
-from gi.repository import Adw, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, GLib, Gtk, Pango
 
-from . import feedback, pagenav, pages, uihelpers  # noqa: E402
-from .api import scheduled as api_scheduled  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .statustext import clock_format  # noqa: E402
+from . import feedback, pagenav, pages, uihelpers
+from .api import scheduled as api_scheduled
+from .weakconnect import connect_weak, weak_method
+from .statustext import clock_format
 
 # Tuba: scheduled statuses dated in a year after this one are drafts.
 # NOTE: revisit in the year 3000.

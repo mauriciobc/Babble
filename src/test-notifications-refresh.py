@@ -36,8 +36,8 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src import feedback  # noqa: E402
-from src.notificationmodel import (  # noqa: E402
+from src import feedback
+from src.notificationmodel import (
     NotificationModel)
 from src.notifications import (NotificationsPage)
 
@@ -114,9 +114,9 @@ FIXTURES = [MENTION, FOLLOW, FAV_A, FAV_B, FAV_C, REBLOG, POLL, EDIT,
 # Single-actor group then a two-actor cross-page merge.
 FAV_D = make_notification('945', 'favourite', ACTOR3,
                           '2026-10-05T11:30:00.000Z', STATUS)
-from testkit import notificationskit as kit  # noqa: E402
-from testkit.notificationskit import FollowClient  # noqa: E402
-from testkit.notificationskit import client, page, relay  # noqa: E402
+from testkit import notificationskit as kit
+from testkit.notificationskit import FollowClient
+from testkit.notificationskit import client, page, relay
 
 # Refresh: the public hook the window calls; an empty list reloads from
 # scratch.

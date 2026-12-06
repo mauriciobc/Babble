@@ -23,12 +23,12 @@ os.environ['XDG_CONFIG_HOME'] = os.path.join(scratch, 'config')
 os.environ['XDG_DATA_HOME'] = os.path.join(scratch, 'data')
 os.environ.pop('BABBLE_PLUGIN_PATH', None)
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -36,7 +36,7 @@ if not os.environ.get('DISPLAY') \
     sys.exit(77)
 try:
     gi.require_version('Peas', '2')
-    from gi.repository import Peas  # noqa: E402, F401
+    from gi.repository import Peas  # noqa: F401
 except (ImportError, ValueError):
     print('SKIP - libpeas 2 is not installed')
     sys.exit(77)
@@ -45,7 +45,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src import hashtags, pluginhost, pluginspage  # noqa: E402
+from src import hashtags, pluginhost, pluginspage
 
 Adw.init()
 failures = []

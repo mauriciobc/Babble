@@ -29,10 +29,10 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('GstPlay', '1.0')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
 
-from gi.repository import Gio, GLib, GObject, GstPlay, Gtk  # noqa: E402
+from gi.repository import Gio, GLib, GObject, GstPlay, Gtk
 
 # A seek that never reports completion is given up on after this long.
 SEEK_FALLBACK_MS = 2000

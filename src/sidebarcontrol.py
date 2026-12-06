@@ -17,9 +17,9 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import GObject, Gtk  # noqa: E402
+from gi.repository import GObject, Gtk
 
 _SYNC = GObject.BindingFlags.SYNC_CREATE
 _INVERTED = _SYNC | GObject.BindingFlags.INVERT_BOOLEAN

@@ -15,7 +15,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -34,8 +34,8 @@ gresource = os.path.join(builddir, 'src', 'babble.gresource')
 if os.path.exists(gresource):
     Gio.Resource.load(gresource)._register()
 
-from src import hashtags, linkrouting, notificationrow, statustext  # noqa: E402
-from src import textemoji  # noqa: E402
+from src import hashtags, linkrouting, notificationrow, statustext
+from src import textemoji
 
 failures = []
 

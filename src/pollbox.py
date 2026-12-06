@@ -14,15 +14,15 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _, ngettext  # noqa: E402
+from .i18n import gettext as _, ngettext
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from . import pages, statustext, uihelpers  # noqa: E402
-from .api import polls  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .textemoji import InlineEmojiText, poll_emoji_bank  # noqa: E402
-from .timelinebase import time_left  # noqa: E402
+from . import pages, statustext, uihelpers
+from .api import polls
+from .weakconnect import connect_weak
+from .textemoji import InlineEmojiText, poll_emoji_bank
+from .timelinebase import time_left
 
 
 def poll_closed(poll):

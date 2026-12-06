@@ -9,16 +9,16 @@ Phanpy: pages/followed-hashtags.jsx, pages/hashtag.jsx.
 """
 
 import json
-from .i18n import gettext as _, ngettext  # noqa: E402
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
-from . import (appsettings, feedback, pagenav, pages,  # noqa: E402
+from .i18n import gettext as _, ngettext
+from gi.repository import Adw, Gio, GLib, Gtk
+from . import (appsettings, feedback, pagenav, pages,
                uihelpers)
-from .weakconnect import connect_weak  # noqa: E402
-from .api import tags as api_tags  # noqa: E402
-from .api import timelines as api_timelines  # noqa: E402
-from .hashtagcompleter import forget_pool  # noqa: E402
-from .lists import make_pin_button  # noqa: E402
-from .statustext import STATS_DAYS, history_totals  # noqa: E402, F401
+from .weakconnect import connect_weak
+from .api import tags as api_tags
+from .api import timelines as api_timelines
+from .hashtagcompleter import forget_pool
+from .lists import make_pin_button
+from .statustext import STATS_DAYS, history_totals
 
 FAVORITE_TAGS_KEY = 'favorite-tags-ids'
 SAVED_KEY = 'hashtag-lists'

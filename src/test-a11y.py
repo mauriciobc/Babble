@@ -41,7 +41,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gdk, Gio, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -170,7 +170,7 @@ check('walk visits every descendant exactly once',
 
 
 # -- a post row --------------------------------------------------------
-from src import mediacache, statusrow, timelinedata  # noqa: E402
+from src import mediacache, statusrow, timelinedata
 
 # No network and no textures: the row only has to be built and bound.
 mediacache.AvatarCache.load = staticmethod(lambda avatar, account: None)
@@ -255,9 +255,9 @@ if not os.path.exists(bundle):
     sys.exit(77)
 Gio.Resource.load(bundle)._register()
 
-from src import main as babble_main  # noqa: E402
-from src import preferences, report  # noqa: E402
-from src.window import BabbleWindow  # noqa: E402
+from src import main as babble_main
+from src import preferences, report
+from src.window import BabbleWindow
 
 Gio.Application.register(babble_main.BabbleApplication(version='test'), None)
 app = Gio.Application.get_default()
@@ -284,7 +284,7 @@ account = {'id': '1', 'acct': 'ada@example.org',
            'display_name': 'Ada Lovelace'}
 try:
     report_dialog = report.ReportDialog(_ReportClient(), account)
-except Exception as error:  # noqa: BLE001 - reported, not swallowed
+except Exception as error:
     print('FAIL - the report dialog could not be built: %r' % error)
     failures.append('report dialog')
 else:
@@ -297,10 +297,10 @@ else:
 # relation's target back; these prove it is set while the list is shown
 # and cleared when it goes (a CRITICAL from a malformed reference list
 # is fatal in this file).
-from gi.repository import GLib  # noqa: E402
+from gi.repository import GLib
 
-from src.hashtagcompleter import HashtagCompleter  # noqa: E402
-from src.mentioncompleter import MentionCompleter  # noqa: E402
+from src.hashtagcompleter import HashtagCompleter
+from src.mentioncompleter import MentionCompleter
 
 ACTIVE = Gtk.AccessibleRelation.ACTIVE_DESCENDANT
 CONTROLS = Gtk.AccessibleRelation.CONTROLS

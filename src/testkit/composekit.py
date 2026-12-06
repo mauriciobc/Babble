@@ -432,7 +432,7 @@ def type_text(text, cursor=None):
     view.buffer.place_cursor(position)
     settle()
 
-from src import completer as completer_module  # noqa: E402
+from src import completer as completer_module
 
 base_source = inspect.getsource(completer_module.TokenCompleter)
 

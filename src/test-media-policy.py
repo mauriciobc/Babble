@@ -22,10 +22,10 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from gi.repository import GObject  # noqa: E402
+from gi.repository import GObject
 
-from src import appsettings, mediapolicy, sysstate  # noqa: E402
-from src.mediapolicy import MediaState  # noqa: E402
+from src import appsettings, mediapolicy, sysstate
+from src.mediapolicy import MediaState
 
 failures = []
 

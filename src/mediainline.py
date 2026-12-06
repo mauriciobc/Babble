@@ -40,15 +40,15 @@ import gi
 
 gi.require_version('Gtk', '4.0')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Gdk, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Gdk, GLib, GObject, Gtk
 
-from . import mastodon  # noqa: E402
-from . import mediapolicy  # noqa: E402
-from . import appsettings, uihelpers  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .remotemedia import media_url  # noqa: E402
+from . import mastodon
+from . import mediapolicy
+from . import appsettings, uihelpers
+from .weakconnect import connect_weak, weak_method
+from .remotemedia import media_url
 
 # A tile must have at least this share of itself inside the viewport.
 MIN_VISIBLE = 0.5

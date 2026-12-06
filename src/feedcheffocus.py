@@ -10,13 +10,13 @@ import gi
 
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw  # noqa: E402
+from gi.repository import Adw
 
-from . import feedback  # noqa: E402
-from .feedchef.textutil import extract_focus  # noqa: E402
-from .feedchefcontroller import PageController, guarded  # noqa: E402
-from .i18n import gettext as _, ngettext  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from . import feedback
+from .feedchef.textutil import extract_focus
+from .feedchefcontroller import PageController, guarded
+from .i18n import gettext as _, ngettext
+from .weakconnect import connect_weak
 
 # Terms the focus banner names before "and N more".
 BANNER_TERMS = 3

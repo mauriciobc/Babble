@@ -10,17 +10,18 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk
 
-from . import collectionbase  # noqa: E402
-from . import accountrows, feedback, pagenav, pages, uihelpers  # noqa: E402
-from .api import accounts as api_accounts  # noqa: E402
-from .api import collections_api  # noqa: E402
-from .collectionbase import _is_member, _items  # noqa: E402
-from .i18n import gettext as _, ngettext  # noqa: E402
-from .mastodon import summarize_error_markup  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .collectionbase import (_send_api, collection_limit, format_date, owner_label)  # noqa: E402
+from . import collectionbase
+from . import accountrows, feedback, pagenav, pages, uihelpers
+from .pages import send_api
+from .api import accounts as api_accounts
+from .api import collections_api
+from .collectionbase import _is_member, _items
+from .i18n import gettext as _, ngettext
+from .mastodon import summarize_error_markup
+from .weakconnect import connect_weak, weak_method
+from .collectionbase import (collection_limit, format_date, owner_label)
 
 
 class CollectionActions:
@@ -112,16 +113,16 @@ class CollectionActions:
 
     def remove_me(self):
         def go():
-            _send_api(
+            send_api(
                 self.client,
                 lambda cb: collections_api.revoke_item_async(
                     self.client, self.collection['id'], self.my_item['id'],
                     callback=cb),
                 collections_api.revoke_item_finish,
                 lambda _d: self._gone(_('You were removed from the '
-                                          'collection')),
+                                         'collection')),
                   lambda e: feedback.report_error(
-                      self.widget, _('Could not remove you'), e))
+                     self.widget, _('Could not remove you'), e))
 
         feedback.confirm(
             self.widget,
@@ -131,14 +132,14 @@ class CollectionActions:
 
     def delete(self):
         def go():
-            _send_api(
+            send_api(
                 self.client,
                 lambda cb: collections_api.delete_async(
                     self.client, self.collection['id'], callback=cb),
                 collections_api.delete_finish,
                 lambda _d: self._gone(_('Collection deleted')),
                   lambda e: feedback.report_error(
-                      self.widget, _('Could not delete the collection'), e))
+                     self.widget, _('Could not delete the collection'), e))
 
         feedback.confirm(
             self.widget,
@@ -268,11 +269,11 @@ class CollectionsPage(Adw.Bin):
                                    error.message)),
                 'error', _('Collections'))
 
-        _send_api(self.client,
-                  lambda cb: api_accounts.verify_credentials_async(
-                      self.client, callback=cb),
-                  api_accounts.verify_credentials_finish,
-                  ok, failed)
+        send_api(self.client,
+                 lambda cb: api_accounts.verify_credentials_async(
+                     self.client, callback=cb),
+                 api_accounts.verify_credentials_finish,
+                 ok, failed)
 
     def _build(self):
         # The lists and their rows live inside the page: hand them weak

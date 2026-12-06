@@ -26,16 +26,16 @@ gi.require_version('Adw', '1')
 
 from .i18n import gettext as _
 
-from gi.repository import Adw, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gtk, Pango
 
-from . import bskytext  # noqa: E402
-from . import bluesky  # noqa: E402
-from . import linkrouting, uihelpers  # noqa: E402
-from . import quoteline, statustext  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .mediabox import CardPreview, status_picture  # noqa: E402
-from .mediacache import AvatarCache, _TextureCache  # noqa: E402
-from .timelinebase import COLUMN_WIDTH, _flag  # noqa: E402
+from . import bskytext
+from . import bluesky
+from . import linkrouting, uihelpers
+from . import quoteline, statustext
+from .weakconnect import connect_weak
+from .mediabox import CardPreview, status_picture
+from .mediacache import AvatarCache, _TextureCache
+from .timelinebase import COLUMN_WIDTH, _flag
 
 PICTURE_HEIGHT = 110
 

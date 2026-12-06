@@ -29,13 +29,13 @@ sys.path.insert(0, srcdir)
 os.environ.setdefault('GSETTINGS_SCHEMA_DIR', os.path.join(builddir, 'data'))
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Adw, Gio, GLib, Gtk, Soup  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk, Soup
 
 if not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
     print('SKIP - no display available for widget rendering')
@@ -44,11 +44,11 @@ if not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
 resource = Gio.Resource.load(os.path.join(builddir, 'src', 'babble.gresource'))
 resource._register()
 
-from src import auth as auth_module  # noqa: E402
-from src.main import BabbleApplication  # noqa: E402, F401
-from src.mastodon import MastodonClient  # noqa: E402
-from src.oauthpkce import OAUTH_REDIRECT, OOB_REDIRECT  # noqa: E402
-from src.window import BabbleWindow  # noqa: E402
+from src import auth as auth_module
+from src.main import BabbleApplication  # noqa: F401
+from src.mastodon import MastodonClient
+from src.oauthpkce import OAUTH_REDIRECT, OOB_REDIRECT
+from src.window import BabbleWindow
 
 SCHEMA = 'io.github.mauriciobc.Babble'
 

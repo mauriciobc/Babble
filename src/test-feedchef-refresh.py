@@ -27,20 +27,20 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from src.feedchef import audit as auditmod  # noqa: E402
-from src.feedchef import candidates as candmod  # noqa: E402
-from src.feedchef import cluster as clustermod  # noqa: E402
-from src.feedchef import contract as contractmod  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import deps  # noqa: E402
-from src.feedchef import kitchen as kitchenmod  # noqa: E402
-from src.feedchef import network_reach as reachmod  # noqa: E402
-from src.feedchef import pantry as pantrymod  # noqa: E402
-from src.feedchef import refresh as refreshmod  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
-from src.feedchef.stages import CookMode, ScopeFetchError  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from src.feedchef import audit as auditmod
+from src.feedchef import candidates as candmod
+from src.feedchef import cluster as clustermod
+from src.feedchef import contract as contractmod
+from src.feedchef import decisionlog as logmod
+from src.feedchef import deps
+from src.feedchef import kitchen as kitchenmod
+from src.feedchef import network_reach as reachmod
+from src.feedchef import pantry as pantrymod
+from src.feedchef import refresh as refreshmod
+from src.feedchef.engine import FeedEngine
+from src.feedchef.recipe import Modifier, default_recipe
+from src.feedchef.stages import CookMode, ScopeFetchError
 
 # Every engine below keeps its logs and reach cache out of the reader's
 # real folders for the whole run.
@@ -212,7 +212,7 @@ check('the audit record carries the recomposition facts',
       and record['recomposition']['delta']['scope'] == 3
       and record['recomposition']['protected'] == 3)
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
-from feedchefaudit import validate as auditvalidate  # noqa: E402
+from feedchefaudit import validate as auditvalidate
 check('the additive facts leave it a sound schema-2 record',
       record['schema'] == 2
       and auditvalidate.structure(record) == [])

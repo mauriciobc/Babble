@@ -923,6 +923,13 @@ test('test harness hygiene', python,
   env: test_env,
   timeout: 60,
 )
+# Display-free: reads src/ and plugins/ with ast against
+# src/duplicate-helpers-allowlist.json (read from BABBLE_SRCDIR, not installed).
+test('duplicate helpers', python,
+  args: [files('test-duplicate-helpers.py')],
+  env: test_env,
+  timeout: 60,
+)
 # Needs no display: it reads the import graph only.
 test('module boundary', python,
   args: [files('test-module-boundary.py')],

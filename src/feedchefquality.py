@@ -22,15 +22,15 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from . import accounts  # noqa: E402
-from .appsettings import settings as app_settings  # noqa: E402
-from .feedchef import health as healthmod  # noqa: E402
-from .feedchef import history  # noqa: E402
-from .feedchefcontroller import PageController, guarded  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .weakconnect import weak_method  # noqa: E402
+from . import accounts
+from .appsettings import settings as app_settings
+from .feedchef import health as healthmod
+from .feedchef import history
+from .feedchefcontroller import PageController, guarded
+from .i18n import gettext as _
+from .weakconnect import weak_method
 
 log = logging.getLogger('babble.feedchef')
 

@@ -45,7 +45,7 @@ import zlib
 V2_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(V2_DIR))
 
-import fixtures  # noqa: E402
+import fixtures
 
 # What a real instance serves. Avatars are 400px on every instance worth
 # the name; media is a camera photo, not a thumbnail.

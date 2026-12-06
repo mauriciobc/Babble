@@ -19,26 +19,26 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.testkit.feedchefkit import (  # noqa: E402
+from src.testkit.feedchefkit import (
     Batch, Client, FakeEngine, bootstrap, check, emit_window, failures, find,
     full_status as status, ids, install_ui_stubs, pump, pump_until,
     register_app, release_widgets, window_result)
-from types import SimpleNamespace  # noqa: E402
+from types import SimpleNamespace
 
 _TMP = bootstrap('babble-feedchef-experience-')
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from src import (feedchefbuilder, feedcheflist, feedchefpages,  # noqa: E402
+from src import (feedchefbuilder, feedcheflist, feedchefpages,
                  postcache)
-from src.feedchef import stages  # noqa: E402
-from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
-from src.feedchef.refresh import RefreshResult  # noqa: E402
-from src.feedchef.sharecodec import parse_feedchef_uri  # noqa: E402
-from src.statusrow import StatusRow  # noqa: E402
-from src.feedchefpeek import PeekResult  # noqa: E402
-from src.timelinedata import StatusItem  # noqa: E402
+from src.feedchef import stages
+from src.feedchef import storage as storagemod
+from src.feedchef.recipe import Modifier, default_recipe
+from src.feedchef.refresh import RefreshResult
+from src.feedchef.sharecodec import parse_feedchef_uri
+from src.statusrow import StatusRow
+from src.feedchefpeek import PeekResult
+from src.timelinedata import StatusItem
 
 BUNDLES, app = register_app()
 storagemod.set_root(os.path.join(_TMP, 'recipes'))
@@ -359,8 +359,8 @@ check('chef: the stored recipe is not changed by sharing',
 
 # --- Relax Filters Undo goes through the stored recipe
 
-from src.feedchefpages import undo_relax  # noqa: E402
-from src.feedchef import relax as relaxmod  # noqa: E402
+from src.feedchefpages import undo_relax
+from src.feedchef import relax as relaxmod
 
 edited = default_recipe('Edited Since')
 edited.diet.hard_filters.must_have_media = True

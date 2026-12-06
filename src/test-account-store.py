@@ -20,11 +20,11 @@ srcdir = os.environ.get('BABBLE_SRCDIR', os.path.dirname(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.accounts import (account_key, active_account, find_account,  # noqa: E402
+from src.accounts import (account_key, active_account, find_account,
                           find_account_by_key, forget_account,
                           read_accounts, role_is_admin, save_account)
-from src.mastodon import MastodonClient  # noqa: E402
-from src.oauthpkce import (ADMIN_SCOPES, OAUTH_SCOPES,  # noqa: E402
+from src.mastodon import MastodonClient
+from src.oauthpkce import (ADMIN_SCOPES, OAUTH_SCOPES,
                           normalize_instance)
 
 ALICE = {'id': '42', 'acct': 'alice', 'username': 'alice',

@@ -19,7 +19,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gdk, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, GObject, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -30,8 +30,8 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.i18n import gettext as _  # noqa: E402
-from src import (mediaviewer, notificationmodel,  # noqa: E402
+from src.i18n import gettext as _
+from src import (mediaviewer, notificationmodel,
                  notifications, notificationrow, profile, profilefeed,
                  sysstate)
 from src import (mediacache, profiledialogs, statusactions, statusmenu,
@@ -490,7 +490,7 @@ try:
     check('Show _Original drops the translation',
           translated.translation is None
           and not row.translation_box.get_visible())
-except Exception as error:                          # noqa: BLE001
+except Exception as error:
     check('a row binds a translated post and shows its translation box',
           False)
     print('  %s: %s' % (type(error).__name__, error))
@@ -635,12 +635,12 @@ check('a closed timeline page frees its factory', freed(factory_ref))
 
 # Catch Up: a page with a populated snapshot, its rows and its items are
 # freed once it is dropped, and a run in flight is cancelled with it.
-import datetime  # noqa: E402
-import shutil  # noqa: E402
-import tempfile  # noqa: E402
+import datetime
+import shutil
+import tempfile
 
-from src.catchup import store as catchupstore  # noqa: E402
-from src.catchup import CatchUpPage, pipeline as catchup  # noqa: E402
+from src.catchup import store as catchupstore
+from src.catchup import CatchUpPage, pipeline as catchup
 
 _cu_dir = tempfile.mkdtemp(prefix='babble-catchup-mem-')
 catchupstore.set_root(_cu_dir)

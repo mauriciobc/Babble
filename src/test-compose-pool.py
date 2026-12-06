@@ -20,12 +20,12 @@ if not os.environ.get('DISPLAY') \
 cache_home = tempfile.mkdtemp(prefix='babble-test-cache-')
 os.environ['XDG_CACHE_HOME'] = cache_home
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import (Adw, Gdk, Gio, GLib, Gtk)  # noqa: E402
+from gi.repository import (Adw, Gdk, Gio, GLib, Gtk)
 
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 srcroot = os.path.dirname(os.path.abspath(srcdir))
@@ -40,8 +40,8 @@ Gio.Resource.load(os.path.join(builddir, 'src', 'babble.gresource'))._register()
 Adw.init()
 Gtk.init()
 
-from testkit import composekit as kit  # noqa: E402
-from testkit.composekit import (  # noqa: E402
+from testkit import composekit as kit
+from testkit.composekit import (
     FAIL_PATHS, HASHTAG_ANSWER, HOLD_PATHS, LINUX, POOL_ANSWERS,
     StubClient, StubMediaResult, check, hashtag_searches, hcomp,
     held_requests, hnames, hpress, hselected, htype, pump, searches,
@@ -57,7 +57,7 @@ view = kit.view
 client = kit.client
 
 # The pool: the account's own tags, fetched once and shared.
-from src import hashtagcompleter as hc_module  # noqa: E402
+from src import hashtagcompleter as hc_module
 
 POOL_PATHS = ['/featured_tags/suggestions', '/featured_tags',
               '/followed_tags']
@@ -500,7 +500,7 @@ for featured_id, label in ((None, 'featuring'), ('7', 'unfeaturing')):
 feedback.show_toast = real_toast
 
 # F9: one constant, no invisible character in the source.
-from src import completer as completer_mod  # noqa: E402
+from src import completer as completer_mod
 check('MAX_SUGGESTIONS is one constant',
       hc_module.MAX_SUGGESTIONS is completer_mod.MAX_SUGGESTIONS)
 with open(hc_module.__file__, encoding='utf-8') as source_file:

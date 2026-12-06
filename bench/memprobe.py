@@ -127,7 +127,7 @@ def _mallinfo():
 def _short(obj):
     try:
         text = repr(obj)
-    except Exception:  # noqa: BLE001 - any repr may fail in a probe
+    except Exception:
         text = '<unrepresentable>'
     return text[:120]
 
@@ -262,7 +262,7 @@ def _probe(options):
 
 try:
     _report = _probe(OPTIONS)  # noqa: F821 - prepended by memwatch.py
-except Exception:  # noqa: BLE001 - report the failure instead of dying
+except Exception:
     _report = {'id': OPTIONS['id'],  # noqa: F821
                'error': traceback.format_exc()}
 with open(OPTIONS['out'], 'a') as _handle:  # noqa: F821

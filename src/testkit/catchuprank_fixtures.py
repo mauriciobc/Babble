@@ -7,7 +7,7 @@ compare against the TypeScript's numbers without touching the network or a
 display. Test-only; never installed.
 """
 
-from testkit.catchuprank import HOUR, NOW, cr, make_status  # noqa: E402
+from testkit.catchuprank import HOUR, NOW, cr, make_status
 
 
 FILLER_SUBJECTS = ('harbour', 'lantern', 'quarry', 'meadow', 'compass',

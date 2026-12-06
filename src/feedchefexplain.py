@@ -12,20 +12,20 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 try:
     gi.require_version('GnomeDesktop', '4.0')
-    from gi.repository import GnomeDesktop  # noqa: E402
+    from gi.repository import GnomeDesktop
 except (ValueError, ImportError):
     GnomeDesktop = None
 
-from . import feedback, postcache  # noqa: E402
-from .feedchef import auditreport, decisionlog  # noqa: E402
-from .feedchef.words import Words  # noqa: E402
-from .feedchefqualityview import QualityReport  # noqa: E402
-from .i18n import gettext as _, ngettext  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from . import feedback, postcache
+from .feedchef import auditreport, decisionlog
+from .feedchef.words import Words
+from .feedchefqualityview import QualityReport
+from .i18n import gettext as _, ngettext
+from .weakconnect import connect_weak, weak_method
 
 
 def language_name(code):

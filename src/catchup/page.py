@@ -34,28 +34,28 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from ..i18n import gettext as _, ngettext  # noqa: E402
+from ..i18n import gettext as _, ngettext
 
-from gi.repository import Adw, Gio, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk, Pango
 
-from .. import accounts as account_store  # noqa: E402
-from . import store as catchupstore  # noqa: E402
-from .. import appsettings, pagenav, uihelpers  # noqa: E402
-from ..weakconnect import connect_weak, weak_method  # noqa: E402
-from ..entities import lift  # noqa: E402
-from ..mastodon import summarize_error_markup  # noqa: E402
-from ..accounts import plain_name as _plain_name  # noqa: E402
-from ..mediacache import AvatarCache  # noqa: E402
-from ..timelinebase import ui_language  # noqa: E402
-from .page_controls import PageControls  # noqa: E402
+from .. import accounts as account_store
+from . import store as catchupstore
+from .. import appsettings, pagenav, uihelpers
+from ..weakconnect import connect_weak, weak_method
+from ..entities import lift
+from ..mastodon import summarize_error_markup
+from ..accounts import plain_name as _plain_name
+from ..mediacache import AvatarCache
+from ..timelinebase import ui_language
+from .page_controls import PageControls
 from .pipeline import (
     BUILD_CHUNK, COLUMN_WIDTH, DEFAULT_PERIOD, LOW_ACTIVITY_PERIOD,
     LOW_ACTIVITY_POSTS, PERIOD_HOURS, STOPPED_COMPLETE, STOPPED_ERROR,
     STOPPED_RATE_LIMITED, Digest, ViewState, run, hours_between, hours_phrase,
     now_utc, period_title, posts_phrase, _TOP_DATA)
 from .fetch import CatchUpRun, run_in_thread, save_result
-from .digest import parse_time  # noqa: E402
-from .rows import CatchUpItem, CatchUpRow, _Slot  # noqa: E402
+from .digest import parse_time
+from .rows import CatchUpItem, CatchUpRow, _Slot
 
 
 def _prewarm_work():

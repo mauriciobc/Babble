@@ -13,20 +13,20 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _, ngettext  # noqa: E402
+from .i18n import gettext as _, ngettext
 
-from gi.repository import Adw, GLib  # noqa: E402
+from gi.repository import Adw, GLib
 
-from . import feedback, pagenav  # noqa: E402
-from .api import accounts as api_accounts  # noqa: E402
-from .api import announcements as api_announcements  # noqa: E402
-from .api import markers as api_markers  # noqa: E402
-from .api import notifications as api_notifications  # noqa: E402
-from .capabilities import NOTIFICATION_POLICY_API_VERSION  # noqa: E402
-from .mastodon import summarize_error_markup  # noqa: E402
-from .pages import PagedPosts  # noqa: E402
-from .statustext import parse_content  # noqa: E402
-from .timelinebase import id_key  # noqa: E402
+from . import feedback, pagenav
+from .api import accounts as api_accounts
+from .api import announcements as api_announcements
+from .api import markers as api_markers
+from .api import notifications as api_notifications
+from .capabilities import NOTIFICATION_POLICY_API_VERSION
+from .mastodon import summarize_error_markup
+from .pages import PagedPosts
+from .statustext import parse_content
+from .timelinebase import id_key
 
 _log = logging.getLogger(__name__)
 

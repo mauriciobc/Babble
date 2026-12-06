@@ -11,11 +11,11 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from . import feedback  # noqa: E402
-from .i18n import gettext as _, ngettext  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from . import feedback
+from .i18n import gettext as _, ngettext
+from .weakconnect import connect_weak
 
 
 # Seconds, as Mastodon's ``duration`` parameter wants them.

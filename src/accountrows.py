@@ -10,12 +10,12 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, Gtk  # noqa: E402
+from gi.repository import Adw, Gtk
 
-from . import pagenav  # noqa: E402
-from .pages import PagedList  # noqa: E402
+from . import pagenav
+from .pages import PagedList
 
 
 def display_name(account):

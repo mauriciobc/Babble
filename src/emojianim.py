@@ -37,14 +37,14 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 
-from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, GObject, Gtk
 
-from . import imagecache  # noqa: E402
+from . import imagecache
 
 try:
     gi.require_version('Gly', '2')
     gi.require_version('GlyGtk4', '2')
-    from gi.repository import Gly, GlyGtk4  # noqa: E402
+    from gi.repository import Gly, GlyGtk4
 except (ImportError, ValueError):
     Gly = GlyGtk4 = None
 

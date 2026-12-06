@@ -26,9 +26,9 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from gi.repository import Gtk  # noqa: E402
+from gi.repository import Gtk
 
-from src import pollbox  # noqa: E402
+from src import pollbox
 
 failures = []
 

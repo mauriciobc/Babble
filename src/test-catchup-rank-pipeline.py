@@ -28,11 +28,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
 
-from testkit.catchuprank import (HOUR, NOW, Base,  # noqa: E402
+from testkit.catchuprank import (HOUR, NOW, Base,
                                  cr, ctx, ids, make_candidate, make_status, raw)
 from testkit.catchuprank_fixtures import (FIXTURE_IN_NETWORK, fixture_candidates,
                                           fixture_ctx, make_fixture_statuses)
-from testkit.catchuprank_golden import GOLDEN  # noqa: E402
+from testkit.catchuprank_golden import GOLDEN
 
 class TestRankCandidates(Base):
     def test_returns_candidates_sorted_by_final_score_descending(self):

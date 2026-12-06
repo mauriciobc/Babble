@@ -36,8 +36,8 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.mastodon import MastodonClient  # noqa: E402
-from src.notificationrow import NotificationRow  # noqa: E402
+from src.mastodon import MastodonClient
+from src.notificationrow import NotificationRow
 from src.notifications import (NotificationsPage)
 
 failures = []

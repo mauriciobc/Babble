@@ -24,12 +24,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
 
-from testkit.catchuprank import (Base,  # noqa: E402
+from testkit.catchuprank import (Base,
                                  cr)
 from testkit.catchuprank_fixtures import (TOKEN_TEXTS,
                                           div_candidate,
                                           similarity_in_corpus)
-from testkit.catchuprank_golden import GOLDEN  # noqa: E402
+from testkit.catchuprank_golden import GOLDEN
 
 class TestHtmlToText(Base):
     def test_paragraphs_and_breaks_become_newlines(self):

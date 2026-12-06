@@ -5,8 +5,8 @@
 Two rules, each proved on synthetic sources that must fail:
 
 1. Writes are never cancelled, so no write takes a scope ticket. A call to
-   `call_api(...)` or `.mutate_row_api(...)` fails when an argument is a
-   ticket. A ticket is a name bound from a scope or stack `begin()`,
+   `call_api(...)`, `send_api(...)` or `.mutate_row_api(...)` fails when
+   an argument is a ticket. A ticket is a name bound from a scope or stack `begin()`,
    `start()` or `_begin_request()`, the bare name `ticket`, `self._ticket`,
    `self._refresh_ticket`, `<ticket>.cancellable`, `<ticket>.callback(...)`,
    and a name assigned from one of those (`cb = ticket.callback(h)`). A name
@@ -20,7 +20,8 @@ Two rules, each proved on synthetic sources that must fail:
    Gaps, stated so nobody trusts more than this: a ticket smuggled through
    a variable the rules above do not trace (a tuple, a dict, an attribute
    other than the two named) is not seen; a write helper outside `src/api/`
-   other than `call_api`/`mutate_row_api` is not known as a write; an api
+   other than the three named is not known as a write (`duplicate
+   helpers` fails a copy of one); an api
    function imported as `from .api.statuses import x` or reached as
    `import src.api.statuses` is not matched (only `from .api import mod`
    aliases are); and a direct `core.send(...)`/`core.send_path(...)` with a
@@ -63,12 +64,12 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.api import core  # noqa: E402
+from src.api import core
 
 ALLOWLIST = os.path.join(srcdir, 'requestscope-allowlist.json')
 FIELDS = ('file', 'where', 'rule', 'detail', 'reason')
 WRITE_VERBS = ('POST', 'PUT', 'PATCH', 'DELETE')
-WRITE_HELPERS = ('call_api', 'mutate_row_api')
+WRITE_HELPERS = ('call_api', 'send_api', 'mutate_row_api')
 TICKET_SOURCES = ('begin', 'start', '_begin_request')
 TICKET_ATTRS = ('_ticket', '_refresh_ticket')
 SCOPE_NAME = re.compile(r'scope|stack', re.I)
@@ -346,6 +347,10 @@ def synthetic(writes):
         "def f(self, ticket):\n"
         "    cb = ticket.callback(self.h)\n"
         "    call_api(self, c, start, cb, 'e')\n")))
+    check('synthetic: send_api with a ticket callback is caught', bool(w(
+        "def f(self):\n"
+        "    ticket = self._scope.begin()\n"
+        "    pages.send_api(c, start, finish, ticket.callback(self.h))\n")))
     check('synthetic: mutate_row_api with self._ticket is caught', bool(w(
         "def f(self, row):\n"
         "    self.mutate_row_api(row, self._ticket.callback(self.h), 1)\n")))

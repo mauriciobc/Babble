@@ -25,7 +25,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Gtk  # noqa: E402
+from gi.repository import Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -36,10 +36,10 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src import accounts  # noqa: E402
-from src.catchup import store as catchupstore  # noqa: E402
+from src import accounts
+from src.catchup import store as catchupstore
 
-from testkit import catchuppage as kit  # noqa: E402
+from testkit import catchuppage as kit
 from testkit.catchuppage import (ACCOUNT,
     CACHE,
     FakeClient,
@@ -47,7 +47,7 @@ from testkit.catchuppage import (ACCOUNT,
     _catchup_tiles_saved,
     check,
     make_page,
-    settle)  # noqa: E402
+    settle)
 
 # A catch-up that cannot be written still shows, and says so.
 write_failed = catchupstore.write_snapshot
@@ -146,8 +146,8 @@ check('and only its own',
 # The real Highlights grid under the page
 
 sys.modules.pop('src.catchup.tiles', None)
-from src.catchup import tiles as catchup_tiles  # noqa: E402
-from src.catchup import tiles_render as catchup_tiles_render  # noqa: E402
+from src.catchup import tiles as catchup_tiles
+from src.catchup import tiles_render as catchup_tiles_render
 
 page8, host8 = make_page(FakeClient(), dict(ACCOUNT, id='60'))
 window8 = Gtk.Window(default_width=700, default_height=900, child=host8)

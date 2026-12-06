@@ -36,9 +36,9 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.notificationmodel import (  # noqa: E402
+from src.notificationmodel import (
     NotificationItem)
-from src.notificationrow import NotificationPost, NotificationRow  # noqa: E402
+from src.notificationrow import NotificationPost, NotificationRow
 from src.notifications import (NotificationsPage)
 
 failures = []
@@ -114,11 +114,11 @@ FIXTURES = [MENTION, FOLLOW, FAV_A, FAV_B, FAV_C, REBLOG, POLL, EDIT,
 # Single-actor group then a two-actor cross-page merge.
 FAV_D = make_notification('945', 'favourite', ACTOR3,
                           '2026-10-05T11:30:00.000Z', STATUS)
-from testkit import notificationskit as kit  # noqa: E402
+from testkit import notificationskit as kit
 from testkit.notificationskit import (FollowClient,
     notification_rows,
-    pump_until)  # noqa: E402
-from testkit.notificationskit import NavRoot, client, nav_root, page  # noqa: E402
+    pump_until)
+from testkit.notificationskit import NavRoot, client, nav_root, page
 
 # Lazy parts: a row builds the post and the people strip only when a
 # notification needs them, and keeps them for later binds once built.
@@ -159,7 +159,7 @@ check('mention row pushes thread page',
 mention_id = page.model.get_item(0).status_item.status_id
 follow_index = [i for i in range(page.model.get_n_items())
                 if page.model.get_item(i).kind == 'follow'][0]
-import src.profile  # noqa: E402
+import src.profile
 profile_calls = []
 src.profile.push_profile = lambda view, client, account: \
     profile_calls.append(account['acct'])
