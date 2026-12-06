@@ -26,8 +26,10 @@ gi.require_version('Gio', '2.0')
 
 try:
     from .i18n import gettext as _
+    from .portals import session_bus as _session_bus_async
 except ImportError:  # loaded as a top-level module by the standalone tests
     from i18n import gettext as _
+    from portals import session_bus as _session_bus_async
 
 from gi.repository import Gio, GLib  # noqa: E402
 
@@ -270,17 +272,6 @@ _clock_settings = None
 
 def _clock_value(value):
     return value if value in ('12h', '24h') else None
-
-
-def _session_bus_async(callback):
-    """*callback(bus)* with the session bus, None when it is unreachable."""
-    def done(_source, result):
-        try:
-            bus = Gio.bus_get_finish(result)
-        except GLib.Error:
-            bus = None
-        callback(bus)
-    Gio.bus_get(Gio.BusType.SESSION, None, done)
 
 
 def _schema_source():

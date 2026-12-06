@@ -77,23 +77,6 @@ def shorten(value):
     return compact_count(value)
 
 
-def _finish_with(client, start, finish, on_ok=None, on_error=None):
-    """*start(callback)* queues the request and *finish* is the api
-    module's own ``<name>_finish``; the answer goes to *on_ok*, a failure
-    to *on_error*."""
-    def finished(_client, result, _data=None):
-        try:
-            data = finish(client, result)
-        except GLib.Error as error:
-            if on_error is not None:
-                on_error(error)
-            return
-        if on_ok is not None:
-            on_ok(data)
-
-    return start(finished)
-
-
 def default_year(now=None):
     """The year a fresh report is about: this one in December, else the
     last one. `now` (a GLib.DateTime) is for tests that pin the date."""
@@ -399,7 +382,7 @@ class WrappedDialog(feedback.ToastDialog):
             self._check_state(year)
             self.toast(summarize_error(error))
 
-        _finish_with(
+        pages.send_api(
             self.client, lambda cb: api_annual_reports.generate_async(
                 self.client, year, callback=cb),
             api_annual_reports.generate_finish, ok, failed)
@@ -622,12 +605,12 @@ class WrappedDialog(feedback.ToastDialog):
             self._put_status(holder, status)
         else:
             # The report only embeds some posts; fetch the rest.
-            _finish_with(self.client,
-                         lambda cb: api_statuses.get_async(
+            pages.send_api(self.client,
+                           lambda cb: api_statuses.get_async(
                              self.client, status_id, callback=cb),
-                         api_statuses.get_finish,
-                         lambda s: self._put_status(holder, s),
-                         lambda _e: box.set_visible(False))
+                           api_statuses.get_finish,
+                           lambda s: self._put_status(holder, s),
+                           lambda _e: box.set_visible(False))
         return box
 
     def _put_status(self, holder, status):

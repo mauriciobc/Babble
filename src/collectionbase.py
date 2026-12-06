@@ -15,6 +15,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Gio, GLib  # noqa: E402
 
 from . import accountrows, appsettings, feedback, pagenav  # noqa: E402
+from .pages import send_api
 from .api import accounts as api_accounts  # noqa: E402
 from .i18n import gettext as _  # noqa: E402
 
@@ -39,25 +40,6 @@ def _is_member(item):
     a badge). ``state`` is documented as always present; an entry that
     omits it is treated as a member rather than hidden."""
     return item.get('state') not in ('rejected', 'revoked')
-
-def _finished(client, finish, on_ok, on_error):
-    def finished(_client, result, _data=None):
-        try:
-            data = finish(client, result)
-        except GLib.Error as error:
-            if on_error is not None:
-                on_error(error)
-            return
-        if on_ok is not None:
-            on_ok(data)
-
-    return finished
-
-def _send_api(client, start, finish, on_ok=None, on_error=None):
-    """Send an `api` function: *start(callback)* queues the request, so
-    the path is never spelled here, and *finish* is that module's own
-    ``<name>_finish``."""
-    return start(_finished(client, finish, on_ok, on_error))
 
 def _current_account(widget=None):
     """The signed-in account dict of the window around *widget* (or the
@@ -136,11 +118,11 @@ def fetch_accounts(client, ids, callback, widget=None):
         settled()
 
     for chunk in chunks:
-        _send_api(client,
-                  lambda cb, chunk=chunk: api_accounts.by_ids_async(
-                      client, chunk, callback=cb),
-                  api_accounts.by_ids_finish,
-                  ok, failed)
+        send_api(client,
+                 lambda cb, chunk=chunk: api_accounts.by_ids_async(
+                     client, chunk, callback=cb),
+                 api_accounts.by_ids_finish,
+                 ok, failed)
 
 def remember_account(client, account):
     _ACCOUNTS[(getattr(client, 'instance', ''), account['id'])] = account
