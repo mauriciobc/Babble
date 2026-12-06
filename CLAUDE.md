@@ -23,9 +23,9 @@ start their own Xvfb, so the `Xvfb` binary must be installed even under
 mutter; they fail rather than skip without it), the env pins and hand-run isolation.
 
 Behavioural rules live in those meson tests (file size, module boundary,
-api boundary/registry/golden, agent conventions, ui strings, style css,
-settings/state isolation, media\*, docs, …). Do not restate them here —
-run the matching test after a change.
+duplicate helpers, api boundary/registry/golden, agent conventions, ui
+strings, style css, settings/state isolation, media\*, docs, …). Do not
+restate them here — run the matching test after a change.
 
 ## Architecture (ownership map)
 
