@@ -40,7 +40,8 @@ Gtk.init()
 
 from testkit import composekit as kit
 from testkit.composekit import (
-    check, collect_toasts, edits, posts, pump, set_text, tmp_png)
+    check, collect_toasts, edits, posts, pump, set_text, settle_until,
+    tmp_png)
 from src import composedialog
 from src.composedialog import ComposeDialog
 from src.composeoptions import VISIBILITIES
@@ -222,8 +223,23 @@ check('dialog shrinks back without the poll',
       dialog.view.get_height() == plain_height,
       '%d vs %d' % (dialog.view.get_height(), plain_height))
 # A narrow window still fits it: only the natural width is pinned.
+# A resize asked of a window the compositor has not finished configuring is
+# suspected to be dropped (measured once in 9 runs at -j4: the width stayed
+# 600 for the whole 10 s). So wait for the window to be configured, ask
+# once, and keep the re-ask only as a fallback. On timeout the check below
+# fails with the width it saw.
+settle_until(10, lambda: app_window.get_width() > 0
+             and dialog.view.get_width() > 0)
 app_window.set_default_size(360, 900)
-pump(400)
+
+
+def _narrow():
+    if dialog.view.get_width() > 360:
+        app_window.set_default_size(360, 900)
+    return 0 < dialog.view.get_width() <= 360
+
+
+settle_until(10, _narrow)
 check('dialog fits a narrow window',
       dialog.view.get_width() <= 360,
       '%d' % dialog.view.get_width())
