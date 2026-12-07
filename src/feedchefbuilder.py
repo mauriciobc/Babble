@@ -10,7 +10,7 @@ gi.require_version('Adw', '1')
 
 from gi.repository import Adw, Gio, GLib, GObject, Gtk
 
-from . import accounts, pages
+from . import accounts, appsettings, pages
 from .api import lists as api_lists
 from .feedback import ToastDialog
 from .feedchef import deps
@@ -123,6 +123,7 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         self.modes.sync(force=True)
         self.submit_on_enter(self.save_button, self.name_row, self.include,
                              self.exclude, self.blocklist)
+        self._apply_tier()
         # Taken after the widgets hold the recipe's values: the baseline
         # that "unsaved changes" is measured against.
         self._initial = self._state()
@@ -131,8 +132,41 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         self.summary.start()
         connect_weak(self, 'close-attempt', self._on_close_attempt)
 
+    def _apply_tier(self):
+        """Show or hide the advanced controls for the tier switch.
+
+        Simple tier: name, icon, Posts From (+ List when the scope is a
+        list), Include Hashtags, the follow filter, Style (mode +
+        slider), Order, the heat expander, Preview/Share. Advanced-only:
+        Exclude Hashtags, First Load Window, the whole Diet group and
+        every modifier expander but heat. Hidden widgets keep their
+        values, so _collect()/_state() are untouched by the tier.
+        """
+        advanced = self.advanced_row.get_active()
+        rows = [self.exclude, self.window, self._diet_group]
+        rows += [editor.row for editor in self.editors
+                 if editor.kind != 'heat']
+        for row in rows:
+            row.set_visible(advanced)
+
+    def _on_tier_changed(self, *_args):
+        appsettings.settings().set_boolean(
+            'feedchef-builder-advanced', self.advanced_row.get_active())
+        self._apply_tier()
+
     def _build_recipe_group(self, page, recipe):
         group = Adw.PreferencesGroup()
+        # The tier switch: simple shows the everyday settings, advanced
+        # every one. Persisted per user (not per recipe), and toggling
+        # it is never an edit (it is not in _state()).
+        self.advanced_row = Adw.SwitchRow(
+            title=_('Advanced Settings'),
+            subtitle=_('Show every recipe setting'))
+        self.advanced_row.set_active(appsettings.settings().get_boolean(
+            'feedchef-builder-advanced'))
+        connect_weak(self.advanced_row, 'notify::active',
+                     self._on_tier_changed)
+        group.add(self.advanced_row)
         self.name_row = Adw.EntryRow(title=_('Name'))
         self.name_row.set_text(recipe.meta.name)
         group.add(self.name_row)
@@ -296,6 +330,7 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
               'it off'),
             float(hard.min_content_length or 0), 0, 5000, 10)
         group.add(self.min_length)
+        self._diet_group = group
         page.add(group)
 
     def _build_kitchen_group(self, page, recipe):

@@ -744,4 +744,17 @@ check('a language with no name is "Another language", never its code',
       and auditreport._language_name('xx', words.Words(
           lambda t: t, words._plural, lambda c: 'Xish'))  == 'Xish')
 
+# The reader-outcome journal lives and dies with the audit logs.
+logmod.journal_action('acct#journal', {
+    'epoch': 1.0, 'post_id': '42', 'action': 'favourite',
+    'cook_id': 'cook-1', 'recipe_id': 'r1', 'variant': 'B'})
+_journaled = logmod.read_actions('acct#journal')
+check('proof: a reader action journals under the account and reads '
+      'back; Clear Audit Logs deletes it with the logs',
+      len(_journaled) == 1 and _journaled[0]['post_id'] == '42'
+      and _journaled[0]['variant'] == 'B')
+logmod.clear()
+check('proof: after Clear, the journal reads empty (new generation)',
+      logmod.read_actions('acct#journal') == [])
+
 sys.exit(1 if failures else 0)

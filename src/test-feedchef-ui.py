@@ -29,6 +29,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 
 from src import feedchefbuilder, feedcheflist, feedchefpages, pins
 from src.feedchefsource import MAX_EMPTY_HOPS
+from src.feedchef import decisionlog as _decisionlog
 from src.feedchef import stages
 from src.feedchef import storage as storagemod
 from src.feedchef.recipe import Modifier, default_recipe
@@ -650,27 +651,26 @@ kitchen.active_focus_hashtags = None
 kitchen.active_focus_keywords = None
 page.focus_ctl.update_ui()
 check('banner: no focus hides it', not page.focus_ctl.banner.get_revealed())
-# A focus whose save fails must not toast success or mutate the recipe.
-_saved_focus = (kitchen.active_focus_hashtags,
-                kitchen.active_focus_keywords,
-                kitchen.active_focus_weights,
-                kitchen.active_focus_strength)
+_focus_fields = ('active_focus_hashtags', 'active_focus_keywords',
+                 'active_focus_weights', 'active_focus_strength')
+_saved_focus = tuple(getattr(kitchen, f) for f in _focus_fields)
 page.storage.update_recipe = lambda r: (_ for _ in ()).throw(RuntimeError('disk full'))
 del TOASTS[:]
-page.focus_ctl.more_like_this({
-    'id': 'fx', 'content': '<p>python cats everywhere</p>',
-    'spoiler_text': '', 'tags': [{'name': 'cats'}],
-    'account': {'id': 'a', 'url': 'https://ex.ample/@a'},
-    'media_attachments': []})
+page.focus_ctl.more_like_this(
+    status(777, tags=['cats'], text='python cats everywhere'))
 pump()
-check('proof: a failed focus save toasts no success and leaves the '
-      'recipe focus unchanged',
-      all('saved in your recipe' not in t.text for t in TOASTS)
-      and (kitchen.active_focus_hashtags, kitchen.active_focus_keywords,
-           kitchen.active_focus_weights, kitchen.active_focus_strength)
-      == _saved_focus)
 del page.storage.update_recipe
-
+page.record_outcome('favourite', True, SimpleNamespace(status_id='777'))
+page.record_outcome('bookmark', False, SimpleNamespace(status_id='778'))
+_journaled = {(a.get('post_id'), a.get('action')) for a in
+              _decisionlog.read_actions(
+                  feedchefpages.accounts.account_key(page.account))}
+check('proof: a failed focus save toasts no success and leaves the '
+      'focus unchanged, and a successful toggle journals (off does not)',
+      all('saved in your recipe' not in t.text for t in TOASTS)
+      and tuple(getattr(kitchen, f) for f in _focus_fields) == _saved_focus
+      and ('777', 'favourite') in _journaled
+      and ('778', 'bookmark') not in _journaled)
 # --- the header's Edit Recipe button ---
 check('header: Edit Recipe is an icon button with tooltip and name',
       page.header_widgets == [page.report_button, page.edit_button]

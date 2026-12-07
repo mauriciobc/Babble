@@ -249,6 +249,11 @@ class _PostBound:
 
     item = None
     _client = None
+    # Optional successful-toggle hook: callable(kind, active, item),
+    # set by a host row. A page that wants reader-outcome journaling
+    # (Feed Chef) is found by walking ancestors for its
+    # ``feedchef_outcome_page`` marker instead (see _outcome_hook).
+    on_toggle = None
     # A host that wants the notifications below as plain method calls
     # (StatusRow) sets this to its ``weak_ref()``: no signal handler, so
     # no closure per row. Without one they are emitted as signals.
@@ -263,6 +268,30 @@ class _PostBound:
         owner = self.host()
         if owner is not None:
             owner.on_post_event(name)
+
+    def _outcome(self, kind, active, item):
+        """Report a successful toggle to the outcome hook, if any.
+
+        The hook is ``on_toggle`` when a host set one, else the
+        ``record_outcome`` of an ancestor page marked
+        ``feedchef_outcome_page`` (Feed Chef timelines journal reader
+        actions locally; see feedchef.decisionlog). Best-effort: a
+        journaling failure never breaks the toggle that succeeded.
+        """
+        hook = self.on_toggle
+        if hook is None:
+            widget = self.get_parent()
+            while widget is not None:
+                if getattr(widget, 'feedchef_outcome_page', False):
+                    hook = getattr(widget, 'record_outcome', None)
+                    break
+                widget = widget.get_parent()
+        if hook is None:
+            return
+        try:
+            hook(kind, active, item)
+        except Exception:
+            pass
 
     @property
     def client(self):
@@ -548,6 +577,7 @@ class StatusActions(_PostBound, Adw.WrapBox):
                 feedback.report_error(self, _('Action failed'), error)
             else:
                 _merge_status(item, data)
+                self._outcome(kind, active, item)
                 if kind == 'reblog' and not active:
                     feedback.show_toast(
                         self, _('Boost removed'),
@@ -571,6 +601,7 @@ class StatusActions(_PostBound, Adw.WrapBox):
                 feedback.report_error(self, _('Action failed'), error)
                 return
             _merge_status(item, data)
+            self._outcome('reblog', True, item)
             if self.item is item:
                 self._refresh()
 

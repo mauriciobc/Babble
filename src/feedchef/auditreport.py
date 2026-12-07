@@ -543,10 +543,14 @@ def _text(report_facts: dict) -> str:
     return '\n'.join(lines) + '\n'
 
 
-def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
+def cook_report(records: list[dict], words: Words = ENGLISH,
+                actions: list[dict] | None = None) -> Report:
     """What one cook did, summed over its pages: posts gathered, each
     reason posts were removed for, and posts shown. *records* are the
-    audit records of the cook's pages."""
+    audit records of the cook's pages. *actions* (the reader-outcome
+    journal, decisionlog.read_actions) adds what the reader then did
+    with the shown posts: distinct favourite/bookmark/boost actions
+    on shown posts overall and among the first ten shown."""
     _ = words.gettext
     usable = [record for record in records
               if (record.get('outcome') or {}).get('status') in SHOWN]
@@ -655,6 +659,39 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
             _('Partly Loaded'),
             _('Some sources could not be loaded during the refresh, '
               'so this page may be missing posts')))
+    if actions is not None:
+        # Reader outcomes: distinct shown posts the reader then
+        # favourited, bookmarked or boosted (the journal records only
+        # actions toggled on, attributed to the cook that showed
+        # them), overall and among the first ten shown.
+        shown_order = []
+        for record in sorted(usable,
+                             key=lambda r: r.get('page_index') or 0):
+            shown = [e for e in record.get('posts') or []
+                     if e.get('rank') is not None
+                     and e.get('removal') is None
+                     and e.get('score') is not None]
+            for entry in sorted(shown, key=lambda e: e.get('rank') or 0):
+                sid = str(entry.get('id') or '')
+                if sid and sid not in shown_order:
+                    shown_order.append(sid)
+        acted = {str(a.get('post_id') or '') for a in actions
+                 if a.get('action') in ('favourite', 'bookmark', 'reblog')}
+        if shown_order:
+            acted_shown = [sid for sid in shown_order if sid in acted]
+            last_rows.append(Row(
+                _('Reader Actions'),
+                _('Shown posts favourited, bookmarked or boosted '
+                  'after this cook'),
+                '%s of %s' % (whole(len(acted_shown)),
+                              whole(len(shown_order)))))
+            head = shown_order[:10]
+            last_rows.append(Row(
+                _('Reader Actions (Top 10)'),
+                _('Of the first 10 shown posts'),
+                '%s of %s' % (whole(sum(1 for sid in head
+                                        if sid in acted)),
+                              whole(len(head)))))
     sections = [
         Section(_('Last Cook'), last_rows),
         Section(_('Left Out'), left_out)]

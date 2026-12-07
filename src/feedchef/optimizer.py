@@ -238,6 +238,59 @@ def reward(score: float) -> bool:
     return score >= REWARD_AT
 
 
+# Reader outcomes (the journal in decisionlog): a trial can be rewarded
+# by what the reader then did with the top of the page instead of by
+# engagement counts. READER_MIN_COOKS cooks per arm are required before
+# the rates mean anything; below that the quality proxy stands.
+READER_MIN_COOKS = 20
+READER_ACTIONS = ('favourite', 'bookmark', 'reblog')
+
+
+def reader_rate(actions, records) -> dict[str, Any] | None:
+    """Per-arm reader-action rate over the top 10 shown posts, or None.
+
+    *actions* are journal entries (decisionlog.read_actions); *records*
+    are audit records carrying a variant tag. An action counts for the
+    cook it was journalled under (its cook_id) when that cook showed
+    the post among its first ten (page 0, rank < 10). Returns
+    ``{'A': rate, 'B': rate, 'cooks': {'A': n, 'B': n}}`` only when each
+    arm has at least ``READER_MIN_COOKS`` cooks in *records*; else None
+    (the caller falls back to the engagement-based quality score, and
+    says so). Rates are per cook-instance: the same post shown by two
+    cooks counts for each cook that showed it.
+    """
+    acted = {(str(a.get('cook_id') or ''), str(a.get('post_id') or ''))
+             for a in actions or ()
+             if a.get('action') in READER_ACTIONS}
+    per_arm: dict[str, dict[str, Any]] = {}
+    for record in records or ():
+        tag = record.get('variant') or {}
+        arm = tag.get('id') if isinstance(tag, dict) else None
+        if arm not in ('A', 'B') or record.get('page_index') != 0:
+            continue
+        if (record.get('outcome') or {}).get('status') not in ('ok', 'shown'):
+            continue
+        cook_id = str(record.get('cook_id') or '')
+        slot = per_arm.setdefault(arm, {'cooks': set(), 'shown': 0,
+                                        'acted': 0})
+        slot['cooks'].add(cook_id)
+        for entry in record.get('posts') or ():
+            rank = entry.get('rank')
+            if rank is None or rank >= 10 or entry.get('removal') is not None:
+                continue
+            slot['shown'] += 1
+            if (cook_id, str(entry.get('id') or '')) in acted:
+                slot['acted'] += 1
+    if any(len(per_arm.get(arm, {}).get('cooks', ())) < READER_MIN_COOKS
+           or not per_arm.get(arm, {}).get('shown') for arm in ('A', 'B')):
+        return None
+    return {
+        **{a: per_arm[a]['acted'] / per_arm[a]['shown']
+           for a in ('A', 'B')},
+        'cooks': {a: len(per_arm[a]['cooks']) for a in ('A', 'B')},
+    }
+
+
 def score_of(records, tag: dict[str, Any] | None) -> float | None:
     """The reward score of a refresh cook: the recipe score of its first
     page (page 0, hop 0, shown) when that page carries *tag* as its

@@ -346,6 +346,7 @@ def prune(directory: str, generation: int | None = None) -> None:
 
 
 def _prune(directory: str) -> None:
+    _drop_outcomes(directory)
     kept = []
     for cooks in _by_recipe(directory).values():
         cooks.sort(key=lambda row: row['mtime'], reverse=True)
@@ -360,6 +361,78 @@ def _prune(directory: str) -> None:
         _remove(oldest)
     if kept and total > MAX_BYTES:
         _trim_pages(kept[0], MAX_BYTES)
+
+
+# --- the reader-outcome journal -------------------------------------------------
+# Explicit actions a reader took on posts a Feed Chef timeline showed
+# (favourite/bookmark/boost toggled on), one JSON line each in the
+# account's log folder: {epoch, post_id, action, cook_id, recipe_id,
+# variant}. Local only, same folder and generation discipline as the
+# audit logs: the file is named for the current generation, Clear
+# Audit Logs deletes it with the logs, and prune removes stale
+# generations. It exists so a recipe's effect on its reader can be
+# measured from the reader's own actions, not only from engagement
+# counts other people left on the posts.
+
+def _outcome_path(account_key: str | None, generation: int) -> str:
+    return os.path.join(log_dir(account_key),
+                        'outcomes-g%d.jsonl' % generation)
+
+
+def journal_action(account_key: str | None, entry: dict) -> None:
+    """Append one reader action to the account's outcome journal.
+    Best-effort by construction (the caller wraps it): never raises
+    into a toggle that already succeeded on the server."""
+    with _lock:
+        directory = log_dir(account_key)
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        path = _outcome_path(account_key, _generation)
+        line = json.dumps(entry, ensure_ascii=False,
+                          separators=(',', ':')) + '\n'
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        try:
+            os.write(fd, line.encode('utf-8'))
+        finally:
+            os.close(fd)
+
+
+def read_actions(account_key: str | None) -> list[dict]:
+    """The current generation's journal entries ({}-skipping bad lines)."""
+    with _lock:
+        path = _outcome_path(account_key, _generation)
+        try:
+            with open(path, encoding='utf-8') as handle:
+                lines = handle.readlines()
+        except OSError:
+            return []
+    actions = []
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(entry, dict) and entry.get('post_id'):
+            actions.append(entry)
+    return actions
+
+
+def _drop_outcomes(directory: str) -> None:
+    """Delete stale-generation outcome journals in *directory*."""
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return
+    for name in names:
+        if not name.startswith('outcomes-g') \
+                or not name.endswith('.jsonl'):
+            continue
+        try:
+            generation = int(name[len('outcomes-g'):-len('.jsonl')])
+        except ValueError:
+            continue
+        if generation != _generation:
+            with contextlib.suppress(OSError):
+                os.remove(os.path.join(directory, name))
 
 
 def recent_cooks_many(recipe_ids, limit: int = MAX_COOKS, *,
@@ -411,6 +484,9 @@ def clear(recipe_id: str | None = None) -> tuple[int, int]:
                      if recipe is None or cook['recipe'] == recipe]
             failed += sum(_remove(cook) for cook in cooks)
             removed += len(cooks)
+            # The outcome journal goes with the logs (its generation
+            # was just bumped, so every existing file is stale).
+            _drop_outcomes(directory)
             if directory != root:
                 with contextlib.suppress(OSError):
                     os.rmdir(directory)

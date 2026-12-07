@@ -116,8 +116,8 @@ BASES = (feedchefexplain.WhyThisPostDialog,
 
 def watched(base):
     class Watched(base):
-        def __init__(self, *args):
-            super().__init__(*args)
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
             number = len(MADE)
             MADE.append(number)
             self.weak_ref(FINALIZED.add, number)
@@ -421,6 +421,28 @@ check('proof: the Kitchen Report says when the heat level stepped '
       any(row.title == 'Heat Level Stepped Down'
           and '1 page hid less' in row.subtitle
           for section in _heat_report.sections for row in section.rows))
+_outcome_record = {
+    'outcome': {'status': 'ok'}, 'page_index': 0,
+    'summary': {'raw_fetched': 2, 'selected': 2},
+    'recipe': {'snapshot': {
+        'pantry': {'scope': 'home'}, 'diet': {'hard_filters': {}},
+        'kitchen': {'modifiers': []}}},
+    'posts': [
+        {'id': '1', 'rank': 0, 'removal': None, 'score': {'final': 3.0}},
+        {'id': '2', 'rank': 1, 'removal': None, 'score': {'final': 2.0}},
+        {'id': '3', 'rank': 2, 'removal': {'stage': 'diet'},
+         'score': None}]}
+_outcome_report = auditreport.cook_report(
+    [_outcome_record], actions=[
+        {'post_id': '1', 'action': 'favourite'},
+        {'post_id': '9', 'action': 'bookmark'}])
+_outcome_rows = {row.title: row for section in _outcome_report.sections
+                 for row in section.rows
+                 if row.title.startswith('Reader Actions')}
+check('proof: the Kitchen Report counts reader actions on shown '
+      'posts (overall and in the top 10; off-page actions excluded)',
+      _outcome_rows['Reader Actions'].value == '1 of 2'
+      and _outcome_rows['Reader Actions (Top 10)'].value == '1 of 2')
 
 # --- Kitchen Report -------------------------------------------------------
 

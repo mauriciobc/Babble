@@ -474,4 +474,30 @@ check('a peek and a page past the first record no variant; the first page '
       and optimizer.score_of([shown.logger.record], {**tag, 'id': 'A'})
       is None)
 
+# --- reader-outcome rates over the experiment arms ---------------------
+def _arm_records(arm, cooks):
+    records = []
+    for index in range(cooks):
+        cook_id = '%s-cook-%d' % (arm.lower(), index)
+        records.append({
+            'variant': {'id': arm}, 'page_index': 0, 'cook_id': cook_id,
+            'outcome': {'status': 'ok'},
+            'posts': [{'id': '%s-%d-%d' % (arm, index, rank), 'rank': rank,
+                       'removal': None}
+                      for rank in range(10)]})
+    return records
+
+
+_reader_records = _arm_records('A', 20) + _arm_records('B', 20)
+_reader_actions = [
+    {'post_id': 'B-%d-0' % i, 'action': 'favourite',
+     'cook_id': 'b-cook-%d' % i} for i in range(20)]
+check('proof: reader_rate needs 20 cooks per arm, then counts actions '
+      'on the top-10 shown under the cook that showed them',
+      optimizer.reader_rate(_reader_actions,
+                            _arm_records('A', 19)
+                            + _arm_records('B', 20)) is None
+      and optimizer.reader_rate(_reader_actions, _reader_records)
+      == {'A': 0.0, 'B': 0.1, 'cooks': {'A': 20, 'B': 20}})
+
 sys.exit(1 if failures else 0)

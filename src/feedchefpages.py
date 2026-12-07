@@ -2,6 +2,7 @@
 """Feed Chef list and timeline UI (Adwaita)."""
 
 import copy
+import time
 from functools import partial
 
 import gi
@@ -15,7 +16,7 @@ from . import accounts, feedback, pagenav, timelinedata
 from .pins import pin_entry
 from . import feedchefexplain
 from .appsettings import settings as app_settings
-from .feedchef import relax
+from .feedchef import decisionlog, relax
 from .feedchef.sentence import chef_line, list_subtitle
 from .feedchefbridge import make_engine
 from .feedchefcache import CacheController
@@ -173,6 +174,9 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
     ``switch_to``)."""
 
     __gtype_name__ = 'BabbleFeedChefTimelinePage'
+    # StatusActions finds this marker walking up from a row and calls
+    # record_outcome on a successful favourite/bookmark/boost toggle.
+    feedchef_outcome_page = True
     cache = experiment = engine = window_ctl = refresh_ctl = None
 
     def __init__(self, client, account, recipe, restore=False):
@@ -595,10 +599,37 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         feedchefexplain.WhyThisPostDialog(
             self.source.audit_for(status.get('id'))).present(self)
 
+    def record_outcome(self, kind, active, item):
+        """Journal one successful reader action on a shown post.
+
+        Called by StatusActions through the feedchef_outcome_page
+        marker (see statusactions._PostBound._outcome): only actions
+        toggled on are reader outcomes worth counting. Attributed to
+        the source's current cook (and the experiment arm cooking, if
+        any) at action time; stored beside the audit logs, deleted
+        with them by Clear Audit Logs (decisionlog.journal_action).
+        """
+        if not active or item is None:
+            return
+        tag = None
+        active_tag = getattr(self.source, 'active_tag', None)
+        if callable(active_tag):
+            tag = active_tag()
+        decisionlog.journal_action(
+            accounts.account_key(self.account),
+            {'epoch': time.time(),
+             'post_id': str(item.status_id or ''),
+             'action': kind,
+             'cook_id': str(getattr(self.source, '_cook_id', '') or ''),
+             'recipe_id': self.recipe.id,
+             'variant': tag.get('id') if isinstance(tag, dict) else None})
+
     def _on_report_clicked(self, _button):
         feedchefexplain.KitchenReportDialog(
             self.source.cook_audits(),
-            self.experiment.quality_context()).present(self)
+            self.experiment.quality_context(),
+            actions=decisionlog.read_actions(
+                accounts.account_key(self.account))).present(self)
 
     # Relax Filters
 

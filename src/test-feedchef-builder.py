@@ -196,6 +196,58 @@ check('proof: a degree-0 recipe reads Only My Own Posts in the '
       and dialog.reach.get_active()
       and dialog.reach.get_subtitle()
       == 'Boosts are judged by the original author.')
+# The tier: simple by default shows the everyday settings; advanced
+# reveals the rest without touching values, and is remembered.
+_tier_recipe = default_recipe('Tiered')
+store.save_recipe(_tier_recipe)
+dialog = open_builder(_tier_recipe, False)
+dialog.advanced_row.set_active(False)
+pump()
+
+
+def _editor(kind):
+    return [e for e in dialog.editors if e.kind == kind][0]
+
+
+check('proof: simple tier hides exclude/window/diet/other modifiers, '
+      'shows heat and the everyday rows',
+      not dialog.exclude.get_visible()
+      and not dialog.window.get_visible()
+      and not dialog._diet_group.get_visible()
+      and not _editor('freshness').row.get_visible()
+      and _editor('heat').row.get_visible()
+      and dialog.include.get_visible() and dialog.reach.get_visible()
+      and dialog.order.get_visible())
+dialog.advanced_row.set_active(True)
+pump()
+check('proof: advanced tier shows every setting again',
+      dialog.exclude.get_visible() and dialog.window.get_visible()
+      and dialog._diet_group.get_visible()
+      and _editor('freshness').row.get_visible())
+dialog.exclude.set_text('spamtag')
+dialog.advanced_row.set_active(False)
+pump()
+header_button(dialog, '_Save').emit('clicked')
+pump()
+check('proof: a value set in Advanced survives a save made in Simple, '
+      'and toggling the tier was not itself an edit',
+      store.get_recipe_by_id(_tier_recipe.id).pantry.hashtags_exclude
+      == ['spamtag'])
+dialog = open_builder(_tier_recipe, False)
+check('proof: the tier choice persists across dialogs (last choice: '
+      'simple, as left)',
+      not dialog.advanced_row.get_active()
+      and not dialog.exclude.get_visible())
+dialog.advanced_row.set_active(True)
+pump()
+dialog.force_close()
+pump()
+dialog = open_builder(_tier_recipe, False)
+check('proof: choosing Advanced persists to the next dialog',
+      dialog.advanced_row.get_active()
+      and dialog.exclude.get_visible())
+dialog.advanced_row.set_active(False)
+pump()
 
 # The modifiers' subtitles show their value while they are on.
 dialog = open_builder(default_recipe('Subtitles'), True)

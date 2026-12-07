@@ -100,6 +100,11 @@
       <summary>Enable Feed Chef</summary>
       <description>When off, Feed Chef is not loaded at all: no sidebar entry, no background work and no network requests. Its open pages are freed at once; the memory of its code is freed after a restart.</description>
     </key>
+    <key name="feedchef-builder-advanced" type="b">
+      <default>false</default>
+      <summary>Show every Feed Chef recipe setting in the builder</summary>
+      <description>When off, the recipe builder shows only the everyday settings (name, icon, source, included hashtags, follow filter, style, order and the heat level); everything else is one Advanced switch away. The choice is remembered per user, not per recipe, and never changes a recipe by itself.</description>
+    </key>
     <key name="favorite-feedchef-ids" type="as">
       <default>[]</default>
       <summary>Feed Chef recipes pinned to the sidebar, as "account-id/recipe-id"</summary>

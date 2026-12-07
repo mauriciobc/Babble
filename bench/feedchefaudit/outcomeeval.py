@@ -67,6 +67,8 @@ CONFIGS = (
     ('engagement', lambda: _recipe()),
     ('freshness-6h', lambda: _recipe(modifiers=[
         Modifier(type='freshness', decay_minutes=360)])),
+    ('freshness-12h', lambda: _recipe(modifiers=[
+        Modifier(type='freshness', decay_minutes=720)])),
     ('freshness-24h', lambda: _recipe(modifiers=[
         Modifier(type='freshness', decay_minutes=1440)])),
     ('heat-50', lambda: _recipe(modifiers=[
