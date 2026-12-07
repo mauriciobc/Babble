@@ -236,6 +236,52 @@ check('a record of the right shape but with an engine fault is not '
       isinstance(history.analyze(fuzz.default_recipe('x'), [broken],
                                  account_key=KEY), history.Analysis))
 
+# Top-level shapes `_shaped` refuses never come from disk, but the engine's
+# in-memory records go to the report as they are.
+def entry_is(key, value):
+    def change(record):
+        ranked(record)[key] = value
+    return change
+
+
+def record_is(key, value):
+    def change(record):
+        record[key] = value
+    return change
+
+
+SHAPES = (('facts a list', entry_is('facts', [1])),
+          ('score a list', entry_is('score', [1])),
+          ('follow a string', entry_is('follow', 'x')),
+          ('rules a list', entry_is('rules', ['a'])),
+          ('sent a string', entry_is('sent', 'x')),
+          ('removal a list', entry_is('removal', [1])),
+          ('outcome a string', record_is('outcome', 'ok')),
+          ('summary a list', record_is('summary', [1])),
+          ('recipe a string', record_is('recipe', 'x')),
+          ('clock a list', record_is('clock', [1])),
+          ('merge a string', record_is('merge', 'x')),
+          ('cluster a list', record_is('cluster', [1])),
+          ('posts a dict', record_is('posts', {'a': 1})),
+          ('env a list', record_is('env', [1])),
+          ('app a string', record_is('app', 'x')))
+for label, change in SHAPES:
+    shaped = copy.deepcopy(GOOD[0])
+    change(shaped)
+    try:
+        auditreport.cook_report([shaped])
+        for entry in (shaped['posts'] if isinstance(shaped['posts'], list)
+                      else [GOOD[0]['posts'][0]]):
+            auditreport.explain_post(entry, shaped)
+        # The damaged post itself, read from the original list.
+        for entry in GOOD[0]['posts']:
+            auditreport.explain_post(entry, shaped)
+        ok = True
+    except Exception as error:
+        print('# %s raised %r' % (label, error))
+        ok = False
+    check('report: %s does not raise' % label, ok)
+
 # Damaged fields of the report's other readers.
 worse = copy.deepcopy(GOOD[0])
 worse['recipe']['snapshot']['pantry'] = 'x'

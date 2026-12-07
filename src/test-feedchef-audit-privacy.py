@@ -95,7 +95,17 @@ for label, text, secret in (
         ('Cookie header first', 'Cookie: a=SECRET47; b=2', 'SECRET47'),
         ('Set-Cookie header', 'Set-Cookie: sid=SECRET48; Path=/; HttpOnly',
          'SECRET48'),
-        ('Cookie in JSON', '{"Cookie":"a=SECRET49; b=1"}', 'SECRET49')):
+        ('Cookie in JSON', '{"Cookie":"a=SECRET49; b=1"}', 'SECRET49'),
+        ('csrf_token glued prefix', 'csrf_token=SECRET50', 'SECRET50'),
+        ('my_api_key glued prefix', 'my_api_key=SECRET51', 'SECRET51'),
+        ('x_auth_token glued prefix', 'x_auth_token=SECRET52', 'SECRET52'),
+        ('user_password glued prefix', 'user_password=SECRET53', 'SECRET53'),
+        ('x_auth glued prefix', 'x_auth=SECRET54', 'SECRET54'),
+        ('session=', 'session=SECRET55', 'SECRET55'),
+        ('auth=', 'auth=SECRET56', 'SECRET56'),
+        ('JSON "session"', '{"session": "SECRET57"}', 'SECRET57'),
+        ('JSON "auth"', '{"auth":"SECRET58"}', 'SECRET58'),
+        ('JSON "code"', '{"code": "SECRET59"}', 'SECRET59')):
     out = auditmod.redact(text)
     check('redact %s: %r' % (label, out), secret not in out)
 blob = auditmod.redact(
@@ -114,7 +124,13 @@ for label, text in (
         ('word secret', 'we keep a secret in this sentence'),
         ('word token', 'a token of thanks'),
         ('word session', 'the session ended'),
-        ('key as a word', 'the author is auth-less')):
+        ('key as a word', 'the author is auth-less'),
+        ('oauth is not auth', 'oauth=on'),
+        ('author is not auth', 'author=someone'),
+        ('session prose', 'session: started'),
+        ('auth prose', 'auth: none'),
+        ('code prose', 'code: 5 ok'),
+        ('status_code is a number', 'status_code=500')):
     out = auditmod.redact(text)
     check('redact leaves %s alone: %r' % (label, out), out == text)
 check('redact keeps the key name visible',

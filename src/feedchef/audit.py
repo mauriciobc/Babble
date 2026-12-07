@@ -90,17 +90,35 @@ _AUTH = re.compile(
     r'(?:' + _DQ + r'''(?=\s*[,}\]]|$)|''' + _SQ
     + r'''(?=\s*[,}\]]|$)|[^\r\n]*)''')
 # A secret's key may be quoted, and a quoted value is consumed whole.
+# A prefix glued by ``_`` or ``-`` (``csrf_token``, ``x_auth_token``) does
+# not hide the key, so the key is not required to start at a word boundary:
+# only a letter or digit before it rules it out (``oauth`` is not ``auth``).
+_VALUE = r'''\s*[=:]\s*(?:''' + _QUOTED + r'|[^\s&;,}]+)'
 _SECRET = re.compile(
-    r'''(?i)\b(api[_-]?key|client[_-]?secret|(?:access|refresh|id)[_-]?token'''
-    r'''|secret|token|password|passwd|session(?:[_-]?id)?|auth'''
-    r'''|code(?=\\?["']?\s*=))\b'''
-    r'''(\\?["']?)\s*[=:]\s*(?:''' + _QUOTED + r'|[^\s&;,}]+)')
+    r'''(?i)(?<![A-Za-z0-9])(api[_-]?key|client[_-]?secret'''
+    r'''|(?:access|refresh|id)[_-]?token|secret|token|password|passwd'''
+    r'''|session[_-]?id)\b(\\?["']?)''' + _VALUE)
+# Words that are also prose ("session: started", "auth: none", "code: 5"):
+# a value only counts after ``key=`` with no space before the ``=``, or
+# behind a quoted key (JSON). ``code`` also needs no prefix (``status_code``
+# is a number, not a credential).
+_AMBIGUOUS = re.compile(
+    r'''(?i)(?:(?<![A-Za-z0-9])(session|auth)|(?<![\w-])(code))'''
+    r'''(?=\\?["']|=)(\\?["']?)''' + _VALUE)
 _BEARER = re.compile(r'(?i)\bbearer\s+\S+')
 
 
 def _hidden(match):
     """The key, its closing quote kept, then the hidden value."""
     key, quote = match.group(1), match.group(2)
+    if quote:
+        return '%s%s:%s…%s' % (key, quote, quote, quote)
+    return key + '=…'
+
+
+def _hidden_ambiguous(match):
+    key = match.group(1) or match.group(2)
+    quote = match.group(3)
     if quote:
         return '%s%s:%s…%s' % (key, quote, quote, quote)
     return key + '=…'
@@ -119,6 +137,7 @@ def redact(text: str, limit: int = 300) -> str:
     text = _PATH_QUERY.sub(r'\1', text)
     text = _AUTH.sub(_hidden, text)
     text = _BEARER.sub('bearer …', text)
+    text = _AMBIGUOUS.sub(_hidden_ambiguous, text)
     return _SECRET.sub(_hidden, text)[:limit]
 
 

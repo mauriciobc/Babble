@@ -45,6 +45,26 @@ def _list(value: Any) -> list:
     return value if isinstance(value, list) else []
 
 
+_ENTRY_SECTIONS = ('facts', 'sent', 'rules', 'follow', 'score', 'cluster',
+                   'removal')
+_RECORD_SECTIONS = ('outcome', 'summary', 'recipe', 'clock', 'merge',
+                    'cluster', 'env', 'app')
+
+
+def _tidy(row: Any, sections: tuple[str, ...]) -> dict:
+    """*row* with each of its *sections* that is present but not a mapping
+    read as an empty one. A record from the engine's memory is not
+    filtered by the history's shape check, so the report does it for
+    itself; a well-formed row is returned as it is."""
+    row = _dict(row)
+    if all(row.get(key) is None or isinstance(row[key], dict)
+           for key in sections):
+        return row
+    return {key: ({} if key in sections and value is not None
+                  and not isinstance(value, dict) else value)
+            for key, value in row.items()}
+
+
 def number(value: Any, digits: int = 1) -> str:
     """*value* with the reader's decimal separator."""
     try:
@@ -405,6 +425,8 @@ def explain_post(entry: dict, record: dict,
     """The sections that explain one post: where it came from, the checks
     it passed and how it was ranked (or why it was removed)."""
     _ = words.gettext
+    entry = _tidy(entry, _ENTRY_SECTIONS)
+    record = _tidy(record, _RECORD_SECTIONS)
     snapshot = _dict(_dict(record.get('recipe')).get('snapshot'))
     origin = _origin_rows(entry, snapshot, words)
     if entry.get('id') in _list(_dict(record.get('merge')).get('inserted')):
@@ -510,8 +532,9 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
     reason posts were removed for, and posts shown. *records* are the
     audit records of the cook's pages."""
     _ = words.gettext
-    usable = [record for record in records
-              if (record.get('outcome') or {}).get('status') in SHOWN]
+    usable = [record for record in (
+        _tidy(item, _RECORD_SECTIONS) for item in records)
+        if _dict(record.get('outcome')).get('status') in SHOWN]
     gathered = selected = duplicates = 0
     removed: dict[str, int] = {}
     for record in usable:
