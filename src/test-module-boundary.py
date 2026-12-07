@@ -30,6 +30,7 @@ sys.path.insert(0, srcdir)
 from testkit import moduleboundary as kit
 from testkit.moduleboundary import (check,
                                    pages_name_violations, violations)
+from testkit.srcimports import src_import_violations
 
 
 def self_check(label, sources, expected):
@@ -147,6 +148,20 @@ self_check('R13 rejects a load-time gi.repository import',
 self_check('R13 rejects a class-body PyGObject import',
            {'src/feedchef/window.py': 'class A:\n    import gi\n'},
            'R13: src/feedchef/window.py:2 imports gi at load time')
+check('R15 fails an installed module importing a sibling through src',
+      src_import_violations({
+          'src/alpha.py': 'def f():\n    from src.beta import g\n'})
+      == ['R15: src/alpha.py:2 imports src.beta: an installed module '
+          'imports its siblings relatively'])
+check('R15 fails `import src.beta` and accepts a relative import',
+      [line.split(' imports ')[0] for line in src_import_violations({
+          'src/alpha.py': 'import src.beta\nfrom . import gamma\n'})]
+      == ['R15: src/alpha.py:1'])
+check('the checker accepts a test script importing through src',
+      not src_import_violations({'src/test-alpha.py': 'from src import beta\n'}))
+check('the checker accepts the test kit importing through src',
+      not src_import_violations({
+          'src/testkit/alphakit.py': 'from src import beta\n'}))
 check('R13 accepts the lazy, guarded import decisionlog makes',
       not [line for line in violations({
           'src/feedchef/decisionlog.py':
@@ -444,6 +459,7 @@ SOURCES = tree_sources()
 FOUND = violations(SOURCES)
 FOUND.extend(pages_name_violations(
     {**extra_sources(), 'src/pages.py': SOURCES['src/pages.py']}))
+FOUND.extend(src_import_violations(SOURCES))
 
 unparsable = [line for line in FOUND if line.startswith('unparsable:')]
 for line in unparsable:
@@ -465,6 +481,7 @@ RULES = (
     ('R12', 'nothing outside Feed Chef imports it at load time'),
     ('R13', 'the Feed Chef package imports no PyGObject at load time'),
     ('R14', 'the Feed Chef package imports no post cache'),
+    ('R15', 'installed modules import their siblings relatively'),
 )
 for rule, label in RULES:
     hits = [line for line in FOUND if line.startswith(rule + ':')]

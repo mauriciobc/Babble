@@ -612,4 +612,5 @@ class BabbleWindow(WindowLogin, WindowSession, WindowPlaces,
         self._on_code_entered(*args)
 
     def on_oauth_callback(self, uri, redirect_uri=OAUTH_REDIRECT):
-        self._oauth_callback(uri, redirect_uri)
+        """True when this redirect was accepted, False when ignored."""
+        return self._oauth_callback(uri, redirect_uri)
