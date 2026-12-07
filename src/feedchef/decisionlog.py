@@ -444,27 +444,41 @@ _JOURNAL_KEEP_LINES = 2000
 _JOURNAL_READ_TAIL = 1024 * 1024
 
 
+_journal_warned = False
+
+
 def journal_action(account_key: str | None, entry: dict) -> None:
     """Append one reader action to the account's outcome journal.
-    Best-effort by construction (the caller wraps it): never raises
-    into a toggle that already succeeded on the server. The file is
-    bounded: past ``_JOURNAL_MAX_BYTES`` it is rewritten keeping the
-    newest ``_JOURNAL_KEEP_LINES`` actions, so a heavy reader's
-    journal cannot grow without limit beside the capped audit logs."""
-    with _lock:
-        directory = log_dir(account_key)
-        os.makedirs(directory, mode=0o700, exist_ok=True)
-        path = _outcome_path(account_key, _current_generation())
-        line = json.dumps(entry, ensure_ascii=False,
-                          separators=(',', ':')) + '\n'
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-        try:
-            os.write(fd, line.encode('utf-8'))
-            oversized = os.fstat(fd).st_size > _JOURNAL_MAX_BYTES
-        finally:
-            os.close(fd)
-        if oversized:
-            _trim_outcomes(path)
+    Never raises: the toggle already succeeded on the server, and the
+    usual caller is the engine worker's background queue, whose
+    failures are only debug-logged — so a write failure (full disk,
+    permissions) is logged here, once per process, at warning level.
+    The file is bounded: past ``_JOURNAL_MAX_BYTES`` it is rewritten
+    keeping the newest ``_JOURNAL_KEEP_LINES`` actions, so a heavy
+    reader's journal cannot grow without limit beside the capped
+    audit logs."""
+    global _journal_warned
+    try:
+        with _lock:
+            directory = log_dir(account_key)
+            os.makedirs(directory, mode=0o700, exist_ok=True)
+            path = _outcome_path(account_key, _current_generation())
+            line = json.dumps(entry, ensure_ascii=False,
+                              separators=(',', ':')) + '\n'
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND,
+                         0o600)
+            try:
+                os.write(fd, line.encode('utf-8'))
+                oversized = os.fstat(fd).st_size > _JOURNAL_MAX_BYTES
+            finally:
+                os.close(fd)
+            if oversized:
+                _trim_outcomes(path)
+    except Exception:
+        if not _journal_warned:
+            _journal_warned = True
+            log.warning('feedchef: reader-action journal write failed',
+                        exc_info=True)
 
 
 def _trim_outcomes(path: str) -> None:

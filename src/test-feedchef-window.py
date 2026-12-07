@@ -766,6 +766,31 @@ eng_partial._trend_failure_until = 0.0
 eng_partial.server_trends(_partial_recipe)
 check('proof: after the cooldown a partial answer is refetched',
       len(_partial_calls) == 2)
+# An aged partial is not served again, and a both-endpoints failure
+# clears the stored partial instead of reviving it next cooldown.
+eng_partial._trend_partial = (
+    time.time() - 301, eng_partial._trend_partial[1])
+eng_partial._trend_failure_until = time.time() + 60
+_aged = eng_partial.server_trends(_partial_recipe)
+check('proof: a partial older than the trends TTL is not served again',
+      _aged is kitchenmod.EMPTY_TRENDS
+      and eng_partial._trend_partial is None)
+eng_partial._trend_partial = (time.time(), _partial_first)
+eng_partial._trend_failure_until = 0.0
+
+
+def _both_down():
+    raise RuntimeError('server down')
+
+
+eng_partial.fetch_trends = _both_down
+_hard_first = eng_partial.server_trends(_partial_recipe)
+_hard_second = eng_partial.server_trends(_partial_recipe)
+check('proof: a both-endpoints failure clears the stored partial '
+      '(cooldown cooks get empty trends, not the stale half)',
+      _hard_first is kitchenmod.EMPTY_TRENDS
+      and _hard_second is kitchenmod.EMPTY_TRENDS
+      and eng_partial._trend_partial is None)
 _partial_result = eng_partial.process_feed_sync(
     _partial_recipe, count=1)
 check('proof: a partial trends answer records a trends soft failure '

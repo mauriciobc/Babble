@@ -781,5 +781,36 @@ check('proof: the journal trim keeps the newest entries and the tail '
       len(_trimmed) == logmod._JOURNAL_KEEP_LINES
       and _trimmed[0]['post_id'] == '1000'
       and _trimmed[-1]['post_id'] == '2999')
+# A journal write failure (here: the log root is a file, so no
+# directory can be made) is logged by the journal itself, once, and
+# never raised into the toggle that succeeded on the server.
+import logging as _logging
+
+_journal_records = []
+
+
+class _CaptureHandler(_logging.Handler):
+    def emit(self, record):
+        _journal_records.append(record)
+
+
+_saved_root = logmod._root
+_capture = _CaptureHandler()
+_logging.getLogger('babble.feedchef').addHandler(_capture)
+try:
+    with tempfile.NamedTemporaryFile(delete=False) as _root_file:
+        _root_path = _root_file.name
+    logmod.set_root(_root_path)
+    logmod.journal_action('acct#journal', {'post_id': 'x'})
+    logmod.journal_action('acct#journal', {'post_id': 'y'})
+finally:
+    _logging.getLogger('babble.feedchef').removeHandler(_capture)
+    logmod.set_root(_saved_root)
+    os.unlink(_root_path)
+_journal_warnings = [r for r in _journal_records
+                      if r.levelno >= _logging.WARNING
+                      and 'journal write failed' in r.getMessage()]
+check('proof: a journal write failure warns once and never raises',
+      len(_journal_warnings) == 1)
 
 sys.exit(1 if failures else 0)
