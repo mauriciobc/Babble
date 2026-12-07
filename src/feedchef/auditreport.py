@@ -228,7 +228,9 @@ def _check_rows(entry: dict, words: Words) -> list[Row]:
             if follow == 'self':
                 title = _('Your Own Post')
             elif follow == 'follows':
-                title = _('From Someone You Follow')
+                degree = (entry.get('follow') or {}).get('degree')
+                title = (_('From Someone You Follow') if degree in (None, 1)
+                         else _('From Someone in Your Extended Network'))
             else:
                 title = _('Allowed by the Network Rule')
             rows.append(Row(title, recipe_rule))
@@ -319,16 +321,17 @@ def _rank_rows(entry: dict, record: dict, snapshot: dict,
             _('How closely its words match the post you asked for more '
               'like'), shown))
     rows.extend(_group_rows(entry, record, words))
-    if record.get('connection_fallback'):
-        rows.append(Row(
-            _('Connections'),
-            _('Not applied: your follow list was still loading'), ''))
     bonus = score.get('connection')
-    if bonus is not None or 'connection' in types:
+    if bonus is not None:
         rows.append(Row(
             _('Connections'),
             _('A bonus for posts from people you follow'),
-            number(bonus or 0)))
+            number(bonus)))
+    elif record.get('connection_fallback'):
+        # One row, not a zero bonus row beside it: the bonus did not run.
+        rows.append(Row(
+            _('Connections'),
+            _('Not applied: your follow list is not available'), ''))
     rows.append(Row(_('Score'),
                     _('Posts are ordered by relevance while there is a '
                       'focus') if relevance is not None

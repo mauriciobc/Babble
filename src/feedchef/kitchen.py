@@ -13,7 +13,7 @@ from . import cluster as clustermod
 from . import heat as heatmod
 from . import relevance as relevancemod
 from .audit import NULL
-from .contract import FRESHNESS_FLOOR, fresh_fallback_wanted
+from .contract import FRESHNESS_FLOOR
 from .recipe import FeedRecipe, Modifier
 from .recipe import max_per as max_per_value
 from .textutil import (account_of, content_of, host_of_account,

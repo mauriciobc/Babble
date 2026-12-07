@@ -305,7 +305,9 @@ def violations(
     the check to some ids and *first* stops at the first broken promise."""
     facts = Facts(
         follow_ids=None if follow_ids is None else frozenset(follow_ids),
-        degrees=dict(degrees) if degrees else None,
+        # Shared, never copied: violations runs once per post, and the
+        # graph is read-only here (the caller owns it).
+        degrees=degrees or None,
         self_id=str(self_id or ''), sentiment=sentiment,
         native_bluesky=native_bluesky)
     # A generator, so *first* stops checking at the first broken promise.

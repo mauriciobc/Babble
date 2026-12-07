@@ -179,13 +179,18 @@ class FeedEngine:
         ran, and deepens it in the background when a shallower one did
         (the known list answers at once)."""
         snap = self.reach.cache_snapshot()
-        if snap.following_ids is None:
-            if snap.status in ('unknown', 'failed') \
-                    and not self._ensure_preload(max_degrees):
+        wanted = max(1, int(max_degrees or 1))
+        if snap.following_ids is None \
+                and snap.status in ('unknown', 'failed'):
+            # A failed load is retried (the page's Try Again), whatever the
+            # depth asked before.
+            if not self._ensure_preload(wanted):
                 raise reachmod.FollowListError(
                     'no way to load the follow list')
-        elif self._preload_degrees < int(max_degrees or 1):
-            self._ensure_preload(max_degrees)
+        elif self._preload_degrees < wanted:
+            # A shallower load runs (or a known list came from disk): queue
+            # the deeper walk behind it, so the next page has it.
+            self._ensure_preload(wanted)
         return self.reach.wait_usable(cancel, self.reach_wait_timeout)
 
     def bind_cancel(self, event: threading.Event) -> None:

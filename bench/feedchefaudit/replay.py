@@ -249,8 +249,8 @@ def _engine(rebuilt):
     # overwrite the recorded degrees. "following" is degree one (what
     # Connections reads); the degrees let reach judge 2+ (an older record
     # has none, and every allowed author is then degree one).
-    first = sorted(rebuilt.degree_one_ids()) or follows
     degrees = rebuilt.follow_degrees() or None
+    first = sorted(rebuilt.degree_one_ids()) if degrees else follows
     trends = kitchenmod.ServerTrendContext(
         trending_hashtags=dict(env['trends']['tags']),
         trending_status_ids=set(env['trends']['status_ids']))

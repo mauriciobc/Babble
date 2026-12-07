@@ -155,12 +155,31 @@ class NetworkReachCalculator:
 
     def _save_disk(self, ids: set[str], degrees: dict[str, int],
                    truncated: bool) -> None:
+        """Write the graph, never shallower than the one already there.
+
+        Every engine of an account writes this file: a degree-1 load must
+        not overwrite the degree-2 graph another recipe saved (the next
+        launch would start the deeper recipe from degree one). Entries the
+        new walk did not reach keep their deeper degree; a degree the new
+        graph knows always wins for its id (a follow is 1, even over an
+        older 2)."""
+        merged = dict(degrees)
+        try:
+            with open(_path(self.account_key), 'r',
+                      encoding='utf-8') as handle:
+                old = read_degrees(json.load(handle).get('degrees'), set(),
+                                   self.self_account_id)
+        except (OSError, ValueError, TypeError, AttributeError):
+            old = {}
+        for sid, degree in old.items():
+            if degree > 1 and sid not in merged:
+                merged[sid] = degree
         privatefiles.private_dir(_dir())
         privatefiles.atomic_write_text(
             _path(self.account_key),
             json.dumps({'following_ids': sorted(ids),
-                        'degrees': {sid: int(degrees[sid])
-                                    for sid in sorted(degrees)},
+                        'degrees': {sid: int(merged[sid])
+                                    for sid in sorted(merged)},
                         'truncated': bool(truncated),
                         'updated_at': time.time()}))
 
@@ -384,7 +403,13 @@ def preload_following(
                         degrees[sid] = depth
                         following.append(sid)
             frontier = following
-            if not frontier or budget <= 0:
+            if not frontier:
+                break
+            if budget <= 0:
+                # The requested depth was reached (nothing deeper was
+                # asked): complete. Otherwise the next level is missing.
+                if depth < wanted:
+                    truncated = True
                 break
     if stopped():
         return

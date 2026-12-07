@@ -237,13 +237,16 @@ fallback_engine.shutdown()
 # says each author's degree, so reach gets every allowed author back while
 # Connections boosts the first degree only (b is degree 2: shown by reach,
 # never boosted).
-for label, reach_on in (('Connections only', False),
-                        ('reach to degree 2', True)):
-    logmod.set_root(os.path.join(TMP.name, 'logs-replay-%d' % reach_on))
+for case, (label, reach_on, authors) in enumerate((
+        ('Connections only', False, ('a', 'b')),
+        ('reach to degree 2', True, ('a', 'b')),
+        ('degree 2 with no first-degree author', True, ('b',)))):
+    logmod.set_root(os.path.join(TMP.name, 'logs-replay-%d' % case))
     engine = FeedEngine(
-        account_key='acct#replay#%d' % reach_on, self_account_id='me',
+        account_key='acct#replay#%d' % case, self_account_id='me',
         fetch_scope=lambda max_id, count: [
-            status('1', 'a'), status('2', 'b'), status('3', 'z')])
+            status(str(index), author)
+            for index, author in enumerate(authors)])
     engine.reach.set_following({'a'}, degrees={'me': 0, 'a': 1, 'b': 2})
     replayed_recipe = FeedRecipe()
     replayed_recipe.kitchen.modifiers = [
@@ -262,7 +265,8 @@ for label, reach_on in (('Connections only', False),
     check('%s: the record keeps each author\'s degree (a=%s, b=%s) and '
           'replays identically'
           % (label, degrees.get('a'), degrees.get('b')),
-          degrees.get('a') == 1 and degrees.get('b') == 2
+          degrees.get('b') == 2
+          and degrees.get('a') == (1 if 'a' in authors else None)
           and again and all(result.status == 'identical' for result in again))
 
 sys.exit(1 if failures else 0)

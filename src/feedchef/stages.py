@@ -715,7 +715,10 @@ def check_promises(engine, recipe: FeedRecipe, ordered: list[dict[str, Any]],
     if contract.reach_kind(reach) == 'follows':
         snapshot = follow if follow is not None \
             else engine.reach.cache_snapshot()
-        follow_ids = snapshot.following_ids
+        # A frozenset once: violations is called for every post and would
+        # copy the set each time.
+        follow_ids = (frozenset(snapshot.following_ids)
+                      if snapshot.following_ids is not None else None)
         degrees = snapshot.degrees
     kept = []
     dropped: dict[str, int] = {}

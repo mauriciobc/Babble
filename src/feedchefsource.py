@@ -18,6 +18,7 @@ applies the result with ``TimelineModel.replace_ordered()``, never
 ``clear()``.
 """
 
+import inspect
 import logging
 import time
 import uuid
@@ -27,7 +28,7 @@ from gi.repository import Gio, GLib
 
 from .feedchef import candidates as candmod
 from .feedchef.engine import ScopeFetchError
-from .feedchef.network_reach import FollowListError
+from .feedchef.network_reach import FollowListError, reads_follow_graph
 from .feedchefrefreshjournal import canonical_items
 from .feedchefrefreshsource import (COOK_COUNT, WINDOW_RESTART_GUARD_S,
                                     SourceRefresh, _Cook, _WindowEmission,
@@ -78,13 +79,22 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         if self._preloaded is engine:
             return
         self._preloaded = engine
+        # Nothing reads the graph (no reach filter, no Connections): the
+        # walk would spend up to 40 requests against the rate limit for
+        # nothing.
+        if not reads_follow_graph(self.recipe):
+            return
         start = getattr(engine, 'init_preload', None)
         if start is None:
             return
         wanted = max(1, int(self.recipe.pantry.network_reach.max_degrees or 1))
         try:
+            takes = 'max_degrees' in inspect.signature(start).parameters
+        except (TypeError, ValueError):
+            takes = False
+        if takes:
             start(wanted)
-        except TypeError:
+        else:
             # An engine older than the depth argument: degree one.
             start()
 

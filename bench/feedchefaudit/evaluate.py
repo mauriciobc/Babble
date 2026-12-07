@@ -488,6 +488,28 @@ def _check_cluster(tally, rebuilt):
               'the posts cut are not the ones the strategy leaves out')
 
 
+def _pre_floor_score(entry, status, recipe, now, connection):
+    """A post's score as the kitchen made it before any freshness floor:
+    base times every freshness factor, plus the Connections bonus scaled by
+    the freshness factors listed after it. *connection* is the index of the
+    one connection modifier.
+
+    Only zero-ness is judged, and every other factor (sentiment, trending)
+    is positive, so they do not enter."""
+    score = float(entry['score']['base'])
+    bonus = float(entry['score'].get('connection') or 0.0)
+    for index, mod in enumerate(recipe.kitchen.modifiers):
+        if mod.type != 'freshness':
+            continue
+        factor = kitchenmod.freshness_factor(status, mod, now, False)
+        if factor is None:
+            continue
+        score *= factor
+        if index > connection:
+            bonus *= factor
+    return score + bonus
+
+
 def _check_floor(tally, rebuilt):
     """"Favor Fresh Posts" raises a factor under 0.2 exactly when the
     recipe also has "Boost Trending Topics", or the page's scores were all
@@ -504,11 +526,26 @@ def _check_floor(tally, rebuilt):
         return
     now = datetime.fromisoformat(rebuilt.record['clock']['now_utc'])
     scored = [e for e in rebuilt.entries() if e['score'] is not None]
-    if any((entry['score'] or {}).get('connection') for entry in scored):
-        # Connections can rescue a score freshness zeroed, and the record
-        # keeps no modifier order to tell: only the factors are judged.
-        tally.add('floor', 1, 0, 'the freshness fallback is not judged: an '
-                  'additive Connections bonus can rescue a zero score')
+    connections = [index for index, mod in enumerate(recipe.kitchen.modifiers)
+                   if mod.type == 'connection']
+    if scored and connections:
+        if len(connections) == 1:
+            # The snapshot keeps the modifier order, so the score before the
+            # floor is exact: base x freshness, plus the bonus scaled by the
+            # freshness listed after it.
+            needed = (not kitchenmod.has_trending(recipe)
+                      and any(entry['score']['base'] > 0 for entry in scored)
+                      and all(_pre_floor_score(
+                          entry, rebuilt.statuses[entry['id']], recipe, now,
+                          connections[0]) == 0 for entry in scored))
+            tally.add('floor', 1, fallback != needed,
+                      'the freshness fallback is %s, and the ordered scores '
+                      'say it %s be' % ('recorded' if fallback
+                                        else 'not recorded',
+                                        'must not' if fallback else 'must'))
+        else:
+            tally.add('floor', 1, 0, 'not judged: several Connections '
+                      'modifiers, whose bonuses are recorded as one sum')
     elif scored:
         rows = [(e['score']['base'], contract.expected_fresh_factor(
             rebuilt.statuses[e['id']], recipe, now, False)) for e in scored]
