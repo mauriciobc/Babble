@@ -213,8 +213,24 @@ def _not_checked_rows(entry: dict, words: Words) -> list[Row]:
     return []
 
 
-def _check_rows(entry: dict, words: Words) -> list[Row]:
-    """Only rules the record says were applied to this post and passed."""
+def partial_network_row(words: Words) -> Row:
+    """The one line saying the follow graph a page judged was short of the
+    recipe's depth (the record's ``env.follow.partial``)."""
+    _ = words.gettext
+    return Row(_('Network Only Partly Loaded'),
+               _('Friends of friends were only partly loaded, so some of '
+                 'their posts may be missing'))
+
+
+def _follow_partial(record: dict) -> bool:
+    return bool(((record.get('env') or {}).get('follow') or {})
+                .get('partial'))
+
+
+def _check_rows(entry: dict, words: Words,
+                partial: bool = False) -> list[Row]:
+    """Only rules the record says were applied to this post and passed.
+    *partial*: the page's follow graph was only partly loaded."""
     _ = words.gettext
     rules = entry.get('rules') or {}
     titles = rule_titles(words)
@@ -234,6 +250,8 @@ def _check_rows(entry: dict, words: Words) -> list[Row]:
             else:
                 title = _('Allowed by the Network Rule')
             rows.append(Row(title, recipe_rule))
+            if partial:
+                rows.append(partial_network_row(words))
         elif promise == 'positive_only' and _tone(
                 (entry.get('sent') or {}).get('score'), words) is None:
             # The rule only hides English and Portuguese posts that read
@@ -402,7 +420,9 @@ def explain_post(entry: dict, record: dict,
     about = _about_rows(entry, words)
     if about:
         sections.append(Section(_('About This Post'), about))
-    sections.append(Section(_('Checks It Passed'), _check_rows(entry, words)))
+    sections.append(Section(
+        _('Checks It Passed'),
+        _check_rows(entry, words, _follow_partial(record))))
     not_checked = _not_checked_rows(entry, words)
     if not_checked:
         sections.append(Section(_('Not Checked'), not_checked))
@@ -535,6 +555,8 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
             _('Language Guessing'),
             _('Not available, so posts that declare no language are not '
               'judged')))
+    if _follow_partial(last):
+        last_rows.append(partial_network_row(words))
     sections = [
         Section(_('Last Cook'), last_rows),
         Section(_('Left Out'), left_out)]

@@ -137,36 +137,12 @@ check('expansion: a skipped synonym does not use one of the three slots',
               {'coffee': 2.0, 'brew': 1.0},
               {'coffee': ('brew', 'espresso', 'mocha', 'bean')})))
 
-check('a synonym database reads both mashdon formats, lowercased, for the '
-      'language asked',
-      relevancemod.load_synonyms(
-          {'en': {'Coffee': ['Espresso']}, 'pt': {'cafe': ['cafezinho']}})
+check('a synonym database reads the flat format, lowercased, and drops '
+      'malformed entries',
+      relevancemod.load_synonyms({'Coffee': ['Espresso']})
       == {'coffee': ('espresso',)}
-      and relevancemod.load_synonyms(
-          {'en': {'Coffee': ['Espresso']},
-           'pt': {'cafe': ['cafezinho']}}, 'pt') == {'cafe': ('cafezinho',)}
-      and relevancemod.load_synonyms({'coffee': ['espresso']})
-      == {'coffee': ('espresso',)}
-      and relevancemod.load_synonyms({'en': {'x': 'not a list'}}) == {})
-
-tep = relevancemod.load_tep("""1. [Verbo] {subir, ascender, montar} <200>
-2. [Verbo] {descer, baixar}
-3. [Substantivo] {personal computer, pc}
-""", """[Verbo] subir SINONIMO_DE elevar
-[Verbo] subir ANTONIMO_DE descer
-[Substantivo] anátema SINONIMO_DE excomunhão
-""")
-check('TeP: synset members are mutual synonyms, triples add both ways',
-      tep['subir'] == ('ascender', 'montar', 'elevar')
-      and tep['ascender'] == ('subir', 'montar')
-      and tep['elevar'] == ('subir',))
-check('TeP: antonyms are never synonyms (the <n> and ANTONIMO_DE skipped)',
-      'descer' not in tep['subir'] and 'baixar' not in tep['subir']
-      and 'subir' not in tep.get('descer', ()))
-check('TeP: entries are folded as posts are, multi-word ones left out',
-      tep['anatema'] == ('excomunhao',)
-      and 'excomunhao' in tep and tep['excomunhao'] == ('anatema',)
-      and 'pc' not in tep and 'personal computer' not in tep)
+      and relevancemod.load_synonyms({'x': 'not a list'}) == {}
+      and relevancemod.load_synonyms(['not a dict']) == {})
 
 related = [post('1', 'coffee grinder'), post('2', 'espresso machine')]
 plain = relevancemod.vectors_of(related)

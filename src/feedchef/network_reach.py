@@ -29,6 +29,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import random
 import threading
 import time
 from dataclasses import dataclass
@@ -36,7 +37,7 @@ from typing import Any, Callable
 
 from .. import privatefiles
 from . import contract
-from .recipe import FeedRecipe, NetworkReachConfig
+from .recipe import FeedRecipe, NetworkReachConfig, uses_connection
 
 log = logging.getLogger('babble.feedchef')
 
@@ -83,8 +84,8 @@ def needs_follow_list(config: NetworkReachConfig) -> bool:
 def reads_follow_graph(recipe: FeedRecipe) -> bool:
     """Whether a cook of *recipe* reads the follow graph at all: the reach
     filter, or the flat "Connections" bonus."""
-    return needs_follow_list(recipe.pantry.network_reach) or any(
-        mod.type == 'connection' for mod in recipe.kitchen.modifiers)
+    return (needs_follow_list(recipe.pantry.network_reach)
+            or uses_connection(recipe))
 
 
 def graph_depth(recipe: FeedRecipe) -> int:
@@ -109,6 +110,17 @@ class ReachCache:
     stale: bool = False
     error: str = ''
     truncated: bool = False
+    # How deep the walk that built this graph went (0: no graph). A graph
+    # shallower than a recipe's depth is a partial answer for it.
+    depth: int = 0
+
+
+def stored_depth(value: Any, degrees: dict[str, int] | None) -> int:
+    """The depth of a graph: the stored one when it is a whole number, else
+    the deepest degree it holds (a file from before the depth was kept)."""
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 1:
+        return value
+    return max((degrees or {}).values(), default=0)
 
 
 def read_degrees(value: Any, following: set[str],
@@ -158,12 +170,14 @@ class NetworkReachCalculator:
                 self._cache = ReachCache(
                     status='ready', following_ids=ids, degrees=degrees,
                     stale=True, self_id=self.self_account_id,
-                    truncated=bool(raw.get('truncated')))
+                    truncated=bool(raw.get('truncated')),
+                    depth=stored_depth(raw.get('depth'), degrees))
         except (OSError, ValueError, TypeError, AttributeError) as error:
             log.error('feedchef: reach cache read failed: %s', error)
 
     def _save_disk(self, ids: set[str], degrees: dict[str, int],
-                   truncated: bool, keep_deeper: bool = False) -> None:
+                   truncated: bool, keep_deeper: bool = False,
+                   depth: int = 1) -> None:
         """Write the graph.
 
         *keep_deeper* is for a walk that read only the first degree (every
@@ -177,13 +191,23 @@ class NetworkReachCalculator:
             try:
                 with open(_path(self.account_key), 'r',
                           encoding='utf-8') as handle:
-                    old = read_degrees(json.load(handle).get('degrees'),
-                                       set(), self.self_account_id)
+                    raw = json.load(handle)
+                old = read_degrees(raw.get('degrees'), set(),
+                                   self.self_account_id)
+                old_truncated = bool(raw.get('truncated'))
+                old_depth = stored_depth(raw.get('depth'), old)
             except (OSError, ValueError, TypeError, AttributeError):
-                old = {}
+                old, old_truncated, old_depth = {}, False, 0
+            kept = False
             for sid, degree in old.items():
                 if degree > 1 and sid not in merged:
                     merged[sid] = degree
+                    kept = True
+            # The kept deeper entries come from a walk that may have been
+            # sampled: the file must not call the merged graph complete.
+            if kept:
+                truncated = truncated or old_truncated
+                depth = max(depth, old_depth)
         privatefiles.private_dir(_dir())
         privatefiles.atomic_write_text(
             _path(self.account_key),
@@ -191,6 +215,7 @@ class NetworkReachCalculator:
                         'degrees': {sid: int(merged[sid])
                                     for sid in sorted(merged)},
                         'truncated': bool(truncated),
+                        'depth': int(depth),
                         'updated_at': time.time()}))
 
     def cache_snapshot(self) -> ReachCache:
@@ -203,7 +228,8 @@ class NetworkReachCalculator:
                 degrees=(None if cache.degrees is None
                          else dict(cache.degrees)),
                 self_id=cache.self_id, stale=cache.stale,
-                error=cache.error, truncated=cache.truncated)
+                error=cache.error, truncated=cache.truncated,
+                depth=cache.depth)
 
     def mark_loading(self) -> None:
         """A refresh starts. A list already known (from disk) stays
@@ -216,13 +242,16 @@ class NetworkReachCalculator:
 
     def set_following(self, ids: set[str], truncated: bool = False,
                       degrees: dict[str, int] | None = None,
-                      keep_deeper: bool = False) -> None:
+                      keep_deeper: bool = False,
+                      depth: int | None = None) -> None:
         """A loaded list (and graph): what the preload found. *degrees* is
         None for a degree-1 list (read as the viewer 0, each follow 1);
         *keep_deeper* keeps the persisted degrees this walk did not reach
-        (a degree-1 walk only, see ``_save_disk``)."""
+        (a degree-1 walk only, see ``_save_disk``); *depth* is how deep the
+        walk went (None: the deepest degree in the graph, at least 1)."""
         ids = {str(item) for item in ids}
         graph = read_degrees(degrees, ids, self.self_account_id)
+        depth = max(1, depth or max(graph.values(), default=1))
         with self._changed:
             self._cache.following_ids = set(ids)
             self._cache.degrees = graph
@@ -230,8 +259,10 @@ class NetworkReachCalculator:
             self._cache.stale = False
             self._cache.error = ''
             self._cache.truncated = truncated
+            self._cache.depth = depth
             self._changed.notify_all()
-        self._save_disk(ids, graph, truncated, keep_deeper=keep_deeper)
+        self._save_disk(ids, graph, truncated, keep_deeper=keep_deeper,
+                        depth=depth)
 
     def set_failed(self, error: str) -> None:
         """The load failed. A stale list from disk stays in use; with no
@@ -350,6 +381,7 @@ def preload_following(
     pages_per_account: int = BFS_PAGES_PER_ACCOUNT,
     page_budget: int = BFS_PAGE_BUDGET,
     cancel: Any = None,
+    rng: random.Random | None = None,
 ) -> None:
     """Load the follow graph up to *max_degrees* and store it.
 
@@ -366,6 +398,11 @@ def preload_following(
     *cancel* (an event, checked between requests) stops the walk at
     shutdown: nothing is written then, so a partial graph never replaces the
     one a previous session persisted.
+
+    A graph larger than the budget is sampled: each level's accounts are
+    taken in an order drawn from *rng* (a fresh ``random.Random()`` when
+    None; a test passes a seeded one), so successive walks reach different
+    accounts instead of always the first ones in id order.
     """
     def stopped():
         return cancel is not None and cancel.is_set()
@@ -386,8 +423,13 @@ def preload_following(
     if fetch_account_following is not None and wanted > 1 and all_ids:
         budget = max(0, int(page_budget))
         per = max(1, int(pages_per_account))
+        rng = rng if rng is not None else random.Random()
         frontier = sorted(all_ids)
         for depth in range(2, wanted + 1):
+            # Sorted first so a seeded rng gives the same order whatever
+            # the set iteration order was.
+            frontier = sorted(frontier)
+            rng.shuffle(frontier)
             following = []
             for account in frontier:
                 if budget <= 0:
@@ -432,7 +474,7 @@ def preload_following(
     # A first-degree walk keeps the deeper graph on disk; a deeper one is
     # authoritative and replaces it.
     calculator.set_following(all_ids, truncated=truncated, degrees=degrees,
-                             keep_deeper=wanted <= 1)
+                             keep_deeper=wanted <= 1, depth=wanted)
 
 
 def apply_network_reach(

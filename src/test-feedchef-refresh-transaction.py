@@ -242,7 +242,7 @@ class WindowEngine:
         self.start_calls = []
         self.window_running = False
 
-    def init_preload(self):
+    def init_preload(self, max_degrees=1):
         pass
 
     def cancel(self):

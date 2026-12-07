@@ -97,16 +97,12 @@ def ensure_synonyms() -> bool:
     return True
 
 
-def load_synonyms(data: Any, language: str = 'en') -> dict[str, tuple[str, ...]]:
-    """A synonym mapping from mashdon's ``synonyms.json``: the multilingual
-    object (``{"pt": {term: [syn...]}, "en": {...}}``, read for *language*)
-    or the legacy monolingual one (``{term: [syn...]}``). Terms are
-    lowercased, as ``SynonymDatabase`` looks them up; anything malformed is
-    left out rather than raised (a recipe is text from a stranger)."""
+def load_synonyms(data: Any) -> dict[str, tuple[str, ...]]:
+    """A synonym mapping from the bundled file's shape,
+    ``{term: [syn...]}``. Terms are lowercased, as ``SynonymDatabase``
+    looks them up; anything malformed is left out rather than raised."""
     if not isinstance(data, dict):
         return {}
-    if data and all(isinstance(value, dict) for value in data.values()):
-        data = data.get(language) or data.get('en') or {}
     found = {}
     for term, words in data.items():
         if not isinstance(term, str) or not isinstance(words, (list, tuple)):
@@ -116,58 +112,6 @@ def load_synonyms(data: Any, language: str = 'en') -> dict[str, tuple[str, ...]]
         if term.strip() and cleaned:
             found[term.strip().lower()] = cleaned
     return found
-
-
-def _tep_word(value: Any) -> str | None:
-    """One TeP entry as a lookup term: the single token the posts are
-    tokenized into, or None (a multi-word or punctuation entry can never
-    match a post's term)."""
-    tokens = text_tokens(str(value or ''))
-    return tokens[0] if len(tokens) == 1 else None
-
-
-def load_tep(base_text: str,
-             triples_text: str = '') -> dict[str, tuple[str, ...]]:
-    """A synonym mapping from TeP 2.0, the Brazilian Portuguese thesaurus
-    of NILC/USP: the synsets of ``base_tep2.txt`` and the
-    ``SINONIMO_DE`` triples of ``triplos.txt``, both read as pairs of
-    synonyms.
-
-    Antonym relations (the ``<n>`` of a synset line and the
-    ``ANTONIMO_DE`` triples) are ignored: they are the opposite of what a
-    relevance expansion wants. Every entry is folded and tokenized as a
-    post is (``_tep_word``), so accents match, and entries that are not
-    one token are left out. Order is the files' own, so the expansion is
-    deterministic. The caller decodes the files (TeP is Latin-1).
-    """
-    found: dict[str, list[str]] = {}
-
-    def link(one: str | None, two: str | None) -> None:
-        if one and two and one != two:
-            found.setdefault(one, []).append(two)
-
-    for line in (base_text or '').splitlines():
-        if '{' not in line or '}' not in line:
-            continue
-        body = line[line.index('{') + 1:line.index('}')]
-        members = [word for word in (_tep_word(part)
-                                     for part in body.split(',')) if word]
-        for word in members:
-            for other in members:
-                link(word, other)
-    for line in (triples_text or '').splitlines():
-        body = line[line.index(']') + 1:] if ']' in line else line
-        for relation in ('SINONIMO_DE', 'ANTONIMO_DE'):
-            if ' %s ' % relation not in body:
-                continue
-            if relation == 'SINONIMO_DE':
-                one, two = body.split(relation, 1)
-                one, two = _tep_word(one), _tep_word(two)
-                link(one, two)
-                link(two, one)
-            break
-    return {term: tuple(dict.fromkeys(words))
-            for term, words in found.items()}
 
 
 def trigrams(term: str) -> list[str]:

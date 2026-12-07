@@ -385,7 +385,7 @@ class Recorder:
         self.instances_in = dict(instances or {})
 
     def follow_state(self, snapshot, *, error: bool = False,
-                     needed: bool = True) -> None:
+                     needed: bool = True, wanted: int = 1) -> None:
         if not needed:
             self.follow_info = dict(_NO_FOLLOW)
             return
@@ -401,6 +401,13 @@ class Recorder:
         self.follow_info = {
             'status': 'stale' if snapshot.stale else 'fresh',
             'count': len(ids), 'fingerprint': digest[:16]}
+        # The page judged a graph short of what the recipe asked: a sampled
+        # one (truncated), or a shallower one than its depth (the deeper
+        # walk had not landed). Absent when the graph was whole.
+        if wanted > 1 and (
+                getattr(snapshot, 'truncated', False)
+                or getattr(snapshot, 'depth', wanted) < wanted):
+            self.follow_info['partial'] = True
 
     def diet_decisions(self, decisions) -> None:
         self.diet = {d.post_id: d.reason for d in decisions

@@ -28,7 +28,7 @@ from . import relevance as relevancemod
 from . import sentiment as sentimentmod
 from .audit import NULL, Recorder
 from .decisionlog import FeedDecisionLogger
-from .recipe import FeedRecipe
+from .recipe import FeedRecipe, uses_connection
 from .textutil import content_of
 
 log = logging.getLogger('babble.feedchef')
@@ -210,9 +210,7 @@ def _start_fetches(ctx: CookContext, tags, deadline):
         # time the pool thread starts, a newer cook may have replaced the
         # engine's event. A hung request ends at whichever comes first.
         def run(*fetch_args):
-            bind = getattr(engine, 'bind_cancel', None)
-            if bind is not None:
-                bind(pantrymod.CancelAfter(cancel, deadline))
+            engine.bind_cancel(pantrymod.CancelAfter(cancel, deadline))
             return fetch(*fetch_args)
         return run
 
@@ -340,9 +338,7 @@ def gather(ctx: CookContext) -> pantrymod.PantryResult:
     audit = ctx.audit
     if ctx.cancel.is_set():
         raise InterruptedError('cancelled')
-    bind = getattr(ctx.engine, 'bind_cancel', None)
-    if bind is not None:
-        bind(ctx.cancel)
+    ctx.engine.bind_cancel(ctx.cancel)
     tags = _pantry_tags(ctx)
     # The pantry's whole budget runs from here: More Like This is part of
     # it, not before it (finding F6b).
@@ -428,12 +424,11 @@ def ready(ctx: CookContext, judge=None):
     # final guard then judge the same graph even if the background walk
     # lands between them (None when no stage reads it).
     follow = None
-    if needs or any(mod.type == 'connection'
-                    for mod in recipe.kitchen.modifiers):
+    if needs or uses_connection(recipe):
         follow = engine.reach.cache_snapshot()
         # The record keeps the list's state for Connections too: a replay
         # cannot rebuild the bonus without it.
-        audit.follow_state(follow)
+        audit.follow_state(follow, wanted=reachmod.graph_depth(recipe))
     return judge, native, follow
 
 
@@ -518,13 +513,11 @@ def kitchen(ctx: CookContext, after_reach, judge, trends_future, follow=None):
     # the same degree-one list "Only People I Follow" filters with, read
     # without waiting (an unknown list is no bonus, never a failed cook).
     following = None
-    if any(mod.type == 'connection' for mod in recipe.kitchen.modifiers):
+    if uses_connection(recipe):
         if follow is not None:
             following = follow.following_ids
         else:
-            reach = getattr(ctx.engine, 'reach', None)
-            if reach is not None:
-                following = reach.cache_snapshot().following_ids
+            following = ctx.engine.reach.cache_snapshot().following_ids
     return kitchenmod.score_statuses(
         after_reach, recipe, server=server,
         sentiment_by_id=sentiment_by_id, author_counts=args.author_counts,

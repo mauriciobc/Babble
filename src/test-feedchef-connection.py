@@ -138,9 +138,4 @@ check('the audit records the bonus once, summed over its modifiers',
       [row for row in audit.factors if row[1] == 'connection']
       == [('f', 'connection', 75.0)])
 
-# --- the recipe no longer calls it inert ------------------------------------
-
-check('connection is no longer an inert ingredient',
-      recipe(Modifier(type='connection')).inert_modifiers() == [])
-
 sys.exit(1 if failures else 0)

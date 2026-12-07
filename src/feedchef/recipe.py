@@ -127,14 +127,11 @@ class FeedRecipe:
     diet: DietConfig = field(default_factory=DietConfig)
     kitchen: KitchenConfig = field(default_factory=KitchenConfig)
 
-    def inert_modifiers(self) -> list[str]:
-        """Modifier types the kitchen does not apply (see
-        ``INERT_WITHOUT_GAP``). Similarity grouping and the focus sort are
-        not among them: the first needs the optional ``kmedoids`` package,
-        which the builder checks (``feedchef.deps``), and the kitchen says
-        when it could not run."""
-        return sorted({mod.type for mod in self.kitchen.modifiers
-                       if mod.type in INERT_WITHOUT_GAP})
+
+def uses_connection(recipe: FeedRecipe) -> bool:
+    """Whether the recipe has a "Connections" modifier (the flat bonus for
+    people the viewer follows), which reads the follow list."""
+    return any(mod.type == 'connection' for mod in recipe.kitchen.modifiers)
 
 
 def max_per(value) -> int:
@@ -396,10 +393,3 @@ def _import_checked(data: dict[str, Any]) -> FeedRecipe:
     if not (recipe.meta.name or '').strip():
         recipe.meta.name = 'Untitled Recipe'
     return recipe
-
-
-# Every modifier type is applied now: "Connections" adds its flat bonus for
-# first-degree follows, and similarity grouping and the focus (relevance)
-# sort run since engine revision 3. The set stays for a type a later port
-# finds inert.
-INERT_WITHOUT_GAP = frozenset()

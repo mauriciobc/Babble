@@ -105,7 +105,7 @@ class PageEngine:
         self.shutdown_called = False
         PageEngine.made.append(self)
 
-    def init_preload(self):
+    def init_preload(self, max_degrees=1):
         self.preloads += 1
 
     def cancel(self):

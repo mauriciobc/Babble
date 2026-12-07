@@ -14,7 +14,7 @@ from . import heat as heatmod
 from . import relevance as relevancemod
 from .audit import NULL
 from .contract import FRESHNESS_FLOOR
-from .recipe import FeedRecipe, Modifier
+from .recipe import FeedRecipe, Modifier, uses_connection
 from .recipe import max_per as max_per_value
 from .textutil import (account_of, content_of, host_of_account,
                        status_created_at)
@@ -608,8 +608,7 @@ def score_statuses(
                  now or datetime.now(timezone.utc),
                  NULL if audit is None else audit,
                  protection or Protection(), following_ids=following_ids)
-    if following_ids is None and any(
-            mod.type == 'connection' for mod in recipe.kitchen.modifiers):
+    if following_ids is None and uses_connection(recipe):
         # The cook never waits for the list, but the record says the bonus
         # could not be applied (no silent no-op).
         page.audit.connection_fallback()

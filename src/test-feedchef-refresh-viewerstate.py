@@ -124,7 +124,7 @@ class LiveEngine:
         self.window_page = None
         LiveEngine.made.append(self)
 
-    def init_preload(self):
+    def init_preload(self, max_degrees=1):
         pass
 
     def shutdown(self):

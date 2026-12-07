@@ -65,11 +65,6 @@ def _words(text, strip_hash=False):
     return [part.lstrip('#') for part in parts] if strip_hash else parts
 
 
-def _unsupported_names(recipe):
-    names = {'connection': _('connections')}
-    return [names.get(kind, kind) for kind in recipe.inert_modifiers()]
-
-
 class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
     """Edits a copy of a recipe. Cancel drops the copy; Save stores it,
     emits ``saved`` and closes. A new recipe is not stored before Save."""
@@ -292,16 +287,6 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
                 editor.block(missing)
             editor.load(recipe)
             group.add(editor.row)
-        unsupported = _unsupported_names(recipe)
-        if unsupported:
-            row = Adw.ActionRow(
-                title=_('Some Ingredients Are Not Supported Yet'),
-                # Translators: %s is a list of features, such as
-                # "similarity grouping, connections".
-                subtitle=_('Not applied: %s') % ', '.join(unsupported))
-            row.add_prefix(Gtk.Image.new_from_icon_name(
-                'dialog-information-symbolic'))
-            group.add(row)
         page.add(group)
 
     # Lists

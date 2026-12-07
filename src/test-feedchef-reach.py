@@ -10,6 +10,7 @@ truncates it.
 """
 
 import os
+import random
 import sys
 import tempfile
 import threading
@@ -24,6 +25,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 from src.testkit.feedchefkit import check, failures
 from feedchefaudit import replay as replaymod
 from feedchefaudit.records import expand, load
+from src.feedchef import auditreport
 from src.feedchef import decisionlog as logmod
 from src.feedchef import network_reach as reachmod
 from src.feedchef.engine import FeedEngine
@@ -91,10 +93,20 @@ preload_following(deeper, following_page,
 check('degree 3 is reached when the recipe asks for it',
       deeper.cache_snapshot().degrees['f'] == 3)
 
+class InOrder:
+    """An rng that keeps the frontier as given (id order), so a test of the
+    budget or of a cancel knows which account is read first."""
+
+    @staticmethod
+    def shuffle(_items):
+        return None
+
+
 tight = NetworkReachCalculator('acct#tight', 'me')
 preload_following(tight, following_page,
                   fetch_account_following=account_following,
-                  max_degrees=3, pages_per_account=1, page_budget=1)
+                  max_degrees=3, pages_per_account=1, page_budget=1,
+                  rng=InOrder())
 tight_snap = tight.cache_snapshot()
 check('the page budget bounds the walk and the graph says so',
       tight_snap.degrees['c'] == 2 and 'e' not in tight_snap.degrees
@@ -138,7 +150,8 @@ persisted = NetworkReachCalculator('acct#cancel', 'me')
 persisted.set_following({'a'}, degrees={'me': 0, 'a': 1, 'x': 2})
 preload_following(persisted, following_page,
                   fetch_account_following=cancelling,
-                  max_degrees=2, page_budget=10, cancel=cancelled)
+                  max_degrees=2, page_budget=10, cancel=cancelled,
+                  rng=InOrder())
 after_cancel = NetworkReachCalculator('acct#cancel', 'me').cache_snapshot()
 check('a cancelled walk stops after its page and keeps the persisted graph',
       asked == ['a'] and after_cancel.degrees.get('x') == 2
@@ -193,20 +206,20 @@ check('the first preload asks the recipe\'s depth: degree 2 is there',
 first_engine.shutdown()
 
 
-class OlderEngine:
-    """An engine from before the depth argument."""
+class DepthEngine:
+    """An engine that records the depth the source asks it to preload."""
 
     def __init__(self):
-        self.calls = 0
+        self.asked = []
 
-    def init_preload(self):
-        self.calls += 1
+    def init_preload(self, max_degrees=1):
+        self.asked.append(max_degrees)
 
 
-older = OlderEngine()
-FeedChefSource(older, first_recipe).ensure_preload()
-check('an engine whose init_preload takes no depth still preloads',
-      older.calls == 1)
+depth_asked = DepthEngine()
+FeedChefSource(depth_asked, first_recipe).ensure_preload()
+check('the source asks the engine for the recipe\'s depth',
+      depth_asked.asked == [2])
 
 # Item 8: a follow-reading modifier preloads (Preview asks this), and a cook
 # that runs before the list lands records the fallback instead of doing
@@ -310,5 +323,115 @@ for case, (label, reach_on, authors) in enumerate((
           degrees.get('b') == 2
           and degrees.get('a') == (1 if 'a' in authors else None)
           and again and all(result.status == 'identical' for result in again))
+
+# --- the saved graph keeps `truncated` when it keeps deeper entries ---------
+
+sample_calc = NetworkReachCalculator('acct#sampled', 'me')
+sample_calc.set_following({'a'}, truncated=True,
+                          degrees={'me': 0, 'a': 1, 'x': 2}, depth=2)
+NetworkReachCalculator('acct#sampled', 'me').set_following(
+    {'a'}, truncated=False, keep_deeper=True)
+sampled = NetworkReachCalculator('acct#sampled', 'me').cache_snapshot()
+check('a complete first-degree walk keeps the deeper entries AND the '
+      'sampled flag, so the graph does not look complete after a restart',
+      sampled.degrees.get('x') == 2 and sampled.truncated is True
+      and sampled.depth == 2)
+
+NetworkReachCalculator('acct#whole', 'me').set_following(
+    {'a'}, truncated=False, degrees={'me': 0, 'a': 1, 'x': 2}, depth=2)
+NetworkReachCalculator('acct#whole', 'me').set_following(
+    {'a'}, truncated=False, keep_deeper=True)
+whole = NetworkReachCalculator('acct#whole', 'me').cache_snapshot()
+check('a complete first-degree walk over a complete file stays complete',
+      whole.degrees.get('x') == 2 and whole.truncated is False)
+
+NetworkReachCalculator('acct#flat', 'me').set_following(
+    {'a'}, truncated=True)
+NetworkReachCalculator('acct#flat', 'me').set_following(
+    {'a'}, truncated=False, keep_deeper=True)
+check('with no deeper entry to keep, the new walk\'s own flag is written',
+      NetworkReachCalculator('acct#flat', 'me')
+      .cache_snapshot().truncated is False)
+
+# --- the walk samples a different part of a big graph each time -------------
+
+many = ['p%02d' % number for number in range(60)]
+
+
+def many_following(_max_id):
+    return [{'id': sid} for sid in many], None
+
+
+def walk_with(seed, label):
+    asked_here = []
+
+    def record_following(account_id, _max_id):
+        asked_here.append(account_id)
+        return [], None
+
+    preload_following(
+        NetworkReachCalculator('acct#many-%s' % label, 'me'),
+        many_following, fetch_account_following=record_following,
+        max_degrees=2, page_budget=10, rng=random.Random(seed))
+    return asked_here
+
+
+first_walk = walk_with(1, 'a')
+check('a walk over more accounts than its budget reads exactly the budget',
+      len(first_walk) == 10)
+check('the same seed reads the same accounts', walk_with(1, 'b') == first_walk)
+check('another seed reads other accounts (not the first ten in id order)',
+      set(walk_with(2, 'c')) != set(first_walk)
+      and set(first_walk) != set(many[:10]))
+
+# --- a page over a partial graph says so ------------------------------------
+
+
+def cook_over(label, **graph):
+    logmod.set_root(os.path.join(TMP.name, 'logs-partial-%s' % label))
+    engine = FeedEngine(
+        account_key='acct#partial#%s' % label, self_account_id='me',
+        fetch_scope=lambda max_id, count: [post_by('1', 'a'),
+                                           post_by('2', 'b')])
+    engine.reach.set_following({'a'}, **graph)
+    partial_recipe = FeedRecipe()
+    partial_recipe.pantry.network_reach = NetworkReachConfig(
+        enabled=True, max_degrees=2, include_self=True)
+    engine.process_feed_sync(partial_recipe, count=10)
+    engine.shutdown()
+    return load(expand([logmod.log_dir()])[0]).record
+
+
+def shown_rows(record):
+    entry = next(item for item in record['posts']
+                 if item['facts'].get('author_id') == 'a')
+    return [row.title for section in auditreport.explain_post(entry, record)
+            for row in section.rows]
+
+
+sampled_rec = cook_over('sampled', truncated=True, depth=2,
+                        degrees={'me': 0, 'a': 1, 'b': 2})
+shallow_rec = cook_over('shallow', degrees={'me': 0, 'a': 1, 'b': 1})
+whole_rec = cook_over('whole', depth=2, degrees={'me': 0, 'a': 1, 'b': 2})
+check('a page cooked over a sampled or a too-shallow graph records partial',
+      sampled_rec['env']['follow'].get('partial') is True
+      and shallow_rec['env']['follow'].get('partial') is True)
+check('a page cooked over a complete graph records no partial',
+      'partial' not in whole_rec['env']['follow'])
+check('Why This Post? shows the partial-network row only for the partial '
+      'pages',
+      auditreport.partial_network_row(auditreport.ENGLISH).title
+      in shown_rows(sampled_rec)
+      and auditreport.partial_network_row(auditreport.ENGLISH).title
+      in shown_rows(shallow_rec)
+      and auditreport.partial_network_row(auditreport.ENGLISH).title
+      not in shown_rows(whole_rec))
+check('the Kitchen Report shows it for a partial cook and not for a whole one',
+      any(row.title == 'Network Only Partly Loaded'
+          for section in auditreport.cook_report([sampled_rec]).sections
+          for row in section.rows)
+      and not any(row.title == 'Network Only Partly Loaded'
+                  for section in auditreport.cook_report([whole_rec]).sections
+                  for row in section.rows))
 
 sys.exit(1 if failures else 0)

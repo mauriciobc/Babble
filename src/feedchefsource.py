@@ -18,7 +18,6 @@ applies the result with ``TimelineModel.replace_ordered()``, never
 ``clear()``.
 """
 
-import inspect
 import logging
 import time
 import uuid
@@ -85,19 +84,7 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         # nothing.
         if not reads_follow_graph(self.recipe):
             return
-        start = getattr(engine, 'init_preload', None)
-        if start is None:
-            return
-        wanted = graph_depth(self.recipe)
-        try:
-            takes = 'max_degrees' in inspect.signature(start).parameters
-        except (TypeError, ValueError):
-            takes = False
-        if takes:
-            start(wanted)
-        else:
-            # An engine older than the depth argument: degree one.
-            start()
+        engine.init_preload(graph_depth(self.recipe))
 
     def __init__(self, engine, recipe):
         self.engine = engine
