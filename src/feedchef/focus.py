@@ -34,19 +34,30 @@ from .relevance import usable_weights
 MIN_WEIGHT = 0.1
 
 
+def _finite_number(value) -> float | None:
+    """*value* as a finite float, or None: a stored 400-digit int must
+    read as unusable here, not raise OverflowError out of a refresh."""
+    if not is_number(value):
+        return None
+    try:
+        number = float(value)
+    except (OverflowError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 def decay_focus(kitchen: KitchenConfig) -> bool:
     """Apply one refresh's decay to the focus of *kitchen*; True when
     something changed (strength, weights, dropped keywords or a cleared
     focus)."""
     keywords = kitchen.active_focus_keywords or []
     hashtags = kitchen.active_focus_hashtags or []
-    decay = kitchen.focus_decay
-    if not (keywords or hashtags) or not is_number(decay) \
-            or not math.isfinite(decay) or decay >= 1.0:
+    decay = _finite_number(kitchen.focus_decay)
+    if not (keywords or hashtags) or decay is None or decay >= 1.0:
         return False
-    factor = max(0.0, float(decay))
-    strength = kitchen.active_focus_strength
-    if not isinstance(strength, (int, float)) or not math.isfinite(strength):
+    factor = max(0.0, decay)
+    strength = _finite_number(kitchen.active_focus_strength)
+    if strength is None:
         strength = 1.0
     strength *= factor
     kept = []

@@ -8,6 +8,7 @@ import sys
 from feedchefaudit import evaluate as evalmod
 from feedchefaudit import replay as replaymod
 from feedchefaudit.collect import collect
+from feedchefaudit.fieldcounter import run as field_run
 from feedchefaudit.langbench import langbench
 from feedchefaudit.outcomeeval import run as outcome_run
 from feedchefaudit.qualityreport import run as quality_run
@@ -79,6 +80,10 @@ def build_parser():
     outcome.add_argument('--field-shaped', action='store_true',
                          help='reshape each world toward the field '
                               'aggregates from real audit logs')
+    commands.add_parser(
+        'field',
+        help='counterfactual orderings over the posts in the real '
+             'audit logs (numbers only)')
     commands.add_parser('self-test', help='check the harness itself')
     return parser
 
@@ -155,6 +160,8 @@ def main(argv=None):
         return langbench(args.paths, with_simplemma=args.simplemma)
     if args.command == 'outcome':
         return outcome_run(args.seeds, field_shaped=args.field_shaped)
+    if args.command == 'field':
+        return field_run()
     if args.command == 'self-test':
         return run_self_test()
     return 2

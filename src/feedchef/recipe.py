@@ -201,12 +201,19 @@ def _modifier_from(raw: dict) -> Modifier:
     return Modifier(**values)
 
 
-def _strength(value) -> float:
+def _finite_float(value, default: float) -> float:
+    """*value* as a finite float, or *default*: a stored value of the
+    wrong kind, non-finite, or too large to float reads as the default
+    instead of raising out of a lenient load."""
     try:
-        number = float(value if value is not None else 1.0)
-    except (TypeError, ValueError):
-        return 1.0
-    return number if math.isfinite(number) else 1.0
+        number = float(value if value is not None else default)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return number if math.isfinite(number) else default
+
+
+def _strength(value) -> float:
+    return _finite_float(value, 1.0)
 
 
 def recipe_from_dict(data: dict[str, Any] | None) -> FeedRecipe:
@@ -260,9 +267,7 @@ def recipe_from_dict(data: dict[str, Any] | None) -> FeedRecipe:
             ],
             active_focus_keywords=kitchen_raw.get('active_focus_keywords'),
             active_focus_weights=kitchen_raw.get('active_focus_weights'),
-            focus_decay=float(kitchen_raw.get('focus_decay')
-                              if kitchen_raw.get('focus_decay') is not None
-                              else 1.0),
+            focus_decay=_finite_float(kitchen_raw.get('focus_decay'), 1.0),
             active_focus_strength=_strength(
                 kitchen_raw.get('active_focus_strength')),
             enable_fuzzy_matching=_flag(

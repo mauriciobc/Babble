@@ -655,8 +655,7 @@ _saved_focus = (kitchen.active_focus_hashtags,
                 kitchen.active_focus_keywords,
                 kitchen.active_focus_weights,
                 kitchen.active_focus_strength)
-page.storage.update_recipe = lambda r: (_ for _ in ()).throw(
-    RuntimeError('disk full'))
+page.storage.update_recipe = lambda r: (_ for _ in ()).throw(RuntimeError('disk full'))
 del TOASTS[:]
 page.focus_ctl.more_like_this({
     'id': 'fx', 'content': '<p>python cats everywhere</p>',

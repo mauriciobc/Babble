@@ -184,6 +184,18 @@ _saved_reach = store.get_recipe_by_id(imported_reach.id).pantry.network_reach
 check('proof: saving with Only People I Follow on clears '
       'include_unknown, so the recipe cooks as its switch reads',
       _saved_reach.enabled and not _saved_reach.include_unknown)
+own_only = default_recipe('Own Only')
+own_only.pantry.network_reach.enabled = True
+own_only.pantry.network_reach.max_degrees = 0
+own_only.pantry.network_reach.include_unknown = False
+store.save_recipe(own_only)
+dialog = open_builder(own_only, False)
+check('proof: a degree-0 recipe reads Only My Own Posts in the '
+      'builder, not Only People I Follow',
+      dialog.reach.get_title() == 'Only My Own Posts'
+      and dialog.reach.get_active()
+      and dialog.reach.get_subtitle()
+      == 'Boosts are judged by the original author.')
 
 # The modifiers' subtitles show their value while they are on.
 dialog = open_builder(default_recipe('Subtitles'), True)
