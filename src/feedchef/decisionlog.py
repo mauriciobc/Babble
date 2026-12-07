@@ -35,12 +35,13 @@ _legacy_dropped: set[str] = set()
 
 
 def _current_generation() -> int:
-    """The log generation for the current root, persisted across
-    restarts: ``<root>/generation`` written by clear(). Without it the
-    counter reset to 0 each process, so a journal written after a
-    clear (generation 1) became unreadable — and prune-deleted — on
-    the next start. Falls back to the newest outcomes-g<N> file when
-    no marker exists yet (pre-marker journals stay readable)."""
+    """The log generation for the current root, recovered across
+    restarts from the newest outcomes-g<N> journal filename (and a
+    ``<root>/generation`` marker if one is ever written). Without
+    recovery the counter reset to 0 each process, so a journal written
+    after a clear (generation 1) became unreadable — and prune-deleted
+    — on the next start. No marker file is written: Clear Audit Logs
+    leaves the folder empty, as its contract promises."""
     global _generation, _generation_root
     root = _root_dir()
     with _lock:
@@ -82,14 +83,6 @@ def _outcome_generation(name: str) -> int | None:
         return int(name[len('outcomes-g'):-len('.jsonl')])
     except ValueError:
         return None
-
-
-def _store_generation(root: str, generation: int) -> None:
-    try:
-        privatefiles.atomic_write_text(
-            os.path.join(root, 'generation'), '%d\n' % generation)
-    except OSError:
-        pass
 
 
 def set_root(path: str | None) -> None:
@@ -569,7 +562,6 @@ def clear(recipe_id: str | None = None) -> tuple[int, int]:
     with _lock:
         _generation = _current_generation() + 1
         root = _root_dir()
-        _store_generation(root, _generation)
         if not os.path.isdir(root):
             return 0, 0
         recipe = None if recipe_id is None else _sanitize_recipe_id(recipe_id)
