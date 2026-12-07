@@ -20,8 +20,15 @@ several fixed configurations, compared on outcome metrics over the
   freshness) is only visible here, never in set metrics;
 * ``recall_top_decile`` — of the pantry page's top-decile posts by
   engagement (the objective popularity frontier this synthetic world
-  defines), the share the configuration actually shows. Unbiased
+  defines), the share the configuration actually shows, over the
+  matched pantry universe (posts fetched from outside the pantry, as
+  a topic configuration also shows, do not enter it). Unbiased
   between hiding and showing configurations;
+* ``dcg`` / ``mean_top_rank`` — discounted engagement in shown order
+  and the mean shown position of the top-decile posts: the
+  rank-sensitive pair that sees ordering effects inside the top 10
+  (a fade that only reorders the same ten posts is invisible to set
+  metrics, visible here);
 * ``fresh_share`` — share of shown posts under an hour old;
 * ``author_diversity`` — distinct shown authors (the booster for a
   boost) per shown post;
@@ -62,8 +69,19 @@ CONFIGS = (
         Modifier(type='freshness', decay_minutes=360)])),
     ('freshness-24h', lambda: _recipe(modifiers=[
         Modifier(type='freshness', decay_minutes=1440)])),
+    ('heat-50', lambda: _recipe(modifiers=[
+        Modifier(type='heat', percentile_threshold=50)])),
     ('heat-75', lambda: _recipe(modifiers=[
         Modifier(type='heat', percentile_threshold=75)])),
+    ('heat-90', lambda: _recipe(modifiers=[
+        Modifier(type='heat', percentile_threshold=90)])),
+    ('trending', lambda: _recipe(modifiers=[
+        Modifier(type='trending', growth_threshold=0.3)])),
+    ('sentiment', lambda: _recipe(modifiers=[
+        Modifier(type='sentiment_boost', sentiment_boost=0.5)])),
+    ('cluster', lambda: _recipe(modifiers=[
+        Modifier(type='similarity_cluster', max_per_cluster=2,
+                 cluster_strategy='best_score')])),
     ('full', lambda: _recipe(modifiers=[
         Modifier(type='freshness', decay_minutes=360),
         Modifier(type='trending', growth_threshold=0.3),
@@ -76,9 +94,20 @@ CONFIGS = (
 
 def _metrics(world, shown):
     pantry = world.fetch_scope(None, 40)
+    pantry_ids = {str(s.get('id') or '') for s in pantry}
     ranked = sorted(pantry, key=kitchenmod.base_score, reverse=True)
     top = {str(s.get('id')) for s in ranked[:max(1, len(ranked) // 10)]}
     shown_ids = [str(s.get('id') or '') for s in shown]
+    # Matched universe: recall is measured only over the pantry page
+    # every configuration was offered (a topic configuration also
+    # shows hashtag-pool posts from outside it; those count in
+    # coffee_share and DCG, which describe what the reader sees, but
+    # must not inflate or deflate pantry recall).
+    in_pantry = [sid for sid in shown_ids if sid in pantry_ids]
+    ranks = [shown_ids.index(sid) + 1 for sid in top if sid in shown_ids]
+    import math as _math
+    dcg = sum(kitchenmod.base_score(s) / _math.log2(i + 2)
+              for i, s in enumerate(shown))
     authors = {str((s.get('reblog') or s).get('account', {})
                   .get('id') or '') for s in shown}
     fresh = 0
@@ -105,7 +134,11 @@ def _metrics(world, shown):
             [kitchenmod.base_score(s) for s in head]) if head else 0.0,
         'top10_fresh_share': head_fresh / len(head) if head else 0.0,
         'recall_top_decile': (
-            len(top & set(shown_ids)) / len(top) if top else 0.0),
+            len(top & set(in_pantry)) / len(top) if top else 0.0),
+        'dcg': dcg,
+        # No top-decile post shown at all ranks below the last shown
+        # post (a 0 here would look like the best possible rank).
+        'mean_top_rank': statistics.mean(ranks) if ranks else len(shown) + 1,
         'fresh_share': fresh / len(shown) if shown else 0.0,
         'author_diversity': len(authors) / len(shown) if shown else 0.0,
         'coffee_share': tagged / len(shown) if shown else 0.0,
@@ -117,31 +150,72 @@ def _metrics(world, shown):
     }
 
 
-def run(seeds: int = 12) -> int:
-    """Cook each configuration over *seeds* worlds and print the means."""
-    totals = {name: [] for name, _make in CONFIGS}
+def _field_shape(world, rng):
+    """Reshape a synthetic world toward the field aggregates measured
+    from real audit logs (the maintainer's, numbers only): ~79% of
+    posts have zero engagement and ~91% are under an hour old (median
+    age 0.4 h), where the raw fuzz world has ~5% zero-engagement and a
+    median age of a day. Ages are compressed by 0.03 and counts zeroed
+    independently per post (the field's age↔engagement correlation is
+    not reproduced; this scenario tests robustness of the constants
+    under the field's marginals, nothing more)."""
+    def shape(status):
+        content = status.get('reblog') or status
+        for holder in (status, content):
+            created = parse_created_at(holder.get('created_at'))
+            if created is not None:
+                age = fuzz.NOW - created
+                holder['created_at'] = (fuzz.NOW - age * 0.03).isoformat()
+        if rng.random() < 0.79:
+            content['favourites_count'] = 0
+            content['reblogs_count'] = 0
+            content['replies_count'] = 0
+
+    for status in world.pool + world.focus_pool:
+        shape(status)
+    for pool in world.tag_pool.values():
+        for status in pool:
+            shape(status)
+
+
+def run(seeds: int = 12, field_shaped: bool = False) -> int:
+    """Cook each configuration over *seeds* worlds and print the means
+    (with the top-10 engagement spread across seeds)."""
+    from src.feedchef import deps as _deps
+    configs = CONFIGS
+    if _deps.unavailable_reason('numpy', 'kmedoids'):
+        print('outcomeeval: numpy/kmedoids unavailable here; the '
+              'cluster configuration is skipped\n')
+        configs = tuple(c for c in CONFIGS if c[0] != 'cluster')
+    totals = {name: [] for name, _make in configs}
     for seed in range(seeds):
         world = fuzz.World(random.Random(9100 + seed),
                            default_recipe('outcome'))
-        for name, make in CONFIGS:
+        if field_shaped:
+            _field_shape(world, random.Random(555000 + seed))
+        for name, make in configs:
             results = fuzz.cook(world, make(), 9100 + seed, pages=1,
-                                count=40, audit=False, now=fuzz.NOW)
+                                count=40, audit=False, now=fuzz.NOW,
+                                persist=False)
             shown = list(results[0].items) if results else []
             totals[name].append(_metrics(world, shown))
-    print('outcomeeval: %d synthetic worlds of 110 posts, one 40-post '
-          'pantry page each, real engine\n' % seeds)
-    print('%-16s %6s %9s %9s %8s %8s %8s %8s' % (
-        'configuration', 'shown', 'top10Eng', 'meanEng', 'recTop10',
-        'top10Fr', 'authors', 'coffee%'))
+    print('outcomeeval%s: %d synthetic worlds of 110 posts, one 40-post '
+          'pantry page each, real engine\n' % (
+              ' (field-shaped marginals)' if field_shaped else '', seeds))
+    print('%-16s %6s %9s %8s %9s %8s %8s %8s %8s %8s' % (
+        'configuration', 'shown', 'top10Eng', 'sd', 'meanEng',
+        'recTop10', 'DCG', 'topRank', 'top10Fr', 'authors'))
     for name, rows in totals.items():
         def mean(key, rows=rows):
             return statistics.mean(r[key] for r in rows)
-        print('%-16s %6.1f %9.2f %9.2f %8.3f %8.3f %8.3f %8.3f' % (
+        print('%-16s %6.1f %9.2f %8.2f %9.2f %8.3f %8.1f %8.2f %8.3f %8.3f' % (
             name, mean('shown'), mean('top10_engagement'),
+            statistics.pstdev([r['top10_engagement'] for r in rows])
+            if len(rows) > 1 else 0.0,
             mean('mean_engagement'), mean('recall_top_decile'),
-            mean('top10_fresh_share'), mean('author_diversity'),
-            mean('coffee_share')))
+            mean('dcg'), mean('mean_top_rank'),
+            mean('top10_fresh_share'), mean('author_diversity')))
     print('\nmeanEng is biased toward hiding configurations (heat '
-          'raises it by construction);\nrecTop10 is not. Synthetic '
-          'counts are not a real timeline\'s.')
+          'raises it by construction);\nrecTop10 (matched universe) and '
+          'DCG are not. Synthetic counts are not a real timeline\'s.')
     return 0

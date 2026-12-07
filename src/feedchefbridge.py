@@ -234,6 +234,7 @@ def make_engine(client, account_key, account_id, recipe,
 
     def fetch_trends():
         tags, ids = {}, {}
+        failures = 0
         for fn, finish, key, fold, out in (
                 (api_tags.trending_async, api_core.finish, 'name',
                  str.lower, tags),
@@ -247,7 +248,13 @@ def make_engine(client, account_key, account_id, recipe,
                     if value:
                         out[value] = 1.0
             except Exception:
-                pass
+                failures += 1
+        if failures == 2:
+            # Both endpoints failed: that is a failure, not "nothing is
+            # trending". Raising lets the engine's trends path apply
+            # its cooldown and the cook record a soft failure, instead
+            # of caching this empty context as a successful fetch.
+            raise RuntimeError('trends unavailable')
         return ServerTrendContext(trending_hashtags=tags,
                                   trending_status_ids=set(ids))
 

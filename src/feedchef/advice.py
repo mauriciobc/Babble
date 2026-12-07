@@ -106,6 +106,9 @@ class Context(NamedTuple):
     page: int                     # posts shown, per page
     score: float                  # the recipe score
     filter_rate: float            # percent of the pantry's posts the diet cut
+    pantry: dict[str, Any] = {}   # pantry stage (validity varies there;
+    # at the kitchen stage it is 100% by construction, so advice keyed
+    # on it could never fire)
 
 
 def context(recipe: FeedRecipe, metrics: dict[str, Any] | None) -> Context:
@@ -127,7 +130,8 @@ def context(recipe: FeedRecipe, metrics: dict[str, Any] | None) -> Context:
         return min(found) if found else total
     return Context(recipe, kitchen, smallest('diet', diet),
                    smallest('kitchen', kitchen.get('total_toots', 0)),
-                   metrics.get('recipe_quality_score', 0.0), rate)
+                   metrics.get('recipe_quality_score', 0.0), rate,
+                   metrics.get('pantry') or {})
 
 
 def _heat(recipe):
@@ -314,7 +318,8 @@ def _scores(ctx: Context) -> list[Recommendation]:
                                   'low_quality_scores', 'high', 'scope',
                                   recipe.pantry.scope, 'home', 'avg_low',
                                   params, 'quality_a'))
-    if kitchen.get('total_toots') and ctx.score < 0.5:
+    # Below the moderate band (the score floors at 0.5; see quality).
+    if kitchen.get('total_toots') and ctx.score < 0.55:
         found.append(_rec('review_criteria', 'quality',
                           'recipe_quality_score', 'high', 'recipe',
                           ctx.score, None, 'low_score',
@@ -363,12 +368,17 @@ def _heat_pays(ctx: Context) -> list[Recommendation]:
 
 
 def _validity(ctx: Context) -> list[Recommendation]:
-    kitchen = ctx.kitchen
-    rate = kitchen.get('validity_rate', 100)
-    if not kitchen.get('total_toots') or rate >= 90:
+    # The pantry stage, where validity actually varies: at the kitchen
+    # stage it is 100% by construction (the guard enforces every rule),
+    # so the kitchen reading of this advice could never fire on a real
+    # page. Hand-made metrics without a pantry stage keep the kitchen
+    # reading as their fallback.
+    stage = ctx.pantry or ctx.kitchen
+    rate = stage.get('validity_rate', 100)
+    if not stage.get('total_toots') or rate >= 90:
         return []
     found = []
-    for reason in sorted(kitchen.get('rejection_reasons') or ()):
+    for reason in sorted(stage.get('rejection_reasons') or ()):
         field = ('hashtags_include' if 'hashtags' in reason
                  else 'keyword_blocklist' if 'keyword' in reason
                  else 'hard.must_have_alt_text' if 'alt_text' in reason
@@ -463,7 +473,7 @@ def comparison(ctx: Context, others: list[FeedRecipe]
         found += _add_fade(recipe, 360, 'low', 'similar_pattern',
                            'comparison', 'similar_fresh',
                            {'have': fades, 'total': count}, 'fresher')
-    if ctx.score < 0.3 and ctx.kitchen.get('total_toots'):
+    if ctx.score < 0.55 and ctx.kitchen.get('total_toots'):
         found.append(_rec('review_similar', 'comparison', 'score_comparison',
                           'low', 'recipe', ctx.score, None, 'review_similar',
                           {'count': count}, 'learn', manual=True))

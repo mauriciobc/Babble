@@ -51,7 +51,8 @@ O inventário completo de recursos. O [README](../README.md) traz a versão curt
   receita em branco, no construtor de receitas, que conta as publicações
   correspondentes conforme você muda e pode mostrar uma pré-visualização.
 - Um *nível de calor* (Frio, Morno, Quente, Fogo) oculta a metade menos
-  engajada, três em cada quatro ou nove em cada dez publicações. As
+  engajada, três em cada quatro ou nove em cada dez publicações — descendo
+  um nível em páginas pequenas para restarem ao menos cinco publicações. As
   publicações entre as mais engajadas ganham o selo Popular, e as novas que
   pontuam bem esperam atrás de uma pílula em vez de mover a página.
 - Cada publicação mostrada pode dizer por que está ali (*Por que esta

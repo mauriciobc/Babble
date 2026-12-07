@@ -172,11 +172,12 @@ imported_reach.pantry.network_reach.max_degrees = 1
 imported_reach.pantry.network_reach.include_unknown = True
 store.save_recipe(imported_reach)
 dialog = open_builder(imported_reach, False)
-check('proof: the builder warns that this recipe also lets through '
-      'people not followed, instead of a plain on-switch',
-      dialog.reach.get_active()
+check('proof: the builder reads OFF and warns that this recipe also '
+      'lets through people not followed, instead of a plain on-switch',
+      not dialog.reach.get_active()
       and 'also lets through people you do not follow'
       in dialog.reach.get_subtitle())
+dialog.reach.set_active(True)
 header_button(dialog, '_Save').emit('clicked')
 pump()
 _saved_reach = store.get_recipe_by_id(imported_reach.id).pantry.network_reach
@@ -209,10 +210,12 @@ diversity.row.set_enable_expansion(True)
 trending_editor.row.set_enable_expansion(True)
 sentiment_editor.row.set_enable_expansion(True)
 trending_editor.spin.set_value(30)
-check('modifiers: percent and per-person values are shown',
+check('modifiers: percent and per-person values are shown (trending '
+      'buzz is a plain number, not a percent)',
       heat.row.get_subtitle().endswith(' · Warm')
       and diversity.row.get_subtitle().endswith(' · 3 per person')
-      and trending_editor.row.get_subtitle().endswith(' · 30%')
+      and trending_editor.row.get_subtitle().endswith(' · 30')
+      and not trending_editor.row.get_subtitle().endswith(' · 30%')
       and sentiment_editor.row.get_subtitle().endswith(' · 50%'))
 trending_editor.row.set_enable_expansion(False)
 check('modifiers: turning one off takes the value away again',

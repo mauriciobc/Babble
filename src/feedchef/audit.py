@@ -16,14 +16,14 @@ of each post is *not* in it: it goes to a private sidecar
 
 A recomposition (``stages.recompose``) adds the top-level ``recomposition``
 object and a ``cache`` origin; both are additive, so the schema stays 2.
-``ENGINE_REV`` is 9: the relevance vectors are expanded by fuzzy matching
+``ENGINE_REV`` is 10: the relevance vectors are expanded by fuzzy matching
 when the recipe enables it (6), reach judges degrees from the follow graph
 instead of only the first one (7), the bundled OpenWordnet-PT synonym
-database makes the synonym half of that expansion actually present (8), and
-the freshness fallback is decided from the real scores, so an additive
-Connections bonus keeps it from raising the floor it does not need (9);
-each can rank differently, and a record of another revision is refused by
-the audit tools rather than replayed under new math.
+database makes the synonym half of that expansion actually present (8),
+the freshness fallback is decided from the real scores (9), and similarity
+selection ranks by the cook's modified scores instead of raw engagement
+(10); each can rank differently, and a record of another revision is
+refused by the audit tools rather than replayed under new math.
 """
 
 from __future__ import annotations

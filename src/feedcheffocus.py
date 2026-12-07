@@ -49,7 +49,10 @@ class FocusController(PageController):
         if not tags and not keywords:
             feedback.show_toast(page, _('Nothing to focus on in this post'))
             return
-        self._set(tags, keywords)
+        if not self._set(tags, keywords):
+            # _save already reported why (could not save / recipe gone);
+            # a success toast here would claim a save that never landed.
+            return
         # Say both things the old toast hid: the focus is saved into
         # the recipe itself (it survives restarts and is shared with
         # the recipe), and the search behind it is the server's whole
@@ -60,13 +63,26 @@ class FocusController(PageController):
                     'anywhere, not just this recipe’s source'))
 
     def _set(self, tags, keywords):
-        """Store the focus (none when both are empty) and cook again."""
+        """Store the focus (none when both are empty) and cook again.
+        Returns whether the recipe was saved; on failure the in-memory
+        focus is restored, so the page does not cook a focus that was
+        never persisted under a toast claiming it was."""
         kitchen = self.owner.recipe.kitchen
+        previous = (kitchen.active_focus_hashtags,
+                    kitchen.active_focus_keywords,
+                    kitchen.active_focus_weights,
+                    kitchen.active_focus_strength)
         kitchen.active_focus_hashtags = tags or None
         kitchen.active_focus_keywords = keywords or None
         kitchen.active_focus_weights = None
         kitchen.active_focus_strength = 1.0
-        self._save()
+        if not self._save():
+            (kitchen.active_focus_hashtags, kitchen.active_focus_keywords,
+             kitchen.active_focus_weights,
+             kitchen.active_focus_strength) = previous
+            self.update_ui()
+            return False
+        return True
 
     @guarded
     def clear(self, *_args):
@@ -80,12 +96,13 @@ class FocusController(PageController):
         except Exception as error:
             feedback.report_error(page, _('Could not save the recipe'),
                                   error)
-            return
+            return False
         if not kept:
             feedback.show_toast(page, _('This recipe no longer exists'))
-            return
+            return False
         self.update_ui()
         page.cook()
+        return True
 
     @guarded
     def update_ui(self):

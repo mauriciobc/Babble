@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Kitchen scoring — mashdon ``applyKitchen`` order (not Elk rank).
 
-Math notes (inherited heuristics, not fitted values; see the ADR):
-base fav·1 + reblog·2.5 + reply·1.5 via ``parse_count`` (the quality
-report's reading too). Multiplicative modifiers apply once per type;
-``connection`` is additive in recipe order. Every factor is finite and
-bounded (sentiment clamped, trending capped, non-finite disables)
-because a stored recipe is imported text. Scores are page-relative,
-which is why the audit records every factor, not the total.
+Math notes (inherited heuristics; see the ADR): base fav·1 +
+reblog·2.5 + reply·1.5 via ``parse_count`` (the quality report's reading
+too). Multiplicative modifiers apply once per type; ``connection`` is
+additive in recipe order. Every factor is finite and bounded because a
+stored recipe is imported text. Scores are page-relative, which is why
+the audit records every factor, not the total.
 """
 
 from __future__ import annotations
@@ -46,15 +45,11 @@ CLUSTER_LIMIT = 500
 
 @dataclass(frozen=True)
 class Protection:
-    """What a recomposition must not lose, and how far it may group (D4/D6).
-
-    *ids* are the wrapper ids visible when the refresh began. The kitchen's
-    heat cut and diversity pass may remove only posts outside it, and the
-    final guard must not drop a protected post for either cap. Hard filters
-    run before the kitchen, so a protected post that arrives here is one the
-    recipe still lets in. *cluster_limit* bounds the posts the similarity
-    grouping sees; None means no bound, which is what an ordinary cook gets.
-    """
+    """What a recomposition must not lose, and how far it may group
+    (D4/D6): heat/diversity may remove only posts outside *ids* (the
+    visible set at refresh start; hard filters already ran, so a
+    protected post here is one the recipe still lets in), and
+    *cluster_limit* bounds grouping (None: unbounded, an ordinary cook)."""
 
     ids: frozenset[str] = frozenset()
     cluster_limit: int | None = None
@@ -139,8 +134,11 @@ def sentiment_factor(sentiment: float, mod: Modifier) -> float | None:
     if not math.isfinite(boost) or not math.isfinite(sentiment):
         return None
     boost = max(0.0, min(1.0, boost))
+    # The sentiment itself is a compound in [-1, 1] by construction;
+    # clamp it too, so the factor is bounded whatever a caller passes.
+    sentiment = max(-1.0, min(1.0, sentiment))
     if sentiment > 0 and boost > 0:
-        return 1.0 + max(0.0, sentiment) * boost
+        return 1.0 + sentiment * boost
     return None
 
 
@@ -174,7 +172,12 @@ def local_tag_heat(statuses: list[dict[str, Any]],
             heat[name] = heat.get(name, 0.0) + amount
     cleaned = {}
     for name, value in heat.items():
-        if len(authors.get(name, ())) < 2 and value < 1.5:
+        # At least two distinct real authors, or one real author with
+        # heat >= 1.5 (Java's escape). The unknown author ('') counts
+        # for neither: twenty unattributed posts are one identity
+        # repeating, not a crowd, and must not clear the bar alone.
+        real = {a for a in authors.get(name, ()) if a}
+        if len(real) < 2 and (not real or value < 1.5):
             continue
         if name in server.trending_hashtags:
             value *= _SERVER_TAG_BOOST
@@ -185,13 +188,9 @@ def local_tag_heat(statuses: list[dict[str, Any]],
 def connection_bonus(status: dict[str, Any],
                      following_ids: frozenset[str] | set[str] | None,
                      mod: Modifier) -> float | None:
-    """The flat bonus of a post from someone the viewer follows (degree
-    one), or None: no follow list, no usable bonus, or nobody followed.
-
-    It is the ``bonus_score`` of the ``connection`` modifier, added to the
-    score (not multiplied). A boost counts for the author of the post it
-    shows, as "Only People I Follow" judges it, and the viewer's own posts
-    are degree zero, not a first-degree follow, so they get no bonus."""
+    """The ``connection`` modifier's flat bonus for a degree-one follow's
+    post (the boosted post's author; the viewer's own get none), or None.
+    Added, not multiplied."""
     if not following_ids:
         return None
     try:
@@ -427,17 +426,14 @@ class _Page:
         self.ordered: list[dict[str, Any]] = []
 
 
-# The modifiers that multiply a post's score: each handler gives the
-# (kind, factor) of one post, factor None leaving the score be. They apply in
-# the order the recipe lists its modifiers (a float product depends on it).
+# Scoring handlers: each gives one post's (kind, factor); None leaves it be.
 def _freshness(page, status, sid, mod):
     factor = freshness_factor(status, mod, page.now, page.floor)
     lifted = page.floor and floor_applied(status, mod, page.now)
     if lifted:
         page.audit.fresh_floor(sid)
     if factor is not None:
-        # Scoring multiplies every freshness modifier's factor: the page
-        # keeps the product (and whether any of them was lifted).
+        # The (single, first) freshness factor and whether it was lifted.
         before, was_lifted = page.meta['fresh'].get(sid, (1.0, False))
         page.meta['fresh'][sid] = (before * factor,
                                    was_lifted or bool(lifted))
@@ -477,7 +473,7 @@ def _similarity_cluster(page, mods):
     if mods:
         # Only the first one is applied.
         page.working = _group(page.working, mods[0], page.meta, page.audit,
-                              page.words, page.protection)
+                              page.words, page.protection, page.scores)
 
 
 def _heat_stage(page, mods):
@@ -492,8 +488,7 @@ def _order(page, _mods):
     keywords = relevancemod.focus_keywords(recipe.kitchen)
     ordered = None
     if keywords:
-        # Java: a focus replaces the base sort. The relevance is the
-        # cosine of each post with the focus, over the posts that are left.
+        # Java: a focus replaces the base sort (cosine over what is left).
         weights = recipe.kitchen.active_focus_weights
         found = relevancemod.relevance_scores(
             working, keywords, weights, page.words,
@@ -504,9 +499,8 @@ def _order(page, _mods):
             meta['relevance_scores'] = found
             ordered = order_statuses(working, found, 'score')
         else:
-            # Babble, not Java: when no post has any relevance to the focus
-            # the page would silently become "newest first", whatever the
-            # recipe asks. It keeps the recipe's order and says so.
+            # Babble, not Java: an unmatched focus keeps the recipe's
+            # order (Java's would silently become newest-first) and says so.
             meta['focus_unmatched'] = True
             audit.focus_unmatched()
     if ordered is None:
@@ -519,9 +513,7 @@ def _diversity(page, mods):
     audit = page.audit
     for mod in mods:
         ordered = page.ordered
-        # An ordinary page keeps the old call shape (a test can replace the
-        # stage with a four-argument function); only a recomposition has a
-        # protected set to hand it.
+        # Only a recomposition has a protected set to hand the pass.
         if page.protection.ids:
             kept, removed = diversity_pass(
                 ordered, mod, page.author_counts, page.instance_counts,
@@ -553,22 +545,26 @@ def _prepare(page):
 
 
 def _fallback_needed(page):
-    """Whether the page must raise its freshness factors to the floor of
-    0.2: it has "Favor Fresh Posts" and not "Boost Trending Topics", at
-    least one post had engagement, and every *real* score is zero. The
-    scores are read after a first pass, so an additive "Connections" bonus
-    that rescued a post is seen (the older rule only looked at
-    base x freshness and would have raised the floor on a page it did not
-    need)."""
+    """Whether the page must raise freshness factors to the 0.2 floor:
+    "Favor Fresh Posts" without "Boost Trending Topics", some dated post
+    had engagement, and every dated post's real score is zero (read after
+    a first pass, so a rescuing connection bonus is already seen)."""
     recipe = page.recipe
-    if page.floor or not any(mod.type == 'freshness'
-                             for mod in recipe.kitchen.modifiers):
+    fresh = next((mod for mod in recipe.kitchen.modifiers
+                  if mod.type == 'freshness'), None)
+    if page.floor or fresh is None:
         return False
-    if not page.statuses or not any(base_score(status) > 0
-                                    for status in page.statuses):
+    # Only dated posts can need rescuing: an undated/future post keeps
+    # its engagement unfaded and must not block the floor page-wide
+    # (its factor reads 1.0, like a brand-new post, so say it by date).
+    dated = [s for s in page.statuses
+             if (c := status_created_at(s, content=True)) is not None
+             and c <= page.now
+             and freshness_factor(s, fresh, page.now) is not None]
+    if not dated or not any(base_score(status) > 0 for status in dated):
         return False
     return all(page.scores.get(str(status.get('id') or ''), 0.0) == 0
-               for status in page.statuses)
+               for status in dated)
 
 
 def _score_posts(page):
@@ -685,13 +681,9 @@ def _heat(working: list[dict[str, Any]], scores: dict[str, float],
           mod: Modifier, meta: dict[str, Any], audit,
           protected_ids: frozenset[str] | None = None
           ) -> list[dict[str, Any]]:
-    """The heat cut of one modifier, at the first step that leaves the page
-    enough posts (see ``heat.used``); *meta* and the audit say which
-    step was asked for and which one cut.
-
-    *protected_ids* (a recomposition) is counted in the page but never
-    hidden; the row's ``protected_kept`` says how many the cut spared, so
-    the final guard can accept and check the overrun."""
+    """One modifier's heat cut at the first step leaving enough posts
+    (``heat.used``); *meta*/audit say asked vs used. *protected_ids* is
+    counted but never hidden (``protected_kept`` says how many spared)."""
     before = len(working)
     requested = heatmod.whole(heatmod.clean(mod.percentile_threshold))
     percent = heatmod.used(requested, before)
@@ -745,7 +737,8 @@ def _cluster_subset(working: list[dict[str, Any]], limit: int,
 
 def _group(working: list[dict[str, Any]], mod: Modifier,
            meta: dict[str, Any], audit, words: relevancemod.WordCache,
-           protection: Protection) -> list[dict[str, Any]]:
+           protection: Protection, scores: dict[str, float] | None = None
+           ) -> list[dict[str, Any]]:
     """Similarity grouping of the page (see ``cluster.py``): the posts
     each group keeps, or all of them when it did not run, which *meta* and
     the audit then say and why.
@@ -762,7 +755,13 @@ def _group(working: list[dict[str, Any]], mod: Modifier,
     if limit is not None and len(working) > limit:
         subset = _cluster_subset(working, limit, protection)
         ungrouped = len(working) - len(subset)
-    outcome = clustermod.run(subset, mod, score_of=base_score,
+    # Selection ranks by this cook's modified scores (a post faded to
+    # zero must not win its group); ``scores`` None: raw engagement.
+    def _score_of(status):
+        return base_score(status) if scores is None else scores.get(
+            str(status.get('id') or ''), base_score(status))
+
+    outcome = clustermod.run(subset, mod, score_of=_score_of,
                              tie_key=_tie_key, words=words)
     record = outcome.record()
     if limit is not None:

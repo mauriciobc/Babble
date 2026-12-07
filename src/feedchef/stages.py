@@ -166,8 +166,7 @@ def start_trends(ctx: CookContext):
     engine = ctx.engine
     if not kitchenmod.has_trending(ctx.recipe):
         return None
-    # The shared in-flight job when the engine offers one (no queue of
-    # fetches behind a slow one); a fake engine keeps its old submit.
+    # The shared in-flight job when offered; a fake engine keeps its submit.
     shared = getattr(engine, 'trends_future', None)
     return (shared(ctx.recipe) if shared is not None
             else engine.trends_executor.submit(engine.server_trends,
@@ -315,6 +314,8 @@ def _fetched_posts(ctx: CookContext, pending, scope_future, tag_futures):
         raise
     for tag, future in tag_futures:
         if future in pending:
+            # A missed deadline is a soft failure like a failed fetch.
+            audit.soft_failure('hashtag')
             continue
         try:
             found = _not_shown(future.result(), shown_ids)
@@ -362,6 +363,7 @@ def gather(ctx: CookContext) -> pantrymod.PantryResult:
     if mlt_expired:
         timed_out = True
         ctx.logger.add_error('pantry: more like this timed out')
+        ctx.audit.soft_failure('more_like_this')
     scope_posts, hashtag_posts = _fetched_posts(
         ctx, pending, scope_future, tag_futures)
 
@@ -503,14 +505,11 @@ def kitchen(ctx: CookContext, after_reach, judge, trends_future, follow=None):
     if trends_future is not None and server is kitchenmod.EMPTY_TRENDS \
             and time.time() < getattr(ctx.engine, '_trend_failure_until',
                                       0.0):
-        # The fetch itself failed: empty trends must not look like a
-        # server with nothing trending.
+        # Fetch failed: empty trends must not look like 'nothing trending'.
         audit.soft_failure('trends')
     audit.trends_seen(server)
 
-    # A focused page that expands its words needs the bundled synonym
-    # database: read once, here on the worker (never at import or on the
-    # main thread), and only when the recipe asks for fuzzy matching.
+    # A focused, fuzzy page needs the bundled synonyms: read once, here.
     if recipe.kitchen.enable_fuzzy_matching \
             and relevancemod.focus_keywords(recipe.kitchen):
         relevancemod.ensure_synonyms()

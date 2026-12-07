@@ -76,6 +76,9 @@ def build_parser():
              'compare what a reader gets (validity, not correctness)')
     outcome.add_argument('--seeds', type=int, default=12,
                          help='how many worlds (default 12)')
+    outcome.add_argument('--field-shaped', action='store_true',
+                         help='reshape each world toward the field '
+                              'aggregates from real audit logs')
     commands.add_parser('self-test', help='check the harness itself')
     return parser
 
@@ -151,7 +154,7 @@ def main(argv=None):
     if args.command == 'langbench':
         return langbench(args.paths, with_simplemma=args.simplemma)
     if args.command == 'outcome':
-        return outcome_run(args.seeds)
+        return outcome_run(args.seeds, field_shaped=args.field_shaped)
     if args.command == 'self-test':
         return run_self_test()
     return 2

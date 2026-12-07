@@ -428,10 +428,12 @@ def fresh_fallback_wanted(recipe: FeedRecipe,
     mods = [mod.type for mod in recipe.kitchen.modifiers]
     if 'freshness' not in mods or 'trending' in mods or not rows:
         return False
-    if not any(base > 0 for base, _fresh in rows):
+    # Undated/future posts (fresh is None: the fade leaves them be)
+    # neither need rescuing nor block it, as in kitchen._fallback_needed.
+    dated = [(base, fresh) for base, fresh in rows if fresh is not None]
+    if not dated or not any(base > 0 for base, _fresh in dated):
         return False
-    return all(base * (1.0 if fresh is None else fresh) == 0
-               for base, fresh in rows)
+    return all(base * fresh == 0 for base, fresh in dated)
 
 
 def fresh_fallback_violations(recipe: FeedRecipe, applied: bool) -> list[str]:

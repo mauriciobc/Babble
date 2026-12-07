@@ -29,6 +29,7 @@ import hashlib
 import logging
 import re
 import threading
+import time
 from typing import Any
 
 log = logging.getLogger('babble.feedchef')
@@ -49,6 +50,11 @@ _URL = re.compile(r'https?://\S+|www\.\S+')
 _MENTION = re.compile(r'(?<!\w)@[\w.-]+(?:@[\w.-]+)?')
 _lock = threading.Lock()
 _identifier = None
+# When the identifier last failed to load: retried after the cooldown
+# (a broken install fixed by an update must not stay 'unavailable'
+# claiming 'ok'), not on every post.
+_RETRY_AFTER = 60.0
+_failed_at = 0.0
 # Keyed by a hash of the text, so that it holds no post text; capped.
 _memo: dict[bytes, tuple[str, float]] = {}
 _MEMO_MAX = 4096
@@ -76,7 +82,12 @@ def visible_text(status: dict[str, Any]) -> str:
 
 def status() -> tuple[str, str]:
     """('ok' | 'unavailable', reason): whether guessing can run here. Never
-    imports anything."""
+    imports anything. A identifier that failed to load inside the cooldown
+    reports unavailable (the audit env must not claim guessing works
+    while nothing is judged)."""
+    if _identifier is False \
+            and time.monotonic() - _failed_at < _RETRY_AFTER:
+        return ('unavailable', 'the language identifier could not be loaded')
     reason = deps.unavailable_reason('py3langid')
     return ('unavailable', reason) if reason else ('ok', '')
 
@@ -100,14 +111,18 @@ def _classify(text: str) -> tuple[str, float] | None:
     found = _memo.get(key)
     if found is not None:
         return found
+    global _failed_at
     with _lock:
         if _identifier is False:
             # A broken install (the package imports but its model or
-            # submodule does not load) is 'unavailable', permanently
-            # for this process: guessing again would raise the same
-            # way on every post, and a cook must never fail over a
-            # language guess — posts are simply not judged.
-            return None
+            # submodule does not load) is 'unavailable' until the
+            # cooldown lapses, then retried: guessing again would
+            # raise the same way on every post in between, and a cook
+            # must never fail over a language guess — posts are simply
+            # not judged.
+            if time.monotonic() - _failed_at < _RETRY_AFTER:
+                return None
+            _identifier = None
         try:
             if _identifier is None:
                 from py3langid.langid import MODEL_FILE, LanguageIdentifier
@@ -119,6 +134,7 @@ def _classify(text: str) -> tuple[str, float] | None:
             lang, prob = _identifier.classify(text)
         except Exception as error:
             _identifier = False
+            _failed_at = time.monotonic()
             log.warning('feedchef: language guessing unavailable: %s',
                         type(error).__name__)
             return None

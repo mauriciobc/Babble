@@ -1506,3 +1506,55 @@ test (search the suites for `proof:`):
   configuration trades recall for 100% tag precision. Synthetic
   counts are not a real timeline; the harness proves direction and
   size of modifier effects, not reader value in the field.
+* **Field evidence (the maintainer's own audit logs, numbers only).**
+  The retained logs on the development machine (48 records, engine
+  revisions 5 and 9; rotation keeps the newest 20 cooks per recipe)
+  were aggregated without reading any post text: of 47 shown pages,
+  modifiers in use were diversity 41, heat 41, trending 35, freshness
+  6, connection 6; scopes federated 35, home 12; time windows of
+  6–8 h on most pages. Heat stepped down on 5 of 41 rows (90 → 75) on
+  real page sizes; the freshness fallback never fired; only 17 of
+  21,951 scored posts had a zero freshness factor; the guard dropped
+  nothing. Counterfactual orderings over the real posts of 41 pages
+  (≥20 raw posts; window emissions included, so pages are not
+  independent, and engagement accumulates with age, which flatters
+  non-chronological orders): mean top-10 engagement was 3.8 under
+  chronological order, 67.6 under engagement, 27.5 under a 6 h fade,
+  48.6 under a 24 h fade and 66.8 under 24 h with the 0.2 floor —
+  the floor costing almost nothing on this corpus (median post age
+  0.4 h, 1.8% older than 6 h, because window pages are fresh by
+  construction). This is one user's development usage, not a field
+  population; it corroborates the synthetic direction (engagement
+  ordering delivers far more of the corpus's engagement to the top
+  of the page than chronology; short fades destroy it) and the
+  constants' behaviour at real page sizes. It does not establish
+  reader value beyond that user.
+* **Second-round corrections (independent re-audit).** Three items the
+  first remediation overstated, fixed: the quality report read only
+  the first freshness decay (it multiplied duplicates the kitchen
+  applies once); similarity selection now ranks by the cook's modified
+  scores (engine revision 10), with the evaluator reading old records
+  by their revision; and the trends bridge now raises when both
+  endpoints fail, so the failure cooldown and the soft-failure record
+  engage in production instead of caching an empty context as success.
+  Also: counts clamp at 10^15 and huge ints cannot raise; the audit
+  facts read counts as the kitchen does; unattributed posts alone
+  cannot make a hashtag hot; focus weights fall back per keyword;
+  undated posts no longer block the freshness fallback; health/advice
+  thresholds moved to the reachable bands and validity advice reads
+  the pantry stage (audit-directory pruning stays per-write: a
+  throttled variant broke the retention contract and was reverted);
+  broken optional engines retry after a minute instead of
+  staying cached for the process; Kitchen Report failure rows
+  aggregate over all pages of a cook; hashtag/MLT timeouts record soft
+  failures; More Like This toasts only after a saved focus (in-memory
+  focus restored on failure). The outcome harness gained matched-
+  universe recall, DCG/mean-rank order metrics, heat/trending/
+  sentiment/cluster ablations, spread across seeds, a field-shaped
+  scenario (79% zero-engagement, ages compressed to the field
+  marginals), and bench cooks no longer write logs into the reader's
+  real log folder. Residual, disclosed: audit persistence itself is
+  still synchronous on the engine worker, refresh
+  still shares status dicts with the main thread by design (the
+  identity invariant edits rely on), and clustering keeps its
+  disclosed k·max condensation.

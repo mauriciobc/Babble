@@ -115,34 +115,29 @@ old = status('old', fav=10,
 check('freshness zeros after decay',
       freshness_factor(old, fresh_mod) == 0.0)
 
-# --- proof: malformed counts and unbounded stored modifiers cannot
-# poison or dominate a score (the audit-remediation bounds) ---
+# --- proof: malformed counts and unbounded stored modifiers ---
 from src.feedchef import kitchen as kitchenmod
-
-check('proof: a negative count is 0, not a cancellation of the others, '
-      'and a text count is 0, not an exception',
+from src.feedchef.textutil import parse_count as _parse_count
+check('proof: malformed counts are 0 (no cancellation, no exception)',
       base_score(status('neg', fav=-5, reblog=2)) == 5.0
       and base_score(status('txt', fav='lots', reblog=2)) == 5.0
       and base_score(status('nan', fav=float('nan'), reblog=2)) == 5.0)
-check('proof: sentiment boost is clamped to the builder percent and a '
-      'non-finite boost disables the factor instead of scoring inf',
-      kitchenmod.sentiment_factor(
-          0.9, Modifier(type='sentiment_boost', sentiment_boost=5)) == 1.9
-      and kitchenmod.sentiment_factor(
-          0.9, Modifier(type='sentiment_boost',
-                        sentiment_boost=float('inf'))) is None)
-check('proof: the trending multiplier is capped however hot the page '
-      'is, and a non-finite threshold never triggers',
-      kitchenmod.trending_factor(
-          status('hot', tags=['hot']), {'hot': 500.0},
-          kitchenmod.EMPTY_TRENDS,
-          Modifier(type='trending', growth_threshold=0.3))
+_sb = Modifier(type='sentiment_boost', sentiment_boost=5)
+_inf = Modifier(type='sentiment_boost', sentiment_boost=float('inf'))
+check('proof: sentiment boost clamps, non-finite disables, input clamps',
+      kitchenmod.sentiment_factor(0.9, _sb) == 1.9
+      and kitchenmod.sentiment_factor(0.9, _inf) is None
+      and kitchenmod.sentiment_factor(100.0, _sb) == 2.0)
+_hot = status('hot', tags=['hot'])
+_trend = Modifier(type='trending', growth_threshold=0.3)
+_nan_trend = Modifier(type='trending', growth_threshold=float('nan'))
+check('proof: trending multiplier caps; non-finite threshold never fires',
+      kitchenmod.trending_factor(_hot, {'hot': 500.0},
+                                 kitchenmod.EMPTY_TRENDS, _trend)
       == kitchenmod.TRENDING_FACTOR_CAP
-      and kitchenmod.trending_factor(
-          status('hot', tags=['hot']), {'hot': 500.0},
-          kitchenmod.EMPTY_TRENDS,
-          Modifier(type='trending',
-                   growth_threshold=float('nan'))) is None)
+      and kitchenmod.trending_factor(_hot, {'hot': 500.0},
+                                     kitchenmod.EMPTY_TRENDS,
+                                     _nan_trend) is None)
 _t0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
 _mid = status('mid', fav=10, created=_t0.isoformat())
 from src.feedchef.recipe import FeedRecipe, KitchenConfig
@@ -168,6 +163,14 @@ check('proof: local tag heat does not depend on arrival order (the '
                                 _heat_now)
       == kitchenmod.local_tag_heat(list(reversed(_heat_posts)),
                                    kitchenmod.EMPTY_TRENDS, _heat_now))
+check('proof: parse_count never raises (huge ints clamp, flagged)',
+      _parse_count(10 ** 400) == (1e15, True)
+      and _parse_count(10 ** 20) == (1e15, True))
+_anon_posts = [status('an%d' % i, author='', tags=['x'],
+                      created=_t0.isoformat()) for i in range(20)]
+check('proof: unattributed posts alone cannot make a hashtag hot',
+      'x' not in kitchenmod.local_tag_heat(
+          _anon_posts, kitchenmod.EMPTY_TRENDS, _t0))
 
 items = [status('a'), status('b'), status('c')]
 heat_mod = Modifier(type='heat', percentile_threshold=50)

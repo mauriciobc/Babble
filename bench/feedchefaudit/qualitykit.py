@@ -17,7 +17,7 @@ MARKED = Words(lambda s: '<%s>' % s, lambda a, b, n: '<%s>' % (
 
 def metrics(total=50, low=0.0, high=20.0, avg=20.0, median=10.0,
             validity=100.0, entering=None, pantry=None, score=0.6,
-            reasons=None):
+            reasons=None, pantry_validity=100.0, pantry_reasons=None):
     low_n = round(total * low / 100)
     high_n = min(round(total * high / 100), total - low_n)
     return {
@@ -29,7 +29,9 @@ def metrics(total=50, low=0.0, high=20.0, avg=20.0, median=10.0,
                     'rejection_reasons': reasons or {}},
         'diet': {'total_toots': entering if entering is not None else total},
         'pantry': {'total_toots': pantry if pantry is not None
-                   else (entering if entering is not None else total)},
+                   else (entering if entering is not None else total),
+                   'validity_rate': pantry_validity,
+                   'rejection_reasons': pantry_reasons or {}},
         'recipe_quality_score': score}
 
 

@@ -249,15 +249,19 @@ def cosine(first: Vector, second: Vector) -> float:
 
 def usable_weights(keywords: list[str], weights: list[float] | None
                    ) -> list[float]:
-    """The weight of each keyword as the reference vector reads it: all
-    1.0 when the weights are not given for every keyword, else each
-    weight, or 0.1 when it is not a number above zero."""
-    if not weights or len(weights) != len(keywords):
-        return [1.0] * len(keywords)
+    """The weight of each keyword as the reference vector reads it,
+    per keyword: the given weight at its position (0.1 when it is not
+    a finite number above zero), 1.0 for a keyword with no given
+    weight. Per keyword, not all-or-nothing: one missing or malformed
+    entry used to reset every keyword's tuning to equal weights."""
+    given = list(weights or ())
     out = []
-    for weight in weights:
+    for index in range(len(keywords)):
+        if index >= len(given):
+            out.append(1.0)
+            continue
         try:
-            value = float(weight)
+            value = float(given[index])
         except (TypeError, ValueError):
             value = 0.0
         out.append(value if math.isfinite(value) and value > 0

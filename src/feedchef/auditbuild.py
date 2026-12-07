@@ -50,7 +50,11 @@ class Build:
 
 
 def _number(content: dict, *names: str) -> Any:
-    return next((content[name] for name in names if content.get(name)), 0)
+    """The first count field that is present (``is not None``), as the
+    kitchen reads it: a snake_case 0 wins over a camelCase value, so
+    the audit facts and the score they explain cannot disagree."""
+    return next((content[name] for name in names
+                 if content.get(name) is not None), 0)
 
 
 def _degree(rec, status) -> int:

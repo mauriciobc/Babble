@@ -4,7 +4,7 @@ no GTK, standard library only, no new fetch).
 
 A faithful port of moshidon's ``toot_quality_metrics.py``: the same formulas,
 thresholds and bands, applied to the posts an audit record (schema 2,
-engine revision 9) already holds, stage by stage:
+engine revision 10) already holds, stage by stage:
 
 * **pantry**: the posts the pantry's hashtags let through;
 * **diet**: those still there after the diet, "Only People I Follow" and the
@@ -92,7 +92,8 @@ def state_of(score: float) -> str:
     guard enforces every rule) and relevance carries validity again, so
     a page of zero-engagement posts scores exactly 0.5. Bands at 0.7/0.5
     would call that "good"; these bands grade the engagement the score
-    actually carries (0.85 ≈ engagement at half the cap, 0.7 ≈ a fifth).
+    actually carries (score ≈ 0.5 + 0.5 × capped engagement, so 0.85 ≈
+    70% of the cap, 0.7 ≈ 40%, 0.55 ≈ 10%).
     """
     return next((name for floor, name in ((0.85, 'excellent'), (0.7, 'good'),
                                            (0.55, 'moderate'))
@@ -102,19 +103,21 @@ def state_of(score: float) -> str:
 # -- one post -----------------------------------------------------------
 
 def fresh_mods(snapshot: dict[str, Any]) -> list[float]:
-    """The fade-out, in minutes, of each "Favor Fresh Posts" modifier of a
-    recipe snapshot (the engine's reading: 360 when none is set; one that
-    is not above zero leaves the score be)."""
-    found = []
+    """The fade-out, in minutes, of a recipe snapshot's "Favor Fresh
+    Posts" modifier: the **first** one only, as the kitchen applies it
+    (one multiplicative modifier per type). Multiplying every decay —
+    as this did before — let a duplicated freshness modifier square
+    the fade in the report (and in the optimizer's reward) while the
+    kitchen applied it once. 360 when none is set; one that is not
+    above zero leaves the score be."""
     for mod in (snapshot.get('kitchen') or {}).get('modifiers') or ():
         if isinstance(mod, dict) and mod.get('type') == 'freshness':
             try:
                 decay = float(mod.get('decay_minutes') or 360)
             except (TypeError, ValueError):
-                continue
-            if decay > 0:
-                found.append(decay)
-    return found
+                return []
+            return [decay] if decay > 0 else []
+    return []
 
 
 def count_of(value: Any) -> tuple[float, bool]:

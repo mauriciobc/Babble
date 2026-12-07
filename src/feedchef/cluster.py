@@ -29,10 +29,12 @@ the changes listed below.
 * **Selection** is Java's round robin: each group offers its posts in the
   order of its strategy, and a group may keep `max_per_cluster` of them
   (the kept posts keep their order in the page). `best_score` orders by
-  engagement (replies, boosts and favourites, weighted, Java's raw count, not
-  the score after the modifiers), `most_recent` by date, and `centroid`
-  starts with the post at the middle of the group (the medoid) and goes on
-  by engagement. Equal keys are broken the way the kitchen breaks ties
+  the caller's score of the post: the kitchen passes the cook's modified
+  scores (Babble deviation from Java's raw engagement count, under which
+  a post the recipe faded to zero could win its group), `most_recent` by
+  date, and `centroid` starts with the post at the middle of the group
+  (the medoid) and goes on by that score. Equal keys are broken the way
+  the kitchen breaks ties
   (newest first, then the id), where Java kept the order of arrival.
 
 Everything here runs on the engine worker: the first call imports numpy

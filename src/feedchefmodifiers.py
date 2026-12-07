@@ -312,6 +312,12 @@ def modifier_editors():
         # Translators: a percentage, such as "50%".
         return _('%d%%') % value
 
+    def buzz(value):
+        # The trending scale is a plain 10-100 heat scale, not a
+        # percent: showing "30%" in the expander subtitle contradicted
+        # the spin row's own explanation.
+        return _('%d') % value
+
     def per_person(value):
         return ngettext('%d per person', '%d per person', value) % value
 
@@ -385,7 +391,7 @@ def modifier_editors():
             lambda m: clamp(round(num(m.growth_threshold, 0.3) * 100),
                             10, 100),
             lambda m, v: setattr(m, 'growth_threshold', round(v / 100.0, 2)),
-            percent),
+            buzz),
         ModifierEditor(
             'sentiment_boost', _('Favor Positive Posts'),
             _('English and Portuguese posts that read as positive rank '

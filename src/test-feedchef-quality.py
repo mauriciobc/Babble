@@ -284,11 +284,13 @@ check('the latest cook speaks for itself: few posts, zero scores, mostly '
       and health.assess(good + [made(0.62, low=86.0)]).reasons
       == ('mostly_low',)
       and health.assess(good + [made(0.62, low=85.0)]).reasons == ())
-check('the alert: exactly the last 10 cooks, mean under 0.5',
+check('the alert: exactly the last 10 cooks, mean under 0.55 (the '
+      'moderate floor; 0.5 was unreachable, the score floors there)',
       not health.assess([made(0.1)] * 9).alert
       and health.assess([made(0.1)] * 10).alert
-      and not health.assess([made(0.5)] * 10).alert
-      and health.assess([made(0.9)] * 5 + [made(0.1)] * 5).alert is False
+      and not health.assess([made(0.55)] * 10).alert
+      and health.assess([made(0.54)] * 10).alert
+      and health.assess([made(0.9)] * 5 + [made(0.3)] * 5).alert is False
       and health.assess([made(0.9)] * 20 + [made(0.1)] * 10).alert is True
       and health.assess([made(0.1)] * 20 + [made(0.9)] * 10).alert is False
       and health.assess([made(0.1)] * 3 + [made(0.55)] * 7).alert is True)
@@ -370,7 +372,7 @@ check('a low recipe score is a thing to review, not a change',
       by_id(advice.recommend(plain(), metrics(score=0.2)))[
           'review_criteria'].manual
       and 'review_criteria' not in by_id(advice.recommend(
-          plain(), metrics(score=0.5))))
+          plain(), metrics(score=0.55))))
 check('a heat that does not pay, and one that shows too few',
       by_id(advice.recommend(plain(mods=[Modifier(
           type='heat', percentile_threshold=50)]), metrics(
@@ -378,10 +380,13 @@ check('a heat that does not pay, and one that shows too few',
       and by_id(advice.recommend(plain(mods=[Modifier(
           type='heat', percentile_threshold=95)]), metrics(total=8)))[
           'heat_down'].suggested == 75)
-check('an unmet rule (validity under 90) points at what to review',
+check('an unmet rule at the pantry stage (validity under 90 there; '
+      'the kitchen stage is 100% by construction) points at what to '
+      'review',
       {r.field for r in advice.recommend(plain(), metrics(
-          validity=70, reasons={'diet:must_have_alt_text': 5,
-                                'pantry:hashtags_include': 2}))
+          pantry_validity=70, pantry_reasons={
+              'diet:must_have_alt_text': 5,
+              'pantry:hashtags_include': 2}))
        if r.id.startswith('review_')} >= {'hard.must_have_alt_text',
                                           'hashtags_include'})
 # The analyzer: 20 more, to 90 at most.
@@ -654,6 +659,19 @@ check('proof: a trending recipe\'s recorded page is assessed with the '
       'floor the kitchen applied',
       quality.assess_pages([_floor_record])['kitchen']
       ['avg_quality_score'] == 2.0)
+_dup_record = {
+    'outcome': {'status': 'ok'},
+    'clock': {'now_utc': '2026-01-01T01:00:00+00:00'},
+    'recipe': {'snapshot': {'kitchen': {'modifiers': [
+        {'type': 'freshness', 'decay_minutes': 60},
+        {'type': 'freshness', 'decay_minutes': 60}]}}},
+    'posts': [{'id': '1', 'rules': {}, 'facts': {
+        'fav': 10, 'created_c': '2026-01-01T00:30:00+00:00'}}]}
+check('proof: a duplicated freshness modifier fades once in the '
+      'quality report too (the kitchen applies the first only; the '
+      'report used to multiply both and halve the post again)',
+      quality.assess_pages([_dup_record])['kitchen']
+      ['avg_quality_score'] == 5.0)
 check('proof: advice impacts carry no invented numbers',
       all('%' not in advice.describe(r).impact
           and 'percent' not in advice.describe(r).impact

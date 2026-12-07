@@ -233,7 +233,14 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         self.reach = Adw.SwitchRow(
             title=_('Only People I Follow'),
             subtitle=reach_subtitle)
-        self.reach.set_active(pantry.network_reach.enabled)
+        # The switch reads on only when the filter actually filters
+        # (enabled, a degree, no include_unknown): an imported recipe
+        # with enabled=True but max_degrees=None has the filter off,
+        # and an untoggled save must not leave the switch claiming
+        # otherwise (the same reading contract.reach_kind uses).
+        self.reach.set_active(
+            bool(reach_cfg.enabled and reach_cfg.max_degrees is not None
+                 and not reach_cfg.include_unknown))
         self._reach_initial = self.reach.get_active()
         group.add(self.reach)
         self.window = _spin(
@@ -508,17 +515,16 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         window = int(self.window.get_value())
         pantry.time_window_hours = window if 1 <= window <= 12 else None
         reach = self.reach.get_active()
-        if reach != self._reach_initial:
-            pantry.network_reach.enabled = reach
-            if reach:
-                pantry.network_reach.max_degrees = 1
+        # The stored recipe always matches the switch the reader sees:
+        # an imported enabled=True with max_degrees=None (filter off)
+        # saved with the switch off stores enabled=False, and saving
+        # with it on gives it degree 1 and clears include_unknown (the
+        # subtitle above disclosed both). A deeper imported degree
+        # (>= 2) is kept, and disclosed there.
+        pantry.network_reach.enabled = reach
         if reach:
-            # The switch says the filter is on; make it true. An
-            # imported include_unknown (let strangers in) is cleared
-            # whenever the reader saves with the switch on, so the
-            # recipe they think they have is the recipe that cooks —
-            # the subtitle above told them it was there. A deeper
-            # imported degree (>= 2) is kept, and disclosed there.
+            if pantry.network_reach.max_degrees is None:
+                pantry.network_reach.max_degrees = 1
             pantry.network_reach.include_unknown = False
         if self.blocklist.get_text() != self._blocklist_text:
             recipe.diet.keyword_blocklist = _words(self.blocklist.get_text())

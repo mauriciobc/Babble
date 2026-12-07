@@ -36,7 +36,7 @@ from src.feedchef import deps
 from src.feedchef import kitchen as kitchenmod
 from src.feedchef import network_reach as reachmod
 from src.feedchef import pantry as pantrymod
-from src.feedchef.audit import Recorder, is_reason
+from src.feedchef.audit import ENGINE_REV, Recorder, is_reason
 from src.feedchef.engine import FeedEngine
 from src.feedchef.recipe import Modifier, default_recipe
 
@@ -757,6 +757,21 @@ check('the others are removed as cluster_cap (36), and the page says how '
       'it grouped (k, loss)',
       len(cut) == 36 and len(ordered) == 4 and meta['cluster']['k'] == 4
       and meta['cluster']['loss'] >= 0 and meta['groups'] is not None)
+# Selection ranks by modified scores, not raw engagement (Java's way).
+_sel_recipe = default_recipe('sel')
+_sel_recipe.kitchen.modifiers = [
+    Modifier(type='freshness', decay_minutes=60),
+    Modifier(type='similarity_cluster', max_per_cluster=1,
+             cluster_strategy='best_score')]
+_sel_posts = [post('viral', 'alpha beta gamma', fav=1000, age_min=43200),
+              post('fresh', 'alpha beta gamma', fav=10, age_min=0)]
+_sel_posts += [post('fill%d' % i, 'alpha beta gamma delta', age_min=30)
+               for i in range(8)]
+_sel_kept, _sel_scores, _sel_meta = kitchenmod.score_statuses(
+    _sel_posts, _sel_recipe, now=NOW)
+check('proof: similarity selection ranks by the modified score (the '
+      'fresh post is kept, the faded viral is not)',
+      ids(_sel_kept) == ['fresh'] and _sel_scores['viral'] == 0.0)
 record = recorder.build()
 check('the record holds each post\'s group and medoid, and the loss, '
       'start, seed, weights and strategy of the page',
@@ -765,7 +780,7 @@ check('the record holds each post\'s group and medoid, and the loss, '
       and record['cluster']['seed'] == 0
       and all('cluster' in e and e['cluster']['medoid']
               for e in record['posts'] if e['score'])
-      and record['engine_rev'] == 9)
+      and record['engine_rev'] == ENGINE_REV)
 heat_recipe = default_recipe()
 heat_recipe.kitchen.modifiers = [
     Modifier(type='similarity_cluster', max_per_cluster=2),

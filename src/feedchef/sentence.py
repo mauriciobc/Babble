@@ -99,7 +99,9 @@ def _extras(recipe: FeedRecipe, words: Words) -> list[str]:
         # with include_unknown lets strangers in on purpose, and the
         # sentence must not claim otherwise (the builder's switch and
         # this sentence used to disagree about exactly that recipe).
-        if isinstance(reach.max_degrees, int) and reach.max_degrees >= 2:
+        if reach.max_degrees == 0:
+            found.append(_('only your own posts'))
+        elif isinstance(reach.max_degrees, int) and reach.max_degrees >= 2:
             found.append(_('only people you follow, or people they '
                            'follow'))
         else:
@@ -124,7 +126,14 @@ def _modifier(mod, words: Words) -> str:
         return _('hiding the least engaging')
     if mod.type == 'diversity':
         count = max_per(mod.max_per_cluster)
-        if 'author' not in (mod.diversity_dimensions or ['author']):
+        dims = mod.diversity_dimensions or ['author']
+        by_person = 'author' in dims
+        by_server = 'instance' in dims
+        if by_person and by_server:
+            return ngettext('up to %d post per person and per server',
+                            'up to %d posts per person and per server',
+                            count) % count
+        if not by_person:
             return ngettext('up to %d post per server',
                             'up to %d posts per server', count) % count
         return ngettext('up to %d post per person',

@@ -409,6 +409,18 @@ check('proof: the Kitchen Report names a stale follow list, ungrouped '
       _partial_titles.count('Follow List May Be Stale') == 1
       and _partial_titles.count('Similar Posts Not Grouped') == 1
       and _partial_titles.count('Partly Loaded') == 2)
+_heat_record = {
+    'outcome': {'status': 'ok'}, 'summary': {},
+    'heat': [{'requested': 90, 'used': 75, 'before': 40, 'after': 10}],
+    'recipe': {'snapshot': {
+        'pantry': {'scope': 'home'}, 'diet': {'hard_filters': {}},
+        'kitchen': {'modifiers': []}}}}
+_heat_report = auditreport.cook_report([_heat_record])
+check('proof: the Kitchen Report says when the heat level stepped '
+      'down from what was asked',
+      any(row.title == 'Heat Level Stepped Down'
+          and '1 page hid less' in row.subtitle
+          for section in _heat_report.sections for row in section.rows))
 
 # --- Kitchen Report -------------------------------------------------------
 

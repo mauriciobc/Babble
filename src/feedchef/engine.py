@@ -156,6 +156,7 @@ class FeedEngine:
         # and when a fetch last failed (failures are cached briefly, or
         # every cook retries a down server on that same worker).
         self._trends_future = None
+        self._trends_lock = threading.Lock()
         self._trend_failure_until = 0.0
         self.reach = reachmod.NetworkReachCalculator(
             account_key, self_account_id)
@@ -595,12 +596,15 @@ class FeedEngine:
         does not answer; the job itself is never duplicated, so a slow
         trends fetch cannot accumulate a queue of later cooks' fetches
         behind it on the one trends worker."""
-        future = self._trends_future
-        if future is not None and not future.done():
+        # Locked: a cook on the engine worker and a window emission on
+        # the window worker can ask at the same moment.
+        with self._trends_lock:
+            future = self._trends_future
+            if future is not None and not future.done():
+                return future
+            self._trends_future = future = self.trends_executor.submit(
+                self.server_trends, recipe)
             return future
-        self._trends_future = future = self.trends_executor.submit(
-            self.server_trends, recipe)
-        return future
 
     def server_trends(self, recipe: FeedRecipe
                        ) -> kitchenmod.ServerTrendContext:

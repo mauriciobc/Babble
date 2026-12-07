@@ -479,7 +479,13 @@ def settings_line(snapshot: dict, words: Words = ENGLISH) -> str:
     reach = pantry.get('network_reach') or {}
     if reach.get('enabled') and reach.get('max_degrees') is not None \
             and not reach.get('include_unknown'):
-        parts.append(_('Only people you follow'))
+        degrees = reach.get('max_degrees')
+        if degrees == 0:
+            parts.append(_('Only your own posts'))
+        elif isinstance(degrees, int) and degrees >= 2:
+            parts.append(_('Only people you follow and their follows'))
+        else:
+            parts.append(_('Only people you follow'))
     included = len(pantry.get('hashtags_include') or [])
     excluded = len(pantry.get('hashtags_exclude') or [])
     if included:
@@ -577,8 +583,11 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
               'judged')))
     if _follow_partial(last):
         last_rows.append(partial_network_row(words))
-    follow_env = ((last.get('env') or {}).get('follow') or {})
-    if follow_env.get('status') == 'stale':
+    # Stale/cluster/soft-failure rows aggregate over every page of the
+    # cook: reading only the last page let an earlier page's failure
+    # vanish from the report of the cook that contained it.
+    if any(((r.get('env') or {}).get('follow') or {}).get('status')
+           == 'stale' for r in usable):
         # The disk list from an earlier session judged this page until
         # this session's preload lands: a follow or unfollow made
         # elsewhere since is not reflected yet.
@@ -586,12 +595,13 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
             _('Follow List May Be Stale'),
             _('Checked against the saved list from an earlier visit; '
               'refresh again once it has loaded to be exact')))
-    cluster = last.get('cluster') or {}
+    cluster_statuses = [(r.get('cluster') or {}).get('status')
+                        for r in usable]
     if 'similarity_cluster' in _modifier_types(snapshot) \
-            and cluster.get('status') not in (None, 'ok'):
-        # The modifier is in the recipe but grouped nothing on this
+            and any(s not in (None, 'ok') for s in cluster_statuses):
+        # The modifier is in the recipe but grouped nothing on some
         # page: say so beside the settings that claim it does.
-        if cluster.get('status') == 'unavailable':
+        if 'unavailable' in cluster_statuses:
             cluster_text = _('Grouping could not run here, so no '
                              'posts were removed for being similar')
         else:
@@ -599,7 +609,29 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
                              'so nothing was removed for similarity')
         last_rows.append(Row(_('Similar Posts Not Grouped'),
                              cluster_text))
-    for kind in last.get('soft_failures') or ():
+    stepped = sum(1 for record in usable for row in record.get('heat') or []
+                  if row.get('used') != row.get('requested'))
+    if stepped:
+        # The heat cut the page used is the first step down that left
+        # five posts; the report says when that happened instead of
+        # leaving the requested level to speak for a page it did not fit.
+        last_rows.append(Row(
+            _('Heat Level Stepped Down'),
+            words.ngettext(
+                '%d page hid less than asked, so at least 5 posts '
+                'remained', '%d pages hid less than asked, so at least '
+                '5 posts remained', stepped) % stepped))
+    if any(record.get('connection_fallback') for record in usable):
+        last_rows.append(Row(
+            _('Connections Bonus Not Applied'),
+            _('Your follow list was not available, so people you follow '
+              'got no bonus')))
+    _soft_kinds = []
+    for _record in usable:
+        for _kind in _record.get('soft_failures') or ():
+            if _kind not in _soft_kinds:
+                _soft_kinds.append(_kind)
+    for kind in _soft_kinds:
         text = {
             'hashtag': _('A hashtag timeline could not be loaded, so '
                          'its posts are missing from this page'),

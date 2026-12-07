@@ -257,6 +257,7 @@ if HAVE:
     # The same for a vendored analyzer that cannot be built.
     _saved_analyzer = sentiment._analyzers.pop('vader', None)
     sentiment._analyzers['vader'] = None
+    sentiment._failed_at['vader'] = time.monotonic()
     _broken_score = sentiment.compound_score('I am happy', 'en')
     sentiment._analyzers.pop('vader', None)
     if _saved_analyzer is not None:

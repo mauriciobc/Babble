@@ -70,11 +70,23 @@ def cluster_keep(rebuilt):
     if sorted(medoids) != list(range(len(medoids))) or -1 in medoids.values():
         return None
     statuses = [rebuilt.statuses[entry['id']] for entry in entries]
+    # Selection ranks by the score the cook computed from engine
+    # revision 10 (the modified score, recorded as score.final);
+    # earlier records selected by raw engagement (base_score).
+    finals = {entry['id']: (entry.get('score') or {}).get('final')
+              for entry in entries}
+    if (rebuilt.record.get('engine_rev') or 0) >= 10 \
+            and all(v is not None for v in finals.values()):
+        def score_of(status, _finals=finals):
+            return _finals.get(str(status.get('id') or ''),
+                               kitchenmod.base_score(status))
+    else:
+        score_of = kitchenmod.base_score
     keep = clustermod.select(
         statuses, labels, [medoids[group] for group in sorted(medoids)],
         clustermod.strategy_of(mods[0].cluster_strategy),
         clustermod.max_per_cluster(mods[0].max_per_cluster),
-        kitchenmod.base_score, kitchenmod._tie_key)
+        score_of, kitchenmod._tie_key)
     selected = {entries[index]['id'] for index in keep}
     protected = protected_ids(rebuilt)
     spared = {entry['id'] for entry in entries
