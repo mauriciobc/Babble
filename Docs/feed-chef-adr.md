@@ -1536,7 +1536,7 @@ test (search the suites for `proof:`):
   across pages; a decay sweep that is monotonic and smooth in both
   regimes (all pages, top-10 engagement: 6 h 27.5, 12 h 32.3, 24 h
   48.6, 48 h 65.3 against engagement's 67.6 — no knife-edge at the
-  12 h default, and with the floor every decay ≥12 h recovers
+  12 h default, and with the floor every decay from 6 h up recovers
   ≈-engagement); the non-window stratum (6 pages: chronological 24.6,
   engagement 186.3, 12 h 93.6, 12 h+floor 180.9); and an age-banded
   (30–360 min) top-10 column controlling the accumulation confound

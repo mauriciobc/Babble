@@ -120,9 +120,10 @@ def _page_metrics(posts, ordered, top):
 
 def _print_table(title, results):
     print(title)
-    print('%-24s %6s %16s %10s %8s' % (
+    print('%-24s %6s %16s %10s %8s %9s %9s' % (
         'configuration', 'shown', 'top10Eng (mean±sd)', 'bandEng',
-        'recTop10'))
+        'recTop10', 'top10Fr', 'ΔengMed'))
+    engagement = results.get('engagement') or []
     for name, rows in results.items():
         if not rows:
             continue
@@ -133,9 +134,17 @@ def _print_table(title, results):
         def sd(key, rows=rows):
             return statistics.pstdev([r[key] for r in rows]) \
                 if len(rows) > 1 else 0.0
-        print('%-24s %6.1f %7.2f ±%-7.2f %10.2f %8.3f' % (
+
+        # Paired per-page difference vs engagement (same pages, same
+        # order): the median is far tighter than the marginal SDs,
+        # which are dominated by a few viral posts.
+        paired = [r['top10_eng'] - e['top10_eng']
+                  for r, e in zip(rows, engagement, strict=False)]
+        delta = statistics.median(paired) if paired else 0.0
+        print('%-24s %6.1f %7.2f ±%-7.2f %10.2f %8.3f %9.3f %9.2f' % (
             name, mean('shown'), mean('top10_eng'), sd('top10_eng'),
-            mean('band_top10_eng'), mean('recall')))
+            mean('band_top10_eng'), mean('recall'),
+            mean('top10_fresh'), delta))
 
 
 def run(root=None) -> int:
@@ -156,6 +165,7 @@ def run(root=None) -> int:
     overall = {name: [] for name in names}
     strata = {'window': {name: [] for name in names},
               'non-window': {name: [] for name in names}}
+    stratum_cooks = {'window': set(), 'non-window': set()}
     union = {}
     ages = []
     smallest = datetime.min.replace(tzinfo=timezone.utc)
@@ -186,6 +196,7 @@ def run(root=None) -> int:
         window = record.get('window') or {}
         stratum = 'window' if window.get('time_window_hours') \
             else 'non-window'
+        stratum_cooks[stratum].add(str(record.get('cook_id') or ''))
         top = {p['id'] for p in sorted(
             posts, key=lambda p: p['base'], reverse=True)
             [:max(1, len(posts) // 10)]}
@@ -199,10 +210,13 @@ def run(root=None) -> int:
             strata[stratum][name].append(metrics)
     unique = list(union.values())
     print('pages=%d cooks=%d post-rows=%d unique-posts=%d (deduped by '
-          'content id + created); window pages=%d, non-window pages=%d'
+          'content id + created); window pages=%d (%d cooks), '
+          'non-window pages=%d (%d cooks)'
           % (len(records), len(cooks), len(ages), len(unique),
              len(strata['window']['engagement']),
-             len(strata['non-window']['engagement'])))
+             len(stratum_cooks['window']),
+             len(strata['non-window']['engagement']),
+             len(stratum_cooks['non-window'])))
     if not strata['non-window']['engagement']:
         print('no non-window pages in the retained logs: the '
               'non-window regime is covered only by outcomeeval')
