@@ -1531,7 +1531,18 @@ test (search the suites for `proof:`):
   ordering delivers far more of the corpus's engagement to the top
   of the page than chronology; short fades destroy it) and the
   constants' behaviour at real page sizes. It does not establish
-  reader value beyond that user.
+  reader value beyond that user. The committed tool
+  (`feedchef_audit.py field`) adds: 1,560 unique posts deduplicated
+  across pages; a decay sweep that is monotonic and smooth in both
+  regimes (all pages, top-10 engagement: 6 h 27.5, 12 h 32.3, 24 h
+  48.6, 48 h 65.3 against engagement's 67.6 — no knife-edge at the
+  12 h default, and with the floor every decay ≥12 h recovers
+  ≈-engagement); the non-window stratum (6 pages: chronological 24.6,
+  engagement 186.3, 12 h 93.6, 12 h+floor 180.9); and an age-banded
+  (30–360 min) top-10 column controlling the accumulation confound
+  within that band (non-window: engagement 67.6 vs chronological
+  12.8). The synthetic harness gained a freshness-12h configuration
+  for the same sweep on uniform ages.
 * **Second-round corrections (independent re-audit).** Three items the
   first remediation overstated, fixed: the quality report read only
   the first freshness decay (it multiplied duplicates the kitchen
