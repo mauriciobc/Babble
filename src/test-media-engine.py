@@ -278,7 +278,16 @@ viewer_engine = mediaengine.Engine(Owner())
 check('the viewer engine keeps gtk4paintablesink',
       viewer_engine.sink.get_factory().get_name() == 'gtk4paintablesink'
       and not isinstance(viewer_engine.paintable, mediaengine.FrameHolder))
+flags = viewer_engine.play.get_pipeline().get_property('flags')
+software_flag = type(flags).FORCE_SW_DECODERS
+check('ordinary video keeps hardware decoder selection',
+      not flags & software_flag)
 viewer_engine.release()
+software_engine = mediaengine.Engine(force_sw_decoders=True)
+flags = software_engine.play.get_pipeline().get_property('flags')
+check('software decoder mode bypasses hardware decoders',
+      bool(flags & software_flag))
+software_engine.release()
 owner = Owner()
 engine = mediaengine.Engine(owner, gl=False)
 check('an inline engine decodes into an appsink',
