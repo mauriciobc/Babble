@@ -62,6 +62,65 @@ for label, text, secret in (
          'SECRET10')):
     out = auditmod.redact(text)
     check('redact %s: %r' % (label, out), secret not in out)
+for label, text, secret in (
+        ('URL userinfo', 'GET https://user:SECRET20@host/api', 'SECRET20'),
+        ('URL user only', 'GET ftp://SECRET21@host/api', 'SECRET21'),
+        ('uppercase scheme query', 'HTTPS://host/api?x=SECRET22', 'SECRET22'),
+        ('wss query', 'wss://host/stream?x=SECRET23', 'SECRET23'),
+        ('URL fragment', 'see https://host/cb#state=SECRET24', 'SECRET24'),
+        ('relative path query', 'GET /api/v1/x?code=SECRET25', 'SECRET25'),
+        ('relative path other key', 'GET /api/v1/x?page=SECRET26', 'SECRET26'),
+        ('api_key', 'api_key=SECRET27', 'SECRET27'),
+        ('apikey', 'apikey=SECRET28', 'SECRET28'),
+        ('api-key', 'api-key: SECRET29', 'SECRET29'),
+        ('secret', 'secret=SECRET30', 'SECRET30'),
+        ('JSON clientSecret', '{"clientSecret": "SECRET31"}', 'SECRET31'),
+        ('JSON refreshToken', '{"refreshToken": "SECRET32"}', 'SECRET32'),
+        ('accessToken', 'accessToken=SECRET33', 'SECRET33'),
+        ('idToken', 'idToken=SECRET34', 'SECRET34'),
+        ('id_token', 'id_token=SECRET35', 'SECRET35'),
+        ('uppercase key', 'PASSWORD=SECRET36 API_KEY=SECRET37',
+         'SECRET36'),
+        ('uppercase key 2', 'PASSWORD=SECRET36 API_KEY=SECRET37',
+         'SECRET37'),
+        ('passwd', 'passwd=SECRET38', 'SECRET38'),
+        ('code parameter', 'redirect ?x=1&code=SECRET39 failed', 'SECRET39'),
+        ('code form', 'code=SECRET40&state=y', 'SECRET40'),
+        ('session', 'session=SECRET41', 'SECRET41'),
+        ('sessionid', 'sessionid=SECRET42', 'SECRET42'),
+        ('session-id', 'session-id: SECRET43', 'SECRET43'),
+        ('auth', 'auth=SECRET44', 'SECRET44'),
+        ('Cookie header', 'Cookie: session=SECRET45; other=SECRET46',
+         'SECRET46'),
+        ('Cookie header first', 'Cookie: a=SECRET47; b=2', 'SECRET47'),
+        ('Set-Cookie header', 'Set-Cookie: sid=SECRET48; Path=/; HttpOnly',
+         'SECRET48'),
+        ('Cookie in JSON', '{"Cookie":"a=SECRET49; b=1"}', 'SECRET49')):
+    out = auditmod.redact(text)
+    check('redact %s: %r' % (label, out), secret not in out)
+blob = auditmod.redact(
+    '{"clientSecret":"BLOB1","refreshToken":"BLOB2","user":"kept",'
+    '"Cookie":"sid=BLOB3","url":"https://u:BLOB4@h/x?code=BLOB5"}')
+check('redact a JSON blob with several secrets: %r' % blob,
+      not any('BLOB%d' % n in blob for n in range(1, 6))
+      and '"user"' in blob and 'kept' in blob)
+for label, text in (
+        ('question mark', 'what? is it ok?#1 really'),
+        ('hashtag', 'a post about #gnome and #1'),
+        ('URL with no query', 'GET https://host/api/v1/x done'),
+        ('relative path with no query', 'GET /api/v1/x done'),
+        ('and/or with a question', 'this and/or that? yes'),
+        ('word code', 'the code of the secret was wrong, no password given'),
+        ('word secret', 'we keep a secret in this sentence'),
+        ('word token', 'a token of thanks'),
+        ('word session', 'the session ended'),
+        ('key as a word', 'the author is auth-less')):
+    out = auditmod.redact(text)
+    check('redact leaves %s alone: %r' % (label, out), out == text)
+check('redact keeps the key name visible',
+      auditmod.redact('clientSecret=abc').startswith('clientSecret'))
+check('redact still cuts at the limit',
+      len(auditmod.redact('x' * 500)) == 300)
 kept = auditmod.redact('HTTP 500 {"token":"x"} done')
 check('redact keeps the rest of the text',
       kept.startswith('HTTP 500 ') and kept.endswith(' done'))

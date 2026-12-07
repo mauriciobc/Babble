@@ -68,7 +68,13 @@ def is_reason(reason: str) -> bool:
                                 or promise in contract.LIST_IDS)
 
 
-_URL_QUERY = re.compile(r'(https?://[^\s?#]*)[?#]\S*')
+# An absolute URL of any scheme loses its userinfo, query and fragment; a
+# relative path that starts with a slash (at the start, or after a space,
+# quote, bracket, comma or equals sign) loses its query and fragment. Prose
+# such as "what?" or "ok?#1" has no scheme and no leading slash.
+_URL_USER = re.compile(r'(?i)\b([a-z][a-z0-9+.-]*://)[^\s/?#]*@')
+_URL_QUERY = re.compile(r'(?i)\b([a-z][a-z0-9+.-]*://[^\s?#]*)[?#]\S*')
+_PATH_QUERY = re.compile(r'(?<![^\s"\'(\[=,])(/[^\s?#]*)[?#]\S*')
 # A quoted value: double or single quotes, a backslash escaping inside, and
 # the whole thing optionally itself escaped (a JSON string inside a string).
 _DQ = r'\\?"(?:[^"\\]|\\.)*"'
@@ -80,12 +86,14 @@ _QUOTED = _DQ + '|' + _SQ
 # quoted, or any free text — the whole value is consumed to the end of the
 # line, because the credential can sit anywhere in it.
 _AUTH = re.compile(
-    r'''(?i)\b(authorization)\b(\\?["']?)\s*[=:]\s*'''
+    r'''(?i)\b(authorization|set-cookie|cookie)\b(\\?["']?)\s*[=:]\s*'''
     r'(?:' + _DQ + r'''(?=\s*[,}\]]|$)|''' + _SQ
     + r'''(?=\s*[,}\]]|$)|[^\r\n]*)''')
 # A secret's key may be quoted, and a quoted value is consumed whole.
 _SECRET = re.compile(
-    r'''(?i)\b(access_token|refresh_token|token|client_secret|password)\b'''
+    r'''(?i)\b(api[_-]?key|client[_-]?secret|(?:access|refresh|id)[_-]?token'''
+    r'''|secret|token|password|passwd|session(?:[_-]?id)?|auth'''
+    r'''|code(?=\\?["']?\s*=))\b'''
     r'''(\\?["']?)\s*[=:]\s*(?:''' + _QUOTED + r'|[^\s&;,}]+)')
 _BEARER = re.compile(r'(?i)\bbearer\s+\S+')
 
@@ -100,11 +108,15 @@ def _hidden(match):
 
 def redact(text: str, limit: int = 300) -> str:
     """*text* without what must not reach a log that may be shared: a
-    URL's query string and fragment, the value of a token or secret
-    (however it is quoted, a JSON string included), and the whole value
-    of an ``Authorization`` header — Basic, Bearer or Digest, whose
-    credential can sit anywhere in it."""
-    text = _URL_QUERY.sub(r'\1', str(text or ''))
+    URL's userinfo, query string and fragment (any scheme; a relative
+    path that starts with ``/`` loses its query), the value of a token, key,
+    secret, password, code or session (however it is quoted, a JSON string
+    included), and the whole value of an ``Authorization``, ``Cookie`` or
+    ``Set-Cookie`` header — Basic, Bearer or Digest, whose credential can
+    sit anywhere in it."""
+    text = _URL_USER.sub(r'\1', str(text or ''))
+    text = _URL_QUERY.sub(r'\1', text)
+    text = _PATH_QUERY.sub(r'\1', text)
     text = _AUTH.sub(_hidden, text)
     text = _BEARER.sub('bearer …', text)
     return _SECRET.sub(_hidden, text)[:limit]
