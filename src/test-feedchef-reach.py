@@ -42,7 +42,7 @@ reachmod.set_root(os.path.join(TMP.name, 'reach'))
 logmod.set_root(os.path.join(TMP.name, 'logs'))
 
 
-def status(sid, author):
+def post_by(sid, author):
     return {'id': sid, 'created_at': '2026-12-06T12:00:00Z',
             'content': 'hello',
             'account': {'id': author, 'url': 'https://host/@%s' % author},
@@ -74,8 +74,8 @@ check('the graph keeps each account at its first degree',
 recipe = FeedRecipe()
 recipe.pantry.network_reach = NetworkReachConfig(
     enabled=True, max_degrees=2, include_self=True)
-posts = [status('own', 'me'), status('d1', 'b'), status('d2', 'c'),
-         status('d3', 'f')]
+posts = [post_by('own', 'me'), post_by('d1', 'b'), post_by('d2', 'c'),
+         post_by('d3', 'f')]
 kept, _stats = apply_network_reach(posts, recipe, deep)
 check('max_degrees 2 keeps self, a follow and degree 2, not degree 3',
       {item['id'] for item in kept} == {'own', 'd1', 'd2'})
@@ -161,7 +161,7 @@ def moving_snapshot():
 
 engine = FeedEngine(
     account_key='acct#one', self_account_id='me',
-    fetch_scope=lambda max_id, count: [status('1', 'a'), status('2', 'b')],
+    fetch_scope=lambda max_id, count: [post_by('1', 'a'), post_by('2', 'b')],
     fetch_following_page=lambda max_id: ([{'id': 'a'}], None))
 engine.reach.set_following({'a'}, degrees={'me': 0, 'a': 1})
 engine.reach.cache_snapshot = moving_snapshot
@@ -221,7 +221,7 @@ check('a recipe reads the follow graph for reach or for Connections',
 
 fallback_engine = FeedEngine(
     account_key='acct#fallback', self_account_id='me',
-    fetch_scope=lambda max_id, count: [status('1', 'a')])
+    fetch_scope=lambda max_id, count: [post_by('1', 'a')])
 first = fallback_engine.process_feed_sync(connections, count=10)
 check('Connections without the follow list records the fallback and adds '
       'nothing', first.logger.record.get('connection_fallback') is True
@@ -266,7 +266,7 @@ check('a deeper walk replaces it: an account it did not reach is gone',
 # The page waits for the depth it asked for (bounded), not just the list.
 depth_engine = FeedEngine(
     account_key='acct#depth', self_account_id='me',
-    fetch_scope=lambda max_id, count: [status('1', 'a')],
+    fetch_scope=lambda max_id, count: [post_by('1', 'a')],
     fetch_following_page=lambda max_id: ([{'id': 'a'}, {'id': 'b'}], None),
     fetch_account_following=account_following)
 depth_engine.process_feed_sync(depth_recipe, count=10)
@@ -287,7 +287,7 @@ for case, (label, reach_on, authors) in enumerate((
     engine = FeedEngine(
         account_key='acct#replay#%d' % case, self_account_id='me',
         fetch_scope=lambda max_id, count, names=tuple(authors): [
-            status(str(index), author)
+            post_by(str(index), author)
             for index, author in enumerate(names)])
     engine.reach.set_following({'a'}, degrees={'me': 0, 'a': 1, 'b': 2})
     replayed_recipe = FeedRecipe()
