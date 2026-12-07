@@ -12,6 +12,7 @@ after it does, and a file that cannot be deleted is reported.
 import os
 import sys
 import tempfile
+import time
 
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
@@ -105,7 +106,17 @@ for label, text, secret in (
         ('auth=', 'auth=SECRET56', 'SECRET56'),
         ('JSON "session"', '{"session": "SECRET57"}', 'SECRET57'),
         ('JSON "auth"', '{"auth":"SECRET58"}', 'SECRET58'),
-        ('JSON "code"', '{"code": "SECRET59"}', 'SECRET59')):
+        ('JSON "code"', '{"code": "SECRET59"}', 'SECRET59'),
+        ('secret_key', 'secret_key=SECRET60', 'SECRET60'),
+        ('private_key', 'private_key=SECRET61', 'SECRET61'),
+        ('secretKey', 'secretKey=SECRET62', 'SECRET62'),
+        ('authToken', 'authToken=SECRET63', 'SECRET63'),
+        ('JSON sessionToken', '{"sessionToken":"SECRET64"}', 'SECRET64'),
+        ('sessionKey', 'sessionKey=SECRET65', 'SECRET65'),
+        ('apiToken', 'apiToken=SECRET66', 'SECRET66'),
+        ('csrftoken', 'csrftoken=SECRET67', 'SECRET67'),
+        ('xsrfToken', 'xsrfToken=SECRET68', 'SECRET68'),
+        ('botToken', 'bot_token: SECRET69', 'SECRET69')):
     out = auditmod.redact(text)
     check('redact %s: %r' % (label, out), secret not in out)
 blob = auditmod.redact(
@@ -130,9 +141,46 @@ for label, text in (
         ('session prose', 'session: started'),
         ('auth prose', 'auth: none'),
         ('code prose', 'code: 5 ok'),
-        ('status_code is a number', 'status_code=500')):
+        ('status_code is a number', 'status_code=500'),
+        ('tokens', 'tokens: 5'),
+        ('tokenizer', 'tokenizer: x'),
+        ('secrets', 'secrets: abc'),
+        ('author with a name', 'author=bob')):
     out = auditmod.redact(text)
     check('redact leaves %s alone: %r' % (label, out), out == text)
+# Linear time: the text is unbounded (an exception, a server's reply), so
+# no input may make a pattern rescan the rest of it from every start.
+HOSTILE = (('x://' * 30000), ('a+.-' * 30000 + '://'), ('/' * 100000),
+           '"' + '\\"' * 50000, 'token=' * 20000, '=/' * 50000,
+           'a?' + 'x://' * 30000, 'cookie="' * 15000, 'secret_key' * 10000)
+for sample in HOSTILE:
+    began = time.perf_counter()
+    auditmod.redact(sample)
+    took = time.perf_counter() - began
+    check('redact of %r… (%d chars) takes %.3f s, under 0.5 s'
+          % (sample[:12], len(sample), took), took < 0.5)
+# The input bound alone does not make a slow pattern fast: each pattern, on
+# 100,000 characters, stays linear.
+for name, pattern in (('_URL_USER', auditmod._URL_USER),
+                      ('_AUTH', auditmod._AUTH),
+                      ('_SECRET', auditmod._SECRET),
+                      ('_AMBIGUOUS', auditmod._AMBIGUOUS),
+                      ('_BEARER', auditmod._BEARER)):
+    for sample in HOSTILE:
+        sample = (sample * 4)[:100000]
+        began = time.perf_counter()
+        pattern.sub('', sample)
+        took = time.perf_counter() - began
+        check('%s on %r… (100k chars) takes %.3f s, under 0.5 s'
+              % (name, sample[:10], took), took < 0.5)
+for name, cutter in (('_cut_url_query', auditmod._cut_url_query),
+                     ('_cut_path_query', auditmod._cut_path_query)):
+    for sample in HOSTILE:
+        began = time.perf_counter()
+        cutter((sample * 4)[:100000])
+        took = time.perf_counter() - began
+        check('%s on %r… takes %.3f s, under 0.5 s'
+              % (name, sample[:10], took), took < 0.5)
 check('redact keeps the key name visible',
       auditmod.redact('clientSecret=abc').startswith('clientSecret'))
 check('redact still cuts at the limit',

@@ -265,6 +265,17 @@ SHAPES = (('facts a list', entry_is('facts', [1])),
           ('posts a dict', record_is('posts', {'a': 1})),
           ('env a list', record_is('env', [1])),
           ('app a string', record_is('app', 'x')))
+TOTAL = auditreport.cook_report(GOOD)
+check('cook_report of the good records sums their own summaries '
+      '(%d gathered, %d shown)' % (TOTAL.gathered, TOTAL.selected),
+      TOTAL.gathered == sum(r['summary']['raw_fetched'] for r in GOOD)
+      and TOTAL.selected == sum(r['summary']['selected'] for r in GOOD)
+      and TOTAL.removed == {
+          reason: sum(r['summary']['by_reason'].get(reason, 0)
+                      for r in GOOD)
+          for reason in {k for r in GOOD for k in r['summary']['by_reason']}
+          if sum(r['summary']['by_reason'].get(reason, 0)
+                 for r in GOOD)})
 for label, change in SHAPES:
     shaped = copy.deepcopy(GOOD[0])
     change(shaped)
@@ -281,6 +292,15 @@ for label, change in SHAPES:
         print('# %s raised %r' % (label, error))
         ok = False
     check('report: %s does not raise' % label, ok)
+    # What a damaged section does not hold is still reported: the good
+    # sections of the same record read as they would from a good one.
+    if ok and label.split()[0] not in ('outcome', 'summary', 'recipe'):
+        same = auditreport.cook_report([shaped])
+        base = auditreport.cook_report([GOOD[0]])
+        check('report: %s leaves the counts of the good sections as they '
+              'are' % label,
+              (same.gathered, same.selected, same.removed)
+              == (base.gathered, base.selected, base.removed))
 
 # Damaged fields of the report's other readers.
 worse = copy.deepcopy(GOOD[0])

@@ -72,9 +72,58 @@ def is_reason(reason: str) -> bool:
 # relative path that starts with a slash (at the start, or after a space,
 # quote, bracket, comma or equals sign) loses its query and fragment. Prose
 # such as "what?" or "ok?#1" has no scheme and no leading slash.
-_URL_USER = re.compile(r'(?i)\b([a-z][a-z0-9+.-]*://)[^\s/?#]*@')
-_URL_QUERY = re.compile(r'(?i)\b([a-z][a-z0-9+.-]*://[^\s?#]*)[?#]\S*')
-_PATH_QUERY = re.compile(r'(?<![^\s"\'(\[=,])(/[^\s?#]*)[?#]\S*')
+#
+# Linear on any input: the userinfo pattern starts only at the start of a
+# scheme run (so a run is scanned once) and its authority scan stops at the
+# next slash. The query patterns would rescan to the end of the text from
+# every start that fails (``x://x://x://…``), so they are plain functions
+# over one whitespace-delimited token: the cut is at the token's first ``?``
+# or ``#``, found once, and the first valid start before it decides.
+_URL_USER = re.compile(
+    r'(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*://)[^\s/?#]*@')
+_TOKEN = re.compile(r'\S+')
+_QUERY_CHAR = re.compile(r'[?#]')
+_SCHEME_CHAR = re.compile(r'[A-Za-z0-9+.-]')
+_LETTER = re.compile(r'[A-Za-z]')
+_PATH_START = frozenset('"\'([=,')
+
+
+def _cut_url_query(token: str) -> str:
+    """*token* without the query and fragment of its first absolute URL
+    (a ``://`` after a scheme run that holds a letter, before the first
+    ``?`` or ``#``)."""
+    found = _QUERY_CHAR.search(token)
+    if found is None:
+        return token
+    end = found.start()
+    index = token.find('://', 0, end + 3)
+    while 0 <= index < end:
+        start = index
+        while start > 0 and _SCHEME_CHAR.match(token[start - 1]):
+            start -= 1
+        if _LETTER.search(token, start, index):
+            return token[:end]
+        index = token.find('://', index + 3, end + 3)
+    return token
+
+
+def _cut_path_query(token: str) -> str:
+    """*token* without the query of its first relative path: a ``/`` at
+    the start or after a quote, bracket, comma or ``=``, before the first
+    ``?`` or ``#``."""
+    found = _QUERY_CHAR.search(token)
+    if found is None:
+        return token
+    end = found.start()
+    for index in range(end):
+        if token[index] == '/' and (index == 0
+                                    or token[index - 1] in _PATH_START):
+            return token[:end]
+    return token
+
+
+def _cut_queries(match) -> str:
+    return _cut_path_query(_cut_url_query(match.group()))
 # A quoted value: double or single quotes, a backslash escaping inside, and
 # the whole thing optionally itself escaped (a JSON string inside a string).
 _DQ = r'\\?"(?:[^"\\]|\\.)*"'
@@ -94,10 +143,14 @@ _AUTH = re.compile(
 # not hide the key, so the key is not required to start at a word boundary:
 # only a letter or digit before it rules it out (``oauth`` is not ``auth``).
 _VALUE = r'''\s*[=:]\s*(?:''' + _QUOTED + r'|[^\s&;,}]+)'
+# A key written in camel case also starts after a lowercase letter
+# (``authToken``, ``sessionKey``), when its own first letter is uppercase.
 _SECRET = re.compile(
-    r'''(?i)(?<![A-Za-z0-9])(api[_-]?key|client[_-]?secret'''
-    r'''|(?:access|refresh|id)[_-]?token|secret|token|password|passwd'''
-    r'''|session[_-]?id)\b(\\?["']?)''' + _VALUE)
+    r'''(?i)(?:(?<![A-Za-z0-9])|(?-i:(?<=[a-z])(?=[A-Z])))'''
+    r'''(api[_-]?key|client[_-]?secret|secret[_-]?key|private[_-]?key'''
+    r'''|session[_-]?(?:id|key)'''
+    r'''|(?:access|refresh|id|auth|session|csrf|xsrf|bot|api)[_-]?token'''
+    r'''|secret|token|password|passwd)\b(\\?["']?)''' + _VALUE)
 # Words that are also prose ("session: started", "auth: none", "code: 5"):
 # a value only counts after ``key=`` with no space before the ``=``, or
 # behind a quoted key (JSON). ``code`` also needs no prefix (``status_code``
@@ -132,9 +185,13 @@ def redact(text: str, limit: int = 300) -> str:
     included), and the whole value of an ``Authorization``, ``Cookie`` or
     ``Set-Cookie`` header — Basic, Bearer or Digest, whose credential can
     sit anywhere in it."""
-    text = _URL_USER.sub(r'\1', str(text or ''))
-    text = _URL_QUERY.sub(r'\1', text)
-    text = _PATH_QUERY.sub(r'\1', text)
+    # Cut the input first: the substitutions only shrink it, so a text
+    # longer than any redacted output can reach is never scanned. A secret
+    # that straddles this bound is cut off before it reaches the output
+    # (the final cut is at *limit*, far inside it), never left half-visible.
+    text = str(text or '')[:max(limit * 8, 4096)]
+    text = _URL_USER.sub(r'\1', text)
+    text = _TOKEN.sub(_cut_queries, text)
     text = _AUTH.sub(_hidden, text)
     text = _BEARER.sub('bearer …', text)
     text = _AMBIGUOUS.sub(_hidden_ambiguous, text)
