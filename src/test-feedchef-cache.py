@@ -236,21 +236,21 @@ engine.delta = [status(9)]
 again.refresh()
 check('restore: a refresh recomposes the restored candidates in place',
       pump_until(lambda: ids(again) == ['00003', '00002', '00001', '00009']))
-check('restore: a refresh after a hit loads the follow list, once',
-      engine.preloads == 1)
+check('restore: a refresh after a hit loads no follow list (nothing reads it)',
+      engine.preloads == 0)
 again.refresh()
 pump_until(lambda: len(engine.refresh_calls) == 2)
-check('restore: and not again for the next cook', engine.preloads == 1)
+check('restore: and not again for the next cook', engine.preloads == 0)
 
 fresh_open = default_recipe('Miss')
 store.save_recipe(fresh_open)
 page = open_page(fresh_open, Batch([status(1)]), restore=True)
 pump_until(lambda: ids(page) == ['00001'])
-check('restore: a miss loads the follow list with its cook',
-      FakeEngine.made[-1].preloads == 1)
+check('restore: a miss loads no follow list either (nothing reads it)',
+      FakeEngine.made[-1].preloads == 0)
 page = open_page(fresh_open, Batch([status(1)]))
-check('restore: a page that does not restore preloads at once',
-      FakeEngine.made[-1].preloads == 1)
+check('restore: a page that does not restore preloads none either',
+      FakeEngine.made[-1].preloads == 0)
 
 # A rename keeps the cache; an edit of the kitchen does not.
 renamed = copy.deepcopy(recipe)

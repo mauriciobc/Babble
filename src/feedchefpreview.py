@@ -73,9 +73,11 @@ class FeedChefPreviewPage(TimelinePage):
         engine = make_engine(client, accounts.account_key(account),
                              str(account.get('id') or ''), recipe,
                              audit=False)
-        if reachmod.needs_follow_list(recipe.pantry.network_reach):
-            # Only a recipe limited to the people you follow needs the list.
-            engine.init_preload()
+        if reachmod.reads_follow_graph(recipe):
+            # The reach filter and the Connections bonus both read the
+            # follow graph: load it at the recipe's depth (the cook never
+            # waits for it; a missing list is recorded as a fallback).
+            engine.init_preload(reachmod.graph_depth(recipe))
         source = FeedChefSource(engine, recipe)
         super().__init__(client, source=source, boosts_carousel=False,
                          autoload=False)

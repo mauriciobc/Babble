@@ -4,7 +4,7 @@ no GTK, standard library only, no new fetch).
 
 A faithful port of moshidon's ``toot_quality_metrics.py``: the same formulas,
 thresholds and bands, applied to the posts an audit record (schema 2,
-engine revision 5) already holds, stage by stage:
+engine revision 9) already holds, stage by stage:
 
 * **pantry**: the posts the pantry's hashtags let through;
 * **diet**: those still there after the diet, "Only People I Follow" and the

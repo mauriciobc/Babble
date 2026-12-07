@@ -141,7 +141,7 @@ class FakeEngine:
         ENGINES.append(self)
         self.shut = False
 
-    def init_preload(self):
+    def init_preload(self, max_degrees=1):
         pass
 
     def cancel(self):

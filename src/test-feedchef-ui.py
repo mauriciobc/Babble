@@ -277,12 +277,11 @@ check('builder: edit is titled Edit Recipe',
       dialog.get_title() == 'Edit Recipe')
 inert_rows = find(dialog.page, Adw.ActionRow, lambda r: r.get_title()
                   == 'Some Ingredients Are Not Supported Yet')
-check('builder: an unsupported ingredient is named in plain words, and '
-      'sentiment and similarity grouping, which are active now, are not',
-      len(inert_rows) == 1 and 'connections' in inert_rows[0].get_subtitle()
-      and 'sentiment' not in inert_rows[0].get_subtitle()
-      and 'similarity' not in inert_rows[0].get_subtitle()
-      and 'positive' not in inert_rows[0].get_subtitle())
+check('builder: every modifier has a row of its own, so nothing is '
+      'reported as unsupported',
+      inert_rows == []
+      and {e.kind for e in dialog.editors}
+      >= {'connection', 'diversity', 'freshness'})
 dialog.name_row.set_text('Renamed')
 dialog.min_length.set_value(120)
 dialog.reach.set_active(True)
@@ -596,6 +595,37 @@ dying = None
 pump()
 check('close: a page disposed mid-cook is freed without a critical',
       freed(dying_ref))
+
+# --- a recipe switch preloads for the NEW recipe, on the new engine ---
+plain_recipe = default_recipe('Plain')
+plain_recipe.kitchen.modifiers = []
+switcher = feedchefpages.FeedChefTimelinePage(client, account, plain_recipe)
+first_engine = switcher.engine
+with_bonus = copy.deepcopy(plain_recipe)
+with_bonus.kitchen.modifiers = [Modifier(type='connection', bonus_score=10)]
+switcher.use_recipe(with_bonus)
+pump()
+bonus_engine = switcher.engine
+with_reach = copy.deepcopy(plain_recipe)
+with_reach.pantry.network_reach.enabled = True
+with_reach.pantry.network_reach.max_degrees = 2
+switcher.use_recipe(with_reach)
+pump()
+reach_engine = switcher.engine
+back_to_plain = copy.deepcopy(plain_recipe)
+switcher.use_recipe(back_to_plain)
+pump()
+check('preload: a page on a recipe that reads no graph preloads nothing',
+      first_engine.preload_depths == []
+      and switcher.engine.preload_depths == [])
+check('preload: switching to a recipe with Connections preloads the new '
+      'engine, at depth 1', bonus_engine.preload_depths == [1])
+check('preload: switching to the reach filter at degree 2 asks depth 2',
+      reach_engine.preload_depths == [2])
+switcher_ref = switcher.weak_ref()
+switcher = None
+pump()
+check('preload: the switching page is freed', freed(switcher_ref))
 
 # --- the focus banner names three terms and keeps the rest in its tooltip
 kitchen = page.recipe.kitchen

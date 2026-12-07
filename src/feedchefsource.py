@@ -27,7 +27,8 @@ from gi.repository import Gio, GLib
 
 from .feedchef import candidates as candmod
 from .feedchef.engine import ScopeFetchError
-from .feedchef.network_reach import FollowListError
+from .feedchef.network_reach import (FollowListError, graph_depth,
+                                    reads_follow_graph)
 from .feedchefrefreshjournal import canonical_items
 from .feedchefrefreshsource import (COOK_COUNT, WINDOW_RESTART_GUARD_S,
                                     SourceRefresh, _Cook, _WindowEmission,
@@ -68,21 +69,30 @@ class FeedChefSource(SourceRefresh, SourcePeek):
     audit_keep = AUDIT_PAGES
 
     def ensure_preload(self):
-        """Start loading the follow list, once for each engine. A page
-        restored from the cache starts none (the follow list is the most
-        expensive part of a cook): it is started by the first cook, older
-        page or peek the page asks of the source."""
+        """Start loading the follow graph, once for each engine, at the
+        depth the recipe asks for (a shallower walk already running is
+        deepened by the engine). A page restored from the cache starts none
+        (the follow list is the most expensive part of a cook): it is
+        started by the first cook, older page or peek the page asks of the
+        source."""
         engine = self.engine
-        if self._preloaded is engine:
+        # Nothing reads the graph (no reach filter, no Connections): the
+        # walk would spend up to 40 requests against the rate limit for
+        # nothing. Nothing is marked then, so a later call on this engine
+        # with a recipe that does read it is not swallowed.
+        if not reads_follow_graph(self.recipe):
+            return
+        wanted = graph_depth(self.recipe)
+        if self._preloaded is engine and self._preload_depth >= wanted:
             return
         self._preloaded = engine
-        start = getattr(engine, 'init_preload', None)
-        if start is not None:
-            start()
+        self._preload_depth = wanted
+        engine.init_preload(wanted)
 
     def __init__(self, engine, recipe):
         self.engine = engine
         self._preloaded = None
+        self._preload_depth = 0
         self.recipe = recipe
         # Called with the stage name as the engine finishes a stage; set by
         # the page with a weak method, so the source never holds the page.

@@ -488,7 +488,8 @@ class InlinePlayer(GObject.Object):
             from .mediastream import EngineStream
             if self._engine is None:
                 self._engine = mediaengine.Engine(
-                    user_agent=mastodon.user_agent(), gl=False)
+                    user_agent=mastodon.user_agent(), gl=False,
+                    force_sw_decoders=True)
             stream = EngineStream(self._engine)
             self._engine.load(url)
         except (ImportError, ValueError, RuntimeError):

@@ -173,12 +173,9 @@ def cancel_binder(engine: Any):
     """A binder that gives a search thread the asking transaction's own
     cancel (and the pantry deadline), as the scope and hashtag fetches get
     (N16): a superseded refresh then ends its transport request at once,
-    not at the transport's own timeout. None for an engine without
-    ``bind_cancel`` (a fake)."""
-    bind = getattr(engine, 'bind_cancel', None)
-    if bind is None:
-        return None
-    return lambda deadline, cancel: bind(CancelAfter(cancel, deadline))
+    not at the transport's own timeout."""
+    return lambda deadline, cancel: engine.bind_cancel(
+        CancelAfter(cancel, deadline))
 
 
 def budgeted(search: SearchFn, deadline: float | None,

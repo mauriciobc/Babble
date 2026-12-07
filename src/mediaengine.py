@@ -206,9 +206,13 @@ class Engine:
     URI: reverse proxies refuse the library default. *gl* is false for
     inline GIFVs, which take their frames in system memory through an
     appsink and a ``Gdk.MemoryTexture`` and never create a GL context.
+    *force_sw_decoders* asks playbin3 to ignore hardware decoders. Use it
+    for GIFVs, whose short muted clips should keep playing when a hardware
+    decoder rejects an otherwise supported stream.
     """
 
-    def __init__(self, owner=None, user_agent=None, gl=True):
+    def __init__(self, owner=None, user_agent=None, gl=True,
+                 force_sw_decoders=False):
         if _shutting_down:
             raise RuntimeError('the application is quitting')
         Gst.init(None)
@@ -247,6 +251,11 @@ class Engine:
             video_renderer=GstPlay.PlayVideoOverlayVideoRenderer.new_with_sink(
                 None, outer))
         self.adapter = GstPlay.PlaySignalAdapter.new(self.play)
+        if force_sw_decoders:
+            pipeline = self.play.get_pipeline()
+            flags = pipeline.get_property('flags')
+            pipeline.set_property(
+                'flags', flags | type(flags).FORCE_SW_DECODERS)
         self.uri = None
         self.state = GstPlay.PlayState.STOPPED
         self.released = False

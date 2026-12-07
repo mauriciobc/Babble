@@ -665,8 +665,10 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
             self.client, accounts.account_key(self.account),
             str(self.account.get('id') or ''), self.recipe)
         self.source.engine = self.engine
-        self.source.ensure_preload()
+        # The recipe first: the preload asks it whether it reads the graph
+        # and how deep.
         self.source.recipe = self.recipe
+        self.source.ensure_preload()
         old.shutdown()
         self.focus_ctl.update_ui()
         nav_page = self.get_ancestor(Adw.NavigationPage)

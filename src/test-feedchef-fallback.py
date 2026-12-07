@@ -32,6 +32,7 @@ from src.feedchef import network_reach as reachmod
 from src.feedchef.recipe import Modifier
 
 from feedchefaudit import evaluate as evalmod
+from feedchefaudit import flooreval as floorevalmod
 from feedchefaudit import fuzz, qualityreport, selfcases
 from feedchefaudit.collect import collect
 from feedchefaudit.qualitykit import metrics, plain
@@ -147,7 +148,7 @@ check('a real page of one-minute fade-out: the fallback is in the kitchen '
       and page.guard['dropped'] == {}
       and all(page.score_map[i['id']] > 0 for i in page.items
               if kitchen.base_score(i) > 0)
-      and record['engine_rev'] == auditmod.ENGINE_REV == 5)
+      and record['engine_rev'] == auditmod.ENGINE_REV == 9)
 
 
 class Collect:
@@ -168,15 +169,15 @@ selfcases.fresh_cases(collector, fresh_logs('selfcheck-fresh'))
 selfcases.variant_cases(collector, fresh_logs('selfcheck-variant'))
 # A kitchen that claims the fallback for a recipe without freshness: the
 # guard records it and evaluate fails it.
-saved = kitchen.fresh_fallback_wanted
-kitchen.fresh_fallback_wanted = lambda recipe, rows: True
+saved = kitchen._fallback_needed
+kitchen._fallback_needed = lambda page: True
 try:
     bad_recipe_ = plain(scope='home')
     fresh_logs('lying')
     bad = fuzz.cook(fuzz.World(random.Random(5), bad_recipe_), bad_recipe_,
                     2, pages=1, now=NOW)[0]
 finally:
-    kitchen.fresh_fallback_wanted = saved
+    kitchen._fallback_needed = saved
 check('a stage that claims the fallback for a recipe that cannot need it '
       'is caught by the guard (recorded in its stats) and fails evaluate',
       bad.guard['dropped'].get('fresh_fallback') == 1
@@ -192,15 +193,15 @@ empty_page = SimpleNamespace(
     recipe=selfcases.fade_recipe(), statuses={}, entries=lambda: [],
     record={'fresh_fallback': True, 'clock': {'now_utc': NOW.isoformat()}})
 claimed = evalmod.Tally()
-evalmod._check_floor(claimed, empty_page)
+floorevalmod.check_floor(claimed, empty_page)
 silent = evalmod.Tally()
 empty_page.record = {'clock': {'now_utc': NOW.isoformat()}}
-evalmod._check_floor(silent, empty_page)
+floorevalmod.check_floor(silent, empty_page)
 bare = SimpleNamespace(recipe=plain(), statuses={}, entries=lambda: [],
                        record={'fresh_fallback': True,
                                'clock': {'now_utc': NOW.isoformat()}})
 bare_tally = evalmod.Tally()
-evalmod._check_floor(bare_tally, bare)
+floorevalmod.check_floor(bare_tally, bare)
 check('a page that says it used the freshness fallback and scored no post '
       'fails the floor check (a recipe without Favor Fresh Posts does too); '
       'one that says nothing has nothing to judge',

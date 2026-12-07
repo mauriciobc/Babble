@@ -452,7 +452,7 @@ check('guard: with every stage working it drops nothing and the stages '
 real = (dietmod.apply_diet, reachmod.apply_network_reach,
         pantrymod.merge_pantry)
 dietmod.apply_diet = lambda statuses, recipe, **kw: (list(statuses), [])
-reachmod.apply_network_reach = lambda statuses, recipe, calc: (
+reachmod.apply_network_reach = lambda statuses, recipe, calc, snapshot=None: (
     list(statuses), {'cache_status': 'broken'})
 pantrymod.merge_pantry = lambda **kw: list(kw['scope_posts'])
 try:

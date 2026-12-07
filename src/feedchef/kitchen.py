@@ -13,8 +13,8 @@ from . import cluster as clustermod
 from . import heat as heatmod
 from . import relevance as relevancemod
 from .audit import NULL
-from .contract import FRESHNESS_FLOOR, fresh_fallback_wanted
-from .recipe import FeedRecipe, Modifier
+from .contract import FRESHNESS_FLOOR
+from .recipe import FeedRecipe, Modifier, uses_connection
 from .recipe import max_per as max_per_value
 from .textutil import (account_of, content_of, host_of_account,
                        status_created_at)
@@ -110,25 +110,6 @@ def has_trending(recipe: FeedRecipe) -> bool:
     return any(mod.type == 'trending' for mod in recipe.kitchen.modifiers)
 
 
-def fresh_rows(statuses: list[dict[str, Any]], recipe: FeedRecipe,
-               now: datetime) -> list[tuple[float, float | None]]:
-    """For each post, its engagement score and the product of its
-    freshness factors without any floor: what ``fresh_fallback_wanted``
-    judges (the page's scores when freshness is the only thing that can
-    zero them)."""
-    mods = [mod for mod in recipe.kitchen.modifiers
-            if mod.type == 'freshness']
-    rows = []
-    for status in statuses:
-        product = None
-        for mod in mods:
-            factor = freshness_factor(status, mod, now, False)
-            if factor is not None:
-                product = factor if product is None else product * factor
-        rows.append((base_score(status), product))
-    return rows
-
-
 def sentiment_factor(sentiment: float, mod: Modifier) -> float | None:
     boost = float(mod.sentiment_boost or 0.0)
     if sentiment > 0 and boost > 0:
@@ -169,6 +150,28 @@ def local_tag_heat(statuses: list[dict[str, Any]],
             value *= _SERVER_TAG_BOOST
         cleaned[name] = value
     return cleaned
+
+
+def connection_bonus(status: dict[str, Any],
+                     following_ids: frozenset[str] | set[str] | None,
+                     mod: Modifier) -> float | None:
+    """The flat bonus of a post from someone the viewer follows (degree
+    one), or None: no follow list, no usable bonus, or nobody followed.
+
+    It is the ``bonus_score`` of the ``connection`` modifier, added to the
+    score (not multiplied). A boost counts for the author of the post it
+    shows, as "Only People I Follow" judges it, and the viewer's own posts
+    are degree zero, not a first-degree follow, so they get no bonus."""
+    if not following_ids:
+        return None
+    try:
+        bonus = float(mod.bonus_score if mod.bonus_score is not None else 0.0)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(bonus) or bonus <= 0:
+        return None
+    author = str(account_of(status).get('id') or '')
+    return bonus if author and author in following_ids else None
 
 
 def trending_factor(status: dict[str, Any], tag_heat: dict[str, float],
@@ -354,13 +357,17 @@ class _Page:
     made so far (``working``, ``ordered``, ``scores``, ``meta``)."""
 
     def __init__(self, statuses, recipe, server, sentiment_by_id,
-                 author_counts, instance_counts, now, audit, protection):
+                 author_counts, instance_counts, now, audit, protection,
+                 following_ids=None):
         self.statuses = statuses
         self.recipe = recipe
         self.server = server
         self.sentiment_by_id = sentiment_by_id
         self.author_counts = author_counts
         self.instance_counts = instance_counts
+        # The people the viewer follows (degree one) for "connections";
+        # None when the list is not known (the bonus then does nothing).
+        self.following_ids = following_ids
         self.now = now
         self.audit = audit
         self.protection = protection
@@ -409,9 +416,16 @@ def _trending(page, status, sid, mod):
     return 'trend', trending_factor(status, page.tag_heat, page.server, mod)
 
 
-# 'connection' is inert (no handler): the type is not here.
+def _connection(page, status, sid, mod):
+    return 'connection', connection_bonus(status, page.following_ids, mod)
+
+
+# The scoring modifiers: multiplicative factors, but for 'connection',
+# whose value is added (see ``_score_posts``).
 FACTORS = {'freshness': _freshness, 'sentiment_boost': _sentiment_boost,
-           'trending': _trending}
+           'trending': _trending, 'connection': _connection}
+# The scoring modifiers whose value is added to the score, not multiplied.
+ADDITIVE = frozenset(('connection',))
 
 
 # The modifiers that act on the page as a whole, and the order the stages
@@ -442,8 +456,9 @@ def _order(page, _mods):
         # Java: a focus replaces the base sort. The relevance is the
         # cosine of each post with the focus, over the posts that are left.
         weights = recipe.kitchen.active_focus_weights
-        found = relevancemod.relevance_scores(working, keywords, weights,
-                                              page.words)
+        found = relevancemod.relevance_scores(
+            working, keywords, weights, page.words,
+            fuzzy=page.recipe.kitchen.enable_fuzzy_matching)
         if relevancemod.matched(found) or not working:
             audit.relevance(found, keywords, weights)
             meta['relevance'] = len(keywords)
@@ -492,24 +507,34 @@ def _prepare(page):
     recipe, audit = page.recipe, page.audit
     page.tag_heat = local_tag_heat(page.statuses, page.server, page.now)
     audit.heat_map(page.tag_heat)
-    floor = has_trending(recipe)
-    # Every score zero because freshness faded every post (and the recipe
-    # has no trending to hold the floor): this page, and only this page, uses
-    # the floor of 0.2 (moshidon's auto_fallback, its freshness half). The
-    # heat half of that rule is ``heat.used``.
-    fallback = (not floor and fresh_fallback_wanted(
-        recipe, fresh_rows(page.statuses, recipe, page.now)))
-    page.meta['fresh_fallback'] = fallback
-    if fallback:
-        audit.fresh_fallback()
-        floor = True
-    page.floor = floor
+    page.floor = has_trending(recipe)
+    page.meta['fresh_fallback'] = False
     page.words = relevancemod.WordCache()
     audit.words(page.words)
 
 
+def _fallback_needed(page):
+    """Whether the page must raise its freshness factors to the floor of
+    0.2: it has "Favor Fresh Posts" and not "Boost Trending Topics", at
+    least one post had engagement, and every *real* score is zero. The
+    scores are read after a first pass, so an additive "Connections" bonus
+    that rescued a post is seen (the older rule only looked at
+    base x freshness and would have raised the floor on a page it did not
+    need)."""
+    recipe = page.recipe
+    if page.floor or not any(mod.type == 'freshness'
+                             for mod in recipe.kitchen.modifiers):
+        return False
+    if not page.statuses or not any(base_score(status) > 0
+                                    for status in page.statuses):
+        return False
+    return all(page.scores.get(str(status.get('id') or ''), 0.0) == 0
+               for status in page.statuses)
+
+
 def _score_posts(page):
-    """The score of each post: its engagement, times each factor."""
+    """The score of each post: its engagement, then each modifier in the
+    recipe's order."""
     audit, scores = page.audit, page.scores
     steps = [(FACTORS[mod.type], mod) for mod in page.recipe.kitchen.modifiers
              if mod.type in FACTORS]
@@ -518,11 +543,23 @@ def _score_posts(page):
         content_id = str(content_of(status).get('id') or sid)
         score = base_score(status)
         audit.factor(sid, 'base', score)
+        bonus = 0.0
         for handler, mod in steps:
             kind, factor = handler(page, status, sid, mod)
-            if factor is not None:
-                score = score * factor
+            if factor is None:
+                continue
+            # The recipe's order is kept: a flat bonus added before a
+            # multiplier is scaled by it, one added after is not.
+            if kind in ADDITIVE:
+                score += factor
+                bonus += factor
+            else:
+                score *= factor
                 audit.factor(sid, kind, factor)
+        if bonus:
+            # One row for the whole bonus: the audit's factors of a kind
+            # compose, and an additive one must be summed, not multiplied.
+            audit.factor(sid, 'connection', bonus)
         scores[sid] = score
         scores[content_id] = score
 
@@ -546,6 +583,7 @@ def score_statuses(
     now: datetime | None = None,
     audit=None,
     protection: Protection | None = None,
+    following_ids: frozenset[str] | set[str] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, float], dict[str, Any]]:
     """Score, group, filter by heat, order, then cap each person.
 
@@ -562,14 +600,31 @@ def score_statuses(
     only observes: the factors and the posts each cut removed.
     *protection* is what a recomposition must keep through heat, the
     similarity grouping and diversity, and the D4 grouping bound; None is
-    an ordinary cook, unchanged."""
+    an ordinary cook, unchanged. *following_ids* is the viewer's first-degree
+    follow list, for the flat ``connection`` bonus (None: unknown, no
+    bonus)."""
     page = _Page(statuses, recipe, server or EMPTY_TRENDS,
                  sentiment_by_id or {}, author_counts, instance_counts,
                  now or datetime.now(timezone.utc),
                  NULL if audit is None else audit,
-                 protection or Protection())
+                 protection or Protection(), following_ids=following_ids)
+    if following_ids is None and uses_connection(recipe):
+        # The cook never waits for the list, but the record says the bonus
+        # could not be applied (no silent no-op).
+        page.audit.connection_fallback()
     _prepare(page)
+    # One pass, then the floor only if the real scores it left are all zero
+    # (see ``_fallback_needed``): the second pass replaces the first's
+    # factors, it does not compose with them.
     _score_posts(page)
+    if _fallback_needed(page):
+        page.audit.rescored()
+        page.floor = True
+        page.meta['fresh_fallback'] = True
+        page.meta['fresh'] = {}
+        page.scores = {}
+        page.audit.fresh_fallback()
+        _score_posts(page)
     page.working = list(statuses)
     for name in ORDER:
         STAGES[name](page, [mod for mod in recipe.kitchen.modifiers

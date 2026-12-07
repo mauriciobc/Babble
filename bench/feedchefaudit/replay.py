@@ -244,6 +244,13 @@ def _engine(rebuilt):
     env = record['env']
     scope, hashtag, search = _fetchers(rebuilt)
     follows = sorted(rebuilt.follow_ids())
+    # The reach cache is seeded with the record's graph, not fetched again:
+    # a fake fetch would rebuild degree one only and the preload would
+    # overwrite the recorded degrees. "following" is degree one (what
+    # Connections reads); the degrees let reach judge 2+ (an older record
+    # has none, and every allowed author is then degree one).
+    degrees = rebuilt.follow_degrees() or None
+    first = sorted(rebuilt.degree_one_ids()) if degrees else follows
     trends = kitchenmod.ServerTrendContext(
         trending_hashtags=dict(env['trends']['tags']),
         trending_status_ids=set(env['trends']['status_ids']))
@@ -253,10 +260,9 @@ def _engine(rebuilt):
         self_account_id=env['self_id'], fetch_scope=scope,
         fetch_hashtag=hashtag, search_statuses=search,
         fetch_trends=lambda: trends,
-        fetch_following_page=lambda max_id: (
-            [{'id': person} for person in follows], None),
         native_bluesky=lambda: env['native_bluesky'],
         app_version=record['app']['version'])
+    engine.reach.set_following(set(first), degrees=degrees)
     engine.clock = lambda: now
     # The searches of More Like This are staggered to be kind to a
     # server; a replay asks no one.

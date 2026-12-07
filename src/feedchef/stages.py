@@ -24,10 +24,11 @@ from . import diet as dietmod
 from . import kitchen as kitchenmod
 from . import network_reach as reachmod
 from . import pantry as pantrymod
+from . import relevance as relevancemod
 from . import sentiment as sentimentmod
 from .audit import NULL, Recorder
 from .decisionlog import FeedDecisionLogger
-from .recipe import FeedRecipe
+from .recipe import FeedRecipe, uses_connection
 from .textutil import content_of
 
 log = logging.getLogger('babble.feedchef')
@@ -209,9 +210,7 @@ def _start_fetches(ctx: CookContext, tags, deadline):
         # time the pool thread starts, a newer cook may have replaced the
         # engine's event. A hung request ends at whichever comes first.
         def run(*fetch_args):
-            bind = getattr(engine, 'bind_cancel', None)
-            if bind is not None:
-                bind(pantrymod.CancelAfter(cancel, deadline))
+            engine.bind_cancel(pantrymod.CancelAfter(cancel, deadline))
             return fetch(*fetch_args)
         return run
 
@@ -339,9 +338,7 @@ def gather(ctx: CookContext) -> pantrymod.PantryResult:
     audit = ctx.audit
     if ctx.cancel.is_set():
         raise InterruptedError('cancelled')
-    bind = getattr(ctx.engine, 'bind_cancel', None)
-    if bind is not None:
-        bind(ctx.cancel)
+    ctx.engine.bind_cancel(ctx.cancel)
     tags = _pantry_tags(ctx)
     # The pantry's whole budget runs from here: More Like This is part of
     # it, not before it (finding F6b).
@@ -396,9 +393,10 @@ def preset_pantry(ctx: CookContext, scope_posts, hashtag_posts=(),
 def ready(ctx: CookContext, judge=None):
     """The sentiment judge and the clock of the page, then the follow
     list when the recipe's network reach needs it (fail closed: wait for
-    the list, or fail the cook). Returns the judge and whether Bluesky is
-    read natively. *judge*: one carried over the time window's emissions,
-    which cook the same posts again and again (a post is judged once)."""
+    the list, or fail the cook). Returns the judge, whether Bluesky is read
+    natively, and the page's one follow-graph snapshot (None when no stage
+    reads it). *judge*: one carried over the time window's emissions, which
+    cook the same posts again and again (a post is judged once)."""
     engine = ctx.engine
     recipe = ctx.recipe
     now = ctx.now
@@ -408,17 +406,30 @@ def ready(ctx: CookContext, judge=None):
     judge = judge if judge is not None else _Judge()
     native = bool(engine.native_bluesky())
     audit.clock(now, native)
-    if reachmod.needs_follow_list(recipe.pantry.network_reach):
-        # Fail closed: wait for the list, or fail the cook.
+    needs = reachmod.needs_follow_list(recipe.pantry.network_reach)
+    if needs:
+        # Fail closed: wait for the list, or fail the cook. The recipe's
+        # depth starts (or deepens) the graph load; a known list answers
+        # at once while the deeper walk runs in the background.
         try:
-            engine.await_follow_list(cancel)
-            audit.follow_state(engine.reach.cache_snapshot())
+            engine.await_follow_list(
+                cancel, max_degrees=int(
+                    recipe.pantry.network_reach.max_degrees or 1))
         except reachmod.FollowListError as error:
             audit.follow_state(None, error=True)
             logger.add_error('reach:%s' % error)
             logger.persist()
             raise
-    return judge, native
+    # One snapshot for the whole page: reach, the Connections bonus and the
+    # final guard then judge the same graph even if the background walk
+    # lands between them (None when no stage reads it).
+    follow = None
+    if needs or uses_connection(recipe):
+        follow = engine.reach.cache_snapshot()
+        # The record keeps the list's state for Connections too: a replay
+        # cannot rebuild the bonus without it.
+        audit.follow_state(follow, wanted=reachmod.graph_depth(recipe))
+    return judge, native, follow
 
 
 def diet(ctx: CookContext, pantry, judge, native):
@@ -429,12 +440,13 @@ def diet(ctx: CookContext, pantry, judge, native):
     return after_diet
 
 
-def reach(ctx: CookContext, after_diet):
-    """Network reach: the posts of the people the recipe lets in."""
+def reach(ctx: CookContext, after_diet, follow=None):
+    """Network reach: the posts of the people the recipe lets in.
+    *follow* is the page's snapshot (None: read the cache now)."""
     logger = ctx.logger
     try:
         after_reach, _stats = reachmod.apply_network_reach(
-            after_diet, ctx.recipe, ctx.engine.reach)
+            after_diet, ctx.recipe, ctx.engine.reach, follow)
     except reachmod.FollowListError as error:
         logger.add_error('reach:%s' % error)
         logger.persist()
@@ -463,9 +475,10 @@ def viewer_hide(ctx: CookContext, after_reach):
     return after_reach
 
 
-def kitchen(ctx: CookContext, after_reach, judge, trends_future):
+def kitchen(ctx: CookContext, after_reach, judge, trends_future, follow=None):
     """The kitchen: score, group, cut by heat, order and cap each person.
-    Returns the page, the scores and the kitchen's meta."""
+    Returns the page, the scores and the kitchen's meta. *follow* is the
+    page's follow-graph snapshot (None: read the cache now)."""
     recipe = ctx.recipe
     now = ctx.now
     args = ctx.args
@@ -478,6 +491,13 @@ def kitchen(ctx: CookContext, after_reach, judge, trends_future):
             server = kitchenmod.EMPTY_TRENDS
     audit.trends_seen(server)
 
+    # A focused page that expands its words needs the bundled synonym
+    # database: read once, here on the worker (never at import or on the
+    # main thread), and only when the recipe asks for fuzzy matching.
+    if recipe.kitchen.enable_fuzzy_matching \
+            and relevancemod.focus_keywords(recipe.kitchen):
+        relevancemod.ensure_synonyms()
+
     sentiment_by_id = {}
     if sentimentmod.recipe_needs_sentiment(recipe):
         for status in after_reach:
@@ -489,17 +509,27 @@ def kitchen(ctx: CookContext, after_reach, judge, trends_future):
     protection = kitchenmod.Protection(
         ids=frozenset(args.protected or ()),
         cluster_limit=args.cluster_limit)
+    # "Connections" adds a flat bonus for the people the viewer follows:
+    # the same degree-one list "Only People I Follow" filters with, read
+    # without waiting (an unknown list is no bonus, never a failed cook).
+    following = None
+    if uses_connection(recipe):
+        if follow is not None:
+            following = follow.following_ids
+        else:
+            following = ctx.engine.reach.cache_snapshot().following_ids
     return kitchenmod.score_statuses(
         after_reach, recipe, server=server,
         sentiment_by_id=sentiment_by_id, author_counts=args.author_counts,
         instance_counts=args.instance_counts, now=now, audit=audit,
-        protection=protection)
+        protection=protection, following_ids=following)
 
 
 def guard(ctx: CookContext, pantry, ordered, score_map, kitchen_meta,
-          judge, native):
+          judge, native, follow=None):
     """The final contract guard over the kitchen's page, and the
-    sentiment scores the audit keeps."""
+    sentiment scores the audit keeps. *follow* is the page's follow-graph
+    snapshot (None: read the cache now)."""
     engine = ctx.engine
     recipe = ctx.recipe
     now = ctx.now
@@ -507,7 +537,7 @@ def guard(ctx: CookContext, pantry, ordered, score_map, kitchen_meta,
     logger = ctx.logger
     ordered, guard_stats = check_promises(
         engine, recipe, ordered, judge, logger, native, audit,
-        contract.ListFacts(
+        follow=follow, facts=contract.ListFacts(
             relevance=kitchen_meta.get('relevance_scores'),
             groups=kitchen_meta.get('groups'),
             fresh=kitchen_meta.get('fresh'),
@@ -585,7 +615,7 @@ class FeedResult:
     more_like_this: list[dict[str, Any]] = field(default_factory=list)
 
 
-def cook(ctx: CookContext, pantry, judge, native, trends, *,
+def cook(ctx: CookContext, pantry, judge, native, trends, *, follow=None,
          cursor_out=_OWN_CURSOR, before_finish=None, **fields) -> FeedResult:
     """The stages from the diet to the decision log, the same for a page
     and for a window emission; each caller does its own head (what it
@@ -597,12 +627,12 @@ def cook(ctx: CookContext, pantry, judge, native, trends, *,
     ranked rows and may reconcile/trim them before the audit record is
     built, so the record describes what is actually shown."""
     after_diet = diet(ctx, pantry, judge, native)
-    after_reach = viewer_hide(ctx, reach(ctx, after_diet))
+    after_reach = viewer_hide(ctx, reach(ctx, after_diet, follow))
     notify(ctx, 'DIET', after_reach)
     ordered, score_map, kitchen_meta = kitchen(
-        ctx, after_reach, judge, trends)
+        ctx, after_reach, judge, trends, follow)
     ordered, guard_stats = guard(
-        ctx, pantry, ordered, score_map, kitchen_meta, judge, native)
+        ctx, pantry, ordered, score_map, kitchen_meta, judge, native, follow)
     notify(ctx, 'KITCHEN', ordered)
     if before_finish is not None:
         before_finish(ctx, ordered, score_map)
@@ -650,8 +680,9 @@ def recompose(ctx: CookContext, statuses: list[dict[str, Any]], *,
     if origins is not None and getattr(ctx.audit, 'trace', None) is not None:
         ctx.audit.trace.relabel(origins)
         ctx.audit.recomposition_inputs(statuses, origins)
-    judge, native = ready(ctx)
-    result = cook(ctx, pantry, judge, native, trends, cursor_out=cursor,
+    judge, native, follow = ready(ctx)
+    result = cook(ctx, pantry, judge, native, trends, follow=follow,
+                  cursor_out=cursor,
                   before_finish=before_finish,
                   next_page_max_id=cursor, scope_oldest_id=cursor,
                   scope_items=list(statuses))
@@ -663,23 +694,32 @@ def recompose(ctx: CookContext, statuses: list[dict[str, Any]], *,
 def check_promises(engine, recipe: FeedRecipe, ordered: list[dict[str, Any]],
                    judge: _Judge, logger: FeedDecisionLogger,
                    native_bluesky: bool = False, audit=NULL,
-                   facts: contract.ListFacts | None = None
+                   facts: contract.ListFacts | None = None,
+                   follow=None
                    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """The final contract guard: every promise of the recipe, checked
     again on every post about to be returned, independently of the
     stages. A violator is dropped and recorded; it means a stage is
-    wrong."""
+    wrong. *follow* is the page's follow-graph snapshot (None: read the
+    cache now)."""
     reach = recipe.pantry.network_reach
     follow_ids = None
+    degrees = None
     if contract.reach_kind(reach) == 'follows':
-        follow_ids = engine.reach.cache_snapshot().following_ids
+        snapshot = follow if follow is not None \
+            else engine.reach.cache_snapshot()
+        # A frozenset once: violations is called for every post and would
+        # copy the set each time.
+        follow_ids = (frozenset(snapshot.following_ids)
+                      if snapshot.following_ids is not None else None)
+        degrees = snapshot.degrees
     kept = []
     dropped: dict[str, int] = {}
     for status in ordered:
         broken = contract.violations(
             recipe, status, follow_ids=follow_ids,
             self_id=engine.self_account_id, sentiment=judge,
-            native_bluesky=native_bluesky)
+            native_bluesky=native_bluesky, degrees=degrees)
         audit.guard_verdict(str(status.get('id') or ''), broken)
         if not broken:
             kept.append(status)

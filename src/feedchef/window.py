@@ -249,13 +249,14 @@ class WindowFetcher:
                            cancel=self.cancel)
         if ctx.audit.enabled:
             ctx.audit.window = dict(self.facts.as_dict())
-        judge, native = stages.ready(ctx, judge)
+        judge, native, follow = stages.ready(ctx, judge)
         trends = stages.start_trends(ctx)
         pantry = stages.preset_pantry(
             ctx, self.scope_posts, hashtag_posts=self.hashtag_posts,
             more_like_this=self.more_like_this, has_more=self.has_more)
         result = stages.cook(
-            ctx, pantry, judge, native, trends, next_page_max_id=None,
+            ctx, pantry, judge, native, trends, follow=follow,
+            next_page_max_id=None,
             # The running page cursor, not the pantry's min over the
             # whole accumulated set (same under snowflake ids; the next
             # max_id must be the last page's).

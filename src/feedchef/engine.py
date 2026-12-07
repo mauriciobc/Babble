@@ -8,7 +8,7 @@ import logging
 import threading
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import CancelledError, ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, Callable
 
@@ -80,6 +80,8 @@ class FeedEngine:
         fetch_trends: Callable[[], kitchenmod.ServerTrendContext] | None = None,
         fetch_following_page: Callable[[str | None],
                                       tuple[list[dict], str | None]] | None = None,
+        fetch_account_following: Callable[
+            [str, str | None], tuple[list[dict], str | None]] | None = None,
         ui_idle: Callable[[Callable[[], None]], None] | None = None,
         native_bluesky: Callable[[], bool] | None = None,
         app_version: str = 'dev',
@@ -105,6 +107,9 @@ class FeedEngine:
         self.search_statuses = search_statuses
         self.fetch_trends = fetch_trends
         self.fetch_following_page = fetch_following_page
+        # The following of any account, for the breadth-first walk above
+        # degree one (None: only the viewer's list is fetched).
+        self.fetch_account_following = fetch_account_following
         self.ui_idle = ui_idle or _main_idle
         self._executor = ThreadPoolExecutor(
             max_workers=1, thread_name_prefix='feedchef-engine')
@@ -116,6 +121,15 @@ class FeedEngine:
             max_workers=1, thread_name_prefix='feedchef-window')
         self._current = None
         self._preload_future = None
+        # The deepest graph the preload was asked for (a later recipe may
+        # deepen it; a running shallower load is not restarted).
+        self._preload_degrees = 0
+        self._preload_lock = threading.Lock()
+        # The depth of the walk queued last, and of the running walk it was
+        # queued behind (0: none); a deeper walk reuses the viewer's list
+        # of a degree-1 one.
+        self._preload_walk_depth = 0
+        self._preload_behind = 0
         self._cancel = threading.Event()
         # Set by ``shutdown()``: work shared by every cook (the trends, the
         # follow list) stops on it, not on one cook's cancel.
@@ -132,40 +146,146 @@ class FeedEngine:
         self.reach = reachmod.NetworkReachCalculator(
             account_key, self_account_id)
 
-    def init_preload(self) -> None:
-        self._ensure_preload()
+    def init_preload(self, max_degrees: int = 1) -> None:
+        """Start loading the follow graph, at least to *max_degrees*."""
+        self._ensure_preload(max_degrees)
 
-    def _ensure_preload(self) -> bool:
-        """Start loading the follow list unless a load is running; False
-        when there is nothing to load it with."""
+    def _ensure_preload(self, max_degrees: int = 1) -> bool:
+        """Start loading the follow graph unless a load at least this deep
+        is running; False when there is nothing to load it with."""
         if self.fetch_following_page is None:
             return False
+        wanted = max(1, int(max_degrees or 1))
         future = self._preload_future
-        if future is not None and not future.done():
+        if future is not None and not future.done() \
+                and self._preload_degrees >= wanted:
             return True
 
-        # Before the worker starts, so a cook that asks right away sees a
-        # load in progress and not the failure of the last one.
-        self.reach.mark_loading()
+        with self._preload_lock:
+            # The check above ran without the lock: another caller may have
+            # queued a walk this deep since.
+            future = self._preload_future
+            if future is not None and not future.done() \
+                    and self._preload_degrees >= wanted:
+                return True
+            # Before the worker starts, so a cook that asks right away sees
+            # a load in progress and not the failure of the last one.
+            self.reach.mark_loading()
+            self._preload_degrees = max(wanted, self._preload_degrees)
+            # The walk ahead: one not yet started is replaced by this one
+            # (cancelled, so one walk runs, at the deeper depth); one
+            # running is left alone. *behind* is the depth of the running
+            # walk this one queues behind (0: none).
+            ahead = self._preload_future
+            behind = 0
+            if ahead is not None and not ahead.done():
+                behind = (self._preload_behind if ahead.cancel()
+                          else self._preload_walk_depth)
+            self._preload_behind = behind
+            depth = self._preload_degrees
+            self._preload_walk_depth = depth
 
-        def work():
-            reachmod.preload_following(self.reach, self.fetch_following_page)
+            def work():
+                known = None
+                # Only a degree-1 walk's list is reused: its ``truncated``
+                # says nothing but whether the viewer's own list was cut. A
+                # deeper walk's also carries its BFS truncation.
+                if behind == 1:
+                    snap = self.reach.cache_snapshot()
+                    if snap.following_ids is not None and not snap.stale \
+                            and snap.status == 'ready':
+                        known = snap
+                reachmod.preload_following(
+                    self.reach, self.fetch_following_page,
+                    fetch_account_following=self.fetch_account_following,
+                    max_degrees=depth, cancel=self.shut_down,
+                    known_following=None if known is None
+                    else (known.following_ids, known.truncated))
 
-        self._preload_future = self._reach_executor.submit(work)
+            self._preload_future = self._reach_executor.submit(work)
         return True
 
-    def await_follow_list(self, cancel: threading.Event
-                           ) -> reachmod.ReachCache:
+    def await_follow_list(self, cancel: threading.Event,
+                          max_degrees: int = 1) -> reachmod.ReachCache:
         """The follow list, waiting for the preload (bounded, cancellable).
         Raises ``FollowListError`` when it cannot be had: "Only People I
-        Follow" never lets strangers through instead."""
+        Follow" never lets strangers through instead.
+
+        *max_degrees* is the recipe's depth: it starts the load when none
+        ran, and deepens it in the background when a shallower one did
+        (the known list answers at once)."""
         snap = self.reach.cache_snapshot()
-        if snap.following_ids is None:
-            if snap.status in ('unknown', 'failed') \
-                    and not self._ensure_preload():
+        wanted = max(1, int(max_degrees or 1))
+        deadline = time.monotonic() + self.reach_wait_timeout
+        # A walk already out when the page arrives is waited for, but only
+        # when it is deeper than the graph known: a stale disk list answers
+        # at once (its own rule), and waiting for a walk that cannot add
+        # anything would break it.
+        known_depth = max((snap.degrees or {}).values(), default=0)
+        running = self._preload_future is not None \
+            and not self._preload_future.done() \
+            and self._preload_degrees > known_depth
+        if snap.following_ids is None \
+                and snap.status in ('unknown', 'failed'):
+            # A failed load is retried (the page's Try Again), whatever the
+            # depth asked before.
+            if not self._ensure_preload(wanted):
                 raise reachmod.FollowListError(
                     'no way to load the follow list')
-        return self.reach.wait_usable(cancel, self.reach_wait_timeout)
+        elif self._preload_degrees < wanted:
+            # A shallower load runs (or a known list came from disk): queue
+            # the deeper walk behind it.
+            self._ensure_preload(wanted)
+        waiting = snap.following_ids is None or running
+        cache = self.reach.wait_usable(
+            cancel, max(0.0, deadline - time.monotonic()))
+        if waiting:
+            # The list is known, but the deeper walk may still be running:
+            # give it what is left of the budget, so this page already
+            # judges the recipe's depth instead of only the next one.
+            self._await_preload(cancel, max(0.0, deadline - time.monotonic()))
+        return cache
+
+    def _await_preload(self, cancel: threading.Event,
+                       timeout: float) -> None:
+        """Wait (bounded, cancellable) for the last queued preload to end,
+        best effort: a graph not loaded in time is used as far as it goes."""
+        deadline = time.monotonic() + max(0.0, timeout)
+        while True:
+            # Read each round: a walk not yet started is cancelled and
+            # replaced by a deeper one, and the replacement is the one
+            # to wait for.
+            future = self._preload_future
+            if future is None or future.done() and not future.cancelled():
+                return
+            # Shut down: a queued walk was cancelled with the executor and
+            # nothing replaces it. Likewise a cancelled walk that is still
+            # the current one has no replacement coming.
+            if self.shut_down.is_set():
+                return
+            if future.cancelled():
+                # A replacement is set under the lock together with the
+                # cancel, so once the lock is ours a future that is still
+                # the current one is final.
+                with self._preload_lock:
+                    if future is self._preload_future:
+                        return
+            if cancel.is_set():
+                raise InterruptedError('cancelled')
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return
+            if future.cancelled():
+                time.sleep(min(0.005, left))
+                continue
+            try:
+                future.result(timeout=min(0.1, left))
+            except TimeoutError:
+                continue
+            except CancelledError:
+                continue
+            except Exception:  # the walk reports its own failures
+                return
 
     def bind_cancel(self, event: threading.Event) -> None:
         """Make *event* the cancel of the fetches this thread makes from now
@@ -533,11 +653,11 @@ class FeedEngine:
                            cancel=cancel)
         trends = stages.start_trends(ctx)
         pantry = stages.gather(ctx)
-        judge, native = stages.ready(ctx)
+        judge, native, follow = stages.ready(ctx)
         # next_page_max_id mirrors Java FeedResult (oldest merged); UI should
         # prefer scope_oldest_id (Babble deviation).
         return stages.cook(
-            ctx, pantry, judge, native, trends,
+            ctx, pantry, judge, native, trends, follow=follow,
             next_page_max_id=pantrymod.oldest_id(pantry.items),
             scope_oldest_id=pantry.scope_oldest_id,
             scope_items=list(pantry.scope_items),

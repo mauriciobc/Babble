@@ -472,7 +472,7 @@ class StubEngine:
     def fetch_scope(self, _max_id, _count):
         return [post(n) for n in range(1, 4)]
 
-    def init_preload(self):
+    def init_preload(self, max_degrees=1):
         if self.on_preload is not None:
             self.on_preload()
 
@@ -486,6 +486,7 @@ class StubEngine:
 reach_recipe = default_recipe('Reach')
 reach_recipe.kitchen.modifiers = []
 reach_recipe.pantry.network_reach.enabled = True
+reach_recipe.pantry.network_reach.max_degrees = 1
 
 # close() lands while the worker is making the engine: it is shut down.
 gate = threading.Event()

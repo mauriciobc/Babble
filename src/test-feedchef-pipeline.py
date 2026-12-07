@@ -216,6 +216,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check('an empty follow list is a valid answer: only own posts',
           [item['id'] for item in kept3] == ['1']
           and stats3.get('fallback') is None)
+
 reachmod.set_root(REACH_ROOT)
 
 # --- engine sync ---

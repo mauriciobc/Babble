@@ -9,6 +9,11 @@ build reports which are present with a `message()`, never an error).
 The vendored sentiment engines (VADER, LeIA) are recorded separately in
 `src/feedchef/vendor/NOTICE`.
 
+The Feed Chef synonym database (`src/feedchef/own-pt-synonyms.json`) is a
+modified extract of **OpenWordnet-PT**, licensed CC BY 4.0. Its
+attribution, source and the changes made are in
+`src/feedchef/OWN-PT-NOTICE`, installed beside it.
+
 Licences below were read from the installed package metadata
 (`importlib.metadata`) in the development virtual environment.
 

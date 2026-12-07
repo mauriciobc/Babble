@@ -251,7 +251,7 @@ def make_engine(client, account_key, account_id, recipe,
         return ServerTrendContext(trending_hashtags=tags,
                                   trending_status_ids=set(ids))
 
-    def fetch_following_page(max_id):
+    def fetch_account_following(target_id, max_id):
         params = {'limit': '80'}
         if max_id:
             params['max_id'] = max_id
@@ -266,8 +266,11 @@ def make_engine(client, account_key, account_id, recipe,
             return data or [], next_max
 
         return _call(api_accounts.following_async, finish, client,
-                     account_id, params=params,
+                     target_id, params=params,
                      cancelled=shutting_down)
+
+    def fetch_following_page(max_id):
+        return fetch_account_following(account_id, max_id)
 
     engine = FeedEngine(
         account_key=account_key,
@@ -279,6 +282,7 @@ def make_engine(client, account_key, account_id, recipe,
         search_statuses=search_statuses,
         fetch_trends=fetch_trends,
         fetch_following_page=fetch_following_page,
+        fetch_account_following=fetch_account_following,
         ui_idle=lambda cb: GLib.idle_add(cb),
         native_bluesky=lambda: appsettings.settings().get_boolean(
             'bluesky-native'),

@@ -70,7 +70,7 @@ class PeekEngine:
             max_workers=1, thread_name_prefix='fake-engine')
         PeekEngine.made.append(self)
 
-    def init_preload(self):
+    def init_preload(self, max_degrees=1):
         pass
 
     def cancel(self):

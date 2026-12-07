@@ -53,6 +53,15 @@ def _number(content: dict, *names: str) -> Any:
     return next((content[name] for name in names if content.get(name)), 0)
 
 
+def _degree(rec, status) -> int:
+    """The author's degree in the follow graph: 0 the viewer, 1 a follow,
+    2+ through the graph, -1 unknown (or no list)."""
+    author = contract.author_id(status)
+    if author and author == rec.self_id:
+        return 0
+    return contract.degree_of(author, rec.follow_ids, rec.degrees)
+
+
 def _verdict(rec, status) -> str:
     reach = rec.recipe.pantry.network_reach
     if contract.reach_kind(reach) is None:
@@ -64,7 +73,11 @@ def _verdict(rec, status) -> str:
         # Degree zero asks no list: anyone else is not let in.
         return 'unknown' if contract.reach_kind(reach) == 'follows' \
             else 'not_followed'
-    return 'follows' if author in rec.follow_ids else 'not_followed'
+    # The recipe's own bound, over the graph the preload recorded: a post of
+    # a second-degree account is "follows" for a max_degrees of 2 or more.
+    return 'follows' if contract.reach_allows(
+        reach, author, rec.follow_ids, rec.self_id, rec.degrees) \
+        else 'not_followed'
 
 def _facts(rec, build, status, ref: str) -> dict:
     content = content_of(status)
@@ -205,6 +218,10 @@ def _posts(rec, build) -> tuple[list[dict], dict[str, int]]:
                      'sent': row.get('sent', 1.0),
                      'trend': row.get('trend', 1.0),
                      'final': rec.score_map.get(sid)}
+            if 'connection' in row:
+                # The flat bonus "Connections" added (an additive step,
+                # not a factor; absent from recipes that do not use it).
+                score['connection'] = row['connection']
             if sid in rec.floored:
                 score['fresh_floor'] = True
             if rec.relevance_of is not None \
@@ -221,7 +238,8 @@ def _posts(rec, build) -> tuple[list[dict], dict[str, int]]:
             'cid': str(content_of(status).get('id') or sid),
             'origin': origin, 'also_in': also,
             'facts': _facts(rec, build, status, 'p%d' % index),
-            'follow': {'verdict': _verdict(rec, status)},
+            'follow': {'verdict': _verdict(rec, status),
+                       'degree': _degree(rec, status)},
             'viewer': (rec.viewer or {}).get(sid),
             'rules': _rules(rec, build, sid, reason),
             'sent': _sent(rec, sid, status),
@@ -296,6 +314,8 @@ def build_record(rec) -> tuple[dict, dict[str, dict]]:
         **({'focus_unmatched': True} if rec.unmatched else {}),
         **({'heat': rec.heat_rows} if rec.heat_rows else {}),
         **({'fresh_fallback': True} if rec.fallback_fresh else {}),
+        **({'connection_fallback': True}
+           if rec.connection_fallback_flag else {}),
         **({'variant': rec.variant} if rec.variant else {}),
     }
     return record, build.sidecar

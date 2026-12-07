@@ -221,11 +221,13 @@ class FakeEngine:
         self.fail = False
         self.cancelled = 0
         self.preloads = 0
+        self.preload_depths = []
         self.shutdown_called = False
         FakeEngine.made.append(self)
 
-    def init_preload(self):
+    def init_preload(self, max_degrees=1):
         self.preloads += 1
+        self.preload_depths.append(max_degrees)
 
     def cancel(self):
         self.cancelled += 1

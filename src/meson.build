@@ -290,6 +290,9 @@ install_data(
   'feedchef/textutil.py',
   'feedchef/window.py',
   'feedchef/words.py',
+  # The OpenWordnet-PT synonym database and its attribution (CC BY 4.0).
+  'feedchef/own-pt-synonyms.json',
+  'feedchef/OWN-PT-NOTICE',
   install_dir: moduledir / 'feedchef',
 )
 install_data(
@@ -959,6 +962,14 @@ test('feedchef pipeline', python,
   env: fatal_test_env,
   timeout: 60,
 )
+# Needs no display: the bounded breadth-first follow graph of "Only People I
+# Follow" (each account's first degree, the max_degrees bound, the page
+# budget, persistence and a truncated graph).
+test('feedchef reach', python,
+  args: [files('test-feedchef-reach.py')],
+  env: test_env,
+  timeout: 60,
+)
 # Needs no display: a cancelled worker wait and its queued kickoff, the
 # Gio.Cancellable of a request already sent, a refused kickoff on the
 # worker and on the main thread, a pantry-budgeted search, and a blocked
@@ -1164,6 +1175,14 @@ test('feedchef builder', python,
 test('feedchef window ui', python,
   args: [files('test-feedchef-window-ui.py')],
   env: fatal_test_env,
+  timeout: 60,
+)
+# Needs no display: "Connections" adds its flat bonus for first-degree follows
+# in the recipe's modifier order, reads the follow list from the reach cache,
+# gives none while it is unknown, and records the bonus in the audit.
+test('feedchef connection', python,
+  args: [files('test-feedchef-connection.py')],
+  env: test_env,
   timeout: 60,
 )
 # Needs no display: the heat steps and their fallback, the Hot badge's

@@ -125,7 +125,7 @@ check('the main-thread snapshot state can leave the hidden half out',
       'include_hidden' in inspect.signature(
           FeedChefSource.snapshot_state).parameters)
 
-engine = SimpleNamespace(init_preload=lambda: None)
+engine = SimpleNamespace(init_preload=lambda max_degrees=1: None)
 source = FeedChefSource(engine, default_recipe('Cost'))
 source.candidates = pool
 source.visible_ids = set(visible_ids)

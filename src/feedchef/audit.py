@@ -15,9 +15,15 @@ of each post is *not* in it: it goes to a private sidecar
 (``<log>.text.json``, mode 0600) that is never exported.
 
 A recomposition (``stages.recompose``) adds the top-level ``recomposition``
-object and a ``cache`` origin; both are additive, so the schema stays 2 and
-``ENGINE_REV`` stays 5. No stage ranks differently than before, which is
-what the revision names.
+object and a ``cache`` origin; both are additive, so the schema stays 2.
+``ENGINE_REV`` is 9: the relevance vectors are expanded by fuzzy matching
+when the recipe enables it (6), reach judges degrees from the follow graph
+instead of only the first one (7), the bundled OpenWordnet-PT synonym
+database makes the synonym half of that expansion actually present (8), and
+the freshness fallback is decided from the real scores, so an additive
+Connections bonus keeps it from raising the floor it does not need (9);
+each can rank differently, and a record of another revision is refused by
+the audit tools rather than replayed under new math.
 """
 
 from __future__ import annotations
@@ -255,6 +261,9 @@ class Recorder:
         # this page cooked, with the seed that chose it. Observed only.
         self.variant = dict(variant) if variant else None
         self.fallback_fresh = False
+        # A "Connections" modifier ran with no follow list: its bonus was
+        # not applied (a fallback, not a failure).
+        self.connection_fallback_flag = False
         self.identity = {
             'session_id': session_id, 'cook_id': cook_id,
             'page_index': page_index, 'hop': hop, 'cursor_in': cursor_in,
@@ -271,6 +280,8 @@ class Recorder:
         self.diet: dict[str, str] = {}
         self.follow_info = dict(_NO_FOLLOW)
         self.follow_ids: set[str] | None = None
+        # account id -> degree of the follow graph (None: degree one only)
+        self.degrees: dict[str, int] | None = None
         self.reach_dropped: set[str] = set()
         self.hidden: set[str] = set()
         self.viewer: dict[str, str] | None = None
@@ -374,7 +385,7 @@ class Recorder:
         self.instances_in = dict(instances or {})
 
     def follow_state(self, snapshot, *, error: bool = False,
-                     needed: bool = True) -> None:
+                     needed: bool = True, wanted: int = 1) -> None:
         if not needed:
             self.follow_info = dict(_NO_FOLLOW)
             return
@@ -383,11 +394,20 @@ class Recorder:
             self.follow_info = {**_NO_FOLLOW, 'status': 'error'}
             return
         self.follow_ids = set(ids)
+        self.degrees = (dict(snapshot.degrees)
+                        if getattr(snapshot, 'degrees', None) else None)
         digest = hashlib.sha256(
             '\n'.join(sorted(ids)).encode('utf-8')).hexdigest()
         self.follow_info = {
             'status': 'stale' if snapshot.stale else 'fresh',
             'count': len(ids), 'fingerprint': digest[:16]}
+        # The page judged a graph short of what the recipe asked: a sampled
+        # one (truncated), or a shallower one than its depth (the deeper
+        # walk had not landed). Absent when the graph was whole.
+        if wanted > 1 and (
+                getattr(snapshot, 'truncated', False)
+                or getattr(snapshot, 'depth', wanted) < wanted):
+            self.follow_info['partial'] = True
 
     def diet_decisions(self, decisions) -> None:
         self.diet = {d.post_id: d.reason for d in decisions
@@ -423,10 +443,21 @@ class Recorder:
         row[kind] = row[kind] * value if kind in row and kind != 'base' \
             else value
 
+    def rescored(self) -> None:
+        """The page is scored again (the freshness fallback was decided from
+        the first pass): its factors are dropped, never composed with the
+        second's."""
+        self.factors = {}
+
     def fresh_fallback(self) -> None:
         """Every score of the page was zero because freshness faded every
         post, so the page used the floor of 0.2 (``kitchen.score_statuses``)."""
         self.fallback_fresh = True
+
+    def connection_fallback(self) -> None:
+        """A "Connections" modifier ran while the follow list was not
+        loaded: its flat bonus was not applied (the cook goes on)."""
+        self.connection_fallback_flag = True
 
     def fresh_floor(self, sid: str) -> None:
         """The freshness factor of this post was raised to the floor."""
@@ -541,7 +572,8 @@ for _name in ('clock', 'fetched', 'hashtag_fetched', 'pantry',
               'recomposition_inputs', 'counts',
               'follow_state', 'diet_decisions', 'reach_removed',
               'viewer_checked', 'trends_seen', 'judged_scores', 'heat_map',
-              'factor', 'fresh_floor', 'fresh_fallback', 'relevance',
+              'factor', 'rescored', 'fresh_floor', 'fresh_fallback',
+              'connection_fallback', 'relevance',
               'focus_unmatched', 'words', 'cluster', 'heat_steps', 'fire',
               'kitchen_cut',
               'guard_verdict', 'finish', 'failed', 'cancelled', 'peeked'):

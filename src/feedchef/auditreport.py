@@ -213,8 +213,24 @@ def _not_checked_rows(entry: dict, words: Words) -> list[Row]:
     return []
 
 
-def _check_rows(entry: dict, words: Words) -> list[Row]:
-    """Only rules the record says were applied to this post and passed."""
+def partial_network_row(words: Words) -> Row:
+    """The one line saying the follow graph a page judged was short of the
+    recipe's depth (the record's ``env.follow.partial``)."""
+    _ = words.gettext
+    return Row(_('Network Only Partly Loaded'),
+               _('Friends of friends were only partly loaded, so some of '
+                 'their posts may be missing'))
+
+
+def _follow_partial(record: dict) -> bool:
+    return bool(((record.get('env') or {}).get('follow') or {})
+                .get('partial'))
+
+
+def _check_rows(entry: dict, words: Words,
+                partial: bool = False) -> list[Row]:
+    """Only rules the record says were applied to this post and passed.
+    *partial*: the page's follow graph was only partly loaded."""
     _ = words.gettext
     rules = entry.get('rules') or {}
     titles = rule_titles(words)
@@ -228,10 +244,17 @@ def _check_rows(entry: dict, words: Words) -> list[Row]:
             if follow == 'self':
                 title = _('Your Own Post')
             elif follow == 'follows':
-                title = _('From Someone You Follow')
+                degree = (entry.get('follow') or {}).get('degree')
+                title = (_('From Someone You Follow') if degree in (None, 1)
+                         else _('From Someone in Your Extended Network'))
             else:
                 title = _('Allowed by the Network Rule')
             rows.append(Row(title, recipe_rule))
+            # Only a post let in through the extended network is touched by
+            # friends of friends being only partly loaded.
+            if partial and follow == 'follows' \
+                    and ((entry.get('follow') or {}).get('degree') or 1) >= 2:
+                rows.append(partial_network_row(words))
         elif promise == 'positive_only' and _tone(
                 (entry.get('sent') or {}).get('score'), words) is None:
             # The rule only hides English and Portuguese posts that read
@@ -319,6 +342,17 @@ def _rank_rows(entry: dict, record: dict, snapshot: dict,
             _('How closely its words match the post you asked for more '
               'like'), shown))
     rows.extend(_group_rows(entry, record, words))
+    bonus = score.get('connection')
+    if bonus is not None:
+        rows.append(Row(
+            _('Connections'),
+            _('A bonus for posts from people you follow'),
+            number(bonus)))
+    elif record.get('connection_fallback'):
+        # One row, not a zero bonus row beside it: the bonus did not run.
+        rows.append(Row(
+            _('Connections'),
+            _('Not applied: your follow list is not available'), ''))
     rows.append(Row(_('Score'),
                     _('Posts are ordered by relevance while there is a '
                       'focus') if relevance is not None
@@ -389,7 +423,9 @@ def explain_post(entry: dict, record: dict,
     about = _about_rows(entry, words)
     if about:
         sections.append(Section(_('About This Post'), about))
-    sections.append(Section(_('Checks It Passed'), _check_rows(entry, words)))
+    sections.append(Section(
+        _('Checks It Passed'),
+        _check_rows(entry, words, _follow_partial(record))))
     not_checked = _not_checked_rows(entry, words)
     if not_checked:
         sections.append(Section(_('Not Checked'), not_checked))
@@ -522,6 +558,8 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
             _('Language Guessing'),
             _('Not available, so posts that declare no language are not '
               'judged')))
+    if _follow_partial(last):
+        last_rows.append(partial_network_row(words))
     sections = [
         Section(_('Last Cook'), last_rows),
         Section(_('Left Out'), left_out)]

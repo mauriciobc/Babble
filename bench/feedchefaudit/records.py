@@ -262,8 +262,27 @@ class Rebuilt:
         return self.record['posts']
 
     def follow_ids(self):
+        """Every author the reach filter let in (degree <= max_degrees)."""
         return {entry['facts']['author_id'] for entry in self.entries()
                 if entry['follow']['verdict'] == 'follows'}
+
+    def follow_degrees(self):
+        """{author id: degree} the record holds (empty for one written
+        before the degree was recorded)."""
+        found = {}
+        for entry in self.entries():
+            degree = (entry.get('follow') or {}).get('degree')
+            author = entry['facts'].get('author_id')
+            if author and isinstance(degree, int) \
+                    and not isinstance(degree, bool) and degree >= 0:
+                found[author] = min(found.get(author, degree), degree)
+        return found
+
+    def degree_one_ids(self):
+        """The first-degree authors: what the Connections bonus reads, and
+        the only ids the reach cache may call "following"."""
+        return {author for author, degree in self.follow_degrees().items()
+                if degree == 1}
 
     def drift(self):
         """Posts whose recorded sentiment the analyser, run again on the

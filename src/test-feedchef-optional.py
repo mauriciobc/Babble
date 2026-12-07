@@ -138,7 +138,7 @@ from src.feedchef import deps
 from src.feedchef.engine import FeedEngine
 
 # No network: the page would preload the follow list and cook at once.
-FeedEngine.init_preload = lambda self: None
+FeedEngine.init_preload = lambda self, max_degrees=1: None
 feedchefpages.FeedChefTimelinePage.ensure_loaded = lambda self: None
 from src import feedchefpreview
 feedchefpreview.FeedChefPreviewPage.ensure_loaded = lambda self: None

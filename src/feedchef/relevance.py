@@ -5,8 +5,9 @@ The formulas are Java's (`TFIDFCalculator`, `FeedChefUtils`,
 `RelevanceComparator`): the weight of a term is the augmented term
 frequency times the smoothed inverse document frequency
 (`textutil.tfidf_vector`), a vector keeps at most `MAX_TERMS` terms, and
-the similarity of two vectors is their cosine. Synonyms and trigrams
-(Java's fuzzy matching) stay off, as in the rest of Feed Chef.
+the similarity of two vectors is their cosine. Java's fuzzy expansion
+(synonyms and trigrams) is ``expand_vector``, applied when the recipe's
+``enable_fuzzy_matching`` is on (the default).
 
 A "More Like This" focus is a reference vector built from the recipe's
 keywords and their weights (a weight that is missing, or not above zero,
@@ -24,16 +25,135 @@ result does not depend on dictionary order. No GTK, no third-party module.
 
 from __future__ import annotations
 
+import json
+import logging
 import math
+import os
+import threading
 from typing import Any
 
 from . import textutil
 from .textutil import fold_text, text_tokens, tfidf_vector
 
+log = logging.getLogger('babble.feedchef')
+
 # Java's MAX_VECTOR_SIZE: a post with more distinct terms keeps its best.
 MAX_TERMS = 100
 # What a focus weight that is not above zero is read as (Java).
 MIN_WEIGHT = 0.1
+# Java's TFIDFCalculator expansion: a synonym of a term scores half of it,
+# a trigram a fifth, and only terms of this many characters or more are
+# expanded (at most this many synonyms each).
+SYNONYM_WEIGHT = 0.5
+TRIGRAM_WEIGHT = 0.2
+MIN_EXPANSION_LENGTH = 4
+MAX_SYNONYMS = 3
+MIN_SYNONYM_LENGTH = 3
+
+# The synonym database the recipe's "enable fuzzy matching" expands with,
+# when the app has one (the Java singleton): a mapping of term to an
+# iterable of synonyms. Babble ships no database (mashdon's synonyms.json
+# is 16.6 MB); without one only trigrams expand.
+_synonyms: Any = None
+_synonym_lock = threading.Lock()
+_synonym_tried = False
+
+
+def set_synonyms(database: Any) -> None:
+    """Set (or clear, with None) the process-wide synonym database."""
+    global _synonyms
+    _synonyms = database
+
+
+def ensure_synonyms() -> bool:
+    """Load the bundled synonym database once, if none is set.
+
+    The file own-pt-synonyms.json sits beside this module (installed with
+    it): the OpenWordnet-PT extract whose attribution is in OWN-PT-NOTICE.
+    It is read on the engine worker at the first focused cook, never at
+    import; a missing or unreadable file leaves no database (trigrams still
+    expand) and is not retried. Returns whether a database is set after.
+    """
+    global _synonyms, _synonym_tried
+    if _synonyms is not None:
+        return True
+    if _synonym_tried:
+        return False
+    with _synonym_lock:
+        if _synonyms is not None:
+            return True
+        if _synonym_tried:
+            return False
+        _synonym_tried = True
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            'own-pt-synonyms.json')
+        try:
+            with open(path, encoding='utf-8') as handle:
+                _synonyms = load_synonyms(json.load(handle))
+        except (OSError, ValueError) as error:
+            log.warning('feedchef: the synonym database could not be read: '
+                        '%s', error)
+            return False
+    return True
+
+
+def load_synonyms(data: Any) -> dict[str, tuple[str, ...]]:
+    """A synonym mapping from the bundled file's shape,
+    ``{term: [syn...]}``. Terms are lowercased, as ``SynonymDatabase``
+    looks them up; anything malformed is left out rather than raised."""
+    if not isinstance(data, dict):
+        return {}
+    found = {}
+    for term, words in data.items():
+        if not isinstance(term, str) or not isinstance(words, (list, tuple)):
+            continue
+        cleaned = tuple(str(word).lower() for word in words
+                        if isinstance(word, str) and word)
+        if term.strip() and cleaned:
+            found[term.strip().lower()] = cleaned
+    return found
+
+
+def trigrams(term: str) -> list[str]:
+    """Java's ``TextProcessor.generateTrigrams``: every 3-character slice."""
+    return [term[index:index + 3] for index in range(len(term) - 2)]
+
+
+def expand_vector(vector: dict[str, float],
+                  synonyms: Any = None) -> dict[str, float]:
+    """Java's TF-IDF vector expansion, merged by max: for every original
+    term with a positive score and at least ``MIN_EXPANSION_LENGTH``
+    characters, at most ``MAX_SYNONYMS`` synonyms score half of it and each
+    trigram a fifth.
+
+    A synonym shorter than ``MIN_SYNONYM_LENGTH``, or one already an
+    original term, is skipped and does not use a synonym slot (Java). A
+    trigram that is an original term is skipped too, so a real word keeps
+    its own score. *synonyms* is a mapping (or anything with ``get``) of
+    term to synonyms; None means no database (trigrams only)."""
+    expanded = dict(vector)
+    original = set(vector)
+    for term in sorted(vector):
+        score = vector[term]
+        if len(term) < MIN_EXPANSION_LENGTH or score <= 0:
+            continue
+        if synonyms is not None:
+            added = 0
+            for synonym in synonyms.get(term, ()) or ():
+                if added >= MAX_SYNONYMS:
+                    break
+                synonym = str(synonym)
+                if len(synonym) < MIN_SYNONYM_LENGTH or synonym in original:
+                    continue
+                expanded[synonym] = max(expanded.get(synonym, 0.0),
+                                        score * SYNONYM_WEIGHT)
+                added += 1
+        for trigram in trigrams(term):
+            if trigram in original:
+                continue
+            expanded[trigram] = max(expanded.get(trigram, 0.0),
+                                    score * TRIGRAM_WEIGHT)
+    return expanded
 
 
 class WordCache:
@@ -82,11 +202,16 @@ class Vector:
 
 
 def vectors_of(statuses: list[dict[str, Any]],
-               cache: WordCache | None = None) -> list[Vector]:
+               cache: WordCache | None = None, *, fuzzy: bool = False,
+               synonyms: Any = None) -> list[Vector]:
     """The TF-IDF vector of each post, parallel to *statuses*. The corpus
     is the list itself: a document frequency counts the posts of it, and a
     post with no words still counts as a document (as in Java). A boost
-    is read as the post it boosts."""
+    is read as the post it boosts.
+
+    *fuzzy* expands every vector with synonyms and trigrams (see
+    ``expand_vector``), as Java's calculator does when the recipe enables
+    fuzzy matching; the IDF index is built from the original words only."""
     cache = cache or WordCache()
     token_lists = [cache.words(status) for status in statuses]
     df: dict[str, int] = {}
@@ -94,8 +219,15 @@ def vectors_of(statuses: list[dict[str, Any]],
         for token in set(tokens):
             df[token] = df.get(token, 0) + 1
     total = len(statuses)
-    return [Vector(tfidf_vector(tokens, df, total), MAX_TERMS)
-            for tokens in token_lists]
+    if fuzzy and synonyms is None:
+        synonyms = _synonyms
+    rows = []
+    for tokens in token_lists:
+        scores = tfidf_vector(tokens, df, total)
+        if fuzzy:
+            scores = expand_vector(scores, synonyms)
+        rows.append(Vector(scores, MAX_TERMS))
+    return rows
 
 
 def cosine(first: Vector, second: Vector) -> float:
@@ -169,13 +301,18 @@ def reference_vector(keywords: list[str] | None,
 def relevance_scores(statuses: list[dict[str, Any]],
                      keywords: list[str] | None,
                      weights: list[float] | None = None,
-                     cache: WordCache | None = None
+                     cache: WordCache | None = None, *,
+                     fuzzy: bool = False, synonyms: Any = None
                      ) -> dict[str, float]:
     """The relevance of each post, by the id of its timeline entry: the
-    cosine of its vector with the reference vector of the focus."""
+    cosine of its vector with the reference vector of the focus.
+
+    *fuzzy* is the recipe's "enable fuzzy matching": the post vectors are
+    expanded (the reference vector is Java's, unexpanded)."""
     reference = reference_vector(keywords, weights)
     scores: dict[str, float] = {}
-    for status, vector in zip(statuses, vectors_of(statuses, cache),
+    for status, vector in zip(statuses, vectors_of(
+            statuses, cache, fuzzy=fuzzy, synonyms=synonyms),
                               strict=True):
         # Rounded to 12 significant digits: two posts that are equally
         # relevant must tie (and fall to the tie rule) instead of being
