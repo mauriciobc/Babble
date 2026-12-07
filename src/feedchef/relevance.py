@@ -249,16 +249,23 @@ def cosine(first: Vector, second: Vector) -> float:
 
 def usable_weights(keywords: list[str], weights: list[float] | None
                    ) -> list[float]:
-    """The weight of each keyword as the reference vector reads it: all
-    1.0 when the weights are not given for every keyword, else each
-    weight, or 0.1 when it is not a number above zero."""
-    if not weights or len(weights) != len(keywords):
-        return [1.0] * len(keywords)
+    """The weight of each keyword as the reference vector reads it,
+    per keyword: the given weight at its position (0.1 when it is not
+    a finite number above zero), 1.0 for a keyword with no given
+    weight. Per keyword, not all-or-nothing: one missing or malformed
+    entry used to reset every keyword's tuning to equal weights."""
+    try:
+        given = list(weights or ())
+    except TypeError:
+        given = []
     out = []
-    for weight in weights:
+    for index in range(len(keywords)):
+        if index >= len(given):
+            out.append(1.0)
+            continue
         try:
-            value = float(weight)
-        except (TypeError, ValueError):
+            value = float(given[index])
+        except (TypeError, ValueError, OverflowError):
             value = 0.0
         out.append(value if math.isfinite(value) and value > 0
                    else MIN_WEIGHT)
@@ -307,9 +314,21 @@ def relevance_scores(statuses: list[dict[str, Any]],
     """The relevance of each post, by the id of its timeline entry: the
     cosine of its vector with the reference vector of the focus.
 
-    *fuzzy* is the recipe's "enable fuzzy matching": the post vectors are
-    expanded (the reference vector is Java's, unexpanded)."""
+    *fuzzy* is the recipe's "enable fuzzy matching": the post vectors
+    are expanded, and so is the reference vector (Babble deviation from
+    Java, which expands only the posts). Expanding only one side made
+    the expansion work against itself: a post's trigram features almost
+    never equal a whole-word reference term, so they only inflated the
+    post's norm and diluted every cosine, while synonyms of a focus
+    keyword in a post's own vocabulary — the expansion's actual value —
+    could never match. Expanding both sides with the same weights
+    (synonym x0.5, trigram x0.2, merged by max) keeps the geometry
+    symmetric; the reference keeps its keyword weights as the merged
+    base, so a keyword's own term still outscores its expansions."""
     reference = reference_vector(keywords, weights)
+    if fuzzy:
+        pool = synonyms if synonyms is not None else _synonyms
+        reference = Vector(expand_vector(reference.terms, pool))
     scores: dict[str, float] = {}
     for status, vector in zip(statuses, vectors_of(
             statuses, cache, fuzzy=fuzzy, synonyms=synonyms),

@@ -10,7 +10,7 @@ gi.require_version('Adw', '1')
 
 from gi.repository import Adw, Gio, GLib, GObject, Gtk
 
-from . import accounts, pages
+from . import accounts, appsettings, pages
 from .api import lists as api_lists
 from .feedback import ToastDialog
 from .feedchef import deps
@@ -123,6 +123,7 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         self.modes.sync(force=True)
         self.submit_on_enter(self.save_button, self.name_row, self.include,
                              self.exclude, self.blocklist)
+        self._apply_tier()
         # Taken after the widgets hold the recipe's values: the baseline
         # that "unsaved changes" is measured against.
         self._initial = self._state()
@@ -131,8 +132,36 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         self.summary.start()
         connect_weak(self, 'close-attempt', self._on_close_attempt)
 
+    def _apply_tier(self):
+        """Simple tier shows the everyday settings (name, icon, source,
+        included hashtags, follow filter, style, order, heat, preview/
+        share); advanced adds Exclude, First Load Window, Diet and the
+        other expanders. Hidden widgets keep values (_collect untouched)."""
+        advanced = self.advanced_row.get_active()
+        rows = [self.exclude, self.window, self._diet_group]
+        rows += [editor.row for editor in self.editors
+                 if editor.kind != 'heat']
+        for row in rows:
+            row.set_visible(advanced)
+
+    def _on_tier_changed(self, *_args):
+        appsettings.settings().set_boolean(
+            'feedchef-builder-advanced', self.advanced_row.get_active())
+        self._apply_tier()
+
     def _build_recipe_group(self, page, recipe):
         group = Adw.PreferencesGroup()
+        # The tier switch: simple shows the everyday settings, advanced
+        # every one. Persisted per user (not per recipe), and toggling
+        # it is never an edit (it is not in _state()).
+        self.advanced_row = Adw.SwitchRow(
+            title=_('Advanced Settings'),
+            subtitle=_('Show every recipe setting'))
+        self.advanced_row.set_active(appsettings.settings().get_boolean(
+            'feedchef-builder-advanced'))
+        connect_weak(self.advanced_row, 'notify::active',
+                     self._on_tier_changed)
+        group.add(self.advanced_row)
         self.name_row = Adw.EntryRow(title=_('Name'))
         self.name_row.set_text(recipe.meta.name)
         group.add(self.name_row)
@@ -210,12 +239,42 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         self.exclude = Adw.EntryRow(title=_('Exclude Hashtags'))
         self.exclude.set_text(' '.join(pantry.hashtags_exclude))
         group.add(self.exclude)
+        reach_cfg = pantry.network_reach
+        reach_title = _('Only People I Follow')
+        if reach_cfg.enabled and reach_cfg.include_unknown:
+            # An imported recipe can carry include_unknown, which
+            # switches this filter off entirely (strangers are let in
+            # on purpose); the switch below starts off for it. Say so,
+            # here where the reader can act on it: saving with the
+            # switch on clears it (see _apply).
+            reach_subtitle = _(
+                'This recipe also lets through people you do not '
+                'follow. Turn this on to only follow people. Plus '
+                'your own posts; boosts are judged by the original '
+                'author.')
+        elif reach_cfg.enabled and reach_cfg.max_degrees == 0:
+            reach_title = _('Only My Own Posts')
+            reach_subtitle = _('Boosts are judged by the original '
+                               'author.')
+        elif reach_cfg.enabled and isinstance(reach_cfg.max_degrees, int) \
+                and reach_cfg.max_degrees >= 2:
+            reach_subtitle = _(
+                'Plus people they follow, and your own posts. Boosts '
+                'are judged by the original author.')
+        else:
+            reach_subtitle = _('Plus your own posts. Boosts are judged '
+                               'by the original author.')
         self.reach = Adw.SwitchRow(
-            title=_('Only People I Follow'),
-            subtitle=_('Plus your own posts. Boosts are judged by the '
-                       'original author.'))
-        self.reach.set_active(pantry.network_reach.enabled)
-        self._reach_initial = self.reach.get_active()
+            title=reach_title,
+            subtitle=reach_subtitle)
+        # The switch reads on only when the filter actually filters
+        # (enabled, a degree, no include_unknown): an imported recipe
+        # with enabled=True but max_degrees=None has the filter off,
+        # and an untoggled save must not leave the switch claiming
+        # otherwise (the same reading contract.reach_kind uses).
+        self.reach.set_active(
+            bool(reach_cfg.enabled and reach_cfg.max_degrees is not None
+                 and not reach_cfg.include_unknown))
         group.add(self.reach)
         self.window = _spin(
             _('First Load Window'),
@@ -265,6 +324,7 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
               'it off'),
             float(hard.min_content_length or 0), 0, 5000, 10)
         group.add(self.min_length)
+        self._diet_group = group
         page.add(group)
 
     def _build_kitchen_group(self, page, recipe):
@@ -489,10 +549,17 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         window = int(self.window.get_value())
         pantry.time_window_hours = window if 1 <= window <= 12 else None
         reach = self.reach.get_active()
-        if reach != self._reach_initial:
-            pantry.network_reach.enabled = reach
-            if reach:
+        # The stored recipe always matches the switch the reader sees:
+        # an imported enabled=True with max_degrees=None (filter off)
+        # saved with the switch off stores enabled=False, and saving
+        # with it on gives it degree 1 and clears include_unknown (the
+        # subtitle above disclosed both). A deeper imported degree
+        # (>= 2) is kept, and disclosed there.
+        pantry.network_reach.enabled = reach
+        if reach:
+            if pantry.network_reach.max_degrees is None:
                 pantry.network_reach.max_degrees = 1
+            pantry.network_reach.include_unknown = False
         if self.blocklist.get_text() != self._blocklist_text:
             recipe.diet.keyword_blocklist = _words(self.blocklist.get_text())
         hard = recipe.diet.hard_filters

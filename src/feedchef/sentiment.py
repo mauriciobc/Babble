@@ -16,24 +16,49 @@ Positive Posts".
 
 from __future__ import annotations
 
+import logging
+import time
 from typing import Any
+
+log = logging.getLogger('babble.feedchef')
 
 from . import langguess
 from .textutil import content_of, strip_html
 
 _analyzers: dict[str, Any] = {}
+# When each engine last failed to build: retried after the cooldown
+# (an install fixed by an update must not stay broken for the process).
+_RETRY_AFTER = 60.0
+_failed_at: dict[str, float] = {}
 
 
 def _analyzer(kind: str):
-    cached = _analyzers.get(kind)
-    if cached is not None:
-        return cached
-    if kind == 'leia':
-        from .vendor.leia import SentimentIntensityAnalyzer
-    else:
-        from .vendor.vader import SentimentIntensityAnalyzer
-    analyzer = SentimentIntensityAnalyzer()
+    """The vendored analyzer of *kind*, or None when it cannot be built
+    (a broken install): the lexicons are installed files, so this is
+    not expected, but its failure must read as "not judged" like every
+    other unavailable engine, never as a failed cook. The failure is
+    cached under the kind for a cooldown, so a broken build is paid
+    for once and retried after a minute."""
+    if kind in _analyzers:
+        cached = _analyzers[kind]
+        if cached is not None or time.monotonic() - _failed_at.get(
+                kind, 0.0) < _RETRY_AFTER:
+            return cached
+        del _analyzers[kind]
+    try:
+        if kind == 'leia':
+            from .vendor.leia import SentimentIntensityAnalyzer
+        else:
+            from .vendor.vader import SentimentIntensityAnalyzer
+        analyzer = SentimentIntensityAnalyzer()
+    except Exception as error:
+        log.warning('feedchef: sentiment engine %s unavailable: %s',
+                    kind, type(error).__name__)
+        _analyzers[kind] = None
+        _failed_at[kind] = time.monotonic()
+        return None
     _analyzers[kind] = analyzer
+    _failed_at.pop(kind, None)
     return analyzer
 
 
@@ -57,7 +82,10 @@ def compound_score(text: str, language: str | None = None) -> float | None:
     cleaned = (text or '').strip()
     if not cleaned:
         return 0.0
-    scores = _analyzer(engine).polarity_scores(cleaned)
+    analyzer = _analyzer(engine)
+    if analyzer is None:
+        return None
+    scores = analyzer.polarity_scores(cleaned)
     try:
         return float(scores.get('compound') or 0.0)
     except (TypeError, ValueError):

@@ -212,9 +212,12 @@ ref = relevancemod.reference_vector(['coffee', 'tea', 'milk'],
 check('a weight not above zero is 0.1 (Java); the reference vector is '
       'scaled so that its largest weight is 1 (only proportions matter)',
       ref.terms == {'coffee': 1.0, 'tea': 0.125, 'milk': 0.125})
-check('weights that do not match the keywords are ignored (Java)',
+check('proof: a missing weight falls back per keyword (1.0 for that '
+      'keyword only, not every keyword reset to equal)',
       relevancemod.reference_vector(
-          ['coffee', 'tea'], [0.5]).terms == {'coffee': 1.0, 'tea': 1.0})
+          ['coffee', 'tea'], [0.5]).terms == {'coffee': 0.5, 'tea': 1.0}
+      and relevancemod.usable_weights(['a', 'b', 'c'], [2.0])
+      == [2.0, 1.0, 1.0])
 check('a keyword is read in the form the words are tokenized in',
       relevancemod.reference_vector(['Café']).terms == {'cafe': 1.0})
 check('a blank keyword is no focus',

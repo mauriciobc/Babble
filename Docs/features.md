@@ -48,11 +48,13 @@ The full feature inventory. The [README](../README.md) has the short version.
   template, or from a blank recipe, in the recipe builder, which counts the
   matching posts as you change it and can preview the result.
 - A *heat level* (Cool, Warm, Hot, Fire) hides the less engaging half, three in
-  four or nine in ten of the posts. Posts among the most engaging carry a
+  four or nine in ten of the posts — stepping down on small pages so at
+  least five posts remain. Posts among the most engaging carry a
   Popular badge, and new posts that score well wait behind a pill instead of
   moving the page.
-- Every post can say why it is there or was left out (*Why This Post?*), and a
-  Kitchen Report summarises the last cooks. A health indicator, suggestions
+- Every shown post can say why it is there (*Why This Post?*), and a
+  Kitchen Report summarises the last cooks, including how many posts each
+  rule left out and anything that could not be loaded. A health indicator, suggestions
   and a short experiment that alternates a change with your recipe help you
   improve a recipe. The audit logs stay on your computer, and you can clear
   them.

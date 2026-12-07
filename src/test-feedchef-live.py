@@ -198,8 +198,9 @@ check('heat: the label of a percent is its level, "every post" for none, '
       [heat_label(p) for p in (0, 50, 75, 90, 62.5, 150)]
       == ['every post', 'Warm', 'Hot', 'Fire', 'Imported level (62.5%)',
           'Imported level (100%)'])
-check('trending: its minimum is no longer called heat',
-      any(r.get_title() == 'Minimum Momentum'
+check('trending: its minimum is called buzz in heat units, not a '
+      'percent momentum or heat',
+      any(r.get_title() == 'Minimum Buzz'
           for r in find(dialog.page, Adw.SpinRow)))
 dialog.force_close()
 pump()

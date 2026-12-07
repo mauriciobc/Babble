@@ -17,6 +17,7 @@ import importlib
 import importlib.util
 import logging
 import threading
+import time
 
 log = logging.getLogger(__name__)
 
@@ -25,6 +26,13 @@ NAMES = ('numpy', 'py3langid', 'kmedoids', 'segno')
 _lock = threading.Lock()
 _modules = {}
 _reasons = {}
+# When each failure was last tried: a failed import is retried after
+# this long instead of disabling its feature for the life of the
+# process (a transient import-time failure — a half-written package
+# under a Flatpak update, say — must not be permanent), but not on
+# every call, which would rescan the import path per post.
+_RETRY_AFTER = 60.0
+_failed_at: dict[str, float] = {}
 _warned = set()
 
 
@@ -44,6 +52,9 @@ def get(name, allow_main=False):
     with _lock:
         if name in _modules:
             return _modules[name]
+        failed = _failed_at.get(name)
+        if failed is not None and time.monotonic() - failed < _RETRY_AFTER:
+            return None
     try:
         module = importlib.import_module(name)
         failure = ''
@@ -53,7 +64,11 @@ def get(name, allow_main=False):
         log.info('feedchef dependency %s unavailable: %s', name, failure)
     with _lock:
         if module is None:
-            _reasons.setdefault(name, failure)
+            _reasons[name] = failure
+            _failed_at[name] = time.monotonic()
+            return None
+        _reasons.pop(name, None)
+        _failed_at.pop(name, None)
         return _modules.setdefault(name, module)
 
 

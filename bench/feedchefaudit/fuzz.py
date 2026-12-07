@@ -229,11 +229,15 @@ class World:
 
 
 def cook(world, recipe, case, pages=3, count=40, audit=True, now=None,
-         hide=None, variant=None):
+         hide=None, variant=None, persist=True):
     """Cook up to *pages* pages of *recipe* over *world* through the real
     engine. *audit* turns the audit record on or off; *now* (a datetime)
     pins the page clock, so two runs can be compared bit for bit. *variant*
-    is what the A/B optimizer says of the cook (recorded, never read)."""
+    is what the A/B optimizer says of the cook (recorded, never read).
+    *persist* is the decision log's file writing: bench measurements
+    that cook for numbers only pass False, or every cook writes a stub
+    log into the reader's real log folder (``audit=False`` alone did
+    not stop that: the logger still persisted an empty-shell record)."""
     engine = FeedEngine(
         # The instance names the case; the id is the account's, which the
         # engine is also given as its own (as the bridge does).
@@ -242,6 +246,7 @@ def cook(world, recipe, case, pages=3, count=40, audit=True, now=None,
         search_statuses=world.search, fetch_trends=world.trends,
         fetch_following_page=world.following_page)
     engine.audit = audit
+    engine.persist_log = persist
     engine.search_stagger_ms = 0
     if now is not None:
         engine.clock = lambda: now

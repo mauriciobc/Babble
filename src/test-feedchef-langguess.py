@@ -228,6 +228,70 @@ if HAVE:
           'wrapper\'s', sentiment.score_status(boost) is None)
     langguess._classify = real
 
+    # A broken py3langid (the package imports, its submodule/model does
+    # not) must degrade to 'unavailable', never fail the cook: the
+    # classify raises inside the old code and score_status with it.
+    import types as _types
+    _saved_identifier = langguess._identifier
+    _saved_memo = dict(langguess._memo)
+    _saved_module = sys.modules.get('py3langid.langid')
+    langguess._identifier = None
+    langguess._memo.clear()
+    sys.modules['py3langid.langid'] = _types.ModuleType(
+        'py3langid.langid')
+    _broken_text = EN + ' unique broken install probe'
+    _first = langguess._classify(_broken_text)
+    _second = langguess._classify(_broken_text)
+    if _saved_module is not None:
+        sys.modules['py3langid.langid'] = _saved_module
+    else:
+        sys.modules.pop('py3langid.langid', None)
+    _identifier_after = langguess._identifier
+    langguess._identifier = _saved_identifier
+    langguess._memo.clear()
+    langguess._memo.update(_saved_memo)
+    check('proof: a broken py3langid submodule degrades to not-judged '
+          'instead of raising through the sentiment judge',
+          _first is None and _second is None and _identifier_after is False
+          and sentiment.score_status(post(EN)) is not None)
+    # The same for a vendored analyzer that cannot be built.
+    _saved_analyzer = sentiment._analyzers.pop('vader', None)
+    sentiment._analyzers['vader'] = None
+    sentiment._failed_at['vader'] = time.monotonic()
+    _broken_score = sentiment.compound_score('I am happy', 'en')
+    sentiment._analyzers.pop('vader', None)
+    if _saved_analyzer is not None:
+        sentiment._analyzers['vader'] = _saved_analyzer
+    check('proof: a sentiment engine that cannot be built reads as '
+          'not judged (None), not as a failed cook',
+          _broken_score is None
+          and sentiment.compound_score('I am happy', 'en') is not None)
+
+    # A classify failure on one text must not discard the loaded
+    # identifier (which forced a model reload every cooldown):
+    class _Flaky:
+        calls = 0
+
+        def classify(self, text):
+            _Flaky.calls += 1
+            if _Flaky.calls == 1:
+                raise RuntimeError('one bad text')
+            return ('en', 0.9)
+
+    _saved_flaky = langguess._identifier
+    langguess._identifier = _Flaky()
+    langguess._memo.clear()
+    _flaky_first = langguess._classify(EN + ' flaky probe one')
+    _flaky_second = langguess._classify(EN + ' flaky probe two')
+    _identifier_kept = langguess._identifier is not None \
+        and langguess._identifier is not False
+    langguess._identifier = _saved_flaky
+    langguess._memo.clear()
+    check('proof: a classify failure on one post keeps the loaded '
+          'identifier (no reload), the next post still guesses',
+          _flaky_first is None and _flaky_second == ('en', 0.9)
+          and _identifier_kept)
+
     # --- the contract predicate --------------------------------------------------
 
     recipe = default_recipe()

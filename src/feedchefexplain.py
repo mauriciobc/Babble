@@ -115,7 +115,7 @@ class KitchenReportDialog(feedback.ToastDialog):
     alone ("Improve This Recipe"), which needs no cook on screen."""
 
     def __init__(self, records, quality=None, focus_quality=False,
-                 quality_only=False):
+                 quality_only=False, actions=None):
         super().__init__(_('Improve This Recipe') if quality_only
                          else _('Kitchen Report'))
         self.alert = None
@@ -124,7 +124,7 @@ class KitchenReportDialog(feedback.ToastDialog):
             self.report = auditreport.cook_report([], WORDS)
             self.quality = QualityReport(self, quality, WORDS, focus_quality)
             return
-        self.report = auditreport.cook_report(records, WORDS)
+        self.report = auditreport.cook_report(records, WORDS, actions)
         if not self.report.pages:
             self._show_empty()
             return

@@ -6,8 +6,9 @@ The input is the list of cook summaries (``quality.summaries``, oldest first;
 numbers and flags only), so the badge and the alert are cheap to recompute
 after every cook, on a worker. The state is moshidon's: "Working Well" or
 "Needs Attention" with the reasons, and an alert (a banner on the recipe's
-page, an offer to run the A/B optimizer) when the score has stayed under 0.5
-for the last 10 cooks.
+page, an offer to run the A/B optimizer) when the score has stayed under
+0.55 (below "moderate"; the kitchen-stage score floors at 0.5, so a 0.5
+line could never fire) for the last 10 cooks.
 
 The score is mostly engagement (see ``quality``): a recipe that is Needs
 Attention is one whose posts people did not react to, not one that breaks
@@ -20,10 +21,12 @@ from typing import Any, NamedTuple
 
 from .words import ENGLISH, Words
 
-# The alert: the mean score of the last WINDOW cooks is under ALERT_BELOW
-# (moshidon: "after 10 uses, if the quality is under 0.5").
+# The alert: the mean score of the last WINDOW cooks is under ALERT_BELOW.
+# Moshidon's line was 0.5, but the kitchen-stage score cannot fall below
+# 0.5 (validity enforced and counted twice; see quality.state_of), so
+# the line sits at the moderate band's floor instead: sustained "poor".
 WINDOW = 10
-ALERT_BELOW = 0.5
+ALERT_BELOW = 0.55
 # A badge needs a few cooks before it judges the score (one bad cook is not
 # a trend); the other reasons read the latest cook alone.
 BADGE_MIN_COOKS = 3

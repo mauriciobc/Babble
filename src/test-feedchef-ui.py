@@ -29,6 +29,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 
 from src import feedchefbuilder, feedcheflist, feedchefpages, pins
 from src.feedchefsource import MAX_EMPTY_HOPS
+from src.feedchef import decisionlog as _decisionlog
 from src.feedchef import stages
 from src.feedchef import storage as storagemod
 from src.feedchef.recipe import Modifier, default_recipe
@@ -632,19 +633,43 @@ kitchen = page.recipe.kitchen
 kitchen.active_focus_hashtags = ['a', 'b', 'c', 'd', 'e']
 kitchen.active_focus_keywords = ['kw']
 page.focus_ctl.update_ui()
-check('banner: at most three terms, hashtags first, then "and N more"',
-      page.focus_ctl.banner.get_title() == 'Showing more like #a, #b, #c and 3 more')
-check('banner: the tooltip keeps the whole list',
-      page.focus_ctl.banner.get_tooltip_text() == '#a, #b, #c, #d, #e, kw')
+check('banner: at most three terms, hashtags first, then "and N more", '
+      'and that the search is not limited to the recipe\'s source',
+      page.focus_ctl.banner.get_title()
+      == 'Showing more like #a, #b, #c and 3 more (from anywhere)')
+check('banner: the tooltip keeps the whole list, and says the focus '
+      'is saved in the recipe',
+      page.focus_ctl.banner.get_tooltip_text()
+      == '#a, #b, #c, #d, #e, kw\nSaved in this recipe. Its search is '
+         'not limited to the recipe’s source.')
 kitchen.active_focus_hashtags = ['a']
 page.focus_ctl.update_ui()
 check('banner: a short list is shown whole',
-      page.focus_ctl.banner.get_title() == 'Showing more like #a, kw')
+      page.focus_ctl.banner.get_title()
+      == 'Showing more like #a, kw (from anywhere)')
 kitchen.active_focus_hashtags = None
 kitchen.active_focus_keywords = None
 page.focus_ctl.update_ui()
 check('banner: no focus hides it', not page.focus_ctl.banner.get_revealed())
-
+_focus_fields = ('active_focus_hashtags', 'active_focus_keywords',
+                 'active_focus_weights', 'active_focus_strength')
+_saved_focus = tuple(getattr(kitchen, f) for f in _focus_fields)
+page.storage.update_recipe = lambda r: (_ for _ in ()).throw(RuntimeError('disk full'))
+del TOASTS[:]
+page.focus_ctl.more_like_this(status(777, tags=['cats'], text='python cats'))
+pump()
+del page.storage.update_recipe
+page.record_outcome('favourite', True, SimpleNamespace(status_id='777'))
+page.record_outcome('bookmark', False, SimpleNamespace(status_id='778'))
+_journaled = {(a.get('post_id'), a.get('action')) for a in
+              _decisionlog.read_actions(
+                  feedchefpages.accounts.account_key(page.account))}
+check('proof: a failed focus save toasts no success and leaves the '
+      'focus unchanged, and a successful toggle journals (off does not)',
+      all('saved in your recipe' not in t.text for t in TOASTS)
+      and tuple(getattr(kitchen, f) for f in _focus_fields) == _saved_focus
+      and ('777', 'favourite') in _journaled
+      and ('778', 'bookmark') not in _journaled)
 # --- the header's Edit Recipe button ---
 check('header: Edit Recipe is an icon button with tooltip and name',
       page.header_widgets == [page.report_button, page.edit_button]

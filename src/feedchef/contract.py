@@ -401,17 +401,17 @@ def expected_freshness(status: dict[str, Any], decay_minutes: Any,
 
 def expected_fresh_factor(status: dict[str, Any], recipe: FeedRecipe,
                           now, floor: bool) -> float | None:
-    """What the product of the freshness factors of every "Favor Fresh
-    Posts" modifier of *recipe* must be for a post, written out here (see
-    ``expected_freshness``); None when none of them touches the post."""
-    wanted = None
+    """What the freshness factor of a post must be, written out here
+    (see ``expected_freshness``): the factor of the **first** "Favor
+    Fresh Posts" modifier, because that is the one the kitchen applies
+    — multiplicative modifiers apply once per type, so a duplicated
+    freshness modifier in an imported recipe cannot square the fade
+    (and cannot push a floored factor under the floor by multiplying
+    two 0.2s). None when no freshness modifier touches the post."""
     for mod in recipe.kitchen.modifiers:
-        if mod.type != 'freshness':
-            continue
-        one = expected_freshness(status, mod.decay_minutes, now, floor)
-        if one is not None:
-            wanted = one if wanted is None else wanted * one
-    return wanted
+        if mod.type == 'freshness':
+            return expected_freshness(status, mod.decay_minutes, now, floor)
+    return None
 
 
 def fresh_fallback_wanted(recipe: FeedRecipe,
@@ -428,10 +428,12 @@ def fresh_fallback_wanted(recipe: FeedRecipe,
     mods = [mod.type for mod in recipe.kitchen.modifiers]
     if 'freshness' not in mods or 'trending' in mods or not rows:
         return False
-    if not any(base > 0 for base, _fresh in rows):
+    # Undated/future posts (fresh is None: the fade leaves them be)
+    # neither need rescuing nor block it, as in kitchen._fallback_needed.
+    dated = [(base, fresh) for base, fresh in rows if fresh is not None]
+    if not dated or not any(base > 0 for base, _fresh in dated):
         return False
-    return all(base * (1.0 if fresh is None else fresh) == 0
-               for base, fresh in rows)
+    return all(base * fresh == 0 for base, fresh in dated)
 
 
 def fresh_fallback_violations(recipe: FeedRecipe, applied: bool) -> list[str]:

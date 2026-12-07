@@ -13,6 +13,7 @@ and dates only.
 from __future__ import annotations
 
 import locale
+from datetime import datetime, timezone
 from typing import Any, Callable, NamedTuple
 
 from .audit import SHOWN
@@ -323,6 +324,13 @@ def _rank_rows(entry: dict, record: dict, snapshot: dict,
         if kind in types or (factor is not None and factor != 1.0):
             if kind == 'freshness' and factor == 0:
                 hint = _('Older than the fade-out time')
+            elif kind == 'freshness' and record.get('fresh_fallback'):
+                # The page's all-zero fallback raised the factor: every
+                # post on it was older than its fade-out. Naming
+                # trending here (the floor's other cause) would be a
+                # false explanation on exactly those pages.
+                hint = _('Kept from scoring zero because every post on '
+                         'this page was older than the fade-out time')
             elif kind == 'freshness' and score.get('fresh_floor'):
                 hint = _('Kept from scoring zero because the recipe also '
                          'boosts trending posts')
@@ -380,6 +388,15 @@ def _group_rows(entry: dict, record: dict, words: Words) -> list[Row]:
     group = entry.get('cluster')
     page = record.get('cluster') or {}
     if not isinstance(group, dict) or page.get('status') != 'ok':
+        if page.get('status') == 'unavailable':
+            return [Row(_('Similar Posts Not Grouped'),
+                        _('Grouping could not run here, so this post '
+                          'was not removed for being similar'))]
+        if page.get('status') == 'skipped':
+            return [Row(_('Similar Posts Not Grouped'),
+                        _('Too few posts on this page to group, so '
+                          'this post was not removed for being '
+                          'similar'))]
         return []
     # Translators: the group a post belongs to among the groups of similar
     # posts, for example "2 of 3".
@@ -452,8 +469,12 @@ class Report(NamedTuple):
     text: str
 
 
-def settings_line(snapshot: dict, words: Words = ENGLISH) -> str:
-    """The recipe's settings in one line: counts and kinds, no names."""
+def settings_line(snapshot: dict, words: Words = ENGLISH,
+                  connection_applied: bool = True) -> str:
+    """The recipe's settings in one line: counts and kinds, no names.
+    *connection_applied* is False when the cook's records say the
+    Connections bonus fell back unapplied, so the line does not claim
+    a boost the cook itself says never ran."""
     _ = words.gettext
     ngettext = words.ngettext
     pantry = snapshot.get('pantry') or {}
@@ -463,7 +484,13 @@ def settings_line(snapshot: dict, words: Words = ENGLISH) -> str:
     reach = pantry.get('network_reach') or {}
     if reach.get('enabled') and reach.get('max_degrees') is not None \
             and not reach.get('include_unknown'):
-        parts.append(_('Only people you follow'))
+        degrees = reach.get('max_degrees')
+        if degrees == 0:
+            parts.append(_('Only your own posts'))
+        elif isinstance(degrees, int) and degrees >= 2:
+            parts.append(_('Only people you follow and their follows'))
+        else:
+            parts.append(_('Only people you follow'))
     included = len(pantry.get('hashtags_include') or [])
     excluded = len(pantry.get('hashtags_exclude') or [])
     if included:
@@ -485,11 +512,13 @@ def settings_line(snapshot: dict, words: Words = ENGLISH) -> str:
     names = {'freshness': _('Freshness'), 'sentiment_boost': _('Positive Tone'),
              'trending': _('Trending'), 'heat': _('Popularity cutoff'),
              'diversity': _('Limit per person'),
-             'similarity_cluster': _('Similar posts grouped')}
+             'similarity_cluster': _('Similar posts grouped'),
+             'connection': _('People you follow boosted')}
     mods = [names[kind] for kind in ('freshness', 'sentiment_boost',
                                      'trending', 'heat', 'diversity',
-                                     'similarity_cluster')
-            if kind in _modifier_types(snapshot)]
+                                     'similarity_cluster', 'connection')
+            if kind in _modifier_types(snapshot)
+            and (kind != 'connection' or connection_applied)]
     if mods:
         parts.append(', '.join(mods))
     # Translators: separates the parts of a one-line summary.
@@ -515,10 +544,14 @@ def _text(report_facts: dict) -> str:
     return '\n'.join(lines) + '\n'
 
 
-def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
+def cook_report(records: list[dict], words: Words = ENGLISH,
+                actions: list[dict] | None = None) -> Report:
     """What one cook did, summed over its pages: posts gathered, each
     reason posts were removed for, and posts shown. *records* are the
-    audit records of the cook's pages."""
+    audit records of the cook's pages. *actions* (the reader-outcome
+    journal, decisionlog.read_actions) adds what the reader then did
+    with the shown posts: distinct favourite/bookmark/boost actions
+    on shown posts overall and among the first ten shown."""
     _ = words.gettext
     usable = [record for record in records
               if (record.get('outcome') or {}).get('status') in SHOWN]
@@ -535,7 +568,9 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
                 if reason.startswith('guard:'))
     last = usable[-1] if usable else {}
     snapshot = (last.get('recipe') or {}).get('snapshot') or {}
-    settings = settings_line(snapshot, words)
+    _conn_applied = not any(record.get('connection_fallback')
+                            for record in usable)
+    settings = settings_line(snapshot, words, _conn_applied)
 
     merged: dict[str, int] = {}
     for reason, count in removed.items():
@@ -549,8 +584,8 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
         left_out.append(Row(_('Nothing was left out')))
     last_rows = [Row(_('Posts gathered'), '', whole(gathered)),
                  Row(_('Posts shown'), '', whole(selected))]
-    guessing = ((last.get('env') or {}).get('lang_guess') or {})
-    if guessing.get('status') == 'unavailable' and (
+    if any(((r.get('env') or {}).get('lang_guess') or {})
+           .get('status') == 'unavailable' for r in usable) and (
             (snapshot.get('diet') or {}).get('hard_filters', {}).get(
                 'positive_only')
             or 'sentiment_boost' in _modifier_types(snapshot)):
@@ -558,8 +593,146 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
             _('Language Guessing'),
             _('Not available, so posts that declare no language are not '
               'judged')))
-    if _follow_partial(last):
+    if any(_follow_partial(record) for record in usable):
         last_rows.append(partial_network_row(words))
+    # Stale/cluster/soft-failure rows aggregate over every page of the
+    # cook: reading only the last page let an earlier page's failure
+    # vanish from the report of the cook that contained it.
+    if any(((r.get('env') or {}).get('follow') or {}).get('status')
+           == 'stale' for r in usable):
+        # The disk list from an earlier session judged this page until
+        # this session's preload lands: a follow or unfollow made
+        # elsewhere since is not reflected yet.
+        last_rows.append(Row(
+            _('Follow List May Be Stale'),
+            _('Checked against the saved list from an earlier visit; '
+              'refresh again once it has loaded to be exact')))
+    cluster_statuses = [(r.get('cluster') or {}).get('status')
+                        for r in usable]
+    if 'similarity_cluster' in _modifier_types(snapshot) \
+            and any(s not in (None, 'ok') for s in cluster_statuses):
+        # The modifier is in the recipe but grouped nothing on some
+        # page: say so beside the settings that claim it does.
+        if 'unavailable' in cluster_statuses:
+            cluster_text = _('Grouping could not run here, so no '
+                             'posts were removed for being similar')
+        else:
+            cluster_text = _('Too few posts on this page to group, '
+                             'so nothing was removed for similarity')
+        last_rows.append(Row(_('Similar Posts Not Grouped'),
+                             cluster_text))
+    stepped = sum(1 for record in usable for row in record.get('heat') or []
+                  if row.get('used') != row.get('requested'))
+    if stepped:
+        # The heat cut the page used is the first step down that left
+        # five posts; the report says when that happened instead of
+        # leaving the requested level to speak for a page it did not fit.
+        last_rows.append(Row(
+            _('Heat Level Stepped Down'),
+            words.ngettext(
+                '%d page hid less than asked, so at least 5 posts '
+                'remained', '%d pages hid less than asked, so at least '
+                '5 posts remained', stepped) % stepped))
+    if any(record.get('connection_fallback') for record in usable):
+        last_rows.append(Row(
+            _('Connections Bonus Not Applied'),
+            _('Your follow list was not available, so people you follow '
+              'got no bonus')))
+    _soft_kinds = []
+    for _record in usable:
+        for _kind in _record.get('soft_failures') or ():
+            if _kind not in _soft_kinds:
+                _soft_kinds.append(_kind)
+    for kind in _soft_kinds:
+        text = {
+            'hashtag': _('A hashtag timeline could not be loaded, so '
+                         'its posts are missing from this page'),
+            'more_like_this': _('The More Like This search failed, so '
+                                'its posts are missing from this page'),
+            'trends': _('Trending topics could not be loaded, so '
+                        'nothing was boosted for them'),
+        }.get(str(kind))
+        if text:
+            last_rows.append(Row(_('Partly Loaded'), text))
+    if any((r.get('recomposition') or {}).get('soft_errors')
+           for r in usable):
+        last_rows.append(Row(
+            _('Partly Loaded'),
+            _('Some sources could not be loaded during the refresh, '
+              'so this page may be missing posts')))
+    if actions is not None:
+        # Reader outcomes: distinct shown posts the reader then
+        # favourited, bookmarked or boosted (the journal records only
+        # actions toggled on, attributed to the cook that showed
+        # them), overall and among the first ten shown.
+        shown_order = []
+        for record in sorted(usable,
+                             key=lambda r: r.get('page_index') or 0):
+            # Rank -1 is "not ranked" (a removed post's marker), never
+            # shown: it must not enter the shown or top-10 denominators.
+            shown = [e for e in record.get('posts') or []
+                     if e.get('rank') is not None and e.get('rank') >= 0
+                     and e.get('removal') is None
+                     and e.get('score') is not None]
+            for entry in sorted(shown, key=lambda e: e.get('rank') or 0):
+                # Keyed by content id (cid): that is what a reader action
+                # journals (StatusItem.status_id is the boosted post's
+                # id for a boost row, while the entry id is the wrapper).
+                sid = str(entry.get('cid') or entry.get('id') or '')
+                if sid and sid not in shown_order:
+                    shown_order.append(sid)
+        # Only actions from this cook onward count: an action
+        # journalled under an earlier cook that reshows the same post
+        # here is not this cook's outcome. Entries without a usable
+        # epoch count (they were journalled under this cook's era).
+        cook_starts = []
+        for record in usable:
+            try:
+                parsed = datetime.fromisoformat(
+                    str((record.get('clock') or {}).get('now_utc') or '')
+                    .replace('Z', '+00:00'))
+            except ValueError:
+                continue
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            cook_starts.append(parsed.timestamp())
+        cook_start = min(cook_starts) if cook_starts else None
+
+        def _after_cook(action):
+            epoch = action.get('epoch')
+            return cook_start is None \
+                or not isinstance(epoch, (int, float)) \
+                or isinstance(epoch, bool) or epoch >= cook_start
+
+        # Attributed to this recipe: an action journalled under another
+        # recipe that reshows the same post is not this cook's outcome
+        # (entries without a recipe_id, from before the field existed,
+        # still count).
+        _recipe_id = str((last.get('recipe') or {}).get('id') or '')
+        acted = {str(a.get('post_id') or '') for a in actions
+                 if a.get('action') in ('favourite', 'bookmark', 'reblog')
+                 and _after_cook(a)
+                 and a.get('recipe_id') in (None, _recipe_id)}
+        if shown_order:
+            acted_shown = [sid for sid in shown_order if sid in acted]
+            subtitle = _('Shown posts favourited, bookmarked or boosted '
+                         'after this cook') if actions else _(
+                             'No reader actions journalled yet for '
+                             'these posts')
+            # Translators: "%(acted)s of %(total)s", such as "3 of 42".
+            last_rows.append(Row(
+                _('Reader Actions'),
+                subtitle,
+                _('%(acted)s of %(total)s') % {
+                    'acted': whole(len(acted_shown)),
+                    'total': whole(len(shown_order))}))
+            head = shown_order[:10]
+            last_rows.append(Row(
+                _('Reader Actions (Top 10)'),
+                _('Of the first 10 shown posts'),
+                _('%(acted)s of %(total)s') % {
+                    'acted': whole(sum(1 for sid in head if sid in acted)),
+                    'total': whole(len(head))}))
     sections = [
         Section(_('Last Cook'), last_rows),
         Section(_('Left Out'), left_out)]
@@ -569,7 +742,7 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
         'app': (last.get('app') or {}).get('version') or 'unknown',
         'rev': last.get('engine_rev', 'unknown'),
         'hash': str((last.get('recipe') or {}).get('hash') or '')[:12],
-        'settings': settings_line(snapshot, ENGLISH),
+        'settings': settings_line(snapshot, ENGLISH, _conn_applied),
         'pages': len(usable), 'first': dates[0] if dates else '',
         'last': dates[-1] if dates else '', 'gathered': gathered,
         'selected': selected, 'guard': guard, 'removed': removed}

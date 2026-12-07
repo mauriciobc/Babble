@@ -64,6 +64,11 @@ class PantryResult:
 _mlt_cache: dict[str, tuple[float, list[dict[str, Any]],
                             dict[str, list[str]],
                             dict[str, list[dict[str, Any]]]]] = {}
+# One engine per view is the architecture, so two cooks on two workers
+# share this cache for real: every read/prune/write below takes this
+# lock, or a prune racing another cook's insert loses entries (or
+# raises KeyError deleting what the other cook already pruned).
+_mlt_cache_lock = threading.Lock()
 _MLT_TTL = 30.0
 
 
@@ -242,6 +247,7 @@ def fetch_more_like_this(
     scope: str = '',
     deadline: float | None = None,
     expired: list[bool] | None = None,
+    failed: list[bool] | None = None,
 ) -> list[dict[str, Any]]:
     # *scope*: whose search it is (the account key): the cache is shared by
     # the process, and one account's results are never another's (F6b).
@@ -253,7 +259,9 @@ def fetch_more_like_this(
     # likewise: term -> the posts its search gave, in order.
     # *deadline*: no search is issued once it has passed; what was found by
     # then is returned, *expired* gets a True, and the partial answer is
-    # not cached.
+    # not cached. *failed*: a search raised; *failed* gets a True (the
+    # caller records it as a soft failure) and the partial answer is
+    # likewise not cached.
     hashtags = normalize_hashtags(recipe.kitchen.active_focus_hashtags or [])
     keywords = [str(item).strip().lower()
                 for item in (recipe.kitchen.active_focus_keywords or [])
@@ -262,31 +270,42 @@ def fetch_more_like_this(
         return []
     key = scope + '\n' + '|'.join(hashtags) + '#' + '|'.join(keywords[:1])
     now = time.time() if now is None else now
-    cached = _mlt_cache.get(key)
+    with _mlt_cache_lock:
+        cached = _mlt_cache.get(key)
     if cached and now - cached[0] <= _MLT_TTL:
         _report_found(terms, sequences, cached[2], cached[3])
         return list(cached[1])
-    collected, found_by, by_term, late = _search_focus(
+    collected, found_by, by_term, late, search_failed = _search_focus(
         hashtags, keywords, search, pause, deadline)
+    if search_failed and failed is not None:
+        failed.append(True)
     if late:
-        if expired is not None:
+        # Cut short (deadline, cancel) or a search failed: what was
+        # found stands, but the answer is never cached — a failure
+        # cached for the TTL would suppress the focus for the next
+        # cooks too, which is how one transient 5xx hid it for 30 s.
+        # Only a deadline cut counts as expired (a timed-out pantry);
+        # a failure is reported through *failed*, not as a timeout.
+        if expired is not None and not search_failed:
             expired.append(True)
         _report_found(terms, sequences, found_by, by_term)
         return collected
-    # Drop cache entries older than 60 s.
-    for name in [name for name, (stamp, *_rest) in _mlt_cache.items()
-                 if now - stamp > 60]:
-        del _mlt_cache[name]
-    _mlt_cache[key] = (now, collected, found_by, by_term)
+    with _mlt_cache_lock:
+        # Drop cache entries older than 60 s.
+        for name in [name for name, (stamp, *_rest) in _mlt_cache.items()
+                     if now - stamp > 60]:
+            del _mlt_cache[name]
+        _mlt_cache[key] = (now, collected, found_by, by_term)
     _report_found(terms, sequences, found_by, by_term)
     return collected
 
 
 def _search_focus(hashtags, keywords, search, pause, deadline=None):
     """The searches of More Like This: (posts, term(s) each was found by,
-    posts by term, whether the *deadline* cut it short). A failed search
-    gives nothing at all; ``Cancelled`` from *pause* is not a failure and
-    goes on up."""
+    posts by term, whether the *deadline* cut it short, whether a search
+    *failed*). A failed search gives up the rest of the sequence but
+    keeps what earlier searches found; ``Cancelled`` from *pause* is not
+    a failure and goes on up."""
     collected: list[dict[str, Any]] = []
     found_by: dict[str, list[str]] = {}
     by_term: dict[str, list[dict[str, Any]]] = {}
@@ -297,7 +316,7 @@ def _search_focus(hashtags, keywords, search, pause, deadline=None):
             if position and pause is not None:
                 pause()
             if deadline is not None and time.monotonic() >= deadline:
-                return collected, found_by, by_term, True
+                return collected, found_by, by_term, True, False
             found = search(query)[:20]
             collected.extend(found)
             by_term[term] = list(found)
@@ -315,15 +334,20 @@ def _search_focus(hashtags, keywords, search, pause, deadline=None):
         # and a 60 s cache entry of it would hide the focus from the next
         # cook (finding F6b).
         log.debug('feedchef: MLT search interrupted: %s', error)
-        return collected, found_by, by_term, True
+        return collected, found_by, by_term, True, False
     except TimeoutError:
         # The pantry's budget ran out inside a search: what came before it
         # stays, and the cut is reported like one between searches.
-        return collected, found_by, by_term, True
+        return collected, found_by, by_term, True, False
     except Exception as error:
+        # A failed search gives up the rest of the sequence, not what
+        # earlier searches already found: partial results stand, and
+        # 'late' keeps the answer out of the cache (see the caller), so
+        # the next cook retries the failed term instead of serving
+        # this failure for the TTL.
         log.warning('feedchef: MLT search failed: %s', error)
-        return [], {}, {}, False
-    return collected, found_by, by_term, False
+        return collected, found_by, by_term, True, True
+    return collected, found_by, by_term, False, False
 
 
 def _report_found(terms, sequences, found_by, by_term) -> None:

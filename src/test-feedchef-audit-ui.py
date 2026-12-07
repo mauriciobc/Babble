@@ -116,8 +116,8 @@ BASES = (feedchefexplain.WhyThisPostDialog,
 
 def watched(base):
     class Watched(base):
-        def __init__(self, *args):
-            super().__init__(*args)
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
             number = len(MADE)
             MADE.append(number)
             self.weak_ref(FINALIZED.add, number)
@@ -377,6 +377,104 @@ check('report: guessing that is unavailable is said, for a recipe that '
       'reads sentiment',
       any(row.title == 'Language Guessing'
           for section in unavailable.sections for row in section.rows))
+_fallback_ranked = {row.title: row for section in auditreport.explain_post(
+    new_entry, {**new_record, 'fresh_fallback': True})
+    if section.title == 'How It Was Ranked' for row in section.rows}
+check('proof: the freshness fallback is explained as the fallback, '
+      'not as trending (which this explanation previously blamed)',
+      'every post on this page was older' in
+      _fallback_ranked['Freshness'].subtitle
+      and 'trending' not in _fallback_ranked['Freshness'].subtitle)
+_down_ranked = {row.title: row for section in auditreport.explain_post(
+    new_entry, {**new_record, 'cluster': {'status': 'unavailable'}})
+    if section.title == 'How It Was Ranked' for row in section.rows}
+check('proof: ungrouped similarity is said on the post, not hidden '
+      'behind a settings line that claims grouping',
+      'Similar Posts Not Grouped' in _down_ranked
+      and 'could not run' in _down_ranked['Similar Posts Not Grouped']
+      .subtitle)
+_partial = auditreport.cook_report([{
+    'outcome': {'status': 'ok'}, 'summary': {},
+    'env': {'follow': {'status': 'stale'}},
+    'cluster': {'status': 'unavailable', 'reason': 'no kmedoids'},
+    'soft_failures': ['hashtag', 'trends'],
+    'recipe': {'snapshot': {
+        'pantry': {'scope': 'home'},
+        'diet': {'hard_filters': {}},
+        'kitchen': {'modifiers': [{'type': 'similarity_cluster'}]}}}}])
+_partial_titles = [row.title for section in _partial.sections
+                   for row in section.rows]
+check('proof: the Kitchen Report names a stale follow list, ungrouped '
+      'similar posts and each soft failure the record carries',
+      _partial_titles.count('Follow List May Be Stale') == 1
+      and _partial_titles.count('Similar Posts Not Grouped') == 1
+      and _partial_titles.count('Partly Loaded') == 2)
+_heat_record = {
+    'outcome': {'status': 'ok'}, 'summary': {},
+    'heat': [{'requested': 90, 'used': 75, 'before': 40, 'after': 10}],
+    'recipe': {'snapshot': {
+        'pantry': {'scope': 'home'}, 'diet': {'hard_filters': {}},
+        'kitchen': {'modifiers': []}}}}
+_heat_report = auditreport.cook_report([_heat_record])
+check('proof: the Kitchen Report says when the heat level stepped '
+      'down from what was asked',
+      any(row.title == 'Heat Level Stepped Down'
+          and '1 page hid less' in row.subtitle
+          for section in _heat_report.sections for row in section.rows))
+_outcome_record = {
+    'outcome': {'status': 'ok'}, 'page_index': 0,
+    'clock': {'now_utc': '2026-01-01T00:00:00+00:00'},
+    'summary': {'raw_fetched': 2, 'selected': 2},
+    'recipe': {'snapshot': {
+        'pantry': {'scope': 'home'}, 'diet': {'hard_filters': {}},
+        'kitchen': {'modifiers': []}}},
+    'posts': [
+        {'id': '1', 'rank': 0, 'removal': None, 'score': {'final': 3.0}},
+        {'id': '2', 'rank': 1, 'removal': None, 'score': {'final': 2.0}},
+        {'id': '3', 'rank': 2, 'removal': {'stage': 'diet'},
+         'score': None}]}
+_outcome_report = auditreport.cook_report(
+    [_outcome_record], actions=[
+        {'post_id': '1', 'action': 'favourite'},
+        {'post_id': '2', 'action': 'bookmark', 'epoch': 0},
+        {'post_id': '2', 'action': 'bookmark',
+         'epoch': 1767225601, 'recipe_id': 'OTHER-RECIPE'},
+        {'post_id': '9', 'action': 'bookmark'}])
+_outcome_rows = {row.title: row for section in _outcome_report.sections
+                 for row in section.rows
+                 if row.title.startswith('Reader Actions')}
+check('proof: the Kitchen Report counts reader actions on shown '
+      'posts (overall and in the top 10; off-page and pre-cook actions '
+      'excluded)',
+      _outcome_rows['Reader Actions'].value == '1 of 2'
+      and _outcome_rows['Reader Actions (Top 10)'].value == '1 of 2')
+_boost_record = {
+    'outcome': {'status': 'ok'}, 'page_index': 0,
+    'clock': {'now_utc': '2026-01-01T00:00:00+00:00'},
+    'summary': {'raw_fetched': 3, 'selected': 2},
+    'recipe': {'id': 'r1', 'snapshot': {
+        'pantry': {'scope': 'home'}, 'diet': {'hard_filters': {}},
+        'kitchen': {'modifiers': []}}},
+    'posts': [
+        {'id': 'w1', 'cid': 'c1', 'rank': 0, 'removal': None,
+         'score': {'final': 3.0}},
+        {'id': 'x1', 'cid': 'x1', 'rank': -1, 'removal': None,
+         'score': {'final': 9.0}},
+        {'id': 'p2', 'cid': 'p2', 'rank': 1, 'removal': None,
+         'score': {'final': 2.0}}]}
+_boost_report = auditreport.cook_report(
+    [_boost_record], actions=[
+        {'post_id': 'c1', 'action': 'favourite',
+         'epoch': 1767225601, 'recipe_id': 'r1'},
+        {'post_id': 'x1', 'action': 'bookmark',
+         'epoch': 1767225601, 'recipe_id': 'r1'}])
+_boost_rows = {row.title: row for section in _boost_report.sections
+               for row in section.rows
+               if row.title.startswith('Reader Actions')}
+check('proof: an action on a boosted post counts (content id), and a '
+      'rank -1 entry is neither shown nor a top-10 slot',
+      _boost_rows['Reader Actions'].value == '1 of 2'
+      and _boost_rows['Reader Actions (Top 10)'].value == '1 of 2')
 
 # --- Kitchen Report -------------------------------------------------------
 

@@ -12,12 +12,59 @@ from html.parser import HTMLParser
 from typing import Any
 
 
-# TextProcessor.java STOP_WORDS (PRD 8.1), verbatim.
+# TextProcessor.java STOP_WORDS (PRD 8.1), verbatim, plus the Portuguese
+# function words of the other language the sentiment engines judge: without
+# them a Portuguese post's TF-IDF vector is dominated by que/para/com/uma,
+# and its relevance to a focus is measured mostly on grammar. English-only
+# stopwords were a Java inheritance, not a decision for this corpus.
 STOP_WORDS = frozenset((
     'the', 'and', 'is', 'of', 'to', 'in', 'for', 'on', 'it', 'this', 'that',
     'with', 'are', 'was', 'but', 'not', 'have', 'has', 'had', 'from', 'they',
     'them', 'his', 'her', 'she', 'him', 'you', 'your', 'http', 'https', 'www',
-    'com', 'net', 'org', 'mastodon', 'social', 'just', 'like', 'what'))
+    'com', 'net', 'org', 'mastodon', 'social', 'just', 'like', 'what',
+    'que', 'para', 'uma', 'dos', 'das', 'por', 'mais', 'como', 'mas', 'foi',
+    'ser', 'esta', 'sao', 'sobre', 'entre', 'quando', 'muito', 'isso',
+    'esse', 'essa', 'tambem', 'ja', 'seu', 'sua', 'seus', 'suas', 'ele',
+    'ela', 'eles', 'elas', 'nos', 'nas', 'num', 'numa', 'pelo', 'pela',
+    'pelos', 'pelas', 'lhe', 'lhes', 'meu', 'minha', 'meus', 'minhas',
+    'nao', 'ate', 'desde', 'onde', 'qual', 'quais', 'quem', 'sem', 'sob',
+    'sim', 'nosso', 'nossa', 'isto', 'aquilo', 'estao', 'era', 'eram',
+    'uns', 'umas'))
+
+
+# No real reaction count approaches this (the busiest posts on the
+# largest instances are orders of magnitude below it); it exists so a
+# malformed or hostile status cannot score unboundedly or overflow.
+MAX_COUNT = 1e15
+
+
+def parse_count(value: Any) -> tuple[float, bool]:
+    """A reaction count as a number, and whether it was not one.
+
+    The one reading of a count everywhere Feed Chef scores engagement
+    (the kitchen's base score and the quality report's, so the two cannot
+    disagree about the same post): a missing count is 0 and fine; a count
+    that is not a finite, non-negative number (text, a bool, NaN,
+    infinity, a negative, an int too large to float) is 0 and flagged;
+    a finite count above ``MAX_COUNT`` is clamped to it and flagged.
+    Never raises, whatever the status dict holds.
+    """
+    if value is None:
+        return 0.0, False
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0.0, True
+    try:
+        number = float(value)
+    except OverflowError:
+        # An int too large to float: clamp by sign, never raise.
+        return (MAX_COUNT if value > 0 else 0.0), True
+    except ValueError:
+        return 0.0, True
+    if not math.isfinite(number) or number < 0:
+        return 0.0, True
+    if number > MAX_COUNT:
+        return MAX_COUNT, True
+    return number, False
 
 
 # A line break, and the elements that start and end a paragraph: the text of

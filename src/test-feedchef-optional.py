@@ -513,9 +513,29 @@ finally:
     importlib.import_module = real_import
     deps._modules.pop('numpy', None)
     deps._reasons.pop('numpy', None)
+    deps._failed_at.pop('numpy', None)
 check('deps: an unknown name is None and is not cached',
       deps.get('feedchef_no_such_library', allow_main=True) is None
       and 'feedchef_no_such_library' not in deps._modules)
+# A failed import is retried after the cooldown, not cached for the
+# life of the process: fail it once, then let the cooldown lapse (the
+# clock is moved by backdating the recorded failure) and the real
+# module imports without a restart.
+importlib.import_module = failing_import
+try:
+    deps.get('numpy', allow_main=True)
+finally:
+    importlib.import_module = real_import
+_cooling = deps.get('numpy', allow_main=True) is None
+deps._failed_at['numpy'] = time.monotonic() - deps._RETRY_AFTER - 1
+_retried = deps.get('numpy', allow_main=True)
+check('proof: a failed optional import is retried after its cooldown '
+      'and then succeeds (no restart needed)',
+      _cooling and _retried is not None
+      and 'numpy' not in deps._failed_at)
+deps._modules.pop('numpy', None)
+deps._reasons.pop('numpy', None)
+deps._failed_at.pop('numpy', None)
 
 if failures:
     raise SystemExit('%d feedchef optional checks failed' % len(failures))

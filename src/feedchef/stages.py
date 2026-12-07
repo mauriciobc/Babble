@@ -164,8 +164,13 @@ def start_trends(ctx: CookContext):
     deadlock); the future, or None when the recipe has no trending
     modifier."""
     engine = ctx.engine
-    return (engine.trends_executor.submit(engine.server_trends, ctx.recipe)
-            if kitchenmod.has_trending(ctx.recipe) else None)
+    if not kitchenmod.has_trending(ctx.recipe):
+        return None
+    # The shared in-flight job when offered; a fake engine keeps its submit.
+    shared = getattr(engine, 'trends_future', None)
+    return (shared(ctx.recipe) if shared is not None
+            else engine.trends_executor.submit(engine.server_trends,
+                                               ctx.recipe))
 
 
 def _not_shown(posts, shown_ids):
@@ -234,6 +239,7 @@ def _more_like_this(ctx: CookContext, scope_future, tag_futures, deadline,
     audit = ctx.audit
     mlt_posts: list[dict[str, Any]] = []
     if ctx.args.max_id is None and engine.search_statuses is not None:
+        mlt_failed: list[bool] = []
         try:
             mlt_posts = pantrymod.fetch_more_like_this(
                 ctx.recipe,
@@ -245,7 +251,9 @@ def _more_like_this(ctx: CookContext, scope_future, tag_futures, deadline,
                            else None),
                 pause=engine.stagger(ctx.cancel),
                 scope=engine.account_key, deadline=deadline,
-                expired=expired)
+                expired=expired, failed=mlt_failed)
+            if mlt_failed:
+                audit.soft_failure('more_like_this')
             mlt_posts = _not_shown(mlt_posts, ctx.args.exclude or ())
         except (pantrymod.Cancelled, InterruptedError):
             scope_future.cancel()
@@ -306,6 +314,8 @@ def _fetched_posts(ctx: CookContext, pending, scope_future, tag_futures):
         raise
     for tag, future in tag_futures:
         if future in pending:
+            # A missed deadline is a soft failure like a failed fetch.
+            audit.soft_failure('hashtag')
             continue
         try:
             found = _not_shown(future.result(), shown_ids)
@@ -313,6 +323,7 @@ def _fetched_posts(ctx: CookContext, pending, scope_future, tag_futures):
             audit.hashtag_fetched(tag, found)
         except Exception as error:
             logger.add_error('hashtag:%s:%s' % (tag, error))
+            audit.soft_failure('hashtag')
     return scope_posts, hashtag_posts
 
 
@@ -352,6 +363,7 @@ def gather(ctx: CookContext) -> pantrymod.PantryResult:
     if mlt_expired:
         timed_out = True
         ctx.logger.add_error('pantry: more like this timed out')
+        ctx.audit.soft_failure('more_like_this')
     scope_posts, hashtag_posts = _fetched_posts(
         ctx, pending, scope_future, tag_futures)
 
@@ -489,11 +501,16 @@ def kitchen(ctx: CookContext, after_reach, judge, trends_future, follow=None):
             server = trends_future.result(timeout=5)
         except Exception:
             server = kitchenmod.EMPTY_TRENDS
+            audit.soft_failure('trends')
+    if trends_future is not None and (
+            getattr(server, 'partial', False)
+            or (server is kitchenmod.EMPTY_TRENDS
+                and time.time() < getattr(ctx.engine,
+                                          '_trend_failure_until', 0.0))):
+        audit.soft_failure('trends')  # failed/in part != nothing trending
     audit.trends_seen(server)
 
-    # A focused page that expands its words needs the bundled synonym
-    # database: read once, here on the worker (never at import or on the
-    # main thread), and only when the recipe asks for fuzzy matching.
+    # A focused, fuzzy page needs the bundled synonyms: read once, here.
     if recipe.kitchen.enable_fuzzy_matching \
             and relevancemod.focus_keywords(recipe.kitchen):
         relevancemod.ensure_synonyms()

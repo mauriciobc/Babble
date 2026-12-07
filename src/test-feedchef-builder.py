@@ -105,9 +105,12 @@ check('builder: Favor Positive Posts is a modifier editor, off, 10 to 100 '
            adjustment.get_step_increment()) == (10, 100, 10)
       and sentiment_editor.spin.get_value() == 50)
 adjustment = trending_editor.spin.get_adjustment()
-check('builder: trending growth is a percent, 10 to 100, shown as read',
-      (adjustment.get_lower(), adjustment.get_upper(),
-       adjustment.get_step_increment()) == (10, 100, 10)
+check('builder: trending buzz is shown on the 10 to 100 scale, shown '
+      'as read, and is not labelled a percent growth rate',
+      trending_editor.spin.get_title() == 'Minimum Buzz'
+      and 'percent' not in trending_editor.spin.get_subtitle().lower()
+      and (adjustment.get_lower(), adjustment.get_upper(),
+           adjustment.get_step_increment()) == (10, 100, 10)
       and trending_editor.spin.get_value() == 40)
 shown = ' '.join(
     '%s %s' % (r.get_title(), r.get_subtitle())
@@ -160,6 +163,92 @@ check('builder: a new sentiment modifier defaults to 0.5',
       [m for m in store.get_recipe_by_id(plain.id).kitchen.modifiers
        if m.type == 'sentiment_boost'][0].sentiment_boost == 0.5)
 
+# An imported recipe whose follow filter is switched off by
+# include_unknown: the builder says so, and saving with the switch on
+# repairs it instead of silently keeping strangers allowed.
+imported_reach = default_recipe('Imported Reach')
+imported_reach.pantry.network_reach.enabled = True
+imported_reach.pantry.network_reach.max_degrees = 1
+imported_reach.pantry.network_reach.include_unknown = True
+store.save_recipe(imported_reach)
+dialog = open_builder(imported_reach, False)
+check('proof: the builder reads OFF and warns that this recipe also '
+      'lets through people not followed, instead of a plain on-switch',
+      not dialog.reach.get_active()
+      and 'also lets through people you do not follow'
+      in dialog.reach.get_subtitle())
+dialog.reach.set_active(True)
+header_button(dialog, '_Save').emit('clicked')
+pump()
+_saved_reach = store.get_recipe_by_id(imported_reach.id).pantry.network_reach
+check('proof: saving with Only People I Follow on clears '
+      'include_unknown, so the recipe cooks as its switch reads',
+      _saved_reach.enabled and not _saved_reach.include_unknown)
+own_only = default_recipe('Own Only')
+own_only.pantry.network_reach.enabled = True
+own_only.pantry.network_reach.max_degrees = 0
+own_only.pantry.network_reach.include_unknown = False
+store.save_recipe(own_only)
+dialog = open_builder(own_only, False)
+check('proof: a degree-0 recipe reads Only My Own Posts in the '
+      'builder, not Only People I Follow',
+      dialog.reach.get_title() == 'Only My Own Posts'
+      and dialog.reach.get_active()
+      and dialog.reach.get_subtitle()
+      == 'Boosts are judged by the original author.')
+# The tier: simple by default shows the everyday settings; advanced
+# reveals the rest without touching values, and is remembered.
+_tier_recipe = default_recipe('Tiered')
+store.save_recipe(_tier_recipe)
+dialog = open_builder(_tier_recipe, False)
+dialog.advanced_row.set_active(False)
+pump()
+
+
+def _editor(kind):
+    return [e for e in dialog.editors if e.kind == kind][0]
+
+
+check('proof: simple tier hides exclude/window/diet/other modifiers, '
+      'shows heat and the everyday rows',
+      not dialog.exclude.get_visible()
+      and not dialog.window.get_visible()
+      and not dialog._diet_group.get_visible()
+      and not _editor('freshness').row.get_visible()
+      and _editor('heat').row.get_visible()
+      and dialog.include.get_visible() and dialog.reach.get_visible()
+      and dialog.order.get_visible())
+dialog.advanced_row.set_active(True)
+pump()
+check('proof: advanced tier shows every setting again',
+      dialog.exclude.get_visible() and dialog.window.get_visible()
+      and dialog._diet_group.get_visible()
+      and _editor('freshness').row.get_visible())
+dialog.exclude.set_text('spamtag')
+dialog.advanced_row.set_active(False)
+pump()
+header_button(dialog, '_Save').emit('clicked')
+pump()
+check('proof: a value set in Advanced survives a save made in Simple, '
+      'and toggling the tier was not itself an edit',
+      store.get_recipe_by_id(_tier_recipe.id).pantry.hashtags_exclude
+      == ['spamtag'])
+dialog = open_builder(_tier_recipe, False)
+check('proof: the tier choice persists across dialogs (last choice: '
+      'simple, as left)',
+      not dialog.advanced_row.get_active()
+      and not dialog.exclude.get_visible())
+dialog.advanced_row.set_active(True)
+pump()
+dialog.force_close()
+pump()
+dialog = open_builder(_tier_recipe, False)
+check('proof: choosing Advanced persists to the next dialog',
+      dialog.advanced_row.get_active()
+      and dialog.exclude.get_visible())
+dialog.advanced_row.set_active(False)
+pump()
+
 # The modifiers' subtitles show their value while they are on.
 dialog = open_builder(default_recipe('Subtitles'), True)
 sentiment_editor = [e for e in dialog.editors
@@ -175,8 +264,9 @@ check('modifiers: a modifier that is off shows only what it does',
       and diversity.row.get_subtitle()
       == 'Keeps one voice from filling the feed')
 fresh.row.set_enable_expansion(True)
-check('modifiers: turning one on adds its value to the subtitle',
-      fresh.row.get_subtitle() == 'Newer posts rank higher · 6 hours')
+check('modifiers: turning one on adds its value to the subtitle '
+      '(the toggle-on default is the Balanced 12 hours)',
+      fresh.row.get_subtitle() == 'Newer posts rank higher · 12 hours')
 fresh.spin.set_value(1)
 check('modifiers: the value follows the spin row, singular for one',
       fresh.row.get_subtitle() == 'Newer posts rank higher · 1 hour')
@@ -185,10 +275,12 @@ diversity.row.set_enable_expansion(True)
 trending_editor.row.set_enable_expansion(True)
 sentiment_editor.row.set_enable_expansion(True)
 trending_editor.spin.set_value(30)
-check('modifiers: percent and per-person values are shown',
+check('modifiers: percent and per-person values are shown (trending '
+      'buzz is a plain number, not a percent)',
       heat.row.get_subtitle().endswith(' · Warm')
       and diversity.row.get_subtitle().endswith(' · 3 per person')
-      and trending_editor.row.get_subtitle().endswith(' · 30%')
+      and trending_editor.row.get_subtitle().endswith(' · 30')
+      and not trending_editor.row.get_subtitle().endswith(' · 30%')
       and sentiment_editor.row.get_subtitle().endswith(' · 50%'))
 trending_editor.row.set_enable_expansion(False)
 check('modifiers: turning one off takes the value away again',

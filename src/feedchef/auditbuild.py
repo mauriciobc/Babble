@@ -50,7 +50,11 @@ class Build:
 
 
 def _number(content: dict, *names: str) -> Any:
-    return next((content[name] for name in names if content.get(name)), 0)
+    """The first count field that is present (``is not None``), as the
+    kitchen reads it: a snake_case 0 wins over a camelCase value, so
+    the audit facts and the score they explain cannot disagree."""
+    return next((content[name] for name in names
+                 if content.get(name) is not None), 0)
 
 
 def _degree(rec, status) -> int:
@@ -316,6 +320,8 @@ def build_record(rec) -> tuple[dict, dict[str, dict]]:
         **({'fresh_fallback': True} if rec.fallback_fresh else {}),
         **({'connection_fallback': True}
            if rec.connection_fallback_flag else {}),
+        **({'soft_failures': list(rec.soft_failures)}
+           if rec.soft_failures else {}),
         **({'variant': rec.variant} if rec.variant else {}),
     }
     return record, build.sidecar

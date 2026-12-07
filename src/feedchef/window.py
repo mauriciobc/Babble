@@ -132,9 +132,14 @@ class WindowFetcher:
         cutoff = engine.clock() - timedelta(hours=hours)
         cap = page_cap(hours)
         judge = _Judge()
+        started = time.monotonic()
         while True:
             if cancel.is_set():
                 self.facts.stopped_reason = 'cancelled'
+                break
+            if time.monotonic() - started > engine.window_total_timeout:
+                log.warning('feedchef: the time window ran out of budget')
+                self.facts.stopped_reason = 'timeout'
                 break
             try:
                 page = self._fetch_page(cursor, count)
@@ -219,7 +224,15 @@ class WindowFetcher:
         pool = ThreadPoolExecutor(
             max_workers=1, thread_name_prefix='feedchef-window')
         try:
-            future = pool.submit(engine.fetch_scope, cursor, count)
+            def fetch():
+                # The bridge asks the engine for this thread's cancel;
+                # bind the fetcher's own, or cancelling the window
+                # leaves the request to the transport's own (much
+                # longer) timeout while this loop waits on it.
+                engine.bind_cancel(self.cancel)
+                return engine.fetch_scope(cursor, count)
+
+            future = pool.submit(fetch)
             deadline = time.monotonic() + engine.window_page_timeout
             while True:
                 # Short slices, so a cancel is heard within one of them

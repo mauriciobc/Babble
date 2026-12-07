@@ -8,7 +8,9 @@ import sys
 from feedchefaudit import evaluate as evalmod
 from feedchefaudit import replay as replaymod
 from feedchefaudit.collect import collect
+from feedchefaudit.fieldcounter import run as field_run
 from feedchefaudit.langbench import langbench
+from feedchefaudit.outcomeeval import run as outcome_run
 from feedchefaudit.qualityreport import run as quality_run
 from feedchefaudit.records import LogError, Loaded, expand, load
 from feedchefaudit.selfcheck import run_self_test
@@ -69,6 +71,19 @@ def build_parser():
                       help='logs or folders (default: the app\'s)')
     lang.add_argument('--simplemma', action='store_true',
                       help='also compare simplemma, when importable')
+    outcome = commands.add_parser(
+        'outcome',
+        help='cook fixed configurations over synthetic worlds and '
+             'compare what a reader gets (validity, not correctness)')
+    outcome.add_argument('--seeds', type=int, default=12,
+                         help='how many worlds (default 12)')
+    outcome.add_argument('--field-shaped', action='store_true',
+                         help='reshape each world toward the field '
+                              'aggregates from real audit logs')
+    commands.add_parser(
+        'field',
+        help='counterfactual orderings over the posts in the real '
+             'audit logs (numbers only)')
     commands.add_parser('self-test', help='check the harness itself')
     return parser
 
@@ -143,6 +158,10 @@ def main(argv=None):
                            since=args.since, json_path=args.json_path)
     if args.command == 'langbench':
         return langbench(args.paths, with_simplemma=args.simplemma)
+    if args.command == 'outcome':
+        return outcome_run(args.seeds, field_shaped=args.field_shaped)
+    if args.command == 'field':
+        return field_run()
     if args.command == 'self-test':
         return run_self_test()
     return 2

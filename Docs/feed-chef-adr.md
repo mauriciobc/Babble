@@ -1444,3 +1444,134 @@ non-positive or non-finite `bonus_score` adds nothing. The list is read from
 the reach cache without waiting: while it is unknown (or has never loaded)
 the bonus is simply not applied, and the cook never fails for it. The audit
 records the summed bonus as the `connection` factor of the post's score.
+
+## Audit remediation (2026-12): bounds, honesty, and outcome evidence
+
+A Tech Lead audit scored math validity, user value, engineering and
+promise honesty below A. The remediation, each item proved by a named
+test (search the suites for `proof:`):
+
+* **Counts and factors are bounded in the kitchen itself.** One count
+  parser (`textutil.parse_count`, shared with the quality report, clamped
+  at 10^15) so a malformed count is 0 everywhere and cannot cancel other
+  terms; sentiment boost clamped to [0, 1] and its input to [-1, 1];
+  trending multiplier capped at 10; connection bonus capped per modifier
+  at the import bound (duplicated connection modifiers stack additively
+  by design, repeated bonuses being their meaning); a non-finite stored
+  parameter disables its modifier instead of raising or scoring inf.
+  Multiplicative modifiers (freshness, trending, sentiment) apply
+  once per type — the first — so an imported duplicate cannot square
+  a fade or push a floored factor under the floor; `contract`
+  reads freshness the same way. Local tag heat is order-independent
+  (oldest first; the unknown author counts once).
+* **TF-IDF:** Portuguese stopwords join the English list, and fuzzy
+  expansion now applies to the focus reference vector as well as the
+  posts (Babble deviation: expanding one side only diluted cosines).
+  The contract test's oracle writes the symmetric formulas.
+* **Quality/optimizer:** the recipe score floors at 0.5 at the kitchen
+  stage (validity enforced and counted twice), so the state bands moved
+  to 0.85/0.7/0.55 (a zero-engagement page is poor, not good), the
+  optimizer's reward rose to 0.75 (half the engagement cap) and its
+  default length to 20 cooks; quality freshness now applies the
+  kitchen's floor, so floored posts are not scored zero. Advice
+  impacts are qualitative — the analyzer measures no effect size and
+  no longer invents percentages.
+* **Promise honesty:** the builder warns when an imported
+  `include_unknown` switches "Only People I Follow" off and clears it
+  on save; the recipe sentence claims the reach filter only when it
+  filters (and names degree ≥ 2 and Connections); the experiment says
+  "more engagement", never "better"; the freshness fallback explains
+  itself, not trending; trending's spin row is "Minimum Buzz" in
+  absolute heat units, not a percent growth rate; More Like This says
+  it is saved in the recipe and searches beyond its source; the
+  Kitchen Report names a stale follow list, ungrouped similarity and
+  soft failures (hashtag / More Like This / trends), recorded per page
+  as `soft_failures` kinds in the audit record.
+* **Engineering bounds:** window emissions carry the 500-post cluster
+  bound and the window has a total budget; `cluster.fit` itself
+  refuses > 2,000 posts; the More Like This cache is locked, never
+  caches failures, and keeps partial results; window fetches bind the
+  fetcher's cancel; cooks share one in-flight trends job and failures
+  cool down for a minute; a broken py3langid submodule or vendored
+  sentiment engine degrades to "not judged"; failed optional imports
+  retry after 60 s; the import schema caps list lengths, string
+  lengths and modifier count.
+* **Outcome evidence:** `feedchef_audit.py outcome` cooks fixed
+  configurations over seeded synthetic worlds (known ground truth)
+  through the real engine and reports shown count, top-10 engagement
+  (order-sensitive), matched-universe top-decile recall, DCG and
+  mean top-decile rank (both shown-count-sensitive, as printed),
+  freshness, author diversity and topic precision — e.g. engagement ordering roughly
+  doubles top-10 engagement over chronological at a freshness cost,
+  a 6 h fade collapses to chronological order on multi-hour-old
+  corpora (the annihilation the floor exists to soften), heat keeps
+  the top decile while showing a quarter of the page, and the topic
+  configuration trades recall for 100% tag precision. Synthetic
+  counts are not a real timeline; the harness proves direction and
+  size of modifier effects, not reader value in the field.
+* **Field evidence (the maintainer's own audit logs, numbers only).**
+  The retained logs on the development machine (48 records, engine
+  revisions 5 and 9; rotation keeps the newest 20 cooks per recipe)
+  were aggregated without reading any post text: of 47 shown pages,
+  modifiers in use were diversity 41, heat 41, trending 35, freshness
+  6, connection 6; scopes federated 35, home 12; time windows of
+  6–8 h on most pages. Heat stepped down on 5 of 41 rows (90 → 75) on
+  real page sizes; the freshness fallback never fired; only 17 of
+  21,951 scored posts had a zero freshness factor; the guard dropped
+  nothing. Counterfactual orderings over the real posts of 41 pages
+  (≥20 raw posts; window emissions included, so pages are not
+  independent, and engagement accumulates with age, which flatters
+  non-chronological orders): mean top-10 engagement was 3.8 under
+  chronological order, 67.6 under engagement, 27.5 under a 6 h fade,
+  48.6 under a 24 h fade and 66.8 under 24 h with the 0.2 floor —
+  the floor costing almost nothing on this corpus (median post age
+  0.4 h, 1.8% older than 6 h, because window pages are fresh by
+  construction). This is one user's development usage, not a field
+  population; it corroborates the synthetic direction (engagement
+  ordering delivers far more of the corpus's engagement to the top
+  of the page than chronology; short fades destroy it) and the
+  constants' behaviour at real page sizes. It does not establish
+  reader value beyond that user. The committed tool
+  (`feedchef_audit.py field`) adds: 1,560 unique posts deduplicated
+  across pages; a decay sweep that is monotonic and smooth in both
+  regimes (all pages, top-10 engagement: 6 h 27.5, 12 h 32.3, 24 h
+  48.6, 48 h 65.3 against engagement's 67.6 — no knife-edge at the
+  12 h default, and with the floor every decay from 6 h up recovers
+  ≈-engagement); the non-window stratum (6 pages: chronological 24.6,
+  engagement 186.3, 12 h 93.6, 12 h+floor 180.9); and an age-banded
+  (30–360 min) top-10 column controlling the accumulation confound
+  within that band (non-window: engagement 67.6 vs chronological
+  12.8). The synthetic harness gained a freshness-12h configuration
+  for the same sweep on uniform ages.
+* **Second-round corrections (independent re-audit).** Three items the
+  first remediation overstated, fixed: the quality report read only
+  the first freshness decay (it multiplied duplicates the kitchen
+  applies once); similarity selection now ranks by the cook's modified
+  scores (engine revision 10), with the evaluator reading old records
+  by their revision; and the trends bridge now raises when an endpoint
+  fails, so the failure cooldown and the soft-failure record
+  engage in production instead of caching an empty or partial context
+  as success.
+  Also: counts clamp at 10^15 and huge ints cannot raise; the audit
+  facts read counts as the kitchen does; unattributed posts alone
+  cannot make a hashtag hot; focus weights fall back per keyword;
+  undated posts no longer block the freshness fallback; health/advice
+  thresholds moved to the reachable bands and validity advice reads
+  the pantry stage (audit-directory pruning stays per-write: a
+  throttled variant broke the retention contract and was reverted);
+  broken optional engines retry after a minute instead of
+  staying cached for the process; Kitchen Report failure rows
+  aggregate over all pages of a cook; hashtag/MLT timeouts record soft
+  failures; More Like This toasts only after a saved focus (in-memory
+  focus restored on failure). The outcome harness gained matched-
+  universe recall, DCG/mean-rank order metrics, heat/trending/
+  sentiment/cluster ablations, spread across seeds, a field-shaped
+  scenario (79% zero-engagement, ages remapped by an exponential
+  quantile toward the field marginals — median ~17 min vs the field's
+  ~24, ~91% under an hour; boosts' wrapper ages compress toward 0, and
+  the age↔engagement correlation is not reproduced), and bench cooks no longer write logs into the reader's
+  real log folder. Residual, disclosed: audit persistence itself is
+  still synchronous on the engine worker, refresh
+  still shares status dicts with the main thread by design (the
+  identity invariant edits rely on), and clustering keeps its
+  disclosed k·max condensation.

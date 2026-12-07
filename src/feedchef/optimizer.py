@@ -29,8 +29,9 @@ permission and watch; if it improved keep it, else revert". Here:
   arm, seeded from the recorded seed and the number of cooks so far, so the
   choice is a pure function of the state and survives a restart). Each arm is
   guaranteed ``MIN_ARM`` cooks within the ``trials`` (at least 4, at most 50;
-  10 by default). The reward of a cook is its recipe score at least
-  ``REWARD_AT`` (0.6). Only the first page of a refresh cook counts
+  20 by default). The reward of a cook is its recipe score at least
+  ``REWARD_AT`` (0.75: half the engagement cap, above the score's 0.5
+  validity floor). Only the first page of a refresh cook counts
   (``score_of``): a peek or a load-more never consumes a trial (the engine
   records no variant for them).
 * **Verdict.** After ``trials`` cooks B is kept when its reward rate is
@@ -66,13 +67,20 @@ from .audit import recipe_hash
 from .recipe import FeedRecipe, recipe_to_dict
 
 VERSION = 2
-# Cooks of an experiment (moshidon: "after 10 uses"), and the range a
-# stored experiment may have: each arm needs MIN_ARM, and a long one is a
-# state nobody made.
-TRIALS = 10
+# Cooks of an experiment, and the range a stored experiment may have:
+# each arm needs MIN_ARM, and a long one is a state nobody made. 20
+# cooks (moshidon proposed 10): with a binary reward, 10 cooks split
+# across two arms cannot tell a real difference from noise — one cook
+# is 10-20 points of win rate — so the default is the smallest count
+# at which the verdict means anything, and the reader is told the
+# experiment compares engagement of shown posts, not "better".
+TRIALS = 20
 MIN_TRIALS, MAX_TRIALS = 4, 50
-# A cook is a win when its recipe score reaches this.
-REWARD_AT = 0.6
+# A cook is a win when its recipe score reaches this. The kitchen-stage
+# score floors at 0.5 (validity enforced, counted twice; see
+# quality.state_of), so 0.6 would reward a page at a fifth of the
+# engagement cap. 0.75 is engagement at half the cap.
+REWARD_AT = 0.75
 # Each arm cooks at least this many times before the verdict.
 MIN_ARM = 2
 
@@ -228,6 +236,63 @@ def next_cook(state: dict[str, Any] | None, recipe: FeedRecipe
 
 def reward(score: float) -> bool:
     return score >= REWARD_AT
+
+
+# Reader outcomes (the journal in decisionlog): a trial can be rewarded
+# by what the reader then did with the top of the page instead of by
+# engagement counts. READER_MIN_COOKS cooks per arm are required before
+# the rates mean anything; below that the quality proxy stands.
+READER_MIN_COOKS = 20
+READER_ACTIONS = ('favourite', 'bookmark', 'reblog')
+
+
+def reader_rate(actions, records) -> dict[str, Any] | None:
+    """Per-arm reader-action rate over the top 10 shown posts, or None.
+
+    *actions* are journal entries (decisionlog.read_actions); *records*
+    are audit records carrying a variant tag. An action counts for the
+    cook it was journalled under (its cook_id) when that cook showed
+    the post among its first ten (page 0, rank < 10). Returns
+    ``{'A': rate, 'B': rate, 'cooks': {'A': n, 'B': n}}`` only when each
+    arm has at least ``READER_MIN_COOKS`` cooks in *records*; else None
+    (the caller falls back to the engagement-based quality score, and
+    says so). Rates are per cook-instance: the same post shown by two
+    cooks counts for each cook that showed it.
+    """
+    acted = {(str(a.get('cook_id') or ''), str(a.get('post_id') or ''))
+             for a in actions or ()
+             if a.get('action') in READER_ACTIONS}
+    per_arm: dict[str, dict[str, Any]] = {}
+    for record in records or ():
+        tag = record.get('variant') or {}
+        arm = tag.get('id') if isinstance(tag, dict) else None
+        if arm not in ('A', 'B') or record.get('page_index') != 0:
+            continue
+        if (record.get('outcome') or {}).get('status') not in ('ok', 'shown'):
+            continue
+        cook_id = str(record.get('cook_id') or '')
+        slot = per_arm.setdefault(arm, {'cooks': set(), 'shown': 0,
+                                        'acted': 0})
+        slot['cooks'].add(cook_id)
+        for entry in record.get('posts') or ():
+            rank = entry.get('rank')
+            if rank is None or rank < 0 or rank >= 10 \
+                    or entry.get('removal') is not None:
+                continue
+            slot['shown'] += 1
+            # Journalled post ids are content ids (the boosted post's),
+            # so match on cid first, entry id as fallback.
+            if (cook_id, str(entry.get('cid') or entry.get('id') or '')) \
+                    in acted:
+                slot['acted'] += 1
+    if any(len(per_arm.get(arm, {}).get('cooks', ())) < READER_MIN_COOKS
+           or not per_arm.get(arm, {}).get('shown') for arm in ('A', 'B')):
+        return None
+    return {
+        **{a: per_arm[a]['acted'] / per_arm[a]['shown']
+           for a in ('A', 'B')},
+        'cooks': {a: len(per_arm[a]['cooks']) for a in ('A', 'B')},
+    }
 
 
 def score_of(records, tag: dict[str, Any] | None) -> float | None:

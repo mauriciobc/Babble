@@ -17,6 +17,7 @@ from .feedchef import heat as heatmod
 from .feedchef.cluster import (MAX_GROUPS, MIN_POSTS,
                                 STRATEGIES, strategy_of)
 from .feedchef.recipe import Modifier
+from .feedchef.templates import BALANCED
 from .i18n import gettext as _, ngettext
 from .uihelpers import set_accessible_label
 from .weakconnect import connect_weak
@@ -312,6 +313,12 @@ def modifier_editors():
         # Translators: a percentage, such as "50%".
         return _('%d%%') % value
 
+    def buzz(value):
+        # The trending scale is a plain 10-100 heat scale, not a
+        # percent: showing "30%" in the expander subtitle contradicted
+        # the spin row's own explanation.
+        return str(int(value))
+
     def per_person(value):
         return ngettext('%d per person', '%d per person', value) % value
 
@@ -344,8 +351,15 @@ def modifier_editors():
         ModifierEditor(
             'freshness', _('Favor Fresh Posts'),
             _('Newer posts rank higher'),
+            # The toggle-on default is the Balanced preset's fade
+            # (templates.BALANCED, referenced not copied): on real
+            # audit-log posts a 6-hour fade destroys most of the
+            # engagement ordering while 12-24h keeps it (see the ADR
+            # field evidence). The round-trip default below stays the
+            # engine's 360 for a stored modifier with no decay at all.
             spin_row(_('Fade-Out Time'),
-                  _('In hours; older posts score zero'), 6, 1, 48, 1),
+                  _('In hours; posts this old and older fade out'),
+                  BALANCED.decay_minutes // 60, 1, 48, 1),
             lambda m: clamp(round(num(m.decay_minutes, 360) / 60), 1, 48),
             lambda m, v: setattr(m, 'decay_minutes', int(round(v)) * 60),
             hours),
@@ -369,13 +383,22 @@ def modifier_editors():
             'trending', _('Boost Trending Topics'),
             _('Posts on hashtags many people are using now, and posts '
               'trending on the server, rank higher'),
-            spin_row(_('Minimum Momentum'), _('How fast a hashtag must be '
-                                          'growing, in percent'),
+            # Not a growth rate and not a percent of anything: the
+            # stored number is an absolute heat threshold (recent
+            # posts by different people about one hashtag, decayed
+            # over 12 hours, from this page and the server's trending
+            # list), shown on a 10-100 scale where 30 ≈ one recent
+            # distinct author. The row says that, because "growing, in
+            # percent" promised a measurement the modifier never makes.
+            spin_row(_('Minimum Buzz'), _('How much a hashtag must be '
+                                         'used by different people '
+                                         'lately; 10 is very little, '
+                                         '100 is a lot'),
                   30, 10, 100, 10),
             lambda m: clamp(round(num(m.growth_threshold, 0.3) * 100),
                             10, 100),
             lambda m, v: setattr(m, 'growth_threshold', round(v / 100.0, 2)),
-            percent),
+            buzz),
         ModifierEditor(
             'sentiment_boost', _('Favor Positive Posts'),
             _('English and Portuguese posts that read as positive rank '
@@ -388,7 +411,9 @@ def modifier_editors():
         ModifierEditor(
             'connection', _('Boost People You Follow'),
             _('Posts from people you follow rank higher'),
-            spin_row(_('Bonus'), _('Added to the score'), 50, 0, 100, 5),
+            spin_row(_('Bonus'), _('Added to the score at this '
+                                  'modifier’s place in the recipe'),
+                  50, 0, 100, 5),
             lambda m: bonus(m.bonus_score),
             lambda m, v: setattr(m, 'bonus_score', int(round(v))),
             points),
@@ -396,8 +421,10 @@ def modifier_editors():
             'similarity_cluster', _('Group Similar Posts'),
             # Translators: %(groups)d is the most groups a page is split into
             # and %(posts)d the fewest posts it needs to be split at all.
-            _('Posts that read alike form up to %(groups)d groups, and only '
-              'some of each group show. Needs %(posts)d posts or more.')
+            _('Posts that read alike form up to %(groups)d groups, and '
+              'at most the posts-per-group number from each group '
+              'shows — so a page keeps at most %(groups)d times that '
+              'many posts. Needs %(posts)d posts or more.')
             % {'groups': MAX_GROUPS, 'posts': MIN_POSTS},
             spin_row(_('Posts per Group'), _('How many posts of each group '
                                           'stay'), 3, 1, 10, 1),

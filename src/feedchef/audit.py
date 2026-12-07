@@ -16,14 +16,14 @@ of each post is *not* in it: it goes to a private sidecar
 
 A recomposition (``stages.recompose``) adds the top-level ``recomposition``
 object and a ``cache`` origin; both are additive, so the schema stays 2.
-``ENGINE_REV`` is 9: the relevance vectors are expanded by fuzzy matching
+``ENGINE_REV`` is 10: the relevance vectors are expanded by fuzzy matching
 when the recipe enables it (6), reach judges degrees from the follow graph
 instead of only the first one (7), the bundled OpenWordnet-PT synonym
-database makes the synonym half of that expansion actually present (8), and
-the freshness fallback is decided from the real scores, so an additive
-Connections bonus keeps it from raising the floor it does not need (9);
-each can rank differently, and a record of another revision is refused by
-the audit tools rather than replayed under new math.
+database makes the synonym half of that expansion actually present (8),
+the freshness fallback is decided from the real scores (9), and similarity
+selection ranks by the cook's modified scores instead of raw engagement
+(10); each can rank differently, and a record of another revision is
+refused by the audit tools rather than replayed under new math.
 """
 
 from __future__ import annotations
@@ -264,6 +264,12 @@ class Recorder:
         # A "Connections" modifier ran with no follow list: its bonus was
         # not applied (a fallback, not a failure).
         self.connection_fallback_flag = False
+        # Soft failures of this page, by kind id only ('hashtag',
+        # 'more_like_this', 'trends'): a source that failed must not
+        # leave a page that looks complete, so the Kitchen Report
+        # names them. Kinds, never exception text (which can quote a
+        # URL): the record is built to be shareable with a bug report.
+        self.soft_failures: list[str] = []
         self.identity = {
             'session_id': session_id, 'cook_id': cook_id,
             'page_index': page_index, 'hop': hop, 'cursor_in': cursor_in,
@@ -458,6 +464,13 @@ class Recorder:
         """A "Connections" modifier ran while the follow list was not
         loaded: its flat bonus was not applied (the cook goes on)."""
         self.connection_fallback_flag = True
+
+    def soft_failure(self, kind: str) -> None:
+        """One soft failure of this page, by kind ('hashtag',
+        'more_like_this', 'trends'): the cook goes on without that
+        source, and the record says so once per kind."""
+        if kind not in self.soft_failures:
+            self.soft_failures.append(kind)
 
     def fresh_floor(self, sid: str) -> None:
         """The freshness factor of this post was raised to the floor."""

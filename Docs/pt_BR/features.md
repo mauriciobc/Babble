@@ -51,11 +51,14 @@ O inventário completo de recursos. O [README](../README.md) traz a versão curt
   receita em branco, no construtor de receitas, que conta as publicações
   correspondentes conforme você muda e pode mostrar uma pré-visualização.
 - Um *nível de calor* (Frio, Morno, Quente, Fogo) oculta a metade menos
-  engajada, três em cada quatro ou nove em cada dez publicações. As
+  engajada, três em cada quatro ou nove em cada dez publicações — descendo
+  um nível em páginas pequenas para restarem ao menos cinco publicações. As
   publicações entre as mais engajadas ganham o selo Popular, e as novas que
   pontuam bem esperam atrás de uma pílula em vez de mover a página.
-- Cada publicação pode dizer por que está ali ou por que ficou de fora (*Por
-  que esta publicação?*), e um Relatório da cozinha resume os últimos preparos.
+- Cada publicação mostrada pode dizer por que está ali (*Por que esta
+  publicação?*), e um Relatório da cozinha resume os últimos preparos,
+  incluindo quantas publicações cada regra deixou de fora e qualquer coisa
+  que não pôde ser carregada.
   Um indicador de saúde, sugestões e um breve experimento que alterna uma
   mudança com a sua receita ajudam a melhorá-la. Os logs de auditoria ficam no
   seu computador, e você pode limpá-los.

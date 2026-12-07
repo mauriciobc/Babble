@@ -148,7 +148,29 @@ check('a real page of one-minute fade-out: the fallback is in the kitchen '
       and page.guard['dropped'] == {}
       and all(page.score_map[i['id']] > 0 for i in page.items
               if kitchen.base_score(i) > 0)
-      and record['engine_rev'] == auditmod.ENGINE_REV == 9)
+      and record['engine_rev'] == auditmod.ENGINE_REV)
+# One undated post must not suppress the fallback for the dated posts
+# the fade zeroed (its engagement is unfaded, but it is not evidence
+# that any dated post was rescued).
+_undated_recipe = plain(mods=[Modifier(type='freshness', decay_minutes=60)])
+
+
+def _fb_status(sid, created, fav):
+    return {'id': sid, 'created_at': created, 'content': '<p>x</p>',
+            'spoiler_text': '', 'favourites_count': fav,
+            'reblogs_count': 0, 'replies_count': 0,
+            'account': {'id': 'a', 'url': 'https://ex.ample/@a'},
+            'tags': [], 'media_attachments': []}
+
+
+_fb_posts = [_fb_status('dated', (NOW - timedelta(days=30)).isoformat(), 100),
+             _fb_status('undated', 'not-a-date', 1)]
+_fb_kept, _fb_scores, _fb_meta = kitchen.score_statuses(
+    _fb_posts, _undated_recipe, now=NOW)
+check('proof: one undated post no longer suppresses the freshness '
+      'fallback for every dated post on the page',
+      _fb_meta.get('fresh_fallback') is True
+      and _fb_scores['dated'] == 20.0 and _fb_scores['undated'] == 1.0)
 
 
 class Collect:

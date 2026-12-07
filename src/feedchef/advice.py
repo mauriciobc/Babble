@@ -106,6 +106,9 @@ class Context(NamedTuple):
     page: int                     # posts shown, per page
     score: float                  # the recipe score
     filter_rate: float            # percent of the pantry's posts the diet cut
+    pantry: dict[str, Any] = {}   # pantry stage (validity varies there;
+    # at the kitchen stage it is 100% by construction, so advice keyed
+    # on it could never fire)
 
 
 def context(recipe: FeedRecipe, metrics: dict[str, Any] | None) -> Context:
@@ -127,7 +130,8 @@ def context(recipe: FeedRecipe, metrics: dict[str, Any] | None) -> Context:
         return min(found) if found else total
     return Context(recipe, kitchen, smallest('diet', diet),
                    smallest('kitchen', kitchen.get('total_toots', 0)),
-                   metrics.get('recipe_quality_score', 0.0), rate)
+                   metrics.get('recipe_quality_score', 0.0), rate,
+                   metrics.get('pantry') or {})
 
 
 def _heat(recipe):
@@ -314,7 +318,8 @@ def _scores(ctx: Context) -> list[Recommendation]:
                                   'low_quality_scores', 'high', 'scope',
                                   recipe.pantry.scope, 'home', 'avg_low',
                                   params, 'quality_a'))
-    if kitchen.get('total_toots') and ctx.score < 0.5:
+    # Below the moderate band (the score floors at 0.5; see quality).
+    if kitchen.get('total_toots') and ctx.score < 0.55:
         found.append(_rec('review_criteria', 'quality',
                           'recipe_quality_score', 'high', 'recipe',
                           ctx.score, None, 'low_score',
@@ -363,21 +368,44 @@ def _heat_pays(ctx: Context) -> list[Recommendation]:
 
 
 def _validity(ctx: Context) -> list[Recommendation]:
-    kitchen = ctx.kitchen
-    rate = kitchen.get('validity_rate', 100)
-    if not kitchen.get('total_toots') or rate >= 90:
+    # The pantry stage, where validity actually varies: at the kitchen
+    # stage it is 100% by construction (the guard enforces every rule),
+    # so the kitchen reading of this advice could never fire on a real
+    # page. Hand-made metrics without a pantry stage keep the kitchen
+    # reading as their fallback.
+    stage = ctx.pantry or ctx.kitchen
+    rate = stage.get('validity_rate', 100)
+    if not stage.get('total_toots') or rate >= 90:
         return []
     found = []
-    for reason in sorted(kitchen.get('rejection_reasons') or ()):
+    for reason in sorted(stage.get('rejection_reasons') or ()):
         field = ('hashtags_include' if 'hashtags' in reason
                  else 'keyword_blocklist' if 'keyword' in reason
                  else 'hard.must_have_alt_text' if 'alt_text' in reason
                  else None)
-        if field is not None:
-            found.append(_rec('review_' + field, 'quality', 'validity_issues',
-                              'high', field, None, None, 'validity',
-                              {'pct': '%d%%' % rate}, 'valid', manual=True))
+        # A rejection by a rule the recipe itself turns on is the diet
+        # working, not an anomaly to review: e.g. a recipe requiring
+        # alt text correctly removes alt-less posts, and pantry-stage
+        # validity below 90% is then the expected signature. Only
+        # rejections by rules the recipe does not ask for are
+        # surprising enough to review.
+        if field is None or _rule_enabled(ctx.recipe, field):
+            continue
+        found.append(_rec('review_' + field, 'quality', 'validity_issues',
+                          'high', field, None, None, 'validity',
+                          {'pct': '%d%%' % rate}, 'valid', manual=True))
     return found
+
+
+def _rule_enabled(recipe, field) -> bool:
+    """Whether *recipe* itself asks for the rule named by *field*."""
+    if field == 'hashtags_include':
+        return bool(recipe.pantry.hashtags_include)
+    if field == 'keyword_blocklist':
+        return bool(recipe.diet.keyword_blocklist)
+    if field == 'hard.must_have_alt_text':
+        return bool(recipe.diet.hard_filters.must_have_alt_text)
+    return False
 
 
 def quality_based(ctx: Context) -> list[Recommendation]:
@@ -463,7 +491,7 @@ def comparison(ctx: Context, others: list[FeedRecipe]
         found += _add_fade(recipe, 360, 'low', 'similar_pattern',
                            'comparison', 'similar_fresh',
                            {'have': fades, 'total': count}, 'fresher')
-    if ctx.score < 0.3 and ctx.kitchen.get('total_toots'):
+    if ctx.score < 0.55 and ctx.kitchen.get('total_toots'):
         found.append(_rec('review_similar', 'comparison', 'score_comparison',
                           'low', 'recipe', ctx.score, None, 'review_similar',
                           {'count': count}, 'learn', manual=True))
@@ -612,14 +640,19 @@ def describe(rec: Recommendation, words: Words = ENGLISH) -> Text:
                             'better'),
         'validity': _('Only %(pct)s of the posts meet the rules'),
     }
+    # Impacts are qualitative on purpose: the analyzer does not
+    # measure what a change will do, and the previous wording invented
+    # numbers for it ("30 to 40 percent better") that no input to this
+    # function could produce. Direction only, labelled an estimate.
     impacts = {
-        'quality_a': _('about 30 to 40 percent better average engagement'),
-        'quality_b': _('about 20 percent better average engagement'),
+        'quality_a': _('higher average engagement of the posts shown'),
+        'quality_b': _('somewhat higher average engagement of the '
+                       'posts shown'),
         'high_share': _('a larger share of posts with a lot of '
                         'engagement'),
         'time_to_engage': _('posts get time to gather engagement'),
-        'more_posts_a': _('about 30 to 50 percent more posts'),
-        'more_posts_b': _('about 20 to 30 percent more posts'),
+        'more_posts_a': _('more posts shown'),
+        'more_posts_b': _('somewhat more posts shown'),
         'relevant': _('more relevant posts'),
         'fewer_requests': _('fewer requests and a faster page'),
         'focus': _('a more focused feed'),
@@ -628,9 +661,9 @@ def describe(rec: Recommendation, words: Words = ENGLISH) -> Text:
         'more_posts_keep': _('more posts and the same relevance'),
         'learn': _('learn from similar recipes'),
         'valid': _('more posts that meet your rules'),
-        'score_up': _('the score may rise above 0.7'),
+        'score_up': _('a better recipe score'),
     }
-    # Translators: the label before a guess of what a change would do.
+    # Translators: the label before an estimate of what a change would do.
     label = _('Estimate: %s')
     change = '' if rec.manual else '%s → %s' % (
         value_text(rec.field, rec.current, words),

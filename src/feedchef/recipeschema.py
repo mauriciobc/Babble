@@ -36,19 +36,30 @@ SORTS = ('score', 'chronological')
 STRATEGIES = ('best_score', 'most_recent', 'centroid', 'centroid_then_score')
 MAX_MINUTES = 10 * 365 * 24 * 60
 MAX_HOURS = 10 * 365 * 24
+# The builder offers nine modifier kinds; a recipe needs at most a
+# handful of each. 64 is generous headroom that still bounds the work
+# an imported recipe can ask the kitchen to do per post.
+MAX_MODIFIERS = 64
 
 # kind: bool | str | str-list | num-list | whole | number | enum.
-# (kind, low, high) for a number, (kind, allowed) for an enum.
+# (kind, low, high) for a number, (kind, allowed) for an enum, and for
+# str/str-list a length cap: a recipe is text from a stranger and the
+# share link's own size cap is not the only entry a future file import
+# would have — a list of ten thousand blocked words must be refused
+# here, not discovered as ten thousand regexes per post in the diet.
 _FIELDS: dict[tuple[str, ...], tuple] = {
-    ('id',): ('str',),
-    ('meta', 'name'): ('str',),
-    ('meta', 'icon'): ('str',),
-    ('meta', 'author'): ('str',),
+    ('id',): ('str', 200),
+    # Name and author are truncated to one displayed line by
+    # ``plain_text`` on import, so a long legacy name reads (truncated)
+    # rather than refusing the recipe; the cap here only bounds abuse.
+    ('meta', 'name'): ('str', 10000),
+    ('meta', 'icon'): ('str', 100),
+    ('meta', 'author'): ('str', 10000),
     ('meta', 'version'): ('whole', 0, 1000000),
     ('pantry', 'scope'): ('enum', SCOPES),
-    ('pantry', 'hashtags_include'): ('str-list',),
-    ('pantry', 'hashtags_exclude'): ('str-list',),
-    ('pantry', 'fetch_strategy'): ('str',),
+    ('pantry', 'hashtags_include'): ('str-list', 50, 100),
+    ('pantry', 'hashtags_exclude'): ('str-list', 50, 100),
+    ('pantry', 'fetch_strategy'): ('str', 100),
     ('pantry', 'network_reach', 'enabled'): ('bool',),
     # The engine only tests ``>= 1``; 10 is an arbitrary sanity bound.
     ('pantry', 'network_reach', 'max_degrees'): ('whole', 0, 10),
@@ -60,11 +71,11 @@ _FIELDS: dict[tuple[str, ...], tuple] = {
     ('diet', 'hard_filters', 'positive_only'): ('bool',),
     ('diet', 'hard_filters', 'min_content_length'): ('whole', 0, 100000),
     ('diet', 'min_content_length'): ('whole', 0, 100000),
-    ('diet', 'keyword_blocklist'): ('str-list',),
+    ('diet', 'keyword_blocklist'): ('str-list', 500, 100),
     ('kitchen', 'base_sort'): ('enum', SORTS),
-    ('kitchen', 'active_focus_keywords'): ('str-list',),
-    ('kitchen', 'active_focus_weights'): ('num-list',),
-    ('kitchen', 'active_focus_hashtags'): ('str-list',),
+    ('kitchen', 'active_focus_keywords'): ('str-list', 100, 100),
+    ('kitchen', 'active_focus_weights'): ('num-list', 100),
+    ('kitchen', 'active_focus_hashtags'): ('str-list', 50, 100),
     ('kitchen', 'focus_decay'): ('number', 0.0, 1000.0),
     ('kitchen', 'active_focus_strength'): ('number', 0.0, 1000.0),
     ('kitchen', 'enable_fuzzy_matching'): ('bool',),
@@ -73,12 +84,12 @@ _FIELDS: dict[tuple[str, ...], tuple] = {
 # The parameters a modifier carries, whatever its type (the dataclass keeps
 # them all); the ranges are what the engine and the builder's rows assume.
 _MODIFIER_FIELDS: dict[str, tuple] = {
-    'type': ('str',),
+    'type': ('str', 100),
     'decay_minutes': ('number', 0, MAX_MINUTES),
     'bonus_score': ('number', -1000000, 1000000),
     'similarity_threshold': ('number', 0.0, 1.0),
     'cluster_strategy': ('enum', STRATEGIES, True),
-    'diversity_dimensions': ('str-list',),
+    'diversity_dimensions': ('str-list', 10, 50),
     # The builder writes 0.1 to 1.0 (its 10 to 100 percent).
     'sentiment_boost': ('number', 0.0, 1.0),
     'time_window_hours': ('number', 0, MAX_HOURS),
@@ -98,6 +109,9 @@ def _check(path: str, value: Any, spec: tuple) -> None:
     elif kind == 'str':
         if not isinstance(value, str):
             raise ValueError('%s must be text' % path)
+        if len(spec) > 1 and len(value) > spec[1]:
+            raise ValueError('%s is too long (at most %d characters)'
+                             % (path, spec[1]))
     elif kind == 'enum':
         if len(spec) > 2 and isinstance(value, str):
             value = value.lower()  # Java's enum names are upper case
@@ -107,11 +121,18 @@ def _check(path: str, value: Any, spec: tuple) -> None:
     elif kind in ('str-list', 'num-list'):
         if not isinstance(value, list):
             raise ValueError('%s must be a list' % path)
+        if len(spec) > 1 and len(value) > spec[1]:
+            raise ValueError('%s has too many entries (at most %d)'
+                             % (path, spec[1]))
         want = (lambda item: isinstance(item, str)) if kind == 'str-list' \
             else (lambda item: is_number(item) and math.isfinite(item))
         if not all(want(item) for item in value):
             raise ValueError('%s must be a list of %s' % (
                 path, 'text' if kind == 'str-list' else 'numbers'))
+        if kind == 'str-list' and len(spec) > 2 and \
+                any(len(item) > spec[2] for item in value):
+            raise ValueError('%s has an entry that is too long '
+                             '(at most %d characters)' % (path, spec[2]))
     else:
         low, high = spec[1], spec[2]
         ok = is_whole(value) if kind == 'whole' else \
@@ -147,6 +168,9 @@ def check_schema(data: dict[str, Any]) -> None:
         return
     if not isinstance(mods, list):
         raise ValueError('kitchen.modifiers must be a list')
+    if len(mods) > MAX_MODIFIERS:
+        raise ValueError('kitchen.modifiers has too many entries '
+                         '(at most %d)' % MAX_MODIFIERS)
     for mod in mods:
         if not isinstance(mod, dict):
             raise ValueError('every modifier must be an object')
