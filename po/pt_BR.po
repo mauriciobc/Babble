@@ -11228,3 +11228,19 @@ msgstr "Sua senha é usada uma vez para entrar e não é armazenada"
 
 #~ msgid "This attachment has no address to load."
 #~ msgstr "Este anexo não tem endereço para carregar."
+
+#: src/feedchefmodifiers.py
+msgid "Boost People You Follow"
+msgstr "Impulsionar pessoas que você segue"
+
+#: src/feedchefmodifiers.py
+msgid "Posts from people you follow rank higher"
+msgstr "Publicações de pessoas que você segue sobem no ranking"
+
+#: src/feedchefmodifiers.py
+msgid "Bonus"
+msgstr "Bônus"
+
+#: src/feedchefmodifiers.py
+msgid "Added to the score"
+msgstr "Somado à pontuação"

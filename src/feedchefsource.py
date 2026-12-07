@@ -28,7 +28,8 @@ from gi.repository import Gio, GLib
 
 from .feedchef import candidates as candmod
 from .feedchef.engine import ScopeFetchError
-from .feedchef.network_reach import FollowListError, reads_follow_graph
+from .feedchef.network_reach import (FollowListError, graph_depth,
+                                    reads_follow_graph)
 from .feedchefrefreshjournal import canonical_items
 from .feedchefrefreshsource import (COOK_COUNT, WINDOW_RESTART_GUARD_S,
                                     SourceRefresh, _Cook, _WindowEmission,
@@ -87,7 +88,7 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         start = getattr(engine, 'init_preload', None)
         if start is None:
             return
-        wanted = max(1, int(self.recipe.pantry.network_reach.max_degrees or 1))
+        wanted = graph_depth(self.recipe)
         try:
             takes = 'max_degrees' in inspect.signature(start).parameters
         except (TypeError, ValueError):

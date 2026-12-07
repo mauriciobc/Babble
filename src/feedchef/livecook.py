@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
 from .engine import _main_idle
-from .network_reach import reads_follow_graph
+from .network_reach import graph_depth, reads_follow_graph
 from .recipe import FeedRecipe
 
 log = logging.getLogger('babble.feedchef')
@@ -157,8 +157,7 @@ class LiveCook:
         if self._closed:
             raise InterruptedError('closed')
         if reads_follow_graph(recipe):
-            engine.init_preload(
-                int(recipe.pantry.network_reach.max_degrees or 1))
+            engine.init_preload(graph_depth(recipe))
         # From here on the engine reads what it fetched: a cook costs the
         # server nothing. (A More Like This search is made the first time it
         # is asked for, then kept.)

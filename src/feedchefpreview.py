@@ -77,8 +77,7 @@ class FeedChefPreviewPage(TimelinePage):
             # The reach filter and the Connections bonus both read the
             # follow graph: load it at the recipe's depth (the cook never
             # waits for it; a missing list is recorded as a fallback).
-            engine.init_preload(
-                int(recipe.pantry.network_reach.max_degrees or 1))
+            engine.init_preload(reachmod.graph_depth(recipe))
         source = FeedChefSource(engine, recipe)
         super().__init__(client, source=source, boosts_carousel=False,
                          autoload=False)

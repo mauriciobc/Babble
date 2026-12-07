@@ -180,6 +180,15 @@ class FeedEngine:
         (the known list answers at once)."""
         snap = self.reach.cache_snapshot()
         wanted = max(1, int(max_degrees or 1))
+        deadline = time.monotonic() + self.reach_wait_timeout
+        # A walk already out when the page arrives is waited for, but only
+        # when it is deeper than the graph known: a stale disk list answers
+        # at once (its own rule), and waiting for a walk that cannot add
+        # anything would break it.
+        known_depth = max((snap.degrees or {}).values(), default=0)
+        running = self._preload_future is not None \
+            and not self._preload_future.done() \
+            and self._preload_degrees > known_depth
         if snap.following_ids is None \
                 and snap.status in ('unknown', 'failed'):
             # A failed load is retried (the page's Try Again), whatever the
@@ -189,9 +198,38 @@ class FeedEngine:
                     'no way to load the follow list')
         elif self._preload_degrees < wanted:
             # A shallower load runs (or a known list came from disk): queue
-            # the deeper walk behind it, so the next page has it.
+            # the deeper walk behind it.
             self._ensure_preload(wanted)
-        return self.reach.wait_usable(cancel, self.reach_wait_timeout)
+        waiting = snap.following_ids is None or running
+        cache = self.reach.wait_usable(
+            cancel, max(0.0, deadline - time.monotonic()))
+        if waiting:
+            # The list is known, but the deeper walk may still be running:
+            # give it what is left of the budget, so this page already
+            # judges the recipe's depth instead of only the next one.
+            self._await_preload(cancel, max(0.0, deadline - time.monotonic()))
+        return cache
+
+    def _await_preload(self, cancel: threading.Event,
+                       timeout: float) -> None:
+        """Wait (bounded, cancellable) for the last queued preload to end,
+        best effort: a graph not loaded in time is used as far as it goes."""
+        future = self._preload_future
+        if future is None or future.done():
+            return
+        deadline = time.monotonic() + max(0.0, timeout)
+        while not future.done():
+            if cancel.is_set():
+                raise InterruptedError('cancelled')
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return
+            try:
+                future.result(timeout=min(0.1, left))
+            except TimeoutError:
+                continue
+            except Exception:  # the walk reports its own failures
+                return
 
     def bind_cancel(self, event: threading.Event) -> None:
         """Make *event* the cancel of the fetches this thread makes from now

@@ -32,6 +32,7 @@ from src.feedchef import network_reach as reachmod  # noqa: E402
 from src.feedchef.recipe import Modifier  # noqa: E402
 
 from feedchefaudit import evaluate as evalmod  # noqa: E402
+from feedchefaudit import flooreval as floorevalmod  # noqa: E402
 from feedchefaudit import fuzz, qualityreport, selfcases  # noqa: E402
 from feedchefaudit.collect import collect  # noqa: E402
 from feedchefaudit.qualitykit import metrics, plain  # noqa: E402
@@ -192,15 +193,15 @@ empty_page = SimpleNamespace(
     recipe=selfcases.fade_recipe(), statuses={}, entries=lambda: [],
     record={'fresh_fallback': True, 'clock': {'now_utc': NOW.isoformat()}})
 claimed = evalmod.Tally()
-evalmod._check_floor(claimed, empty_page)
+floorevalmod.check_floor(claimed, empty_page)
 silent = evalmod.Tally()
 empty_page.record = {'clock': {'now_utc': NOW.isoformat()}}
-evalmod._check_floor(silent, empty_page)
+floorevalmod.check_floor(silent, empty_page)
 bare = SimpleNamespace(recipe=plain(), statuses={}, entries=lambda: [],
                        record={'fresh_fallback': True,
                                'clock': {'now_utc': NOW.isoformat()}})
 bare_tally = evalmod.Tally()
-evalmod._check_floor(bare_tally, bare)
+floorevalmod.check_floor(bare_tally, bare)
 check('a page that says it used the freshness fallback and scored no post '
       'fails the floor check (a recipe without Favor Fresh Posts does too); '
       'one that says nothing has nothing to judge',

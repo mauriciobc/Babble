@@ -87,6 +87,15 @@ def reads_follow_graph(recipe: FeedRecipe) -> bool:
         mod.type == 'connection' for mod in recipe.kitchen.modifiers)
 
 
+def graph_depth(recipe: FeedRecipe) -> int:
+    """How deep a cook of *recipe* needs the graph: the reach filter's
+    ``max_degrees``, or 1 for Connections alone (it reads first-degree
+    follows only; an imported depth is not walked for it)."""
+    if not needs_follow_list(recipe.pantry.network_reach):
+        return 1
+    return max(1, int(recipe.pantry.network_reach.max_degrees or 1))
+
+
 @dataclass
 class ReachCache:
     # unknown: nothing yet | loading | ready: a list is known (it may be
@@ -154,26 +163,27 @@ class NetworkReachCalculator:
             log.error('feedchef: reach cache read failed: %s', error)
 
     def _save_disk(self, ids: set[str], degrees: dict[str, int],
-                   truncated: bool) -> None:
-        """Write the graph, never shallower than the one already there.
+                   truncated: bool, keep_deeper: bool = False) -> None:
+        """Write the graph.
 
-        Every engine of an account writes this file: a degree-1 load must
-        not overwrite the degree-2 graph another recipe saved (the next
-        launch would start the deeper recipe from degree one). Entries the
-        new walk did not reach keep their deeper degree; a degree the new
-        graph knows always wins for its id (a follow is 1, even over an
-        older 2)."""
+        *keep_deeper* is for a walk that read only the first degree (every
+        engine of an account writes this file): it must not overwrite the
+        degree-2 graph another recipe saved, so entries it did not reach
+        keep their deeper degree. A walk that did go deeper replaces the
+        graph: someone who left the extended network is then dropped, which
+        a merge for ever would prevent."""
         merged = dict(degrees)
-        try:
-            with open(_path(self.account_key), 'r',
-                      encoding='utf-8') as handle:
-                old = read_degrees(json.load(handle).get('degrees'), set(),
-                                   self.self_account_id)
-        except (OSError, ValueError, TypeError, AttributeError):
-            old = {}
-        for sid, degree in old.items():
-            if degree > 1 and sid not in merged:
-                merged[sid] = degree
+        if keep_deeper:
+            try:
+                with open(_path(self.account_key), 'r',
+                          encoding='utf-8') as handle:
+                    old = read_degrees(json.load(handle).get('degrees'),
+                                       set(), self.self_account_id)
+            except (OSError, ValueError, TypeError, AttributeError):
+                old = {}
+            for sid, degree in old.items():
+                if degree > 1 and sid not in merged:
+                    merged[sid] = degree
         privatefiles.private_dir(_dir())
         privatefiles.atomic_write_text(
             _path(self.account_key),
@@ -205,9 +215,12 @@ class NetworkReachCalculator:
             self._changed.notify_all()
 
     def set_following(self, ids: set[str], truncated: bool = False,
-                      degrees: dict[str, int] | None = None) -> None:
+                      degrees: dict[str, int] | None = None,
+                      keep_deeper: bool = False) -> None:
         """A loaded list (and graph): what the preload found. *degrees* is
-        None for a degree-1 list (read as the viewer 0, each follow 1)."""
+        None for a degree-1 list (read as the viewer 0, each follow 1);
+        *keep_deeper* keeps the persisted degrees this walk did not reach
+        (a degree-1 walk only, see ``_save_disk``)."""
         ids = {str(item) for item in ids}
         graph = read_degrees(degrees, ids, self.self_account_id)
         with self._changed:
@@ -218,7 +231,7 @@ class NetworkReachCalculator:
             self._cache.error = ''
             self._cache.truncated = truncated
             self._changed.notify_all()
-        self._save_disk(ids, graph, truncated)
+        self._save_disk(ids, graph, truncated, keep_deeper=keep_deeper)
 
     def set_failed(self, error: str) -> None:
         """The load failed. A stale list from disk stays in use; with no
@@ -416,7 +429,10 @@ def preload_following(
     if truncated:
         log.warning('feedchef: follow graph truncated: %d accounts, up to '
                     'degree %d', len(degrees), wanted)
-    calculator.set_following(all_ids, truncated=truncated, degrees=degrees)
+    # A first-degree walk keeps the deeper graph on disk; a deeper one is
+    # authoritative and replaces it.
+    calculator.set_following(all_ids, truncated=truncated, degrees=degrees,
+                             keep_deeper=wanted <= 1)
 
 
 def apply_network_reach(

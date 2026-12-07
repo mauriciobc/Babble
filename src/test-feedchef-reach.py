@@ -233,6 +233,48 @@ check('with the follow list the bonus applies and no fallback is recorded',
       and second.score_map['1'] == 11.0)
 fallback_engine.shutdown()
 
+# The depth a recipe walks: the reach filter's, or one for Connections.
+connections_only = FeedRecipe()
+connections_only.kitchen.modifiers = [
+    Modifier(type='connection', bonus_score=10)]
+connections_only.pantry.network_reach = NetworkReachConfig(
+    enabled=False, max_degrees=5)
+check('Connections alone walks only the first degree',
+      reachmod.graph_depth(connections_only) == 1)
+depth_recipe = FeedRecipe()
+depth_recipe.pantry.network_reach = NetworkReachConfig(
+    enabled=True, max_degrees=3)
+check('the reach filter walks the recipe\'s depth',
+      reachmod.graph_depth(depth_recipe) == 3)
+
+# A first-degree walk keeps a deeper saved graph; a deeper walk replaces it,
+# so someone who left the extended network is not kept for ever.
+NetworkReachCalculator('acct#keep', 'me').set_following(
+    {'a'}, degrees={'me': 0, 'a': 1, 'gone': 2})
+preload_following(NetworkReachCalculator('acct#keep', 'me'), following_page,
+                  max_degrees=1)
+check('a first-degree walk keeps the deeper saved graph',
+      NetworkReachCalculator('acct#keep', 'me')
+      .cache_snapshot().degrees.get('gone') == 2)
+preload_following(NetworkReachCalculator('acct#keep', 'me'), following_page,
+                  fetch_account_following=account_following,
+                  max_degrees=2, page_budget=10)
+check('a deeper walk replaces it: an account it did not reach is gone',
+      'gone' not in NetworkReachCalculator('acct#keep', 'me')
+      .cache_snapshot().degrees)
+
+# The page waits for the depth it asked for (bounded), not just the list.
+depth_engine = FeedEngine(
+    account_key='acct#depth', self_account_id='me',
+    fetch_scope=lambda max_id, count: [status('1', 'a')],
+    fetch_following_page=lambda max_id: ([{'id': 'a'}, {'id': 'b'}], None),
+    fetch_account_following=account_following)
+depth_engine.process_feed_sync(depth_recipe, count=10)
+depth_snap = depth_engine.reach.cache_snapshot()
+depth_engine.shutdown()
+check('the page waits (bounded) for the deeper walk: degree 2 by its end',
+      depth_snap.degrees.get('c') == 2 and depth_snap.degrees.get('e') == 2)
+
 # Item 2: a recorded page with Connections replays identically. The record
 # says each author's degree, so reach gets every allowed author back while
 # Connections boosts the first degree only (b is degree 2: shown by reach,
@@ -244,9 +286,9 @@ for case, (label, reach_on, authors) in enumerate((
     logmod.set_root(os.path.join(TMP.name, 'logs-replay-%d' % case))
     engine = FeedEngine(
         account_key='acct#replay#%d' % case, self_account_id='me',
-        fetch_scope=lambda max_id, count: [
+        fetch_scope=lambda max_id, count, names=tuple(authors): [
             status(str(index), author)
-            for index, author in enumerate(authors)])
+            for index, author in enumerate(names)])
     engine.reach.set_following({'a'}, degrees={'me': 0, 'a': 1, 'b': 2})
     replayed_recipe = FeedRecipe()
     replayed_recipe.kitchen.modifiers = [
