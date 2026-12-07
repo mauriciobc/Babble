@@ -4085,9 +4085,8 @@ msgid "From Someone You Follow"
 msgstr "Von jemandem, dem Sie folgen"
 
 #: src/feedchef/auditreport.py:233
-#, fuzzy
 msgid "From Someone in Your Extended Network"
-msgstr "Von jemandem, dem Sie folgen"
+msgstr "Von jemandem aus Ihrem erweiterten Netzwerk"
 
 #: src/feedchef/auditreport.py:235
 msgid "Allowed by the Network Rule"
@@ -4210,18 +4209,16 @@ msgstr ""
 "Wie genau seine Wörter zu dem Beitrag passen, zu dem Sie Ähnliches wollten"
 
 #: src/feedchef/auditreport.py:327 src/feedchef/auditreport.py:333
-#, fuzzy
 msgid "Connections"
 msgstr "Verbindungen"
 
 #: src/feedchef/auditreport.py:328
-#, fuzzy
 msgid "A bonus for posts from people you follow"
-msgstr "Nicht von jemandem, dem Sie folgen"
+msgstr "Ein Bonus für Beiträge von Personen, denen Sie folgen"
 
 #: src/feedchef/auditreport.py:334
 msgid "Not applied: your follow list is not available"
-msgstr ""
+msgstr "Nicht angewendet: Ihre Folgeliste ist nicht verfügbar"
 
 #: src/feedchef/auditreport.py:335
 msgid "Score"
@@ -5133,11 +5130,11 @@ msgstr[0] "%d pro Gruppe"
 msgstr[1] "%d pro Gruppe"
 
 #: src/feedchefmodifiers.py:322
-#, fuzzy, python-format
+#, python-format
 msgid "%d point"
 msgid_plural "%d points"
-msgstr[0] "%d Beitrag"
-msgstr[1] "%d Beiträge"
+msgstr[0] "%d Punkt"
+msgstr[1] "%d Punkte"
 
 #: src/feedchefmodifiers.py:335
 msgid ""
@@ -5229,23 +5226,20 @@ msgid "In percent"
 msgstr "In Prozent"
 
 #: src/feedchefmodifiers.py:389
-#, fuzzy
 msgid "Boost People You Follow"
-msgstr "Personen, denen Sie folgen"
+msgstr "Personen hervorheben, denen Sie folgen"
 
 #: src/feedchefmodifiers.py:390
-#, fuzzy
 msgid "Posts from people you follow rank higher"
-msgstr "Nicht von jemandem, dem Sie folgen"
+msgstr "Beiträge von Personen, denen Sie folgen, ranken höher"
 
 #: src/feedchefmodifiers.py:391
 msgid "Bonus"
-msgstr ""
+msgstr "Bonus"
 
 #: src/feedchefmodifiers.py:391
-#, fuzzy
 msgid "Added to the score"
-msgstr "Zu Sammlungen hinzugefügt"
+msgstr "Wird zur Bewertung addiert"
 
 #. Translators: %(groups)d is the most groups a page is split into
 #. and %(posts)d the fewest posts it needs to be split at all.

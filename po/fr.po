@@ -4090,9 +4090,8 @@ msgid "From Someone You Follow"
 msgstr "D’une personne que vous suivez"
 
 #: src/feedchef/auditreport.py:233
-#, fuzzy
 msgid "From Someone in Your Extended Network"
-msgstr "D’une personne que vous suivez"
+msgstr "D’une personne de votre réseau étendu"
 
 #: src/feedchef/auditreport.py:235
 msgid "Allowed by the Network Rule"
@@ -4216,18 +4215,16 @@ msgstr ""
 "des semblables"
 
 #: src/feedchef/auditreport.py:327 src/feedchef/auditreport.py:333
-#, fuzzy
 msgid "Connections"
-msgstr "connexions"
+msgstr "Connexions"
 
 #: src/feedchef/auditreport.py:328
-#, fuzzy
 msgid "A bonus for posts from people you follow"
-msgstr "Pas de quelqu’un que vous suivez"
+msgstr "Un bonus pour les messages des personnes que vous suivez"
 
 #: src/feedchef/auditreport.py:334
 msgid "Not applied: your follow list is not available"
-msgstr ""
+msgstr "Non appliqué : votre liste d’abonnements n’est pas disponible"
 
 #: src/feedchef/auditreport.py:335
 msgid "Score"
@@ -5137,11 +5134,11 @@ msgstr[0] "%d par groupe"
 msgstr[1] "%d par groupe"
 
 #: src/feedchefmodifiers.py:322
-#, fuzzy, python-format
+#, python-format
 msgid "%d point"
 msgid_plural "%d points"
-msgstr[0] "%d message"
-msgstr[1] "%d messages"
+msgstr[0] "%d point"
+msgstr[1] "%d points"
 
 #: src/feedchefmodifiers.py:335
 msgid ""
@@ -5233,23 +5230,20 @@ msgid "In percent"
 msgstr "En pourcentage"
 
 #: src/feedchefmodifiers.py:389
-#, fuzzy
 msgid "Boost People You Follow"
-msgstr "Personnes que vous suivez"
+msgstr "Mettre en avant les personnes que vous suivez"
 
 #: src/feedchefmodifiers.py:390
-#, fuzzy
 msgid "Posts from people you follow rank higher"
-msgstr "Pas de quelqu’un que vous suivez"
+msgstr "Les messages des personnes que vous suivez sont mieux classés"
 
 #: src/feedchefmodifiers.py:391
 msgid "Bonus"
-msgstr ""
+msgstr "Bonus"
 
 #: src/feedchefmodifiers.py:391
-#, fuzzy
 msgid "Added to the score"
-msgstr "Ajouté à des collections"
+msgstr "Ajouté au score"
 
 #. Translators: %(groups)d is the most groups a page is split into
 #. and %(posts)d the fewest posts it needs to be split at all.

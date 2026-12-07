@@ -4074,9 +4074,8 @@ msgid "From Someone You Follow"
 msgstr "De alguien a quien sigues"
 
 #: src/feedchef/auditreport.py:233
-#, fuzzy
 msgid "From Someone in Your Extended Network"
-msgstr "De alguien a quien sigues"
+msgstr "De alguien de tu red ampliada"
 
 #: src/feedchef/auditreport.py:235
 msgid "Allowed by the Network Rule"
@@ -4200,18 +4199,16 @@ msgstr ""
 "ella"
 
 #: src/feedchef/auditreport.py:327 src/feedchef/auditreport.py:333
-#, fuzzy
 msgid "Connections"
-msgstr "conexiones"
+msgstr "Conexiones"
 
 #: src/feedchef/auditreport.py:328
-#, fuzzy
 msgid "A bonus for posts from people you follow"
-msgstr "No es de alguien a quien sigues"
+msgstr "Una bonificación para las publicaciones de personas a las que sigues"
 
 #: src/feedchef/auditreport.py:334
 msgid "Not applied: your follow list is not available"
-msgstr ""
+msgstr "No aplicado: tu lista de cuentas seguidas no está disponible"
 
 #: src/feedchef/auditreport.py:335
 msgid "Score"
@@ -5124,11 +5121,11 @@ msgstr[0] "%d por grupo"
 msgstr[1] "%d por grupo"
 
 #: src/feedchefmodifiers.py:322
-#, fuzzy, python-format
+#, python-format
 msgid "%d point"
 msgid_plural "%d points"
-msgstr[0] "%d publicación"
-msgstr[1] "%d publicaciones"
+msgstr[0] "%d punto"
+msgstr[1] "%d puntos"
 
 #: src/feedchefmodifiers.py:335
 msgid ""
@@ -5220,23 +5217,20 @@ msgid "In percent"
 msgstr "En porcentaje"
 
 #: src/feedchefmodifiers.py:389
-#, fuzzy
 msgid "Boost People You Follow"
-msgstr "Personas que sigues"
+msgstr "Impulsar a las personas que sigues"
 
 #: src/feedchefmodifiers.py:390
-#, fuzzy
 msgid "Posts from people you follow rank higher"
-msgstr "No es de alguien a quien sigues"
+msgstr "Las publicaciones de personas a las que sigues se posicionan más arriba"
 
 #: src/feedchefmodifiers.py:391
 msgid "Bonus"
-msgstr ""
+msgstr "Bonificación"
 
 #: src/feedchefmodifiers.py:391
-#, fuzzy
 msgid "Added to the score"
-msgstr "Añadido a colecciones"
+msgstr "Se suma a la puntuación"
 
 #. Translators: %(groups)d is the most groups a page is split into
 #. and %(posts)d the fewest posts it needs to be split at all.
