@@ -737,9 +737,7 @@ check('proof: a failed trends fetch is not retried by the next cook '
       and len(_fail_calls) == 1)
 eng_fail.shutdown()
 
-# A partial trends answer (one endpoint down) is used for the cook
-# that asked, never cached as a success, and recorded as a soft
-# failure — the working endpoint's data is not wiped with the failed one.
+# Partial trends (one endpoint down): used, never cached as success.
 _partial_calls = []
 
 
@@ -766,8 +764,7 @@ eng_partial._trend_failure_until = 0.0
 eng_partial.server_trends(_partial_recipe)
 check('proof: after the cooldown a partial answer is refetched',
       len(_partial_calls) == 2)
-# An aged partial is not served again, and a both-endpoints failure
-# clears the stored partial instead of reviving it next cooldown.
+# Aged partials expire; a both-endpoints failure clears the stored one.
 eng_partial._trend_partial = (
     time.time() - 301, eng_partial._trend_partial[1])
 eng_partial._trend_failure_until = time.time() + 60

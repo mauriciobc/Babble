@@ -622,14 +622,9 @@ class FeedEngine:
         if self._trend_cache and now - self._trend_cache[0] < 300:
             return self._trend_cache[1]
         if now < self._trend_failure_until:
-            # A failed fetch is retried after a minute, not by every
-            # cook: the trends worker is one thread and a down server
-            # would otherwise keep it (and the cooks queued on it) busy
-            # doing nothing. A partial answer from the failed attempt
-            # is still served meanwhile (flagged, so cooks record it) —
-            # but only for the success-cache TTL: a partial answer has
-            # a half-life like any other trends data, and an hours-old
-            # hashtag half must not keep being served as current.
+            # Failed fetches retry after a minute (one trends worker);
+            # a partial answer is served meanwhile, TTL-bound like any
+            # trends data (flagged, so cooks record it).
             if self._trend_partial is not None:
                 stamp, partial = self._trend_partial
                 if now - stamp < 300:
@@ -641,15 +636,11 @@ class FeedEngine:
         except Exception as error:
             log.warning('feedchef: trends fetch failed: %s', error)
             self._trend_failure_until = time.time() + 60
-            # Both endpoints are down now: any stored partial is dead
-            # data from a healthier moment, not a current answer.
-            self._trend_partial = None
+            self._trend_partial = None  # both down: stored partial is dead
             return kitchenmod.EMPTY_TRENDS
         if getattr(context, 'partial', False):
-            # One endpoint answered: use it (and serve it through the
-            # cooldown), but do not cache it as a success for five
-            # minutes — retry after the short failure cooldown, and
-            # let each cook record the partial failure.
+            # One endpoint answered: serve it through the cooldown, but
+            # never cache it as a success; cooks record the partial.
             self._trend_partial = (now, context)
             self._trend_failure_until = time.time() + 60
             return context

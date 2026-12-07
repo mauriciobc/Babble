@@ -137,6 +137,68 @@ check('health_of and health_map of an account without logs are Unknown',
 check('recent_cooks_many reads the folder of the account asked',
       len(logmod.recent_cooks_many(['shared'], account_key=KEY_A)
           ['shared']) == 2)
+_journal_root = fresh_logs('journal')
+logmod.journal_action('acct#journal', {
+    'epoch': 1.0, 'post_id': '42', 'action': 'favourite',
+    'cook_id': 'cook-1', 'recipe_id': 'r1', 'variant': 'B'})
+logmod.clear()
+logmod.journal_action('acct#journal', {
+    'epoch': 2.0, 'post_id': '43', 'action': 'bookmark',
+    'cook_id': 'cook-2', 'recipe_id': 'r1', 'variant': 'A'})
+# Simulate a restart: the in-memory generation resets, the persisted
+# one (written by clear) must be adopted so the entry survives.
+logmod._generation = 0
+logmod._generation_root = None
+check('proof: a post-Clear journal entry survives a restart (the '
+      'generation is persisted, not process memory)',
+      [a['post_id'] for a in logmod.read_actions('acct#journal')]
+      == ['43'])
+# Bounds: the trim keeps the newest lines; the tail read returns them.
+_outcome_file = logmod._outcome_path(
+    'acct#journal', logmod._current_generation())
+with open(_outcome_file, 'w', encoding='utf-8') as _handle:
+    for _i in range(3000):
+        _handle.write('{"post_id": "%d", "action": "favourite", '
+                      '"epoch": 3.0}\n' % _i)
+logmod._trim_outcomes(_outcome_file)
+_trimmed = logmod.read_actions('acct#journal')
+check('proof: the journal trim keeps the newest entries and the tail '
+      'read returns them',
+      len(_trimmed) == logmod._JOURNAL_KEEP_LINES
+      and _trimmed[0]['post_id'] == '1000'
+      and _trimmed[-1]['post_id'] == '2999')
+# A journal write failure (here: the log root is a file, so no
+# directory can be made) is logged by the journal itself, once, and
+# never raised into the toggle that succeeded on the server.
+import logging as _logging
+
+_journal_records = []
+
+
+class _CaptureHandler(_logging.Handler):
+    def emit(self, record):
+        _journal_records.append(record)
+
+
+_saved_root = logmod._root
+_capture = _CaptureHandler()
+_logging.getLogger('babble.feedchef').addHandler(_capture)
+try:
+    with tempfile.NamedTemporaryFile(delete=False) as _root_file:
+        _root_path = _root_file.name
+    logmod.set_root(_root_path)
+    logmod.journal_action('acct#journal', {'post_id': 'x'})
+    logmod.journal_action('acct#journal', {'post_id': 'y'})
+finally:
+    _logging.getLogger('babble.feedchef').removeHandler(_capture)
+    logmod.set_root(_saved_root)
+    os.unlink(_root_path)
+_journal_warnings = [r for r in _journal_records
+                      if r.levelno >= _logging.WARNING
+                      and 'journal write failed' in r.getMessage()]
+check('proof: a journal write failure warns once and never raises',
+      len(_journal_warnings) == 1)
+logmod.set_root(root)
 logmod.clear()
 check('clear removes every account folder and the legacy files',
       not os.listdir(root))
