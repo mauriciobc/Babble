@@ -440,7 +440,7 @@ class BabbleApplication(Adw.Application):
         elif win.client is None or win.account is None:
             self._queue_after_sign_in(win, ('feedchef', uri))
         else:
-            from .feedchefpages import present_import
+            from .feedchefimport import present_import
             present_import(win, win.account, recipe)
         return GLib.SOURCE_REMOVE
 

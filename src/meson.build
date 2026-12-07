@@ -94,6 +94,7 @@ install_data(
   'feedchefexperiment.py',
   'feedchefexplain.py',
   'feedcheffocus.py',
+  'feedchefimport.py',
   'feedcheflist.py',
   'feedchefmodes.py',
   'feedchefmodifiers.py',

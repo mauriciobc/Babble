@@ -133,7 +133,7 @@ from src.feedchef import storage as storagemod
 from src.feedchef.recipe import default_recipe
 storagemod.set_root(tempfile.mkdtemp(prefix='babble-feedchef-optional-'))
 from src import accounts, pins
-from src import feedchefpages
+from src import feedchefimport, feedchefpages
 from src.feedchef import deps
 from src.feedchef.engine import FeedEngine
 
@@ -189,8 +189,8 @@ check('off: an oversized link is not offered a Turn On and is not kept',
 check('off: an oversized link imported nothing of Feed Chef',
       not off_imports)
 presented = []
-real_present_import = feedchefpages.present_import
-feedchefpages.present_import = lambda win, account, imported: \
+real_present_import = feedchefimport.present_import
+feedchefimport.present_import = lambda win, account, imported: \
     presented.append(imported.id)
 toasts.clear()
 app._open_feedchef_uri(window, recipe_share_uri(recipe))
@@ -303,7 +303,7 @@ def link_checks():
     BabbleWindow.show_toast = lambda _self, text: shown.append(text)
     BabbleWindow.add_toast = lambda _self, toast: toasts.append(toast)
     presented_names = []
-    feedchefpages.present_import = lambda win, acct, imported: \
+    feedchefimport.present_import = lambda win, acct, imported: \
         presented_names.append(imported.meta.name) or presented.append(
             imported.id)
 
@@ -478,7 +478,7 @@ finally:
     BabbleWindow.add_toast = real_add_toast
     sharecodec.try_parse_feedchef_uri = real_try_parse
     threading.excepthook = real_excepthook
-    feedchefpages.present_import = real_present_import
+    feedchefimport.present_import = real_present_import
     settings.set_boolean('feed-chef-enabled', True)
 
 # The import flow outlives its Python wrappers and is freed after use.
@@ -487,7 +487,7 @@ fresh = default_recipe('Fresh')
 dialog = real_present_import(window, window.account, fresh)
 dialog.weak_ref(lambda: freed.append(True))
 check('import dialog: the flow object is held by the dialog',
-      isinstance(dialog._flow, feedchefpages._ImportFlow))
+      isinstance(dialog._flow, feedchefimport._ImportFlow))
 del dialog
 for _round in range(5):
     gc.collect()
@@ -548,7 +548,7 @@ pump(lambda: False, 0.3)
 back = window.get_visible_dialog()
 check('preview closed: the import question comes back',
       isinstance(back, Adw.AlertDialog)
-      and isinstance(back._flow, feedchefpages._ImportFlow))
+      and isinstance(back._flow, feedchefimport._ImportFlow))
 back.force_close()
 pump(lambda: False, 0.2)
 
