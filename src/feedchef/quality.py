@@ -114,7 +114,7 @@ def fresh_mods(snapshot: dict[str, Any]) -> list[float]:
         if isinstance(mod, dict) and mod.get('type') == 'freshness':
             try:
                 decay = float(mod.get('decay_minutes') or 360)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return []
             return [decay] if decay > 0 else []
     return []

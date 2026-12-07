@@ -350,9 +350,15 @@ def modifier_editors():
         ModifierEditor(
             'freshness', _('Favor Fresh Posts'),
             _('Newer posts rank higher'),
+            # The toggle-on default is the Balanced preset's 12 hours
+            # (templates.BALANCED): on real audit-log posts a 6-hour
+            # fade destroys most of the engagement ordering while 12-24h
+            # keeps it (see the ADR field evidence). The round-trip
+            # default below stays the engine's 360 for a stored modifier
+            # that carries no decay at all.
             spin_row(_('Fade-Out Time'),
                   _('In hours; posts this old and older fade out'),
-                  6, 1, 48, 1),
+                  12, 1, 48, 1),
             lambda m: clamp(round(num(m.decay_minutes, 360) / 60), 1, 48),
             lambda m, v: setattr(m, 'decay_minutes', int(round(v)) * 60),
             hours),

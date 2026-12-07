@@ -136,9 +136,12 @@ def _metrics(world, shown):
         'recall_top_decile': (
             len(top & set(in_pantry)) / len(top) if top else 0.0),
         'dcg': dcg,
-        # No top-decile post shown at all ranks below the last shown
-        # post (a 0 here would look like the best possible rank).
-        'mean_top_rank': statistics.mean(ranks) if ranks else len(shown) + 1,
+        # Missing top-decile posts count just below the last shown post:
+        # averaging only over found posts would flatter a configuration
+        # that shows one top post first and drops the rest.
+        'mean_top_rank': (statistics.mean(
+            ranks + [len(shown) + 1] * (len(top) - len(ranks)))
+            if top else 0.0),
         'fresh_share': fresh / len(shown) if shown else 0.0,
         'author_diversity': len(authors) / len(shown) if shown else 0.0,
         'coffee_share': tagged / len(shown) if shown else 0.0,
@@ -155,17 +158,30 @@ def _field_shape(world, rng):
     from real audit logs (the maintainer's, numbers only): ~79% of
     posts have zero engagement and ~91% are under an hour old (median
     age 0.4 h), where the raw fuzz world has ~5% zero-engagement and a
-    median age of a day. Ages are compressed by 0.03 and counts zeroed
-    independently per post (the field's age↔engagement correlation is
-    not reproduced; this scenario tests robustness of the constants
-    under the field's marginals, nothing more)."""
+    median age of a day. Ages are remapped by an exponential quantile
+    (tau=25 min over the synthetic 1-3000 min range: median ~17 min,
+    ~91% under an hour for plain posts; boost wrapper ages compress
+    toward 0) and counts zeroed independently per post (the field's
+    age↔engagement correlation is not reproduced; this scenario tests
+    robustness of the constants under the field's marginals, nothing
+    more — with ages this young the fade constants barely bind, which
+    is itself the finding)."""
+    from datetime import timedelta
+    from math import log
+
     def shape(status):
         content = status.get('reblog') or status
-        for holder in (status, content):
+        # One holder for a plain post (status *is* content there:
+        # shaping both would compress its age twice).
+        holders = (status,) if content is status else (status, content)
+        for holder in holders:
             created = parse_created_at(holder.get('created_at'))
             if created is not None:
-                age = fuzz.NOW - created
-                holder['created_at'] = (fuzz.NOW - age * 0.03).isoformat()
+                age_min = (fuzz.NOW - created).total_seconds() / 60.0
+                u = min(max(age_min / 3000.0, 0.0), 0.999)
+                new_min = -25.0 * log(1.0 - u)
+                holder['created_at'] = (
+                    fuzz.NOW - timedelta(minutes=new_min)).isoformat()
         if rng.random() < 0.79:
             content['favourites_count'] = 0
             content['reblogs_count'] = 0
@@ -215,7 +231,16 @@ def run(seeds: int = 12, field_shaped: bool = False) -> int:
             mean('mean_engagement'), mean('recall_top_decile'),
             mean('dcg'), mean('mean_top_rank'),
             mean('top10_fresh_share'), mean('author_diversity')))
+    if 'heat-90' in totals and 'heat-75' in totals:
+        def _mean(rows, key):
+            return statistics.mean(r[key] for r in rows)
+        if _mean(totals['heat-90'], 'shown') == _mean(
+                totals['heat-75'], 'shown'):
+            print('heat-90 steps down to heat-75 at this page size '
+                  '(at least 5 posts must remain), so the two rows match')
     print('\nmeanEng is biased toward hiding configurations (heat '
-          'raises it by construction);\nrecTop10 (matched universe) and '
-          'DCG are not. Synthetic counts are not a real timeline\'s.')
+          'raises it by construction); DCG is an unnormalised sum and '
+          'penalises hiding configurations the other way; matched-'
+          'universe recTop10 is the unbiased column. Synthetic counts '
+          'are not a real timeline\'s.')
     return 0

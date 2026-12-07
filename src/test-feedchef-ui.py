@@ -650,6 +650,27 @@ kitchen.active_focus_hashtags = None
 kitchen.active_focus_keywords = None
 page.focus_ctl.update_ui()
 check('banner: no focus hides it', not page.focus_ctl.banner.get_revealed())
+# A focus whose save fails must not toast success or mutate the recipe.
+_saved_focus = (kitchen.active_focus_hashtags,
+                kitchen.active_focus_keywords,
+                kitchen.active_focus_weights,
+                kitchen.active_focus_strength)
+page.storage.update_recipe = lambda r: (_ for _ in ()).throw(
+    RuntimeError('disk full'))
+del TOASTS[:]
+page.focus_ctl.more_like_this({
+    'id': 'fx', 'content': '<p>python cats everywhere</p>',
+    'spoiler_text': '', 'tags': [{'name': 'cats'}],
+    'account': {'id': 'a', 'url': 'https://ex.ample/@a'},
+    'media_attachments': []})
+pump()
+check('proof: a failed focus save toasts no success and leaves the '
+      'recipe focus unchanged',
+      all('saved in your recipe' not in t.text for t in TOASTS)
+      and (kitchen.active_focus_hashtags, kitchen.active_focus_keywords,
+           kitchen.active_focus_weights, kitchen.active_focus_strength)
+      == _saved_focus)
+del page.storage.update_recipe
 
 # --- the header's Edit Recipe button ---
 check('header: Edit Recipe is an icon button with tooltip and name',

@@ -1452,10 +1452,12 @@ promise honesty below A. The remediation, each item proved by a named
 test (search the suites for `proof:`):
 
 * **Counts and factors are bounded in the kitchen itself.** One count
-  parser (`textutil.parse_count`, shared with the quality report) so a
-  malformed count is 0 everywhere and cannot cancel other terms;
-  sentiment boost clamped to [0, 1]; trending multiplier capped at 10;
-  connection bonus capped at the import bound; a non-finite stored
+  parser (`textutil.parse_count`, shared with the quality report, clamped
+  at 10^15) so a malformed count is 0 everywhere and cannot cancel other
+  terms; sentiment boost clamped to [0, 1] and its input to [-1, 1];
+  trending multiplier capped at 10; connection bonus capped per modifier
+  at the import bound (duplicated connection modifiers stack additively
+  by design, repeated bonuses being their meaning); a non-finite stored
   parameter disables its modifier instead of raising or scoring inf.
   Multiplicative modifiers (freshness, trending, sentiment) apply
   once per type — the first — so an imported duplicate cannot square
@@ -1497,8 +1499,9 @@ test (search the suites for `proof:`):
 * **Outcome evidence:** `feedchef_audit.py outcome` cooks fixed
   configurations over seeded synthetic worlds (known ground truth)
   through the real engine and reports shown count, top-10 engagement
-  (order-sensitive), unbiased top-decile recall, freshness, author
-  diversity and topic precision — e.g. engagement ordering roughly
+  (order-sensitive), matched-universe top-decile recall, DCG and
+  mean top-decile rank (both shown-count-sensitive, as printed),
+  freshness, author diversity and topic precision — e.g. engagement ordering roughly
   doubles top-10 engagement over chronological at a freshness cost,
   a 6 h fade collapses to chronological order on multi-hour-old
   corpora (the annihilation the floor exists to soften), heat keeps
@@ -1534,9 +1537,10 @@ test (search the suites for `proof:`):
   the first freshness decay (it multiplied duplicates the kitchen
   applies once); similarity selection now ranks by the cook's modified
   scores (engine revision 10), with the evaluator reading old records
-  by their revision; and the trends bridge now raises when both
-  endpoints fail, so the failure cooldown and the soft-failure record
-  engage in production instead of caching an empty context as success.
+  by their revision; and the trends bridge now raises when an endpoint
+  fails, so the failure cooldown and the soft-failure record
+  engage in production instead of caching an empty or partial context
+  as success.
   Also: counts clamp at 10^15 and huge ints cannot raise; the audit
   facts read counts as the kitchen does; unattributed posts alone
   cannot make a hashtag hot; focus weights fall back per keyword;
@@ -1551,8 +1555,10 @@ test (search the suites for `proof:`):
   focus restored on failure). The outcome harness gained matched-
   universe recall, DCG/mean-rank order metrics, heat/trending/
   sentiment/cluster ablations, spread across seeds, a field-shaped
-  scenario (79% zero-engagement, ages compressed to the field
-  marginals), and bench cooks no longer write logs into the reader's
+  scenario (79% zero-engagement, ages remapped by an exponential
+  quantile toward the field marginals — median ~17 min vs the field's
+  ~24, ~91% under an hour; boosts' wrapper ages compress toward 0, and
+  the age↔engagement correlation is not reproduced), and bench cooks no longer write logs into the reader's
   real log folder. Residual, disclosed: audit persistence itself is
   still synchronous on the engine worker, refresh
   still shares status dicts with the main thread by design (the

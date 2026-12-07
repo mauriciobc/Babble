@@ -211,17 +211,22 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         self.exclude.set_text(' '.join(pantry.hashtags_exclude))
         group.add(self.exclude)
         reach_cfg = pantry.network_reach
+        reach_title = _('Only People I Follow')
         if reach_cfg.enabled and reach_cfg.include_unknown:
             # An imported recipe can carry include_unknown, which
             # switches this filter off entirely (strangers are let in
-            # on purpose) while the switch still reads on. Say so,
+            # on purpose); the switch below starts off for it. Say so,
             # here where the reader can act on it: saving with the
             # switch on clears it (see _apply).
             reach_subtitle = _(
                 'This recipe also lets through people you do not '
-                'follow. Turn this off and on, or save with it on, to '
-                'only follow people. Plus your own posts; boosts are '
-                'judged by the original author.')
+                'follow. Turn this on to only follow people. Plus '
+                'your own posts; boosts are judged by the original '
+                'author.')
+        elif reach_cfg.enabled and reach_cfg.max_degrees == 0:
+            reach_title = _('Only My Own Posts')
+            reach_subtitle = _('Boosts are judged by the original '
+                               'author.')
         elif reach_cfg.enabled and isinstance(reach_cfg.max_degrees, int) \
                 and reach_cfg.max_degrees >= 2:
             reach_subtitle = _(
@@ -231,7 +236,7 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
             reach_subtitle = _('Plus your own posts. Boosts are judged '
                                'by the original author.')
         self.reach = Adw.SwitchRow(
-            title=_('Only People I Follow'),
+            title=reach_title,
             subtitle=reach_subtitle)
         # The switch reads on only when the filter actually filters
         # (enabled, a degree, no include_unknown): an imported recipe

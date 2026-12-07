@@ -195,7 +195,7 @@ def connection_bonus(status: dict[str, Any],
         return None
     try:
         bonus = float(mod.bonus_score if mod.bonus_score is not None else 0.0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if not math.isfinite(bonus) or bonus <= 0:
         return None

@@ -254,7 +254,10 @@ def usable_weights(keywords: list[str], weights: list[float] | None
     a finite number above zero), 1.0 for a keyword with no given
     weight. Per keyword, not all-or-nothing: one missing or malformed
     entry used to reset every keyword's tuning to equal weights."""
-    given = list(weights or ())
+    try:
+        given = list(weights or ())
+    except TypeError:
+        given = []
     out = []
     for index in range(len(keywords)):
         if index >= len(given):
@@ -262,7 +265,7 @@ def usable_weights(keywords: list[str], weights: list[float] | None
             continue
         try:
             value = float(given[index])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             value = 0.0
         out.append(value if math.isfinite(value) and value > 0
                    else MIN_WEIGHT)

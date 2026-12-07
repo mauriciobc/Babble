@@ -8,6 +8,7 @@ limit; the rules and their wording are the same.
 from datetime import datetime
 
 from src.feedchef import contract, kitchen as kitchenmod
+from src.feedchef.textutil import status_created_at
 
 
 def tail(sid):
@@ -20,9 +21,10 @@ def mods(recipe, kind):
 
 def pre_floor_score(entry, status, recipe, now, connection):
     """A post's score as the kitchen made it before any freshness floor:
-    base times every freshness factor, plus the Connections bonus scaled by
-    the freshness factors listed after it. *connection* is the index of the
-    one connection modifier.
+    base times the (first) freshness factor, plus the Connections bonus
+    scaled by that factor when it is listed after the connection modifier.
+    *connection* is the index of the one connection modifier. Only the
+    first freshness modifier applies, as in the kitchen.
 
     Only zero-ness is judged, and every other factor (sentiment, trending)
     is positive, so they do not enter."""
@@ -32,11 +34,11 @@ def pre_floor_score(entry, status, recipe, now, connection):
         if mod.type != 'freshness':
             continue
         factor = kitchenmod.freshness_factor(status, mod, now, False)
-        if factor is None:
-            continue
-        score *= factor
-        if index > connection:
-            bonus *= factor
+        if factor is not None:
+            score *= factor
+            if index > connection:
+                bonus *= factor
+        break  # first freshness only, as the kitchen applies it
     return score + bonus
 
 
@@ -63,11 +65,22 @@ def check_floor(tally, rebuilt):
             # The snapshot keeps the modifier order, so the score before the
             # floor is exact: base x freshness, plus the bonus scaled by the
             # freshness listed after it.
+            # Dated posts only, as in kitchen._fallback_needed: an
+            # undated/future post keeps its engagement and blocks nothing.
+            def _dated(entry):
+                created = status_created_at(
+                    rebuilt.statuses[entry['id']], content=True)
+                return created is not None and created <= now \
+                    and kitchenmod.freshness_factor(
+                        rebuilt.statuses[entry['id']], fresh[0], now,
+                        False) is not None
+
+            dated = [entry for entry in scored if _dated(entry)]
             needed = (not kitchenmod.has_trending(recipe)
-                      and any(entry['score']['base'] > 0 for entry in scored)
+                      and any(entry['score']['base'] > 0 for entry in dated)
                       and all(pre_floor_score(
                           entry, rebuilt.statuses[entry['id']], recipe, now,
-                          connections[0]) == 0 for entry in scored))
+                          connections[0]) == 0 for entry in dated))
             tally.add('floor', 1, fallback != needed,
                       'the freshness fallback is %s, and the ordered scores '
                       'say it %s be' % ('recorded' if fallback
@@ -93,14 +106,11 @@ def check_floor(tally, rebuilt):
         if entry['score'] is None:
             continue
         status = rebuilt.statuses[entry['id']]
-        wanted = None
-        for mod in fresh:
-            factor = kitchenmod.freshness_factor(status, mod, now, trending)
-            if factor is not None:
-                wanted = factor if wanted is None else wanted * factor
+        # The first freshness modifier only, as the kitchen applies it.
+        wanted = kitchenmod.freshness_factor(status, fresh[0], now, trending)
         wanted = 1.0 if wanted is None else wanted
-        lifted = trending and any(
-            kitchenmod.floor_applied(status, mod, now) for mod in fresh)
+        lifted = trending and kitchenmod.floor_applied(
+            status, fresh[0], now)
         score = entry['score']
         bad = (score['fresh'] != wanted
                or bool(score.get('fresh_floor')) != bool(lifted)

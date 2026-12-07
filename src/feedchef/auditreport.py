@@ -468,8 +468,12 @@ class Report(NamedTuple):
     text: str
 
 
-def settings_line(snapshot: dict, words: Words = ENGLISH) -> str:
-    """The recipe's settings in one line: counts and kinds, no names."""
+def settings_line(snapshot: dict, words: Words = ENGLISH,
+                  connection_applied: bool = True) -> str:
+    """The recipe's settings in one line: counts and kinds, no names.
+    *connection_applied* is False when the cook's records say the
+    Connections bonus fell back unapplied, so the line does not claim
+    a boost the cook itself says never ran."""
     _ = words.gettext
     ngettext = words.ngettext
     pantry = snapshot.get('pantry') or {}
@@ -512,7 +516,8 @@ def settings_line(snapshot: dict, words: Words = ENGLISH) -> str:
     mods = [names[kind] for kind in ('freshness', 'sentiment_boost',
                                      'trending', 'heat', 'diversity',
                                      'similarity_cluster', 'connection')
-            if kind in _modifier_types(snapshot)]
+            if kind in _modifier_types(snapshot)
+            and (kind != 'connection' or connection_applied)]
     if mods:
         parts.append(', '.join(mods))
     # Translators: separates the parts of a one-line summary.
@@ -558,7 +563,9 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
                 if reason.startswith('guard:'))
     last = usable[-1] if usable else {}
     snapshot = (last.get('recipe') or {}).get('snapshot') or {}
-    settings = settings_line(snapshot, words)
+    _conn_applied = not any(record.get('connection_fallback')
+                            for record in usable)
+    settings = settings_line(snapshot, words, _conn_applied)
 
     merged: dict[str, int] = {}
     for reason, count in removed.items():
@@ -572,8 +579,8 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
         left_out.append(Row(_('Nothing was left out')))
     last_rows = [Row(_('Posts gathered'), '', whole(gathered)),
                  Row(_('Posts shown'), '', whole(selected))]
-    guessing = ((last.get('env') or {}).get('lang_guess') or {})
-    if guessing.get('status') == 'unavailable' and (
+    if any(((r.get('env') or {}).get('lang_guess') or {})
+           .get('status') == 'unavailable' for r in usable) and (
             (snapshot.get('diet') or {}).get('hard_filters', {}).get(
                 'positive_only')
             or 'sentiment_boost' in _modifier_types(snapshot)):
@@ -581,7 +588,7 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
             _('Language Guessing'),
             _('Not available, so posts that declare no language are not '
               'judged')))
-    if _follow_partial(last):
+    if any(_follow_partial(record) for record in usable):
         last_rows.append(partial_network_row(words))
     # Stale/cluster/soft-failure rows aggregate over every page of the
     # cook: reading only the last page let an earlier page's failure
@@ -642,8 +649,8 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
         }.get(str(kind))
         if text:
             last_rows.append(Row(_('Partly Loaded'), text))
-    recomposition = last.get('recomposition') or {}
-    if recomposition.get('soft_errors'):
+    if any((r.get('recomposition') or {}).get('soft_errors')
+           for r in usable):
         last_rows.append(Row(
             _('Partly Loaded'),
             _('Some sources could not be loaded during the refresh, '
@@ -657,7 +664,7 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
         'app': (last.get('app') or {}).get('version') or 'unknown',
         'rev': last.get('engine_rev', 'unknown'),
         'hash': str((last.get('recipe') or {}).get('hash') or '')[:12],
-        'settings': settings_line(snapshot, ENGLISH),
+        'settings': settings_line(snapshot, ENGLISH, _conn_applied),
         'pages': len(usable), 'first': dates[0] if dates else '',
         'last': dates[-1] if dates else '', 'gathered': gathered,
         'selected': selected, 'guard': guard, 'removed': removed}

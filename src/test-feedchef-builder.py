@@ -200,8 +200,9 @@ check('modifiers: a modifier that is off shows only what it does',
       and diversity.row.get_subtitle()
       == 'Keeps one voice from filling the feed')
 fresh.row.set_enable_expansion(True)
-check('modifiers: turning one on adds its value to the subtitle',
-      fresh.row.get_subtitle() == 'Newer posts rank higher · 6 hours')
+check('modifiers: turning one on adds its value to the subtitle '
+      '(the toggle-on default is the Balanced 12 hours)',
+      fresh.row.get_subtitle() == 'Newer posts rank higher · 12 hours')
 fresh.spin.set_value(1)
 check('modifiers: the value follows the spin row, singular for one',
       fresh.row.get_subtitle() == 'Newer posts rank higher · 1 hour')
