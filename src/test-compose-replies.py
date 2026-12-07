@@ -23,7 +23,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import (Adw, Gio, Gtk)
+from gi.repository import (Adw, GLib, Gio, Gtk)
 
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 srcroot = os.path.dirname(os.path.abspath(srcdir))
@@ -233,9 +233,16 @@ settle_until(10, lambda: app_window.get_width() > 0
 app_window.set_default_size(360, 900)
 
 
+_ask = [GLib.get_monotonic_time()]
+
+
 def _narrow():
-    if dialog.view.get_width() > 360:
+    # Fallback only: re-ask when ~2 s passed since the last ask and the
+    # width is still above 360.
+    if (dialog.view.get_width() > 360
+            and GLib.get_monotonic_time() - _ask[0] > 2 * GLib.USEC_PER_SEC):
         app_window.set_default_size(360, 900)
+        _ask[0] = GLib.get_monotonic_time()
     return 0 < dialog.view.get_width() <= 360
 
 

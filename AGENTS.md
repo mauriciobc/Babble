@@ -9,12 +9,16 @@ Run it under headless mutter, not Xvfb:
 ```sh
 XDG_RUNTIME_DIR=$(mktemp -d) dbus-run-session -- \
   mutter --headless --wayland --no-x11 --virtual-monitor 1280x1024 -- \
-  meson test -C build -j1
+  meson test -C build -j4
 ```
+
+`-j4` is the normal run: tests that construct the application each get
+their own D-Bus session (`own bus wrapper` fails if one does not), and the
+clipboard tests run alone. `-j1` is the fallback for chasing a flake.
 
 - The monitor must be 1280x1024. `compose widgets` and `timeline memory`
   assert geometry and fail at smaller sizes (measured at 1024x768).
-- Fallback: `xvfb-run -a dbus-run-session -- meson test -C build -j1`.
+- Fallback display: `xvfb-run -a dbus-run-session -- meson test -C build -j1`.
 - `thread profile render` and `oauth callback` start their own Xvfb at
   1280x1024. The `Xvfb` binary must be installed even under mutter; they
   fail rather than skip without it.

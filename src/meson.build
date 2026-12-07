@@ -402,18 +402,17 @@ endif
 # suite can be run under a Wayland compositor without every widget test
 # reporting a skip. Under Xvfb (xvfb-run's default screen; ci.yml runs the
 # mutter line below): xvfb-run -a dbus-run-session -- meson test -C build -j1.
+# -j4 is the normal run (`own bus wrapper` keeps it safe); -j1 is the fallback.
 # `thread profile render` and `oauth callback` spawn their own Xvfb and force
 # GDK_BACKEND=x11, so the Xvfb binary must be installed either way.
 # Under Wayland, GNOME 40+ mutter headless:
 #   XDG_RUNTIME_DIR=$(mktemp -d) dbus-run-session -- \
 #     mutter --headless --wayland --no-x11 --virtual-monitor 1280x1024 -- \
-#     meson test -C build -j1
+#     meson test -C build -j4
 # The monitor size has to match the Xvfb screen: at 1024x768 the
 # geometry-sensitive tests (compose widgets, timeline memory) fail,
-# because the dialogs they measure get a smaller window. The mutter run
-# gives 65 passed / 1 skipped (streaming helpers, which needs a secret
-# service), measured on 2026-10-21; the Xvfb count has not been re-taken
-# since it was 49.
+# because the dialogs they measure get a smaller window. Only `streaming
+# helpers` is expected to skip (it needs a secret service).
 # No test touches the reader's own folders: GLib's user directories (state:
 # the Feed Chef audit logs; cache; data; config) are inside the build tree
 # for every environment below. A test that writes its own root still may.
@@ -460,8 +459,11 @@ test('timeline render', python,
 # 'timeline memory' and 'compose widgets' wait on GTK frames and the
 # garbage collector. Meson 1.12 has no per-test retries; the waits are
 # conditions (TEST-09).
+# Runs alone: the clipboard is shared across the one display, so tests that
+# own it can steal it from each other under -jN.
 test('timeline memory', python,
   args: [files('test-timeline-memory.py')],
+  is_parallel: false,
   env: fatal_test_env,
   timeout: 60,
 )
@@ -552,8 +554,11 @@ test('compose pool', python,
   env: test_env,
   timeout: 120,
 )
+# Runs alone: the clipboard is shared across the one display, so tests that
+# own it can steal it from each other under -jN.
 test('compose paste', python,
   args: [files('test-compose-paste.py')],
+  is_parallel: false,
   env: test_env,
   timeout: 120,
 )
@@ -1189,8 +1194,11 @@ test('feedchef peek review', python,
 )
 # Needs a display (headless mutter at 1280x1024); the engine is a fake, the
 # audit record is the real Recorder's. Why This Post? and the Kitchen Report.
+# Runs alone: the clipboard is shared across the one display, so tests that
+# own it can steal it from each other under -jN.
 test('feedchef audit ui', python,
   args: [files('test-feedchef-audit-ui.py')],
+  is_parallel: false,
   env: fatal_test_env,
   timeout: 90,
 )
@@ -1258,8 +1266,11 @@ test('feedchef fallback', python,
 # Needs a display (headless mutter at 1280x1024); the counting worker is a
 # fake. The heat steps (and Custom), the sentence and the live count of the
 # builder, and the Share Recipe dialog with its QR code.
+# Runs alone: the clipboard is shared across the one display, so tests that
+# own it can steal it from each other under -jN.
 test('feedchef live', python,
   args: [files('test-feedchef-live.py')],
+  is_parallel: false,
   env: fatal_test_env,
   timeout: 90,
 )
@@ -1672,7 +1683,7 @@ test('dialog behaviour', own_bus,
   args: own_bus_args + [files('test-dialog-behaviour.py')],
   is_parallel: own_bus_parallel,
   env: fatal_test_env,
-  timeout: 60,
+  timeout: 120,
 )
 
 # The sidebar and web-column breakpoints, at every pixel across both

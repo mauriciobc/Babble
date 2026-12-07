@@ -93,16 +93,17 @@ jobs:
         run: meson compile -C build
 
       - name: Test
-        # Four at a time. The collisions that once forced -j1 were chiefly
-        # not widget suites racing for the display: a dozen tests construct
-        # BabbleApplication, which registers the one application id on the
-        # session bus, so run side by side the second became a remote
-        # instance and died (SIGABRT/SIGSEGV). Each of those tests now
-        # runs under its own `dbus-run-session` (src/meson.build,
-        # own_bus; `own bus wrapper` fails if one is not), so none shares
-        # a bus or an id; the shared mutter only supplies the display.
-        # The checks that asserted layout after a fixed pump wait by
-        # condition.
+        # Four at a time. The collisions that once forced -j1 came chiefly
+        # from the shared application id, not from widget suites racing for
+        # the display: a dozen tests construct BabbleApplication, which
+        # registers that one id on the session bus, so run side by side the
+        # second became a remote instance and died (SIGABRT/SIGSEGV). Each
+        # of those tests now runs under its own `dbus-run-session`
+        # (src/meson.build, own_bus; `own bus wrapper` fails if one is not),
+        # so none shares a bus or an id. The tests still share the one
+        # mutter display and its clipboard, so the tests that use the
+        # clipboard run alone (is_parallel: false). The checks that asserted
+        # layout after a fixed pump wait by condition.
         env:
           GDK_DEBUG: no-portals
           NO_AT_BRIDGE: 1
