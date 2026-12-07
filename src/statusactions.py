@@ -577,7 +577,9 @@ class StatusActions(_PostBound, Adw.WrapBox):
                 feedback.report_error(self, _('Action failed'), error)
             else:
                 _merge_status(item, data)
-                self._outcome(kind, active, item)
+                _outcome = getattr(self, '_outcome', None)
+                if _outcome is not None:
+                    _outcome(kind, active, item)
                 if kind == 'reblog' and not active:
                     feedback.show_toast(
                         self, _('Boost removed'),
@@ -601,7 +603,9 @@ class StatusActions(_PostBound, Adw.WrapBox):
                 feedback.report_error(self, _('Action failed'), error)
                 return
             _merge_status(item, data)
-            self._outcome('reblog', True, item)
+            _outcome = getattr(self, '_outcome', None)
+            if _outcome is not None:
+                _outcome('reblog', True, item)
             if self.item is item:
                 self._refresh()
 
