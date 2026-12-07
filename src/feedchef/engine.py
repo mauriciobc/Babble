@@ -8,7 +8,7 @@ import logging
 import threading
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import CancelledError, ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, Callable
 
@@ -124,6 +124,10 @@ class FeedEngine:
         # The deepest graph the preload was asked for (a later recipe may
         # deepen it; a running shallower load is not restarted).
         self._preload_degrees = 0
+        self._preload_lock = threading.Lock()
+        # Whether the walk queued last runs behind one still running (it
+        # then reuses that walk's following list).
+        self._preload_behind = False
         self._cancel = threading.Event()
         # Set by ``shutdown()``: work shared by every cook (the trends, the
         # follow list) stops on it, not on one cook's cancel.
@@ -155,18 +159,39 @@ class FeedEngine:
                 and self._preload_degrees >= wanted:
             return True
 
-        # Before the worker starts, so a cook that asks right away sees a
-        # load in progress and not the failure of the last one.
-        self.reach.mark_loading()
-        self._preload_degrees = max(wanted, self._preload_degrees)
+        with self._preload_lock:
+            # Before the worker starts, so a cook that asks right away sees
+            # a load in progress and not the failure of the last one.
+            self.reach.mark_loading()
+            self._preload_degrees = max(wanted, self._preload_degrees)
+            # The walk ahead: one not yet started is replaced by this one
+            # (cancelled, so one walk runs, at the deeper depth); one
+            # running is left alone, and this one reuses the viewer's
+            # following list it loads instead of fetching it again.
+            ahead = self._preload_future
+            behind = self._preload_behind
+            if ahead is not None and not ahead.done():
+                behind = not ahead.cancel() or behind
+            else:
+                behind = False
+            self._preload_behind = behind
+            depth = self._preload_degrees
 
-        def work():
-            reachmod.preload_following(
-                self.reach, self.fetch_following_page,
-                fetch_account_following=self.fetch_account_following,
-                max_degrees=self._preload_degrees, cancel=self.shut_down)
+            def work():
+                known = None
+                if behind:
+                    snap = self.reach.cache_snapshot()
+                    if snap.following_ids is not None and not snap.stale \
+                            and snap.status == 'ready':
+                        known = snap
+                reachmod.preload_following(
+                    self.reach, self.fetch_following_page,
+                    fetch_account_following=self.fetch_account_following,
+                    max_degrees=depth, cancel=self.shut_down,
+                    known_following=None if known is None
+                    else (known.following_ids, known.truncated))
 
-        self._preload_future = self._reach_executor.submit(work)
+            self._preload_future = self._reach_executor.submit(work)
         return True
 
     def await_follow_list(self, cancel: threading.Event,
@@ -214,19 +239,27 @@ class FeedEngine:
                        timeout: float) -> None:
         """Wait (bounded, cancellable) for the last queued preload to end,
         best effort: a graph not loaded in time is used as far as it goes."""
-        future = self._preload_future
-        if future is None or future.done():
-            return
         deadline = time.monotonic() + max(0.0, timeout)
-        while not future.done():
+        while True:
+            # Read each round: a walk not yet started is cancelled and
+            # replaced by a deeper one, and the replacement is the one
+            # to wait for.
+            future = self._preload_future
+            if future is None or (future.done() and not future.cancelled()):
+                return
             if cancel.is_set():
                 raise InterruptedError('cancelled')
             left = deadline - time.monotonic()
             if left <= 0:
                 return
+            if future.cancelled():
+                time.sleep(min(0.005, left))
+                continue
             try:
                 future.result(timeout=min(0.1, left))
             except TimeoutError:
+                continue
+            except CancelledError:
                 continue
             except Exception:  # the walk reports its own failures
                 return

@@ -434,4 +434,120 @@ check('the Kitchen Report shows it for a partial cook and not for a whole one',
                   for section in auditreport.cook_report([whole_rec]).sections
                   for row in section.rows))
 
+# --- the depth recorded is the depth walked ---------------------------------
+
+no_fetcher = NetworkReachCalculator('acct#nofetcher', 'me')
+preload_following(no_fetcher, following_page, max_degrees=2)
+nobody_new = NetworkReachCalculator('acct#nobodynew', 'me')
+preload_following(nobody_new, following_page,
+                  fetch_account_following=lambda account, max_id: ([], None),
+                  max_degrees=2, page_budget=10)
+check('with no way to fetch accounts the BFS never ran: depth 1, so a '
+      'degree-2 recipe sees a partial graph',
+      no_fetcher.cache_snapshot().depth == 1)
+check('a full walk where nobody is new at degree 2 keeps depth 2',
+      nobody_new.cache_snapshot().depth == 2
+      and not nobody_new.cache_snapshot().truncated)
+
+
+# --- a depth change does not walk twice -------------------------------------
+
+class CountingWalk:
+    """Counting fetchers; the first following page waits on *gate*."""
+
+    def __init__(self, gate=None):
+        self.gate = gate
+        self.entered = threading.Event()
+        self.following_calls = 0
+        self.account_calls = []
+        self._count = threading.Lock()
+
+    def following(self, max_id):
+        with self._count:
+            self.following_calls += 1
+        self.entered.set()
+        if self.gate is not None:
+            self.gate.wait(10)
+        return [{'id': 'a'}, {'id': 'b'}], None
+
+    def account(self, account_id, max_id):
+        with self._count:
+            self.account_calls.append(account_id)
+        return account_following(account_id, max_id)
+
+    def engine(self, label):
+        return FeedEngine(
+            account_key='acct#change-%s' % label, self_account_id='me',
+            fetch_scope=lambda max_id, count: [],
+            fetch_following_page=self.following,
+            fetch_account_following=self.account)
+
+
+gate = threading.Event()
+walk = CountingWalk(gate)
+running_engine = walk.engine('running')
+running_engine.init_preload(1)
+walk.entered.wait(10)
+first_future = running_engine._preload_future
+running_engine.init_preload(2)
+gate.set()
+running_engine._preload_future.result(10)
+running_snap = running_engine.reach.cache_snapshot()
+check('a deeper request behind a running walk fetches the viewer\'s '
+      'following once (%d) and runs the BFS once (%d accounts)'
+      % (walk.following_calls, len(walk.account_calls)),
+      walk.following_calls == 1 and sorted(walk.account_calls) == ['a', 'b']
+      and first_future.done() and not first_future.cancelled()
+      and running_snap.degrees.get('c') == 2 and running_snap.depth == 2)
+running_engine.shutdown()
+
+gate = threading.Event()
+walk = CountingWalk()
+queued_engine = walk.engine('queued')
+blocker = queued_engine._reach_executor.submit(gate.wait, 10)
+queued_engine.init_preload(1)
+shallow_future = queued_engine._preload_future
+queued_engine.init_preload(2)
+gate.set()
+queued_engine._preload_future.result(10)
+queued_snap = queued_engine.reach.cache_snapshot()
+check('a deeper request before the shallow walk started replaces it: one '
+      'walk (%d following fetch), at the deeper depth'
+      % walk.following_calls,
+      shallow_future.cancelled() and walk.following_calls == 1
+      and sorted(walk.account_calls) == ['a', 'b']
+      and queued_snap.depth == 2 and queued_snap.degrees.get('c') == 2)
+queued_engine.shutdown()
+
+# A cook that asked for the shallow list while the change happened gets a
+# usable list: no CancelledError, no hang.
+gate = threading.Event()
+walk = CountingWalk()
+waiting_engine = walk.engine('waiting')
+waiting_engine._reach_executor.submit(gate.wait, 10)
+outcome = {}
+
+
+def cook_waits():
+    try:
+        outcome['cache'] = waiting_engine.await_follow_list(
+            threading.Event(), max_degrees=1)
+    except BaseException as error:  # the test reports what it got
+        outcome['error'] = error
+
+
+waiter = threading.Thread(target=cook_waits)
+waiter.start()
+while waiting_engine._preload_future is None:
+    waiter.join(0.01)
+waiting_engine.init_preload(2)
+gate.set()
+waiter.join(10)
+check('a cook waiting while its walk is replaced still gets the list '
+      '(no CancelledError, no hang)',
+      not waiter.is_alive() and 'error' not in outcome
+      and outcome['cache'].following_ids == {'a', 'b'}
+      and walk.following_calls == 1)
+waiting_engine.shutdown()
+
 sys.exit(1 if failures else 0)

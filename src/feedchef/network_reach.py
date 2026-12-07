@@ -382,6 +382,7 @@ def preload_following(
     page_budget: int = BFS_PAGE_BUDGET,
     cancel: Any = None,
     rng: random.Random | None = None,
+    known_following: tuple[set[str], bool] | None = None,
 ) -> None:
     """Load the follow graph up to *max_degrees* and store it.
 
@@ -403,13 +404,20 @@ def preload_following(
     taken in an order drawn from *rng* (a fresh ``random.Random()`` when
     None; a test passes a seeded one), so successive walks reach different
     accounts instead of always the first ones in id order.
+
+    *known_following* is ``(ids, truncated)`` of the viewer's list a walk
+    just loaded: this walk starts from it instead of fetching the list
+    again (a deeper walk queued behind a shallower one).
     """
     def stopped():
         return cancel is not None and cancel.is_set()
 
     calculator.mark_loading()
     try:
-        all_ids, truncated = _viewer_pages(fetch_page)
+        if known_following is not None:
+            all_ids, truncated = set(known_following[0]), known_following[1]
+        else:
+            all_ids, truncated = _viewer_pages(fetch_page)
     except Exception as error:
         if stopped():
             return
@@ -420,6 +428,10 @@ def preload_following(
         return
     degrees = read_degrees(None, all_ids, calculator.self_account_id)
     wanted = max(1, int(max_degrees or 1))
+    # The depth actually walked: a breadth-first walk that could not run
+    # (no way to fetch an account's following) read the first degree only.
+    # A viewer who follows nobody has a whole (empty) graph at any depth.
+    walked = wanted if fetch_account_following is not None else 1
     if fetch_account_following is not None and wanted > 1 and all_ids:
         budget = max(0, int(page_budget))
         per = max(1, int(pages_per_account))
@@ -474,7 +486,7 @@ def preload_following(
     # A first-degree walk keeps the deeper graph on disk; a deeper one is
     # authoritative and replaces it.
     calculator.set_following(all_ids, truncated=truncated, degrees=degrees,
-                             keep_deeper=wanted <= 1, depth=wanted)
+                             keep_deeper=walked <= 1, depth=walked)
 
 
 def apply_network_reach(
