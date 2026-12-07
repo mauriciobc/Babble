@@ -16,6 +16,7 @@ import locale
 from typing import Any, Callable, NamedTuple
 
 from .audit import SHOWN
+from .quality import count_of
 from .words import ENGLISH, Words, _plural  # noqa: F401 - re-exported
 
 
@@ -34,19 +35,44 @@ class Section(NamedTuple):
 NEUTRAL_BAND = 0.05
 
 
+def _dict(value: Any) -> dict:
+    """*value* when it is a mapping, else an empty one (a damaged record
+    is read as far as it can be, not allowed to raise)."""
+    return value if isinstance(value, dict) else {}
+
+
+def _list(value: Any) -> list:
+    return value if isinstance(value, list) else []
+
+
 def number(value: Any, digits: int = 1) -> str:
     """*value* with the reader's decimal separator."""
     try:
         return locale.format_string('%.*f', (digits, float(value)),
                                     grouping=True)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return ''
 
 
 def whole(value: Any) -> str:
     try:
         return locale.format_string('%d', int(value), grouping=True)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        return ''
+
+
+def whole_count(value: Any) -> int:
+    """A count of a record as a whole number: 0 when it is not a finite,
+    non-negative number (the record may have been edited)."""
+    return int(count_of(value)[0])
+
+
+def _percent(share: Any) -> str:
+    """A share (0 to 1) as a whole percentage; '' when it is not a finite
+    number (a record may have been edited)."""
+    try:
+        return whole(round(float(share or 0) * 100))
+    except (TypeError, ValueError, OverflowError):
         return ''
 
 
@@ -55,7 +81,7 @@ def _factor(value: Any, words: Words) -> str:
     _ = words.gettext
     try:
         number_ = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return ''
     if number_ == 0:
         shown = '0'
@@ -138,14 +164,14 @@ def _origin_text(label: str, scope: Any, words: Words) -> str:
 
 def _origin_rows(entry: dict, snapshot: dict, words: Words) -> list[Row]:
     _ = words.gettext
-    scope = (snapshot.get('pantry') or {}).get('scope')
+    scope = _dict(snapshot.get('pantry')).get('scope')
     rows = [Row(_('Found Through'),
                 _origin_text(entry.get('origin') or 'scope', scope, words))]
     also = [_origin_text(label, scope, words)
             for label in entry.get('also_in') or []]
     if also:
         rows.append(Row(_('Also Found Through'), ', '.join(also)))
-    if (entry.get('facts') or {}).get('boost'):
+    if _dict(entry.get('facts')).get('boost'):
         rows.append(Row(_('Boosted'), _('Someone else shared it')))
     return rows
 
@@ -195,7 +221,7 @@ def _about_rows(entry: dict, words: Words) -> list[Row]:
         # English, 78% sure".
         shown = _('Guessed as %(language)s, %(percent)s%% sure') % {
             'language': _language_name(guess.get('lang'), words),
-            'percent': whole(round(float(guess.get('p') or 0) * 100))}
+            'percent': _percent(guess.get('p'))}
         rows.append(Row(_('Language'), _('The post does not say which'),
                         shown))
     tone = _tone((entry.get('sent') or {}).get('score'), words)
@@ -256,7 +282,7 @@ def _check_rows(entry: dict, words: Words) -> list[Row]:
 
 def _reactions(facts: dict, words: Words) -> str:
     ngettext = words.ngettext
-    fav, boost, reply = (int(facts.get(key) or 0)
+    fav, boost, reply = (whole_count(facts.get(key))
                          for key in ('fav', 'reblog', 'reply'))
     parts = []
     if fav:
@@ -273,7 +299,7 @@ def _reactions(facts: dict, words: Words) -> str:
 
 def _modifier_types(snapshot: dict) -> set[str]:
     return {str(mod.get('type')) for mod in
-            (snapshot.get('kitchen') or {}).get('modifiers') or []
+            _list(_dict(snapshot.get('kitchen')).get('modifiers'))
             if isinstance(mod, dict)}
 
 
@@ -313,7 +339,7 @@ def _rank_rows(entry: dict, record: dict, snapshot: dict,
             relevance, bool):
         # Translators: how closely a post matches the focus of a More Like
         # This, as a percentage, for example "62%"; %s is the number.
-        shown = _('%s%%') % whole(round(relevance * 100))
+        shown = _('%s%%') % _percent(relevance)
         rows.append(Row(
             _('Relevance'),
             _('How closely its words match the post you asked for more '
@@ -327,7 +353,7 @@ def _rank_rows(entry: dict, record: dict, snapshot: dict,
     rank = entry.get('rank')
     if isinstance(rank, int) and rank >= 0:
         total = (record.get('summary') or {}).get('selected') or 0
-        page = int(record.get('page_index') or 0)
+        page = whole_count(record.get('page_index'))
         # Translators: the position of a post among those shown, for
         # example "3 of 34"; the first number is its place.
         rows.append(Row(
@@ -350,7 +376,7 @@ def _group_rows(entry: dict, record: dict, words: Words) -> list[Row]:
     # Translators: the group a post belongs to among the groups of similar
     # posts, for example "2 of 3".
     place = _('%(group)s of %(count)s') % {
-        'group': whole(int(group.get('id') or 0) + 1),
+        'group': whole(whole_count(group.get('id')) + 1),
         'count': whole(page.get('k'))}
     rows = [Row(_('Group of Similar Posts'),
                 _('Posts that read alike form a group, and only some of '
@@ -363,9 +389,9 @@ def _group_rows(entry: dict, record: dict, words: Words) -> list[Row]:
 
 def _removal_rows(entry: dict, words: Words) -> list[Row]:
     _ = words.gettext
-    removal = entry.get('removal') or {}
+    removal = _dict(entry.get('removal'))
     reasons = [str(removal.get('reason') or ''),
-               *[str(item) for item in removal.get('also') or []]]
+               *[str(item) for item in _list(removal.get('also'))]]
     seen = []
     for reason in reasons:
         text = reason_text(reason, words)
@@ -379,9 +405,9 @@ def explain_post(entry: dict, record: dict,
     """The sections that explain one post: where it came from, the checks
     it passed and how it was ranked (or why it was removed)."""
     _ = words.gettext
-    snapshot = (record.get('recipe') or {}).get('snapshot') or {}
+    snapshot = _dict(_dict(record.get('recipe')).get('snapshot'))
     origin = _origin_rows(entry, snapshot, words)
-    if entry.get('id') in ((record.get('merge') or {}).get('inserted') or ()):
+    if entry.get('id') in _list(_dict(record.get('merge')).get('inserted')):
         # Smart New Posts: a peek put this post on top after the page was
         # shown.
         origin.append(Row(_('Arrived'), _('It arrived later as a new post')))
@@ -420,16 +446,16 @@ def settings_line(snapshot: dict, words: Words = ENGLISH) -> str:
     """The recipe's settings in one line: counts and kinds, no names."""
     _ = words.gettext
     ngettext = words.ngettext
-    pantry = snapshot.get('pantry') or {}
-    diet = snapshot.get('diet') or {}
-    kitchen = snapshot.get('kitchen') or {}
+    pantry = _dict(snapshot.get('pantry'))
+    diet = _dict(snapshot.get('diet'))
+    kitchen = _dict(snapshot.get('kitchen'))
     parts = [_scope_name(pantry.get('scope'), words)]
-    reach = pantry.get('network_reach') or {}
+    reach = _dict(pantry.get('network_reach'))
     if reach.get('enabled') and reach.get('max_degrees') is not None \
             and not reach.get('include_unknown'):
         parts.append(_('Only people you follow'))
-    included = len(pantry.get('hashtags_include') or [])
-    excluded = len(pantry.get('hashtags_exclude') or [])
+    included = len(_list(pantry.get('hashtags_include')))
+    excluded = len(_list(pantry.get('hashtags_exclude')))
     if included:
         parts.append(ngettext('%s hashtag included',
                               '%s hashtags included', included)
@@ -438,7 +464,7 @@ def settings_line(snapshot: dict, words: Words = ENGLISH) -> str:
         parts.append(ngettext('%s hashtag excluded',
                               '%s hashtags excluded', excluded)
                      % whole(excluded))
-    rules = sum(1 for on in (diet.get('hard_filters') or {}).values() if on)
+    rules = sum(1 for on in _dict(diet.get('hard_filters')).values() if on)
     rules += 1 if diet.get('keyword_blocklist') else 0
     if rules:
         parts.append(ngettext('%s diet rule', '%s diet rules', rules)
@@ -490,15 +516,18 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
     removed: dict[str, int] = {}
     for record in usable:
         summary = record.get('summary') or {}
-        gathered += int(summary.get('raw_fetched') or 0)
-        selected += int(summary.get('selected') or 0)
-        duplicates += int(summary.get('duplicates') or 0)
-        for reason, count in (summary.get('by_reason') or {}).items():
-            removed[reason] = removed.get(reason, 0) + int(count)
+        gathered += whole_count(summary.get('raw_fetched'))
+        selected += whole_count(summary.get('selected'))
+        duplicates += whole_count(summary.get('duplicates'))
+        by_reason = summary.get('by_reason')
+        for reason, number_ in (by_reason.items() if isinstance(
+                by_reason, dict) else ()):
+            removed[str(reason)] = removed.get(str(reason), 0) + whole_count(
+                number_)
     guard = sum(count for reason, count in removed.items()
                 if reason.startswith('guard:'))
     last = usable[-1] if usable else {}
-    snapshot = (last.get('recipe') or {}).get('snapshot') or {}
+    snapshot = _dict(_dict(last.get('recipe')).get('snapshot'))
     settings = settings_line(snapshot, words)
 
     merged: dict[str, int] = {}
@@ -513,9 +542,9 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
         left_out.append(Row(_('Nothing was left out')))
     last_rows = [Row(_('Posts gathered'), '', whole(gathered)),
                  Row(_('Posts shown'), '', whole(selected))]
-    guessing = ((last.get('env') or {}).get('lang_guess') or {})
+    guessing = _dict(_dict(last.get('env')).get('lang_guess'))
     if guessing.get('status') == 'unavailable' and (
-            (snapshot.get('diet') or {}).get('hard_filters', {}).get(
+            _dict(_dict(snapshot.get('diet')).get('hard_filters')).get(
                 'positive_only')
             or 'sentiment_boost' in _modifier_types(snapshot)):
         last_rows.append(Row(

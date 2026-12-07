@@ -1064,6 +1064,16 @@ test('feedchef audit privacy', python,
   env: test_env,
   timeout: 60,
 )
+# Needs no display: damaged audit records, from disk and handed in live. A
+# record the shape check refuses is left out of health and analyze (the
+# same numbers as the good records alone), a server count that is not a
+# usable number is 0 and flagged (count_of is total), and the report
+# functions skip a damaged field rather than raise.
+test('feedchef quality records', python,
+  args: [files('test-feedchef-quality-records.py')],
+  env: test_env,
+  timeout: 120,
+)
 # Needs no display: Java's relevance sort (TF-IDF, cosine, the reference
 # vector of a focus), the freshness floor of 0.2 under trending, and the
 # fading focus, ported from Java's tests; the relevance runs on the worker.

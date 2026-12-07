@@ -120,9 +120,15 @@ def count_of(value: Any) -> tuple[float, bool]:
         return 0.0, False
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return 0.0, True
-    if not math.isfinite(value) or value < 0:
+    try:
+        number = float(value)
+    except (OverflowError, ValueError):
+        # An integer too large for a float (a count comes raw from the
+        # server).
         return 0.0, True
-    return float(value), False
+    if not math.isfinite(number) or number < 0:
+        return 0.0, True
+    return number, False
 
 
 def quality_score(facts: dict[str, Any], decays: list[float],
@@ -251,7 +257,7 @@ def stage_entries(record: dict[str, Any]) -> dict[str, list[dict]]:
     found: dict[str, list[dict]] = {name: [] for name in STAGES}
     for entry in record.get('posts') or ():
         removal = entry.get('removal')
-        stage = removal['stage'] if removal else None
+        stage = removal.get('stage') if removal else None
         for name in STAGES:
             gone = _GONE[name]
             if stage is None or (gone is not None and stage not in gone):

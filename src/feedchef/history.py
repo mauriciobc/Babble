@@ -43,10 +43,49 @@ def _shaped(record: Any) -> bool:
     def plain(row, keys):
         return all(row.get(key) is None or isinstance(row[key], dict)
                    for key in keys)
-    return (plain(record, ('outcome', 'recipe', 'clock', 'summary'))
+
+    def text_or_none(row, key):
+        return row.get(key) is None or isinstance(row[key], str)
+
+    def scalar(row, key):
+        return row.get(key) is None or isinstance(
+            row[key], (str, int, float, bool))
+
+    def removal_shaped(removal):
+        # A removal names its stage and reason; ``{}`` is no removal.
+        return not removal or (
+            isinstance(removal.get('stage'), str)
+            and text_or_none(removal, 'reason')
+            and (removal.get('also') is None
+                 or isinstance(removal['also'], list)))
+
+    def mods_shaped(recipe):
+        snapshot = (recipe or {}).get('snapshot')
+        kitchen = (snapshot or {}).get('kitchen') if isinstance(
+            snapshot, dict) else None
+        return (snapshot is None or isinstance(snapshot, dict)) and (
+            kitchen is None or isinstance(kitchen, dict)
+            and (kitchen.get('modifiers') is None
+                 or isinstance(kitchen['modifiers'], list)))
+
+    heat = record.get('heat')
+    by_reason = (record.get('summary') or {}).get('by_reason') \
+        if isinstance(record.get('summary'), dict) else None
+    return (plain(record, ('outcome', 'recipe', 'clock', 'summary', 'merge',
+                           'cluster'))
+            and all(scalar(record, key)
+                    for key in ('cook_id', 'page_index', 'hop'))
+            and text_or_none(record.get('outcome') or {}, 'status')
+            and text_or_none(record.get('recipe') or {}, 'hash')
+            and mods_shaped(record.get('recipe'))
+            and (heat is None or isinstance(heat, list)
+                 and all(isinstance(row, dict) for row in heat))
+            and (by_reason is None or isinstance(by_reason, dict))
             and (posts is None or isinstance(posts, list)
                  and all(isinstance(p, dict) for p in posts))
-            and all(plain(p, ('facts', 'rules', 'removal', 'score'))
+            and all(plain(p, ('facts', 'rules', 'removal', 'score', 'sent',
+                              'follow', 'cluster'))
+                    and removal_shaped(p.get('removal'))
                     for p in posts or ()))
 
 
@@ -88,9 +127,26 @@ def merged(recipe_id: str, live=(), *, account_key: str) -> list[dict[str, Any]]
             if _key(record) not in seen] + live
 
 
+def _unjudged(recipe_id: str) -> None:
+    """Say once that the logs of *recipe_id* could not be judged (called
+    from an ``except`` block, for the traceback)."""
+    if recipe_id not in _said:
+        _said.add(recipe_id)
+        log.warning('feedchef: the logs of recipe %s could not be '
+                    'judged', recipe_id, exc_info=True)
+
+
 def health_of(recipe_id: str, live=(), *, account_key: str) -> health.Health:
-    return health.assess(quality.summaries(
-        merged(recipe_id, live, account_key=account_key)))
+    """The health of a recipe from its logs and the live records (which
+    are held to the same shape as the ones on disk); logs that cannot be
+    judged are Unknown, said once."""
+    try:
+        return health.assess(quality.summaries(merged(
+            recipe_id, [r for r in live if _shaped(r)],
+            account_key=account_key)))
+    except Exception:
+        _unjudged(recipe_id)
+        return health.assess([])
 
 
 def health_map(recipe_ids, *, account_key: str) -> dict[str, health.Health]:
@@ -106,10 +162,7 @@ def health_map(recipe_ids, *, account_key: str) -> dict[str, health.Health]:
             found[recipe_id] = health.assess(
                 quality.summaries(_records(files[recipe_id])))
         except Exception:
-            if recipe_id not in _said:
-                _said.add(recipe_id)
-                log.warning('feedchef: the logs of recipe %s could not be '
-                            'judged', recipe_id, exc_info=True)
+            _unjudged(recipe_id)
             found[recipe_id] = health.assess([])
     return found
 
@@ -119,13 +172,17 @@ def analyze(recipe: FeedRecipe, live, others=None, *,
     """Everything the quality section needs: the health of *recipe*, the
     metrics of the cook on screen (*live*, its records) and the advice
     for it (judged against *others*, the reader's other recipes)."""
-    live = list(live)
-    found = quality.assess_pages(live) if live else None
-    if found is not None and not found['pages']:
-        found = None
-    return Analysis(
-        health_of(recipe.id, live, account_key=account_key), found,
-        advice.recommend(recipe, found, list(others or ()) or None),
-        any(record.get('fresh_fallback') for record in live
-            if (record.get('outcome') or {}).get('status')
-            in quality.SHOWN))
+    live = [record for record in live if _shaped(record)]
+    try:
+        found = quality.assess_pages(live) if live else None
+        if found is not None and not found['pages']:
+            found = None
+        return Analysis(
+            health_of(recipe.id, live, account_key=account_key), found,
+            advice.recommend(recipe, found, list(others or ()) or None),
+            any(record.get('fresh_fallback') for record in live
+                if (record.get('outcome') or {}).get('status')
+                in quality.SHOWN))
+    except Exception:
+        _unjudged(recipe.id)
+        return Analysis(health.assess([]), None, [], False)
