@@ -16,11 +16,11 @@ import gi
 gi.require_version('Gio', '2.0')
 
 try:
-    from .i18n import gettext as _  # noqa: E402
+    from .i18n import gettext as _
 except ImportError:  # loaded as a top-level module by the standalone tests
-    from i18n import gettext as _  # noqa: E402
+    from i18n import gettext as _
 
-from gi.repository import Gio, GLib  # noqa: E402
+from gi.repository import Gio, GLib
 
 _PORTAL_NAME = 'org.freedesktop.portal.Desktop'
 _PORTAL_PATH = '/org/freedesktop/portal/desktop'

@@ -25,7 +25,7 @@ import xml.etree.ElementTree as ET
 # Run from anywhere: the repository root, so ``src`` imports as the tests do.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.feedchef.textutil import text_tokens  # noqa: E402
+from src.feedchef.textutil import text_tokens
 
 
 def word_of(value):

@@ -15,9 +15,9 @@ from .i18n import gettext as _, ngettext
 
 from gi.repository import (Adw, Gdk, Gtk, Pango)
 
-from . import linkrouting, uihelpers  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .statustext import (parse_content,  # noqa: E402
+from . import linkrouting, uihelpers
+from .weakconnect import connect_weak, weak_method
+from .statustext import (parse_content,
                          shorten_url_text, split_url, url_host)
 
 """Link previews, the boost carousel and the media grid.
@@ -433,8 +433,6 @@ class BoostCarousel(Gtk.Box):
         self.next.set_sensitive(
             adjustment.get_value()
             < adjustment.get_upper() - adjustment.get_page_size() - 0.5)
-
-
 
 
 def _media_badge(text, halign):

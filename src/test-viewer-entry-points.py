@@ -24,12 +24,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 os.environ.setdefault('GSETTINGS_SCHEMA_DIR', os.path.join(builddir, 'data'))
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -40,15 +40,15 @@ Adw.init()
 Gio.Resource.load(os.path.join(builddir, 'src', 'babble.gresource')
                   )._register()
 
-from src import (appsettings, linkrouting, mediabox, mediaviewer,  # noqa: E402
+from src import (appsettings, linkrouting, mediabox, mediaviewer,
                  remotemedia, textemoji)
-from src import notificationrow  # noqa: E402
-from src.catchup import digest_layout as cd  # noqa: E402
-from src.catchup import tiles as _tiles  # noqa: E402
-from src.catchup import tiles_render  # noqa: E402
-from src.catchup.pipeline import Digest  # noqa: E402
-from src.catchup.rows import CatchUpRow  # noqa: E402
-from src.timelinedata import StatusItem  # noqa: E402
+from src import notificationrow
+from src.catchup import digest_layout as cd
+from src.catchup import tiles as _tiles
+from src.catchup import tiles_render
+from src.catchup.pipeline import Digest
+from src.catchup.rows import CatchUpRow
+from src.timelinedata import StatusItem
 
 failures = []
 

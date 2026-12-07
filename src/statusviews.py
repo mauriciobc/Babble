@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Status detail views: who favourited / boosted / quoted a post, and
 the edit history of a post."""
 
@@ -7,12 +9,12 @@ import gi
 
 gi.require_version('Adw', '1')
 gi.require_version('Gtk', '4.0')
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from . import accountrows, pagenav, pages, uihelpers  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .api import statuses as api_statuses  # noqa: E402
-from .statustext import format_time, parse_time  # noqa: E402
+from . import accountrows, pagenav, pages, uihelpers
+from .weakconnect import connect_weak
+from .api import statuses as api_statuses
+from .statustext import format_time, parse_time
 
 STATS_TABS = (
     ('favourites', 'favourites_count'),

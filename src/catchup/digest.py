@@ -50,7 +50,7 @@ import math
 import re
 from html.parser import HTMLParser
 
-from .. import filterrules  # noqa: E402
+from .. import filterrules
 
 # --------------------------------------------------------------------------
 # Constants
@@ -92,8 +92,6 @@ def _ts(value):
 
 def _ms(dt):
     return round(dt.timestamp() * 1000)
-
-
 
 
 # --------------------------------------------------------------------------
@@ -608,7 +606,6 @@ def bin_by_time(data, num_bins, now, key='created_at'):
     return bins
 
 
-
 # --------------------------------------------------------------------------
 # 3.5 News and hashtags: trends merged with the timeline
 
@@ -718,7 +715,6 @@ def merge_hashtags(trend_tags, followed_tags, tl_tags, hide_trending=False):
 # 2.5 Density and sorts
 
 
-
 def author_counts(posts):
     counts = {}
     for post in posts:
@@ -747,8 +743,6 @@ def filter_posts(posts, category='all', author=None, boosters=None,
                or any(_acct_id(a) == author
                       for a in boosters.get(p['id'], ()))]
     return out
-
-
 
 
 # --------------------------------------------------------------------------

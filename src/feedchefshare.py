@@ -18,20 +18,20 @@ gi.require_version('Gdk', '4.0')
 gi.require_version('Gsk', '4.0')
 gi.require_version('Graphene', '1.0')
 
-from gi.repository import (Adw, Gdk, GLib, GObject, Graphene,  # noqa: E402
+from gi.repository import (Adw, Gdk, GLib, GObject, Graphene,
                            Gsk, Gtk)
 
-from .feedchef import deps  # noqa: E402
-from .feedchef import qrcode  # noqa: E402
-from .feedchef.sharecodec import attributed, handle_of  # noqa: E402
-from .feedchef.sharecodec import recipe_share_uri  # noqa: E402
-from .feedchef.sentence import chef_line  # noqa: E402
-from .feedback import ToastDialog  # noqa: E402
-from .feedchefexplain import WORDS  # noqa: E402
-from .feedchefpreview import CloseWhenFeedChefOff  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .uihelpers import set_accessible_label  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from .feedchef import deps
+from .feedchef import qrcode
+from .feedchef.sharecodec import attributed, handle_of
+from .feedchef.sharecodec import recipe_share_uri
+from .feedchef.sentence import chef_line
+from .feedback import ToastDialog
+from .feedchefexplain import WORDS
+from .feedchefpreview import CloseWhenFeedChefOff
+from .i18n import gettext as _
+from .uihelpers import set_accessible_label
+from .weakconnect import connect_weak
 
 # The largest side of the code on screen, in pixels (a whole number of
 # pixels per module is used, so every module is as wide as the others).

@@ -7,7 +7,7 @@ compare against the TypeScript's numbers without touching the network or a
 display. Test-only; never installed.
 """
 
-from testkit.catchuprank import HOUR, NOW, cr, make_status  # noqa: E402
+from testkit.catchuprank import HOUR, NOW, cr, make_status
 
 
 FILLER_SUBJECTS = ('harbour', 'lantern', 'quarry', 'meadow', 'compass',
@@ -26,8 +26,6 @@ TOKEN_TEXTS = [
     'a \U0001D41A \U0001F600 x ünï नमस्ते दुनिया',
     'het is een van de bir ve bu için',
 ]
-
-
 
 
 def clustered_feed():
@@ -149,7 +147,6 @@ def div_fixture_candidates():
     return [cr.Candidate(s, True, score=score) for s, score in DIV_FIXTURES]
 
 
-
 def fixture_candidates():
     """Seven statuses (see GOLDEN) with their in-network flags."""
     return [cr.Candidate(s, FIXTURE_IN_NETWORK[s['id']])
@@ -197,9 +194,6 @@ def make_fixture_statuses():
                     age_ms=2 * HOUR, favourites=40, replies=8,
                     video_duration_secs=5, video_type='gifv'),
     ]
-
-
-
 
 
 def varied_feed():

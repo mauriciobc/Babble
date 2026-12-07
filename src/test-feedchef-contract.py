@@ -39,19 +39,19 @@ with open(os.path.join(srcdir, 'feedchef', 'own-pt-synonyms.json'),
 
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from feedchefaudit.fuzz import (  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from feedchefaudit.fuzz import (
     ME, NOW, World, cook, random_recipe,
 )
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import contract as contractmod  # noqa: E402
-from src.feedchef import deps  # noqa: E402
-from src.feedchef import heat as heatmod  # noqa: E402
-from src.feedchef import kitchen as kitchenmod  # noqa: E402
-from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
-from src.feedchef import network_reach as reachmod  # noqa: E402
-from src.feedchef import sentiment as sentmod  # noqa: E402
-from src.feedchef.textutil import focus_tokens  # noqa: E402
+from src.feedchef import decisionlog as logmod
+from src.feedchef import contract as contractmod
+from src.feedchef import deps
+from src.feedchef import heat as heatmod
+from src.feedchef import kitchen as kitchenmod
+from src.feedchef.recipe import Modifier, default_recipe
+from src.feedchef import network_reach as reachmod
+from src.feedchef import sentiment as sentmod
+from src.feedchef.textutil import focus_tokens
 
 CASES = int(os.environ.get('FEEDCHEF_CONTRACT_CASES', '240'))
 # Grouping needs the optional kmedoids package: without it the kitchen says
@@ -526,7 +526,7 @@ for with_trending in (False, True):
 
 
 # --- every recipe the import accepts cooks (the schema's property check) ----
-from src.feedchef.recipe import (  # noqa: E402
+from src.feedchef.recipe import (
     recipe_to_dict, validate_for_import)
 
 _MUTATIONS = [
@@ -574,7 +574,7 @@ for seed in range(40):
             cook(World(random.Random(seed), mutated), mutated, 8000 + seed,
                  pages=1, now=NOW)
             cooked_ok += 1
-        except Exception as error:  # noqa: BLE001
+        except Exception as error:
             broke.append('seed %d/%d: %r' % (seed, pick, error))
 check('every accepted mutation of a fuzz recipe cooks (%d of %d)%s'
       % (cooked_ok, accepted, ' -- ' + '; '.join(broke[:3]) if broke

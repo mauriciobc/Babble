@@ -14,7 +14,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src import linkhandlers  # noqa: E402
+from src import linkhandlers
 
 failures = []
 
@@ -133,7 +133,7 @@ check('an opener that declines is reported as False',
 # A handler that raises must not take link routing down: the claimer is
 # skipped and logged, the next one still runs; an opener that raises is
 # logged and counts as declining.
-import logging  # noqa: E402
+import logging
 
 
 class Records(logging.Handler):
@@ -192,7 +192,7 @@ linkhandlers._log.propagate = True
 # startup) registers them. Importing needs the libraries, not a display.
 del linkhandlers._claimers[:]
 linkhandlers._web_opener = None
-from src import pluginlinks, webcolumn  # noqa: E402
+from src import pluginlinks, webcolumn
 
 check('importing webcolumn registers the plugin claimer',
       pluginlinks.claim_link in linkhandlers._claimers,

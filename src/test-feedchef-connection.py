@@ -20,9 +20,9 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from src.feedchef import kitchen, stages  # noqa: E402
-from src.feedchef.recipe import (FeedRecipe, KitchenConfig,  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from src.feedchef import kitchen, stages
+from src.feedchef.recipe import (FeedRecipe, KitchenConfig,
                                  Modifier)
 
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=timezone.utc)

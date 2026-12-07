@@ -18,12 +18,12 @@ sys.path.insert(0, srcdir)
 os.environ.setdefault('GSETTINGS_SCHEMA_DIR', os.path.join(builddir, 'data'))
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gdk, GLib, Gio, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, Gio, Gtk
 
 if not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
     print('SKIP - no display available for widget rendering')
@@ -32,13 +32,13 @@ if not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
 resource = Gio.Resource.load(os.path.join(builddir, 'src', 'babble.gresource'))
 resource._register()
 
-from src import appsettings, linkrouting, webcolumn  # noqa: E402
+from src import appsettings, linkrouting, webcolumn
 
 if not webcolumn.available():
     print('SKIP - WebKitGTK 6.0 is not available')
     sys.exit(77)
 
-from src.webcolumn import (  # noqa: E402
+from src.webcolumn import (
     EXTERNAL, IGNORE, LOAD, ROUTE, classify_navigation)
 
 failures = []
@@ -221,10 +221,9 @@ pump(lambda: (gc.collect(), ref() is None)[1], 8)
 check('hidden column is freed', ref() is None)
 
 
-
 # Policy handler glue, with fake decisions
 
-from gi.repository import WebKit  # noqa: E402
+from gi.repository import WebKit
 
 launched = []
 routed = []

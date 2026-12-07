@@ -15,7 +15,6 @@ from rankeval.shared import (PAGE_LIMIT,
 from src import oauthpkce
 
 
-
 HOME_MAX_PAGES = 20
 
 class Fetcher:

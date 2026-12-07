@@ -6,16 +6,15 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, GLib, Gtk, Pango
 
-from . import accountrows, pagenav, pages  # noqa: E402
-from .api import collections_api  # noqa: E402
-from .collectionactions import CollectionActions  # noqa: E402
-from .collectionbase import _is_member, format_date  # noqa: E402
-from .i18n import gettext as _, ngettext  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .collectionbase import remember_account  # noqa: E402
-
+from . import accountrows, pagenav, pages
+from .api import collections_api
+from .collectionactions import CollectionActions
+from .collectionbase import _is_member, format_date
+from .i18n import gettext as _, ngettext
+from .weakconnect import connect_weak
+from .collectionbase import remember_account
 
 
 class CollectionPage(Adw.Bin):

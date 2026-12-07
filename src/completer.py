@@ -12,10 +12,10 @@ import gi
 
 gi.require_version('Gtk', '4.0')
 
-from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, GObject, Gtk
 
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .api import core as api_core  # noqa: E402
+from .weakconnect import connect_weak, weak_method
+from .api import core as api_core
 
 SEARCH_DELAY_MS = 250
 MAX_SUGGESTIONS = 6

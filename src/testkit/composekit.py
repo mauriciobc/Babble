@@ -283,8 +283,6 @@ def _route(module, name):
                 *args, **kwargs))
 
 
-
-
 for _name in ('post_async', 'post_finish', 'edit_async', 'edit_finish'):
     _route(api_statuses, _name)
 for _name in ('upload_async', 'upload_finish', 'status_async',
@@ -434,7 +432,7 @@ def type_text(text, cursor=None):
     view.buffer.place_cursor(position)
     settle()
 
-from src import completer as completer_module  # noqa: E402
+from src import completer as completer_module
 
 base_source = inspect.getsource(completer_module.TokenCompleter)
 

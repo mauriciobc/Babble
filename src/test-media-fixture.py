@@ -10,10 +10,10 @@ GStreamer's base plugins, so no decoder beyond what GTK needs is required.
 import base64
 import os
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
-import tempfile  # noqa: E402
-import http.server  # noqa: E402
-import threading  # noqa: E402
-import time  # noqa: E402
+import tempfile
+import http.server
+import threading
+import time
 
 # A one-second 32x32 Theora clip in Ogg: enough for GstPlay to have a
 # pipeline with a decoder and a sink in it, small enough to carry in the

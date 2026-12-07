@@ -15,13 +15,13 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Adw, Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, GObject, Gtk
 
-from . import textemoji  # noqa: E402
-from .api import instance as api_instance  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .uihelpers import set_accessible_label  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from . import textemoji
+from .api import instance as api_instance
+from .i18n import gettext as _
+from .uihelpers import set_accessible_label
+from .weakconnect import connect_weak, weak_method
 
 SCHEMA_ID = 'io.github.mauriciobc.Babble'
 RECENT_LIMIT = 24
@@ -119,8 +119,6 @@ def remember_recent(shortcode):
               if c != shortcode]
     settings.set_strv('recently-used-custom-emojis',
                       ([shortcode] + recent)[:RECENT_LIMIT])
-
-
 
 
 # Images

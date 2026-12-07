@@ -26,18 +26,18 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import focus as focusmod  # noqa: E402
-from src.feedchef import kitchen as kitchenmod  # noqa: E402
-from src.feedchef import network_reach as reachmod  # noqa: E402
-from src.feedchef import relevance as relevancemod  # noqa: E402
-from src.feedchef import deps  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef.recipe import (  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from src.feedchef import decisionlog as logmod
+from src.feedchef import focus as focusmod
+from src.feedchef import kitchen as kitchenmod
+from src.feedchef import network_reach as reachmod
+from src.feedchef import relevance as relevancemod
+from src.feedchef import deps
+from src.feedchef.engine import FeedEngine
+from src.feedchef.recipe import (
     KitchenConfig, Modifier, default_recipe, max_per, recipe_from_dict,
     recipe_to_dict, validate_for_import)
-from src.feedchef.textutil import tfidf_vector  # noqa: E402
+from src.feedchef.textutil import tfidf_vector
 
 TMP = tempfile.mkdtemp(prefix='feedchef-relevance-')
 reachmod.set_root(os.path.join(TMP, 'reach'))

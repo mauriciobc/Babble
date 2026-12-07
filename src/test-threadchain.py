@@ -10,7 +10,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR', os.path.dirname(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.threadchain import own_thread, plain_text, preview_tail  # noqa: E402
+from src.threadchain import own_thread, plain_text, preview_tail
 
 failed = False
 

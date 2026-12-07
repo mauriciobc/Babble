@@ -12,10 +12,10 @@ gi.require_version('GdkPixbuf', '2.0')
 gi.require_version('Graphene', '1.0')
 
 
-from gi.repository import (Gdk, GdkPixbuf, GLib, GObject, Gio,  # noqa: E402
+from gi.repository import (Gdk, GdkPixbuf, GLib, GObject, Gio,
                            Graphene, Gtk)
 
-from . import imagecache  # noqa: E402
+from . import imagecache
 from .textemoji import (InlineEmojiText)
 
 """Avatar and media decode, and the two texture caches."""

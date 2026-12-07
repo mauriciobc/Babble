@@ -40,7 +40,7 @@ import sys
 import gi
 
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gio, Gtk  # noqa: E402
+from gi.repository import Gio, Gtk
 
 srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))

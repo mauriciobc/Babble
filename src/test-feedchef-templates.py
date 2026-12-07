@@ -16,14 +16,14 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(srcdir))
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from src.feedchef import recipeedit, templates  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import network_reach as reachmod  # noqa: E402
-from src.feedchef.recipe import (default_recipe,  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from src.feedchef import recipeedit, templates
+from src.feedchef import decisionlog as logmod
+from src.feedchef import network_reach as reachmod
+from src.feedchef.recipe import (default_recipe,
                                  recipe_to_dict, validate_for_import)
 
-from feedchefaudit.qualitykit import MARKED, stored  # noqa: E402
+from feedchefaudit.qualitykit import MARKED, stored
 
 TMP = tempfile.mkdtemp(prefix='feedchef-quality-')
 reachmod.set_root(os.path.join(TMP, 'reach'))
@@ -33,7 +33,6 @@ def fresh_logs(name):
     root = os.path.join(TMP, name)
     logmod.set_root(root)
     return root
-
 
 
 words = MARKED

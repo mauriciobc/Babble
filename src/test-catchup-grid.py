@@ -22,7 +22,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -33,14 +33,14 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.catchup import digest_layout as cd  # noqa: E402
-from src.catchup import geometry, tiles as _tiles  # noqa: E402
-from src.catchup import tiles_cards as _tiles_cards  # noqa: E402
-from src.catchup import tiles_render as _tiles_render  # noqa: E402
-from src import (appsettings, explore, hashtags, mediacache, mediabox,  # noqa: E402
+from src.catchup import digest_layout as cd
+from src.catchup import geometry, tiles as _tiles
+from src.catchup import tiles_cards as _tiles_cards
+from src.catchup import tiles_render as _tiles_render
+from src import (appsettings, explore, hashtags, mediacache, mediabox,
                  statusactions, statusmenu, statustext, tileactions,
                  timelinedata)
-from src.catchup.pipeline import Digest  # noqa: E402
+from src.catchup.pipeline import Digest
 
 catchupgrid = types.SimpleNamespace(**{
     **vars(geometry), **vars(_tiles), **vars(_tiles_render),

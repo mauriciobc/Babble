@@ -17,12 +17,12 @@ sys.path.insert(0, srcdir)
 os.environ.setdefault('GSETTINGS_SCHEMA_DIR', os.path.join(builddir, 'data'))
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gdk, Gio, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, Gtk
 
 if not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
     print('SKIP - no display available for widget rendering')
@@ -31,7 +31,7 @@ if not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
 resource = Gio.Resource.load(os.path.join(builddir, 'src', 'babble.gresource'))
 resource._register()
 
-from src.mediabox import MediaBox  # noqa: E402
+from src.mediabox import MediaBox
 
 failures = []
 

@@ -116,12 +116,12 @@ CONCURRENT_MAX_STEPS = int(os.environ.get('BENCH_CONCURRENT_MAX_STEPS', '4000'))
 cpu0 = 0.0
 RSS_START = 0
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Soup', '3.0')
-from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, Gtk
 
 # PyGObject's MainContext.iteration override pauses the asyncio loop on
 # every call (~65 us each), which the real app under Adw.Application.run
@@ -492,7 +492,7 @@ def server_stats(port):
         with urllib.request.urlopen(
                 'http://127.0.0.1:%d/__stats' % port, timeout=5) as r:
             return json.loads(r.read().decode())
-    except Exception as error:                       # noqa: BLE001
+    except Exception as error:
         return {'error': str(error)}
 
 

@@ -7,16 +7,16 @@ gi.require_version('Adw', '1')
 
 from .i18n import gettext as _, ngettext
 
-from gi.repository import Adw, Gdk, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, Gtk, Pango
 
-from . import feedback, linkrouting, uihelpers  # noqa: E402
-from .api import relationships as api_relationships  # noqa: E402
-from .uihelpers import reveal  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .notificationctrl import _RELATIONSHIPS  # noqa: E402
-from .mediacache import AvatarCache  # noqa: E402
-from .timelinebase import COLUMN_WIDTH  # noqa: E402
-from .notificationmodel import (  # noqa: E402
+from . import feedback, linkrouting, uihelpers
+from .api import relationships as api_relationships
+from .uihelpers import reveal
+from .weakconnect import connect_weak
+from .notificationctrl import _RELATIONSHIPS
+from .mediacache import AvatarCache
+from .timelinebase import COLUMN_WIDTH
+from .notificationmodel import (
     _clean_name, day_heading, notification_detail, notification_links,
     type_icon)
 
@@ -130,7 +130,7 @@ class NotificationFactory(Gtk.SignalListItemFactory):
         self.rows.pop(list_item.get_position(), None)
 
 
-from .notificationpost import NotificationPost  # noqa: E402
+from .notificationpost import NotificationPost
 
 
 class NotificationRow(ColumnBox):
@@ -490,7 +490,6 @@ class NotificationRow(ColumnBox):
 
         api_relationships.answer_request_async(
             client, item.actors[0]['id'], action, callback=done)
-
 
     def _add_follow_back(self, item):
         actor = item.actors[0]

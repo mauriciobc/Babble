@@ -29,14 +29,14 @@ if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
     print('SKIP - needs a display')
     sys.exit(77)
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 gi.require_version('GdkPixbuf', '2.0')
-from gi.repository import Gdk, GdkPixbuf, GLib  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, GLib
 
-from src import mediacache  # noqa: E402
+from src import mediacache
 
 FAILURES = []
 

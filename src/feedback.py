@@ -9,13 +9,13 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, GLib, Gio, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gio, Gtk
 
-from . import appsettings, pagenav  # noqa: E402
-from .mastodon import summarize_error  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from . import appsettings, pagenav
+from .mastodon import summarize_error
+from .weakconnect import connect_weak
 
 
 def announce(widget, text,

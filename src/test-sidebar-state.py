@@ -26,7 +26,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
-from src import sidebarmode  # noqa: E402
+from src import sidebarmode
 
 failures = []
 

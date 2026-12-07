@@ -41,8 +41,8 @@ formal set lives in [`pt_BR/`](pt_BR/README.md): [português (pt-BR)](pt_BR/READ
 | [Roadmap](ROADMAP.MD) | What the project is betting on |
 
 `CLAUDE.md` in the repository root is the working notes for AI agents
-editing this codebase: architecture, conventions, and the memory rules that
-are easy to break by accident.
+editing this codebase: commands, an ownership map, and the judgment rules
+no test enforces. `AGENTS.md` covers the test harness.
 
 ## Reference documents at the repository root
 

@@ -21,19 +21,19 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(srcdir))
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from feedchefaudit import replay as replaymod  # noqa: E402
-from feedchefaudit.records import expand, load  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import network_reach as reachmod  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef.network_reach import (  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from feedchefaudit import replay as replaymod
+from feedchefaudit.records import expand, load
+from src.feedchef import decisionlog as logmod
+from src.feedchef import network_reach as reachmod
+from src.feedchef.engine import FeedEngine
+from src.feedchef.network_reach import (
     NetworkReachCalculator, apply_network_reach, preload_following,
 )
-from src.feedchef.recipe import (  # noqa: E402
+from src.feedchef.recipe import (
     FeedRecipe, Modifier, NetworkReachConfig, default_recipe,
 )
-from src.feedchefsource import FeedChefSource  # noqa: E402
+from src.feedchefsource import FeedChefSource
 
 TMP = tempfile.TemporaryDirectory()
 reachmod.set_root(os.path.join(TMP.name, 'reach'))

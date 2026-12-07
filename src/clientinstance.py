@@ -12,12 +12,12 @@ gi.require_version('Soup', '3.0')
 
 import json
 
-from gi.repository import Gio, GLib  # noqa: E402
+from gi.repository import Gio, GLib
 
 try:
-    from .api import instance as api_instance  # noqa: E402
+    from .api import instance as api_instance
 except ImportError:  # loaded as a top-level module by the standalone tests
-    from api import instance as api_instance  # noqa: E402
+    from api import instance as api_instance
 # Mastodon's own default per-post attachment count, used when an
 # instance does not advertise one (Status::MEDIA_ATTACHMENTS_LIMIT).
 DEFAULT_MAX_MEDIA_ATTACHMENTS = 4

@@ -1,0 +1,26 @@
+{
+ "comment": "Places test-request-scope-adoption.py finds that break its two rules and that stay on purpose. Keyed by file, where (function or class), rule and detail, without line numbers; sorted by that key. The list may only shrink: an entry that no longer matches fails the test. Not installed; test data.",
+ "entries": [
+  {
+   "file": "admin.py",
+   "where": "refresh",
+   "rule": "write-ticket",
+   "detail": "dimensions_async",
+   "reason": "Mastodon's admin dimensions query is a read sent by POST (the verb is POST because it carries a body, not because it changes anything), so the ticket cancels a read."
+  },
+  {
+   "file": "admin.py",
+   "where": "refresh",
+   "rule": "write-ticket",
+   "detail": "measures_async",
+   "reason": "Mastodon's admin measures query is a read sent by POST, like dimensions; the dashboard's reads go through StateStack.begin/start."
+  },
+  {
+   "file": "webpip.py",
+   "where": "WebPiPCard",
+   "rule": "no-dispose-close",
+   "detail": "do_dispose",
+   "reason": "The scope has no do_dispose close because restore() starts the UNDO_SCRIPT evaluate on the scope and unparents the card at once; closing on dispose would cancel the undo that restores the sidebar page. Callbacks hold the card weakly, so nothing leaks. A later fix runs the undo unscoped, then adds do_dispose."
+  }
+ ]
+}

@@ -14,10 +14,8 @@ from rankeval.shared import iso_utc
 from src import affinity, oauthpkce
 
 
-
 # bench/, where the gates file lives next to the harness.
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
 
 
 # D3: a day is evaluated at this hour, local time, for every account.

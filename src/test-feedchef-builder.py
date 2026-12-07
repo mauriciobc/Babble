@@ -15,30 +15,31 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.testkit.feedchefkit import (  # noqa: E402
+from src.testkit.feedchefkit import (
     Client, FakeEngine, bootstrap, check, descendants, failures, find,
-    freed, ids, install_ui_stubs, pump, pump_until, register_app, status)
+    freed, ids, install_ui_stubs, pump, pump_until, register_app, release_widgets,
+    status)
 
 _TMP = bootstrap('babble-feedchef-builder-')
 
-from types import SimpleNamespace  # noqa: E402
+from types import SimpleNamespace
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Graphene', '1.0')
 
-from gi.repository import Adw, GLib, Graphene, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Graphene, Gtk
 
-from src import (feedchefbuilder, feedcheflist,  # noqa: E402
+from src import (feedchefbuilder, feedcheflist,
                  feedchefpreview, navigation)
-from src.feedchef import cluster, icons  # noqa: E402
-from src.pins import pin_entry  # noqa: E402
-from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
-from src.statusmenu import StatusMenuButton  # noqa: E402
-from src.statusrun import StatusRunRow  # noqa: E402
-from src.timelinedata import StatusItem  # noqa: E402
-from src.timelinepage import TimelinePage  # noqa: E402
+from src.feedchef import cluster, icons
+from src.pins import pin_entry
+from src.feedchef import storage as storagemod
+from src.feedchef.recipe import Modifier, default_recipe
+from src.statusmenu import StatusMenuButton
+from src.statusrun import StatusRunRow
+from src.timelinedata import StatusItem
+from src.timelinepage import TimelinePage
 
 BUNDLES, app = register_app()
 check('setup: the resource bundle is built', bool(BUNDLES))
@@ -74,7 +75,6 @@ def open_builder(recipe, is_new, parent=None):
 def header_button(dialog, label):
     return find(dialog.header, Gtk.Button,
                 lambda b: b.get_label() == label)[0]
-
 
 
 PREVIEW_BATCHES = []
@@ -291,7 +291,7 @@ check('builder: an imported "centroid_then_score" is shown as the third '
       cluster.STRATEGIES.index(
           cluster.strategy_of('centroid_then_score')) == 2)
 # Without the packages grouping needs, the row says so and cannot be set.
-from src.feedchef import deps  # noqa: E402
+from src.feedchef import deps
 real = (deps._modules.get('kmedoids', 'unset'),
         deps._reasons.get('kmedoids', 'unset'))
 deps._modules['kmedoids'] = None
@@ -649,11 +649,11 @@ for name in ('feedchefbuilder.py', 'feedcheflist.py', 'feedchefpages.py',
 # --- the builder opens and collects every recipe the import accepts, and a
 # stored one holding a bad modifier value (it predates the import schema)
 
-import random  # noqa: E402
+import random
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(srcdir)),
                                 'bench'))
-from feedchefaudit import fuzz  # noqa: E402
+from feedchefaudit import fuzz
 
 
 def collected(recipe):
@@ -674,7 +674,7 @@ broke = []
 for seed in range(25):
     try:
         collected(fuzz.random_recipe(random.Random(seed)))
-    except Exception as error:  # noqa: BLE001
+    except Exception as error:
         broke.append('seed %d: %r' % (seed, error))
 check('the builder collects the fuzz recipes%s'
       % (' -- ' + '; '.join(broke[:3]) if broke else ''), not broke)
@@ -696,11 +696,12 @@ for field, bad_value in (('decay_minutes', 'soon'),
         collected(recipe)
         check('the builder opens a stored recipe with %s=%r'
               % (field, bad_value), True)
-    except Exception as error:  # noqa: BLE001
+    except Exception as error:
         check('the builder opens a stored recipe with %s=%r (%r)'
               % (field, bad_value, error), False)
 
 window.destroy()
 pump()
 
+release_widgets(globals())
 sys.exit(1 if failures else 0)

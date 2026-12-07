@@ -13,10 +13,11 @@ built even when the version is unknown, so Edit Profile raised instead of
 opening.
 
 The answer is ``client.is_supported(min_version, when_unknown)``, which
-collapses the tri-state with a policy the caller states -- see CLAUDE.md,
-"Capability gating". This scans for the shape that broke: an ordering
-comparison against the accessor call itself, and a module reading the
-human ``version`` string to decide instead of asking at all.
+collapses the tri-state with a policy the caller states -- see the
+`feature gates` test and CLAUDE.md's capability-gate rule. This scans for
+the shape that broke: an ordering comparison against the accessor call
+itself, and a module reading the human ``version`` string to decide
+instead of asking at all.
 
 The scan is deliberately narrow. The spelled-out form
 

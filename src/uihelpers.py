@@ -9,13 +9,13 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-import types  # noqa: E402
+import types
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, Gdk, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, Gtk, Pango
 
-from .weakconnect import connect_weak  # noqa: E402
+from .weakconnect import connect_weak
 
 # Motion
 

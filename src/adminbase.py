@@ -8,18 +8,17 @@ helpers and the add bar. It imports nothing from ``admin``; the pages do
 the importing.
 """
 
-from urllib.parse import urlsplit  # noqa: E402
+from urllib.parse import urlsplit
 
-from gi.repository import Adw, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, GLib, Gtk, Pango
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from . import charts  # noqa: E402
-from . import pages, uihelpers  # noqa: E402
-from .mastodon import summarize_error  # noqa: E402
-from .statustext import format_time  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-
+from . import charts
+from . import pages, uihelpers
+from .mastodon import summarize_error
+from .statustext import format_time
+from .weakconnect import connect_weak
 
 
 # Role permission bits (Mastodon UserRole::FLAGS)
@@ -86,26 +85,6 @@ def account_name(admin_account):
     account = admin_account.get('account') or {}
     return account.get('display_name') or admin_account.get('username') \
         or account.get('acct', '')
-
-def send(client, start, finish, on_ok=None, on_error=None):
-    """One request; *on_ok(data)* or *on_error(GLib.Error)*.
-
-    *start(callback)* queues it, so the path is never spelled here:
-    ``lambda cb: admin_api.measures_async(client, body, callback=cb)``;
-    *finish* is that module's ``<name>_finish``
-    (``admin_api.measures_finish``)."""
-
-    def finished(_client, result, _data=None):
-        try:
-            data = finish(client, result)
-        except GLib.Error as error:
-            if on_error is not None:
-                on_error(error)
-            return
-        if on_ok is not None:
-            on_ok(data)
-
-    return start(finished)
 
 def bool_str(value):
     return 'true' if value else 'false'

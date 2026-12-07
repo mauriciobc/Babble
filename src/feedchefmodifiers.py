@@ -11,15 +11,15 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, GObject, Gtk
 
-from .feedchef import heat as heatmod  # noqa: E402
-from .feedchef.cluster import (MAX_GROUPS, MIN_POSTS,  # noqa: E402
+from .feedchef import heat as heatmod
+from .feedchef.cluster import (MAX_GROUPS, MIN_POSTS,
                                 STRATEGIES, strategy_of)
-from .feedchef.recipe import Modifier  # noqa: E402
-from .i18n import gettext as _, ngettext  # noqa: E402
-from .uihelpers import set_accessible_label  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from .feedchef.recipe import Modifier
+from .i18n import gettext as _, ngettext
+from .uihelpers import set_accessible_label
+from .weakconnect import connect_weak
 
 log = logging.getLogger('babble.feedchef')
 

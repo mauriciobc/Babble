@@ -22,7 +22,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -33,9 +33,9 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.catchup import CatchUpPage, pipeline as catchup  # noqa: E402
-from src.catchup import digest as catchupdigest  # noqa: E402
-from src.catchup import store as catchupstore  # noqa: E402
+from src.catchup import CatchUpPage, pipeline as catchup
+from src.catchup import digest as catchupdigest
+from src.catchup import store as catchupstore
 
 failures = []
 

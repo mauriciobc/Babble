@@ -36,13 +36,13 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.api import notifications as api_notifications  # noqa: E402
-from src.mastodon import MastodonClient  # noqa: E402
-from src import notificationcopy  # noqa: E402
-from src.notificationmodel import (  # noqa: E402
+from src.api import notifications as api_notifications
+from src.mastodon import MastodonClient
+from src import notificationcopy
+from src.notificationmodel import (
     NotificationItem, NotificationModel, day_heading, notification_detail,
     notification_title)
-from src.notificationrow import NotificationPost, NotificationRow  # noqa: E402
+from src.notificationrow import NotificationPost, NotificationRow
 from src.notifications import (NotificationsPage)
 
 failures = []
@@ -118,8 +118,8 @@ FIXTURES = [MENTION, FOLLOW, FAV_A, FAV_B, FAV_C, REBLOG, POLL, EDIT,
 # Single-actor group then a two-actor cross-page merge.
 FAV_D = make_notification('945', 'favourite', ACTOR3,
                           '2026-10-05T11:30:00.000Z', STATUS)
-from testkit import notificationskit as kit  # noqa: E402
-from testkit.notificationskit import body_text, collect, notification_rows  # noqa: E402
+from testkit import notificationskit as kit
+from testkit.notificationskit import body_text, collect, notification_rows
 
 # Unit checks: grouping, pagination, titles.
 check('single title',
@@ -193,8 +193,8 @@ check('newest id rises across a digit boundary',
 
 # The unread badge asks "is the marker at or past the newest id?" and
 # that is a numeric question too.
-import types  # noqa: E402
-from src.notificationctrl import NotificationController  # noqa: E402
+import types
+from src.notificationctrl import NotificationController
 
 
 def _marker_case(last_read, newest):
@@ -469,7 +469,7 @@ check('long content collapses behind Read More button',
       and long_post.more_button.get_label() == 'Read More')
 
 
-from src.statustext import parse_content  # noqa: E402
+from src.statustext import parse_content
 plain_full = ''.join(
     s['text'] for s in parse_content(LONG_MENTION['status']['content'])
     if s['text'] != '\n')

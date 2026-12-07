@@ -13,10 +13,10 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
-from src.httpheaders import parse_link_header  # noqa: E402
-from src.mastodon import MastodonClient  # noqa: E402
-import src.keyringstore as keyringstore_module  # noqa: E402
-from src.streaming import (  # noqa: E402
+from src.httpheaders import parse_link_header
+from src.mastodon import MastodonClient
+import src.keyringstore as keyringstore_module
+from src.streaming import (
     FEED_AVAILABLE, FEED_RESTRICTED, FEED_UNAVAILABLE,
     FEDERATED, LOCAL, USER, hashtag_stream, list_stream,
     public_feed_access, subscribe_message, streaming_url,
@@ -168,17 +168,17 @@ check('a trailing slash is trimmed',
       MastodonClient('https://example.social/').instance
       == 'https://example.social')
 
-import time  # noqa: E402
+import time
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Secret', '1')
 
-from gi.repository import GLib, GObject, Secret  # noqa: E402
+from gi.repository import GLib, GObject, Secret
 
-from src import desktopnotify, sysstate  # noqa: E402
-from src import streaming as streaming_module  # noqa: E402
-from src.appsettings import settings  # noqa: E402
+from src import desktopnotify, sysstate
+from src import streaming as streaming_module
+from src.appsettings import settings
 
 
 def pump_until(predicate, limit=8.0):
@@ -450,7 +450,7 @@ finally:
 # loop, each hop queued behind a first-frame redraw, so the token arrived
 # 130-580 ms after the window for a 7 ms lookup. It must run on a worker
 # thread and answer on the main one.
-import threading  # noqa: E402
+import threading
 
 main_thread = threading.get_ident()
 lookup_threads = []

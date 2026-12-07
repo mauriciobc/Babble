@@ -21,12 +21,12 @@ gi.require_version('Pango', '1.0')
 
 from gi.repository import Adw, Gdk, GLib, Gtk, Pango
 
-from .. import mediacache, mediabox, statusactions, statustext  # noqa: E402
-from . import digest as catchupdigest  # noqa: E402
+from .. import mediacache, mediabox, statusactions, statustext
+from . import digest as catchupdigest
 from .. import timelinebase
 from ..accounts import plain_name
 from ..weakconnect import connect_weak
-from ..textemoji import status_emoji_bank  # noqa: E402
+from ..textemoji import status_emoji_bank
 from .geometry import (
     INSET_TEXT_CHARS, MAX_COLUMN, QUOTE_SHORT_CHARS, segments_text,
     span_cover, split_headline,
@@ -63,8 +63,6 @@ def _queue_build(tile):
     _pending.append(tile.weak_ref())
     if not _idle[0]:
         _idle[0] = GLib.idle_add(_drain, priority=GLib.PRIORITY_DEFAULT_IDLE)
-
-
 
 
 class _Tile(Gtk.Widget):

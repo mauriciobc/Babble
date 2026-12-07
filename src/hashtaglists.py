@@ -13,21 +13,19 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from . import feedback, pages, uihelpers  # noqa: E402
-from .charts import Sparkline  # noqa: E402
-from .api import tags as api_tags  # noqa: E402
-from .hashtags import FAVORITE_TAGS_KEY, _invalidate_home_tags  # noqa: E402
-from .lists import make_pin_button  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
+from . import feedback, pages, uihelpers
+from .charts import Sparkline
+from .api import tags as api_tags
+from .hashtags import FAVORITE_TAGS_KEY, _invalidate_home_tags
+from .lists import make_pin_button
+from .weakconnect import connect_weak
 from .hashtags import (
     default_title, hash_badge, hashtag_summary, load_saved,
-    present_multi_hashtag_editor, push_hashtag, push_multi_hashtag)  # noqa: E402
-
-
+    present_multi_hashtag_editor, push_hashtag, push_multi_hashtag)
 
 
 class HashtagRow(Adw.ActionRow):

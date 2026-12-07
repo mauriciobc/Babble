@@ -85,7 +85,6 @@ from .rank_text import (
 )
 
 
-
 # region weights
 
 # Order matters: it is the order of the TypeScript object literals, and the
@@ -405,8 +404,6 @@ class Candidate:
     raw_score: float | None = None
     score: float | None = None
     reasons: list | None = None
-
-
 
 
 def candidate_from_status(status, in_network=None):

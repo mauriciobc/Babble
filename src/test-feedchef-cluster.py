@@ -27,18 +27,18 @@ sys.path.insert(0, os.path.dirname(srcdir))
 
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from feedchefaudit.fuzz import NOW as FUZZ_NOW  # noqa: E402
-from src.feedchef import cluster as clustermod  # noqa: E402
-from src.feedchef import contract  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import deps  # noqa: E402
-from src.feedchef import kitchen as kitchenmod  # noqa: E402
-from src.feedchef import network_reach as reachmod  # noqa: E402
-from src.feedchef import pantry as pantrymod  # noqa: E402
-from src.feedchef.audit import Recorder, is_reason  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from feedchefaudit.fuzz import NOW as FUZZ_NOW
+from src.feedchef import cluster as clustermod
+from src.feedchef import contract
+from src.feedchef import decisionlog as logmod
+from src.feedchef import deps
+from src.feedchef import kitchen as kitchenmod
+from src.feedchef import network_reach as reachmod
+from src.feedchef import pantry as pantrymod
+from src.feedchef.audit import Recorder, is_reason
+from src.feedchef.engine import FeedEngine
+from src.feedchef.recipe import Modifier, default_recipe
 
 TMP = tempfile.mkdtemp(prefix='feedchef-cluster-')
 reachmod.set_root(os.path.join(TMP, 'reach'))
@@ -84,11 +84,9 @@ if HAVE_KMEDOIDS:
     seen_threads = {}
     real_fit = clustermod.fit
 
-
     def spy(*args, **kwargs):
         seen_threads['fit'] = threading.current_thread()
         return real_fit(*args, **kwargs)
-
 
     clustermod.fit = spy
     engine = FeedEngine(
@@ -113,7 +111,6 @@ if HAVE_KMEDOIDS:
           not {'numpy', 'kmedoids'} & deps._warned
           and box and not isinstance(box[0], BaseException)
           and len(box[0].items) == 4)
-
 
 
 # --- Java's PostSimilarityCalculatorTest -------------------------------------
@@ -636,11 +633,11 @@ if HAVE_KMEDOIDS:
 
     # --- replay without the library, and with another version ------------------
 
-    import copy  # noqa: E402
+    import copy
 
-    from feedchefaudit import fuzz as fuzzmod  # noqa: E402
-    from feedchefaudit import replay as replaymod  # noqa: E402
-    from feedchefaudit.records import (LogError, Loaded,  # noqa: E402
+    from feedchefaudit import fuzz as fuzzmod
+    from feedchefaudit import replay as replaymod
+    from feedchefaudit.records import (LogError, Loaded,
                                        expand, load)
     logmod.clear()
     grouped_ = default_recipe('replayed')

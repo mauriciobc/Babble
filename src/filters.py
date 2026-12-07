@@ -14,15 +14,15 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _, ngettext  # noqa: E402
+from .i18n import gettext as _, ngettext
 
-from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, GObject, Gtk
 
-from . import feedback, pages, uihelpers  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .api import filters as api_filters  # noqa: E402
-from .capabilities import FILTER_BLUR_API_VERSION  # noqa: E402
-from .statustext import format_time, parse_time  # noqa: E402
+from . import feedback, pages, uihelpers
+from .weakconnect import connect_weak
+from .api import filters as api_filters
+from .capabilities import FILTER_BLUR_API_VERSION
+from .statustext import format_time, parse_time
 
 
 CONTEXTS = (

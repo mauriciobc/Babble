@@ -24,17 +24,17 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Gio, GLib  # noqa: E402
+from gi.repository import Gio, GLib
 
-from src.api import accounts, media as api_media, statuses, timelines  # noqa: E402
-from src.httpheaders import (parse_link_header,  # noqa: E402
+from src.api import accounts, media as api_media, statuses, timelines
+from src.httpheaders import (parse_link_header,
                              parse_reset_instant, server_clock_offset)
 from src.mastodon import DEFAULT_RATE_LIMIT_SECONDS, MastodonClient
-from src.oauthpkce import (OAUTH_REDIRECT, OOB_REDIRECT,  # noqa: E402
+from src.oauthpkce import (OAUTH_REDIRECT, OOB_REDIRECT,
                           loopback_redirect)
 
 failures = []
@@ -227,9 +227,9 @@ server.close()
 
 # --- audit 5e: the documented form encoding, DELETE included ---
 
-import urllib.parse  # noqa: E402
+import urllib.parse
 
-from src.api import (admin as api_admin, lists as api_lists,  # noqa: E402
+from src.api import (admin as api_admin, lists as api_lists,
                      notifications as api_notifications,
                      polls as api_polls, relationships as api_relationships)
 

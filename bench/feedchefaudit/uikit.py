@@ -19,29 +19,28 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402,F401
+from gi.repository import Adw, GLib, Gtk
 
-from feedchefaudit import fuzz  # noqa: E402,F401
-from feedchefaudit.qualitykit import metrics, plain, stored  # noqa: E402,F401
-from src import (accounts, feedback, feedchefbuilder,  # noqa: E402,F401
+from feedchefaudit import fuzz
+from feedchefaudit.qualitykit import metrics, plain, stored  # noqa: F401
+from src import (accounts, feedback, feedchefbuilder,  # noqa: F401
                  feedchefbuilderlive, feedchefexplain, feedcheflist,
                  feedchefpages, feedchefquality)
-from src.feedchef import advice, contract, health, history  # noqa: E402,F401
-from src.feedchef import optimizer, quality, recipeedit  # noqa: E402,F401
-from src.feedchef import templates  # noqa: E402,F401
-from src.feedchef import decisionlog as logmod  # noqa: E402,F401
-from src.feedchef import storage as storagemod  # noqa: E402,F401
-from src.feedchef.engine import FeedResult  # noqa: E402,F401
-from src.feedchef.recipe import (Modifier, default_recipe,  # noqa: E402,F401
+from src.feedchef import advice, contract, health, history
+from src.feedchef import optimizer, quality, recipeedit  # noqa: F401
+from src.feedchef import templates  # noqa: F401
+from src.feedchef import decisionlog as logmod
+from src.feedchef import storage as storagemod
+from src.feedchef.engine import FeedResult
+from src.feedchef.recipe import (Modifier, default_recipe,  # noqa: F401
                                  recipe_to_dict, validate_for_import)
-from src.feedchefnewrecipe import NewRecipeDialog  # noqa: E402,F401
-from src.testkit.feedchefkit import (  # noqa: E402,F401
+from src.feedchefnewrecipe import NewRecipeDialog  # noqa: F401
+from src.testkit.feedchefkit import (  # noqa: F401
     Client, check, descendants, failures, find, install_ui_stubs, pump)
-from src.testkit.feedchefkit import freed as _freed  # noqa: E402
-from src.testkit.feedchefkit import pump_until as _pump_until  # noqa: E402
+from src.testkit.feedchefkit import freed as _freed
+from src.testkit.feedchefkit import pump_until as _pump_until
 
 _TMP = os.path.dirname(os.environ['XDG_DATA_HOME'])
-
 
 
 def pump_until(condition, seconds=8.0):

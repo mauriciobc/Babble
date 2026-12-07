@@ -22,14 +22,14 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
-from src.conversations import ConversationsPage  # noqa: E402
-from src.desktopnotify import DesktopNotifier  # noqa: E402
-from src.navigation import StreamPlace  # noqa: E402
-from src.notifications import NotificationsPage  # noqa: E402
-from src.streamrouter import StreamHost, StreamRouter  # noqa: E402
-from src.streaming import (DIRECT, FEDERATED, LOCAL, USER,  # noqa: E402
+from src.conversations import ConversationsPage
+from src.desktopnotify import DesktopNotifier
+from src.navigation import StreamPlace
+from src.notifications import NotificationsPage
+from src.streamrouter import StreamHost, StreamRouter
+from src.streaming import (DIRECT, FEDERATED, LOCAL, USER,
                            hashtag_stream, list_stream)
-from src.timelinepage import TimelinePage  # noqa: E402
+from src.timelinepage import TimelinePage
 
 failures = []
 
@@ -202,7 +202,7 @@ for event in EVENTS:
     try:
         log, _payload = dispatch(event, with_pages=False)
         ok = True
-    except Exception as err:  # noqa: BLE001
+    except Exception as err:
         print('  %s raised %r' % (event, err))
         ok = False
     check('%s survives every page being None' % event, ok)

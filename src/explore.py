@@ -14,16 +14,16 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, GLib, Gtk, Pango
 
-from . import (accountrows, feedback, linkrouting, pagenav,  # noqa: E402
+from . import (accountrows, feedback, linkrouting, pagenav,
                pages, uihelpers)
-from .weakconnect import connect_weak  # noqa: E402
-from .api import relationships as api_relationships  # noqa: E402
-from .api import suggestions as api_suggestions  # noqa: E402
-from .api import tags as api_tags  # noqa: E402
-from .api import timelines as api_timelines  # noqa: E402
-from .api import trends as api_trends  # noqa: E402
+from .weakconnect import connect_weak
+from .api import relationships as api_relationships
+from .api import suggestions as api_suggestions
+from .api import tags as api_tags
+from .api import timelines as api_timelines
+from .api import trends as api_trends
 
 from .capabilities import LINK_TIMELINE_API_VERSION
 

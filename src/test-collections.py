@@ -17,11 +17,11 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
-from src import linkrouting  # noqa: E402
-from src.collectionactions import can_invite  # noqa: E402
-from src.collectionbase import (  # noqa: E402
+from src import linkrouting
+from src.collectionactions import can_invite
+from src.collectionbase import (
     DEFAULT_LIMIT, _is_member, _items, collection_limit)
-from src.report import build_report_payload  # noqa: E402
+from src.report import build_report_payload
 
 failures = 0
 

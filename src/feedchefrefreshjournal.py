@@ -70,7 +70,6 @@ class Journal:
         return covers(self.entries, since, self.seq)
 
 
-
 def shows(status: Any, status_id: str) -> bool:
     """Whether *status* is *status_id*, as the wrapper or the boosted post."""
     if str(status.get('id') or '') == status_id:

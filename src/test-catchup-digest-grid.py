@@ -20,7 +20,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR', os.path.dirname(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from testkit.catchupdigest import (boost, cd,  # noqa: E402
+from testkit.catchupdigest import (boost, cd,
                                    link_card, make_news,
                                    make_tags, occupancy, ranked_posts,
                                    status)
@@ -352,8 +352,6 @@ class AllocateTest(unittest.TestCase):
         tiles = cd.allocate(short, {p['id']: 1.0 for p in short}, [], [], 2, 1)
         self.assertEqual({(t.colspan, t.rowspan) for t in tiles
                           if t.tier == 'compact'}, {(1, 1)})
-
-
 
 
 class PackTest(unittest.TestCase):

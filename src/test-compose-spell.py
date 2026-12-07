@@ -21,14 +21,14 @@ if not os.environ.get('DISPLAY') \
 cache_home = tempfile.mkdtemp(prefix='babble-test-cache-')
 os.environ['XDG_CACHE_HOME'] = cache_home
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('GtkSource', '5')
 gi.require_version('Spelling', '1')
 
-from gi.repository import (Adw, Gdk, Gio, GLib, Gtk, GtkSource, Spelling)  # noqa: E402
+from gi.repository import (Adw, Gdk, Gio, GLib, Gtk, GtkSource, Spelling)
 
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 srcroot = os.path.dirname(os.path.abspath(srcdir))
@@ -43,8 +43,8 @@ Gio.Resource.load(os.path.join(builddir, 'src', 'babble.gresource'))._register()
 Adw.init()
 Gtk.init()
 
-from testkit import composekit as kit  # noqa: E402
-from testkit.composekit import (  # noqa: E402
+from testkit import composekit as kit
+from testkit.composekit import (
     PNG_BYTES, check, cursor_offset, failures, local_settings, media_dir,
     pump, set_text, settle_until)
 from src import composeattach
@@ -92,9 +92,6 @@ def spell_click_at(offset):
     x, y = view.text_view.buffer_to_window_coords(
         Gtk.TextWindowType.WIDGET, rect.x + 1, rect.y + rect.height // 2)
     gesture.emit('pressed', 1, float(x), float(y))
-
-
-
 
 
 set_text('first tset last')

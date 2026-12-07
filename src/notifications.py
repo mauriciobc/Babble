@@ -13,25 +13,25 @@ gi.require_version('Adw', '1')
 
 from .i18n import gettext as _, ngettext
 
-from gi.repository import Adw, GLib, Gio, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gio, GObject, Gtk
 
-from . import filterrules  # noqa: E402
-from . import appsettings, linkrouting, pagenav, uihelpers  # noqa: E402
-from .api import notifications as api_notifications  # noqa: E402
-from .mediacache import AvatarCache  # noqa: E402
-from .notificationcopy import type_offered  # noqa: E402
-from .notificationctrl import (NotificationController,  # noqa: E402
+from . import filterrules
+from . import appsettings, linkrouting, pagenav, uihelpers
+from .api import notifications as api_notifications
+from .mediacache import AvatarCache
+from .notificationcopy import type_offered
+from .notificationctrl import (NotificationController,
                                filtering_supported)
-from .notificationmodel import (  # noqa: E402
+from .notificationmodel import (
     NotificationModel, _clean_name, notification_links)
-from .notificationpolicy import (  # noqa: E402
+from .notificationpolicy import (
     EXCLUDED_TYPES_KEY, NOTIFICATION_TYPES, _store_type_visibility,
     present_notification_policy)
-from .pages import PagedList, PagedPosts  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .statustext import parse_content  # noqa: E402
-from .timelinebase import COLUMN_WIDTH, status_filter  # noqa: E402
-from .timelinepage import _RefreshGesture  # noqa: E402
+from .pages import PagedList, PagedPosts
+from .weakconnect import connect_weak
+from .statustext import parse_content
+from .timelinebase import COLUMN_WIDTH, status_filter
+from .timelinepage import _RefreshGesture
 
 
 # Menu-only labels: SwitchRow titles keep the unadorned strings above.

@@ -11,14 +11,13 @@ import gi
 
 gi.require_version('Gtk', '4.0')
 
-from gi.repository import GLib  # noqa: E402
+from gi.repository import GLib
 
-from .api import accounts as api_accounts  # noqa: E402
-from .api import search as api_search  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .mastodon import summarize_error_markup  # noqa: E402
-from .profile import ProfilePage  # noqa: E402
-
+from .api import accounts as api_accounts
+from .api import search as api_search
+from .i18n import gettext as _
+from .mastodon import summarize_error_markup
+from .profile import ProfilePage
 
 
 class LookupProfilePage(ProfilePage):

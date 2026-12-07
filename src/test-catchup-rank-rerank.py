@@ -22,9 +22,9 @@ srcdir = os.environ.get('BABBLE_SRCDIR', os.path.dirname(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from testkit.catchuprank import cr, ctx, elk_ctx, ids, make_candidate, make_status, raw  # noqa: E402
+from testkit.catchuprank import cr, ctx, elk_ctx, ids, make_candidate, make_status, raw
 from testkit.catchuprank import (HOUR,
-    Base)  # noqa: E402
+    Base)
 from testkit.catchuprank_fixtures import (adjacent_runs,
     author_of,
     by_score,
@@ -36,40 +36,8 @@ from testkit.catchuprank_fixtures import (adjacent_runs,
     mean_score,
     tail_rho,
     topic_of,
-    varied_feed)  # noqa: E402
-from testkit.catchuprank_golden import GOLDEN  # noqa: E402
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# Computed by the TypeScript (see the module docstring).
-
-
-
-
-# region weights
+    varied_feed)
+from testkit.catchuprank_golden import GOLDEN
 
 
 class TestDiversityRerank(Base):
@@ -349,11 +317,6 @@ class TestDiversityRerank(Base):
                          GOLDEN['rerank_theta'])
 
 
-# endregion
-
-# region Catch Up deviations
-
-
 class TestCatchUpDeviations(Base):
     def test_no_hard_age_cut_old_posts_keep_a_rankable_score(self):
         old = make_candidate(id='old', age_ms=200 * HOUR, favourites=400)
@@ -402,9 +365,6 @@ class TestCatchUpDeviations(Base):
         empty = cr.score_candidate(
             cr.Candidate(status), ctx(cr.ForYouSignals()))
         self.assertEqual(with_null.raw_score, empty.raw_score)
-
-
-# endregion
 
 
 if __name__ == '__main__':

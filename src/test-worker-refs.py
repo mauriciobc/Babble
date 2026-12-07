@@ -22,20 +22,20 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import GLib  # noqa: E402
+from gi.repository import GLib
 
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef.livecook import LiveCook  # noqa: E402
-from src.feedchef.recipe import default_recipe  # noqa: E402
-from src import fintrace  # noqa: E402
-from src import textemoji  # noqa: E402
+from src.feedchef import decisionlog as logmod
+from src.feedchef.engine import FeedEngine
+from src.feedchef.livecook import LiveCook
+from src.feedchef.recipe import default_recipe
+from src import fintrace
+from src import textemoji
 
-import tempfile  # noqa: E402
+import tempfile
 
 # The engine writes its decision log under its root; a cook here must not
 # touch the reader's folders (state isolation).

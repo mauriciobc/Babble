@@ -10,16 +10,13 @@ import gi
 
 gi.require_version('Gtk', '4.0')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import GLib, Gtk, Pango  # noqa: E402
+from gi.repository import GLib, Gtk, Pango
 
-from .api import statuses as api_statuses  # noqa: E402
-from .composedraft import _ThreadProgress  # noqa: E402
-from .threadchain import own_thread, plain_text, preview_tail  # noqa: E402
-
-
-
+from .api import statuses as api_statuses
+from .composedraft import _ThreadProgress
+from .threadchain import own_thread, plain_text, preview_tail
 
 
 class ComposeThread:

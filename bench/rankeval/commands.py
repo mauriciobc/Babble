@@ -19,7 +19,6 @@ from src.api import (accounts as api_accounts,
     statuses as api_statuses)
 
 
-
 TOKEN_VARIABLE = 'BABBLE_EVAL_TOKEN'
 
 # The kinds of engagement T4.2 credits, and the ones `engage` produces.

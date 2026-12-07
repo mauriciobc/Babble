@@ -18,13 +18,12 @@ from .i18n import gettext as _
 
 gi.require_version('Gtk', '4.0')
 
-from gi.repository import Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Gio, GLib, Gtk
 
-from . import accounts as account_store  # noqa: E402
-from . import auth  # noqa: E402
-from .oauthpkce import OAUTH_REDIRECT, normalize_instance  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-
+from . import accounts as account_store
+from . import auth
+from .oauthpkce import OAUTH_REDIRECT, normalize_instance
+from .weakconnect import connect_weak, weak_method
 
 
 # One-click alternatives for the login suggestions row, ranked from the

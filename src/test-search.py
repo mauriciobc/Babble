@@ -11,8 +11,8 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
-from src import pagenav, search  # noqa: E402
-from src.statustext import compact_count  # noqa: E402
+from src import pagenav, search
+from src.statustext import compact_count
 
 failures = []
 
@@ -28,7 +28,7 @@ def check(name, condition):
 check('compact_number is the shared formatter',
       search.compact_number(1200) == compact_count(1200))
 
-if os.environ.get('DISPLAY'):
+if os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'):
     import gi
     gi.require_version('Gtk', '4.0')
     gi.require_version('Adw', '1')

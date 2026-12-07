@@ -21,23 +21,23 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.testkit.feedchefkit import (  # noqa: E402
+from src.testkit.feedchefkit import (
     Batch, Client, FakeEngine, bootstrap, check, failures, full_status as
     status, ids, install_ui_stubs, pump, pump_until, register_app,
     release_widgets)
 
 _TMP = bootstrap('babble-feedchef-cache-')
 
-from gi.repository import Adw, GLib  # noqa: E402
+from gi.repository import Adw, GLib
 
-from src import (feedback, feedchefbuilder, feedchefexplain,  # noqa: E402
+from src import (feedback, feedchefbuilder, feedchefexplain,
                  feedcheflist, feedchefpages, postcache)
-from src.feedchef import candidates as candmod  # noqa: E402
-from src.feedchef import decisionlog  # noqa: E402
-from src.feedchef import stages  # noqa: E402
-from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
-from src.feedchef.refresh import RefreshResult  # noqa: E402
+from src.feedchef import candidates as candmod
+from src.feedchef import decisionlog
+from src.feedchef import stages
+from src.feedchef import storage as storagemod
+from src.feedchef.recipe import Modifier, default_recipe
+from src.feedchef.refresh import RefreshResult
 
 BUNDLES, app = register_app()
 storagemod.set_root(os.path.join(_TMP, 'recipes'))
@@ -455,7 +455,7 @@ check('delete: reopening the same recipe cooks again',
       and FakeEngine.made[-1].calls == [None])
 
 # Turning Feed Chef off removes every cached list.
-from src import navigation  # noqa: E402
+from src import navigation
 
 offed = default_recipe('Turned Off')
 store.save_recipe(offed)

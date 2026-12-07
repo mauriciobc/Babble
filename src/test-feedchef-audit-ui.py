@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(srcdir)),
                                 'bench'))
 sys.path.insert(0, srcdir)
 
-from src.testkit.feedchefkit import (  # noqa: E402
+from src.testkit.feedchefkit import (
     Batch, Client, FakeEngine, bootstrap, check, finish, find, pump,
     pump_until, register_app)
 
@@ -30,20 +30,20 @@ _TMP = bootstrap('babble-feedchef-audit-ui-')
 # when the desktop theme has no properties icon), as the other UI tests do.
 _BUNDLES, _APP = register_app()
 
-import gc  # noqa: E402
-import random  # noqa: E402
-from types import SimpleNamespace  # noqa: E402
+import gc
+import random
+from types import SimpleNamespace
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from feedchefaudit import fuzz  # noqa: E402
-from src import feedback, feedchefexplain, feedchefpages  # noqa: E402
-from src.feedchef import auditreport, words  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.recipe import default_recipe  # noqa: E402
-from src.statusmenu import StatusMenuButton  # noqa: E402
-from src.timelinedata import StatusItem  # noqa: E402
+from feedchefaudit import fuzz
+from src import feedback, feedchefexplain, feedchefpages
+from src.feedchef import auditreport, words
+from src.feedchef import decisionlog as logmod
+from src.feedchef import storage as storagemod
+from src.feedchef.recipe import default_recipe
+from src.statusmenu import StatusMenuButton
+from src.timelinedata import StatusItem
 
 
 def rows_of(dialog):

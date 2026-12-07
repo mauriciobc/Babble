@@ -17,10 +17,10 @@ os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 os.environ.setdefault('GSETTINGS_SCHEMA_DIR',
                       os.path.join(os.path.dirname(srcdir), 'data'))
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gio', '2.0')
-from gi.repository import Gio  # noqa: E402
+from gi.repository import Gio
 
 failures = []
 
@@ -59,7 +59,7 @@ for key, nicks in ENUM_KEYS.items():
 # The combo's own order is what Adw.ComboRow.selected indexes, so it has
 # to be the schema's order: compare the nicks the preferences page lists
 # against the ones the schema enumerates above.
-from src import preferences  # noqa: E402
+from src import preferences
 
 CHOICE_LISTS = {
     'color-scheme': preferences.COLOR_SCHEMES,
@@ -79,10 +79,10 @@ settings.set_string('auto-refresh', '30')
 check('auto-refresh string choice round-trips',
       settings.get_string('auto-refresh') == '30')
 
-if os.environ.get('DISPLAY'):
+if os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'):
     gi.require_version('Gtk', '4.0')
     gi.require_version('Adw', '1')
-    from gi.repository import Adw, Gtk  # noqa: E402
+    from gi.repository import Adw, Gtk
 
     Adw.init()
     settings.reset('text-size')
@@ -100,7 +100,7 @@ if os.environ.get('DISPLAY'):
     check('ComboRow selected follows get_enum after set_string',
           row.get_selected() == nicks.index('small'))
 else:
-    print('ok - skip ComboRow enum index (no DISPLAY)')
+    print('ok - skip ComboRow enum index (no display)')
 
 if failures:
     print('%d failure(s)' % len(failures))

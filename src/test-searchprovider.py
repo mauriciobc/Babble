@@ -32,21 +32,21 @@ os.environ['GDK_DEBUG'] = ','.join(
     filter(None, (os.environ.get('GDK_DEBUG'), 'no-portals')))
 os.environ['NO_AT_BRIDGE'] = '1'
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Gdk, Gio, GLib  # noqa: E402
+from gi.repository import Gdk, Gio, GLib
 
 if not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
     print('SKIP - no display available')
     sys.exit(77)
 
-from src import appsettings, hashtags, pagenav, searchprovider  # noqa: E402
-from src.mediacache import AvatarCache  # noqa: E402
+from src import appsettings, hashtags, pagenav, searchprovider
+from src.mediacache import AvatarCache
 
 failures = []
 PATH = searchprovider.OBJECT_PATH

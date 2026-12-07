@@ -22,21 +22,21 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(srcdir))
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from src.feedchef import heat  # noqa: E402
-from src.feedchef import quality  # noqa: E402
-from src.feedchef import audit as auditmod  # noqa: E402
-from src.feedchef import contract, kitchen  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import network_reach as reachmod  # noqa: E402
-from src.feedchef.recipe import Modifier  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from src.feedchef import heat
+from src.feedchef import quality
+from src.feedchef import audit as auditmod
+from src.feedchef import contract, kitchen
+from src.feedchef import decisionlog as logmod
+from src.feedchef import network_reach as reachmod
+from src.feedchef.recipe import Modifier
 
-from feedchefaudit import evaluate as evalmod  # noqa: E402
-from feedchefaudit import flooreval as floorevalmod  # noqa: E402
-from feedchefaudit import fuzz, qualityreport, selfcases  # noqa: E402
-from feedchefaudit.collect import collect  # noqa: E402
-from feedchefaudit.qualitykit import metrics, plain  # noqa: E402
-from feedchefaudit.records import expand, load  # noqa: E402
+from feedchefaudit import evaluate as evalmod
+from feedchefaudit import flooreval as floorevalmod
+from feedchefaudit import fuzz, qualityreport, selfcases
+from feedchefaudit.collect import collect
+from feedchefaudit.qualitykit import metrics, plain
+from feedchefaudit.records import expand, load
 
 TMP = tempfile.mkdtemp(prefix='feedchef-quality-')
 reachmod.set_root(os.path.join(TMP, 'reach'))
@@ -187,7 +187,7 @@ check('a stage that claims the fallback for a recipe that cannot need it '
 
 # --- a claim of the fallback with nothing scored ------------------------------------
 
-from types import SimpleNamespace  # noqa: E402
+from types import SimpleNamespace
 
 empty_page = SimpleNamespace(
     recipe=selfcases.fade_recipe(), statuses={}, entries=lambda: [],
@@ -311,7 +311,7 @@ check('the logs of that CLI pass every rule of evaluate (the variant rule '
 
 # --- an A/B experiment in the logs is one line, not two recipes --------------------
 
-from src.feedchef import advice, optimizer  # noqa: E402
+from src.feedchef import advice, optimizer
 
 experiment_logs = fresh_logs('experiment')
 exp_recipe = plain(scope='home', mods=[Modifier(

@@ -9,25 +9,25 @@ from .i18n import gettext as _
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gdk, GLib, Gio, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, Gio, GObject, Gtk
 
-from . import accounts as account_store  # noqa: E402
-from . import clipboard  # noqa: E402
+from . import accounts as account_store
+from . import clipboard
 from . import appsettings
-from . import pins  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from . import pluginmenu  # noqa: E402
-from . import navigation  # noqa: E402
-from . import sidebarmode  # noqa: E402
-from . import webcolumn  # noqa: E402
-from .windowbackground import WindowBackground  # noqa: E402
-from .windowlogin import WindowLogin  # noqa: E402
-from .windowplaces import SHOW_RESTRICTED_KEY, WindowPlaces  # noqa: E402
-from .windowsession import WindowSession  # noqa: E402
+from . import pins
+from .weakconnect import connect_weak
+from . import pluginmenu
+from . import navigation
+from . import sidebarmode
+from . import webcolumn
+from .windowbackground import WindowBackground
+from .windowlogin import WindowLogin
+from .windowplaces import SHOW_RESTRICTED_KEY, WindowPlaces
+from .windowsession import WindowSession
 from .mastodon import summarize_error
-from .oauthpkce import OAUTH_REDIRECT  # noqa: E402
-from .sidebarhost import SidebarHost  # noqa: E402
-from .sidebarrail import SidebarRail  # noqa: E402
+from .oauthpkce import OAUTH_REDIRECT
+from .sidebarhost import SidebarHost
+from .sidebarrail import SidebarRail
 
 # Settings the home page reads once when it is built, so a change rebuilds it.
 HOME_FILTER_KEYS = ('hide-boosts-home', 'hide-replies-non-follows')
@@ -89,8 +89,6 @@ def help_available():
     stays a dead end. Asking the handler table, and the install tree,
     is what tells the two apart."""
     return help_viewer() is not None and help_pages_installed()
-
-
 
 
 @Gtk.Template(resource_path='/io/github/mauriciobc/Babble/window.ui')
@@ -580,7 +578,6 @@ class BabbleWindow(WindowLogin, WindowSession, WindowPlaces,
         # Server bodies can be whole HTML pages; the summariser strips
         # them to one short plain line.
         self.show_toast('%s: %s' % (heading, summarize_error(body)))
-
 
     # The templates bind a handler only when it lives on this class, so
     # each of these is the decorated entry point and the body is on the

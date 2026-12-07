@@ -51,8 +51,8 @@ What the project documents, who reads it, and when it is produced. "Standard" na
 
 | Item | Audience | Format | Standard | Produced when | Completeness criterion | Status |
 |---|---|---|---|---|---|---|
-| `CLAUDE.md` | AI agents editing the code | Markdown | 15289 | With every change that breaks a convention | Architecture, commands, and the rules that are easy to break | Current |
-| `AGENTS.md` | AI agents and contributors | Markdown | 15289 | With every change to the test harness | The harness, exactly as it is run | Current |
+| `CLAUDE.md` | AI agents editing the code | Markdown | 15289 | With every change that breaks a convention | Commands, an ownership map, and the judgment rules no test enforces | Current |
+| `AGENTS.md` | AI agents and contributors | Markdown | 15289 | With every change to the test harness | The harness: how the suite is run, its environment, and hand-run isolation | Current |
 | `PERFORMANCE.md` | Contributors | Markdown | 15289 (report) | With every performance change | Baseline, current figure, and why each change was made | Current |
 | `MEMORY-LEAKS.md` | Contributors | Markdown | 15289 (report) | With every leak found | The pattern, how to check it, and whether it is fixed | Current |
 | `CATCH-UP.md` | Contributors | Markdown | 15289 (specification) | With every change to Catch Up | The feature's behaviour, specified | Current |

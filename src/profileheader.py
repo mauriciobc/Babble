@@ -16,15 +16,15 @@ import urllib.parse
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _, ngettext  # noqa: E402
+from .i18n import gettext as _, ngettext
 
-from gi.repository import Adw, Gdk, GLib, GObject, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, GObject, Gtk, Pango
 
-from . import imagecache  # noqa: E402
-from . import accountrows, uihelpers  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .mediacache import AvatarCache, _decode_async, log_media_failure  # noqa: E402
-from .textemoji import (EMOJI_RE, InlineEmojiText, content_segments,  # noqa: E402
+from . import imagecache
+from . import accountrows, uihelpers
+from .weakconnect import connect_weak, weak_method
+from .mediacache import AvatarCache, _decode_async, log_media_failure
+from .textemoji import (EMOJI_RE, InlineEmojiText, content_segments,
                         emoji_bank)
 
 

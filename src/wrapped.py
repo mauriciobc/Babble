@@ -20,21 +20,21 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Graphene', '1.0')
 
-from .i18n import gettext as _, ngettext  # noqa: E402
+from .i18n import gettext as _, ngettext
 
-from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gtk, Pango
 
-from . import charts  # noqa: E402
-from . import (accountrows, feedback, pagenav, pages,  # noqa: E402
+from . import charts
+from . import (accountrows, feedback, pagenav, pages,
                uihelpers)
-from .requestscope import RequestScope  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
-from .api import annual_reports as api_annual_reports  # noqa: E402
-from .capabilities import ANNUAL_REPORT_STATE_API_VERSION  # noqa: E402
-from .api import statuses as api_statuses  # noqa: E402
-from .mastodon import (summarize_error,  # noqa: E402
+from .requestscope import RequestScope
+from .weakconnect import connect_weak, weak_method
+from .api import annual_reports as api_annual_reports
+from .capabilities import ANNUAL_REPORT_STATE_API_VERSION
+from .api import statuses as api_statuses
+from .mastodon import (summarize_error,
                        summarize_error_markup)
-from .statustext import compact_count  # noqa: E402
+from .statustext import compact_count
 
 # (name, description), the way Mastodon's own report words them.
 ARCHETYPES = {
@@ -75,23 +75,6 @@ def shorten(value):
     formatter: this used to be a second one with a hardcoded 'k', so a
     translated reader saw a suffix no other counter used."""
     return compact_count(value)
-
-
-def _finish_with(client, start, finish, on_ok=None, on_error=None):
-    """*start(callback)* queues the request and *finish* is the api
-    module's own ``<name>_finish``; the answer goes to *on_ok*, a failure
-    to *on_error*."""
-    def finished(_client, result, _data=None):
-        try:
-            data = finish(client, result)
-        except GLib.Error as error:
-            if on_error is not None:
-                on_error(error)
-            return
-        if on_ok is not None:
-            on_ok(data)
-
-    return start(finished)
 
 
 def default_year(now=None):
@@ -399,7 +382,7 @@ class WrappedDialog(feedback.ToastDialog):
             self._check_state(year)
             self.toast(summarize_error(error))
 
-        _finish_with(
+        pages.send_api(
             self.client, lambda cb: api_annual_reports.generate_async(
                 self.client, year, callback=cb),
             api_annual_reports.generate_finish, ok, failed)
@@ -622,12 +605,12 @@ class WrappedDialog(feedback.ToastDialog):
             self._put_status(holder, status)
         else:
             # The report only embeds some posts; fetch the rest.
-            _finish_with(self.client,
-                         lambda cb: api_statuses.get_async(
+            pages.send_api(self.client,
+                           lambda cb: api_statuses.get_async(
                              self.client, status_id, callback=cb),
-                         api_statuses.get_finish,
-                         lambda s: self._put_status(holder, s),
-                         lambda _e: box.set_visible(False))
+                           api_statuses.get_finish,
+                           lambda s: self._put_status(holder, s),
+                           lambda _e: box.set_visible(False))
         return box
 
     def _put_status(self, holder, status):

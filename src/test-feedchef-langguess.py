@@ -26,17 +26,17 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(srcdir))
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from feedchefaudit import fuzz  # noqa: E402
-from feedchefaudit import langbench  # noqa: E402
-from feedchefaudit import replay as replaymod  # noqa: E402
-from feedchefaudit.records import expand, load  # noqa: E402
-from src.feedchef import contract, deps, langguess  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import network_reach as reachmod  # noqa: E402
-from src.feedchef import sentiment  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from feedchefaudit import fuzz
+from feedchefaudit import langbench
+from feedchefaudit import replay as replaymod
+from feedchefaudit.records import expand, load
+from src.feedchef import contract, deps, langguess
+from src.feedchef import decisionlog as logmod
+from src.feedchef import network_reach as reachmod
+from src.feedchef import sentiment
+from src.feedchef.engine import FeedEngine
+from src.feedchef.recipe import Modifier, default_recipe
 
 TMP = tempfile.mkdtemp(prefix='feedchef-langguess-')
 reachmod.set_root(os.path.join(TMP, 'reach'))

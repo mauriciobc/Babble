@@ -18,21 +18,21 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.testkit.feedchefkit import (  # noqa: E402
+from src.testkit.feedchefkit import (
     Client, bootstrap, check, failures, find, install_ui_stubs, pump,
-    pump_until)
+    pump_until, release_widgets)
 
 _TMP = bootstrap('babble-feedchef-live-')
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from src import feedchefbuilder, feedchefbuilderlive, feedchefshare  # noqa: E402
-from src.feedchef import deps, qrcode, sharecodec  # noqa: E402
-from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.livecook import LiveCount  # noqa: E402
-from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
-from src.feedchef.sharecodec import parse_feedchef_uri  # noqa: E402
-from src.feedchefmodifiers import HeatStepsRow, heat_label  # noqa: E402
+from src import feedchefbuilder, feedchefbuilderlive, feedchefshare
+from src.feedchef import deps, qrcode, sharecodec
+from src.feedchef import storage as storagemod
+from src.feedchef.livecook import LiveCount
+from src.feedchef.recipe import Modifier, default_recipe
+from src.feedchef.sharecodec import parse_feedchef_uri
+from src.feedchefmodifiers import HeatStepsRow, heat_label
 
 
 class FakeLive:
@@ -383,7 +383,7 @@ if not deps.unavailable_reason('segno'):
     scan.force_close()
     pump()
     huge = default_recipe('Huge')
-    import random  # noqa: E402
+    import random
     rng = random.Random(5)
     huge.diet.keyword_blocklist = [
         ''.join(rng.choice('abcdefghijklmnopqrstuvwxyz')
@@ -426,4 +426,5 @@ if not deps.unavailable_reason('segno'):
 window.destroy()
 pump()
 gc.collect()
+release_widgets(globals())
 sys.exit(1 if failures else 0)

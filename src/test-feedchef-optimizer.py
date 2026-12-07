@@ -22,19 +22,19 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(srcdir))
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
-from src.testkit.feedchefkit import check, failures  # noqa: E402
-from src.feedchef import advice, focus, optimizer, quality  # noqa: E402
-from src.feedchef import audit as auditmod  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import network_reach as reachmod  # noqa: E402
-from src.feedchef import sharecodec, storage  # noqa: E402
-from src.feedchef.recipe import Modifier  # noqa: E402
+from src.testkit.feedchefkit import check, failures
+from src.feedchef import advice, focus, optimizer, quality
+from src.feedchef import audit as auditmod
+from src.feedchef import decisionlog as logmod
+from src.feedchef import network_reach as reachmod
+from src.feedchef import sharecodec, storage
+from src.feedchef.recipe import Modifier
 
-from feedchefaudit import evaluate as evalmod  # noqa: E402
-from feedchefaudit import fuzz  # noqa: E402
-from src.feedchef.engine import CookArgs, FeedEngine  # noqa: E402
-from feedchefaudit.qualitykit import metrics, plain, stored  # noqa: E402
-from feedchefaudit.records import expand, load  # noqa: E402
+from feedchefaudit import evaluate as evalmod
+from feedchefaudit import fuzz
+from src.feedchef.engine import CookArgs, FeedEngine
+from feedchefaudit.qualitykit import metrics, plain, stored
+from feedchefaudit.records import expand, load
 
 TMP = tempfile.mkdtemp(prefix='feedchef-quality-')
 reachmod.set_root(os.path.join(TMP, 'reach'))

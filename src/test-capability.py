@@ -21,8 +21,8 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
-from src.capabilities import COLLECTIONS_API_VERSION  # noqa: E402
-from src.mastodon import MastodonClient  # noqa: E402
+from src.capabilities import COLLECTIONS_API_VERSION
+from src.mastodon import MastodonClient
 
 failures = 0
 

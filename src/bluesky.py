@@ -18,10 +18,10 @@ import gi
 
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Gio, GLib  # noqa: E402
+from gi.repository import Gio, GLib
 
-from . import bskytext  # noqa: E402
-from . import imagecache  # noqa: E402
+from . import bskytext
+from . import imagecache
 
 DEFAULT_APPVIEW = 'https://public.api.bsky.app'
 THREAD_DEPTH = 6

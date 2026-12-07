@@ -24,38 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# Computed by the TypeScript (see the module docstring).
-
-
-
-
-# region weights
-
-from testkit.catchuprank import (ACTION_KEYS, HOUR, Base,  # noqa: E402
+from testkit.catchuprank import (ACTION_KEYS, HOUR, Base,
                                  cr, ctx, final, make_candidate, raw)
 
 class TestEngagementIsCoverageCorrected(Base):
@@ -147,11 +116,6 @@ class TestEngagementIsCoverageCorrected(Base):
             return final(make_candidate(in_network=False, favourites=n,
                                         age_ms=2 * HOUR))
         self.assertClose(at(100_000), at(1_000_000), 12)
-
-
-# endregion
-
-# region the follow graph, priors and heads
 
 
 class TestFollowGraphAppliedOnce(Base):

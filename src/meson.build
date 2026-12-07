@@ -445,6 +445,13 @@ test('timeline memory', python,
   env: fatal_test_env,
   timeout: 60,
 )
+# Display-free: reads src/ and plugins/ with ast against
+# src/weakconnect-allowlist.json (read from BABBLE_SRCDIR, not installed).
+test('weakconnect sites', python,
+  args: [files('test-weakconnect-sites.py')],
+  env: test_env,
+  timeout: 60,
+)
 # Needs a display and glycin; a loopback server, no network.
 test('emoji anim', python,
   args: [files('test-emoji-anim.py')],
@@ -913,9 +920,30 @@ test('state isolation', python,
   env: test_env,
   timeout: 60,
 )
+# Needs no display: it reads the test scripts' source only.
+test('test harness hygiene', python,
+  args: [files('test-test-hygiene.py')],
+  env: test_env,
+  timeout: 60,
+)
+# Display-free: reads src/ and plugins/ with ast against
+# src/duplicate-helpers-allowlist.json (read from BABBLE_SRCDIR, not installed).
+test('duplicate helpers', python,
+  args: [files('test-duplicate-helpers.py')],
+  env: test_env,
+  timeout: 60,
+)
 # Needs no display: it reads the import graph only.
 test('module boundary', python,
   args: [files('test-module-boundary.py')],
+  env: test_env,
+  timeout: 60,
+)
+# Needs no display: mechanical stand-ins for agent-facing CLAUDE.md prose
+# (SPDX, i18n imports, stylesheet ownership, media-policy key monopoly,
+# INTERFACE_LANGUAGES↔LINGUAS, InlineEmojiText im-module, display clocks).
+test('agent conventions', python,
+  args: [files('test-agent-conventions.py')],
   env: test_env,
   timeout: 60,
 )
@@ -1264,6 +1292,12 @@ test('api registry', python,
 # Needs no display: real Gio.Cancellable and Gio.Task objects only.
 test('request scope', python,
   args: [files('test-request-scope.py')],
+  env: test_env,
+  timeout: 60,
+)
+# Needs no display: ast over src/, and the api registry for which calls write.
+test('request scope adoption', python,
+  args: [files('test-request-scope-adoption.py')],
   env: test_env,
   timeout: 60,
 )

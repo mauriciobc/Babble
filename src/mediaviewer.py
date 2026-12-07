@@ -37,21 +37,21 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Gdk', '4.0')
 
-from .i18n import gettext as _  # noqa: E402
+from .i18n import gettext as _
 
-from gi.repository import (  # noqa: E402
+from gi.repository import (
     Adw, Gdk, Gio, GLib, GObject, Gtk,
 )
 
-from . import imagecache  # noqa: E402
-from . import mediainline  # noqa: E402
-from . import mediapip  # noqa: E402
-from . import appsettings, pagenav  # noqa: E402
-from .weakconnect import connect_weak  # noqa: E402
-from .mediaexport import MediaExport  # noqa: E402
-from .mediaplayback import MediaPlayback  # noqa: E402
-from .remotemedia import RemoteGate, media_url  # noqa: E402
-from .mediaviewerchrome import (  # noqa: E402
+from . import imagecache
+from . import mediainline
+from . import mediapip
+from . import appsettings, pagenav
+from .weakconnect import connect_weak
+from .mediaexport import MediaExport
+from .mediaplayback import MediaPlayback
+from .remotemedia import RemoteGate, media_url
+from .mediaviewerchrome import (
     MediaViewerChrome, _label,
 )
 
@@ -191,7 +191,6 @@ class MediaViewer(RemoteGate, MediaPlayback, MediaExport, MediaViewerChrome,
                 self._on_fullscreen_changed)
         self.show_index(index)
 
-
     def _on_close_clicked(self, _button):
         self.close()
 
@@ -230,7 +229,6 @@ class MediaViewer(RemoteGate, MediaPlayback, MediaExport, MediaViewerChrome,
 
     def _on_zoom_fit_clicked(self, _button):
         self.picture.zoom_fit()
-
 
     def go_next(self):
         if self.index + 1 < len(self.attachments):

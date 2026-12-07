@@ -21,36 +21,37 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(srcdir)),
                                 'bench'))
 sys.path.insert(0, srcdir)
 
-from src.testkit.feedchefkit import (  # noqa: E402
-    Client, bootstrap, check, failures, freed, pump, pump_until)
+from src.testkit.feedchefkit import (
+    Client, bootstrap, check, failures, freed, ids, pump, pump_until,
+    release_widgets)
 
 _TMP = bootstrap('babble-feedchef-peek-')
 
-import copy  # noqa: E402
-import gc  # noqa: E402
-import statistics  # noqa: E402
-import threading  # noqa: E402
-from datetime import timedelta  # noqa: E402
+import copy
+import gc
+import statistics
+import threading
+from datetime import timedelta
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk
 
-from feedchefaudit import evaluate as evalmod  # noqa: E402
-from feedchefaudit import fuzz  # noqa: E402
-from feedchefaudit import replay as replaymod  # noqa: E402
-from feedchefaudit.records import Loaded, expand, load  # noqa: E402
+from feedchefaudit import evaluate as evalmod
+from feedchefaudit import fuzz
+from feedchefaudit import replay as replaymod
+from feedchefaudit.records import Loaded, expand, load
 from src import (appsettings, feedback, sysstate)
-from src.testkit import peekkit  # noqa: E402
-from src.testkit.peekkit import (FakeMonitor, PeekEngine,  # noqa: E402
+from src.testkit import peekkit
+from src.testkit.peekkit import (FakeMonitor, PeekEngine,
                                  status)
-from src.feedchef import auditreport, smartmerge  # noqa: E402
-from src.feedchef import decisionlog as logmod  # noqa: E402
-from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef import kitchen as kitchenmod  # noqa: E402
-from src.feedchef import pantry as pantrymod  # noqa: E402
-from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
-from src.feedchef.refresh import RefreshResult  # noqa: E402
-from src.feedchef.stages import FeedResult  # noqa: E402
+from src.feedchef import auditreport, smartmerge
+from src.feedchef import decisionlog as logmod
+from src.feedchef import storage as storagemod
+from src.feedchef.engine import FeedEngine
+from src.feedchef import kitchen as kitchenmod
+from src.feedchef import pantry as pantrymod
+from src.feedchef.recipe import Modifier, default_recipe
+from src.feedchef.refresh import RefreshResult
+from src.feedchef.stages import FeedResult
 
 
 def enable_recomposition(engine, items, *, scores=None):
@@ -133,20 +134,20 @@ fresh = [status(100), status(101)]
 cache.put('00100', 1.5)
 cache.put('00101', 0.205)
 merged = smartmerge.merge_head(recipe, current, fresh, cache)
-ids = [post['id'] for post in merged]
-check('merge: no post is lost or doubled', len(ids) == 62
-      and len(set(ids)) == 62)
+merged_ids = [post['id'] for post in merged]
+check('merge: no post is lost or doubled', len(merged_ids) == 62
+      and len(set(merged_ids)) == 62)
 check('merge: the top is ordered by score, the best first',
-      ids[0] == '00100' and ids[1] == '00001')
+      merged_ids[0] == '00100' and merged_ids[1] == '00001')
 check('merge: the new post with a low score lands where its score puts it',
-      ids.index('00101') > 40)
+      merged_ids.index('00101') > 40)
 check('merge: a post beyond the window is not promoted, however high its '
-      'score', ids.index(beyond['id']) >= 50)
+      'score', merged_ids.index(beyond['id']) >= 50)
 check('merge: what lies beyond the window keeps its order',
-      ids[50:] == [post['id'] for post in (fresh + current)[50:]])
+      merged_ids[50:] == [post['id'] for post in (fresh + current)[50:]])
 broken = smartmerge.merge_violations(
     recipe, before=[p['id'] for p in current], inserted=['00100', '00101'],
-    after=ids, peek_order=['00100', '00101'],
+    after=merged_ids, peek_order=['00100', '00101'],
     statuses={p['id']: p for p in [*current, *fresh]}, cache=cache)
 check('merge: the predicate finds nothing wrong with it', broken == [])
 
@@ -154,7 +155,7 @@ check('merge: the predicate finds nothing wrong with it', broken == [])
 def violations(**change):
     arguments = dict(
         before=[p['id'] for p in current], inserted=['00100', '00101'],
-        after=list(ids), peek_order=['00100', '00101'],
+        after=list(merged_ids), peek_order=['00100', '00101'],
         statuses={p['id']: p for p in [*current, *fresh]}, cache=cache)
     arguments.update(change)
     return smartmerge.merge_violations(recipe, **arguments)
@@ -163,19 +164,20 @@ def violations(**change):
 check('merge predicate: an id that no peek page selected is refused',
       'merge_foreign' in violations(peek_order=['00100']))
 check('merge predicate: a post twice is refused',
-      'merge_duplicate' in violations(after=ids[:-1] + [ids[0]]))
+      'merge_duplicate' in violations(after=merged_ids[:-1] + [merged_ids[0]]))
 check('merge predicate: an inserted id that was already shown is refused',
       'merge_duplicate' in violations(inserted=['00100', '00003']))
 check('merge predicate: the window ordered wrongly is refused',
-      'merge_order' in violations(after=[ids[1], ids[0], *ids[2:]]))
-swapped = list(ids)
+      'merge_order' in violations(
+          after=[merged_ids[1], merged_ids[0], *merged_ids[2:]]))
+swapped = list(merged_ids)
 swapped[49], swapped[55] = swapped[55], swapped[49]
 check('merge predicate: a post that crosses the window is refused',
       {'merge_window', 'merge_tail'} & set(violations(after=swapped)))
 check('merge predicate: a post that went missing is refused',
-      'merge_members' in violations(after=ids[:-1]))
+      'merge_members' in violations(after=merged_ids[:-1]))
 record_merge = smartmerge.merge_record(
-    recipe, inserted=['00100', '00101'], after=ids,
+    recipe, inserted=['00100', '00101'], after=merged_ids,
     statuses={p['id']: p for p in [*current, *fresh]}, cache=cache)
 check('merge record: window, ids and the values it was ordered by',
       record_merge['window'] == 50 and len(record_merge['head']) == 50
@@ -354,11 +356,6 @@ window.present()
 
 def make_page(first_posts=6):
     return peekkit.make_page(window, account, client, first_posts)
-
-
-def ids(page):
-    return [page.model.get_item(i).status_id
-            for i in range(page.model.get_n_items())]
 
 
 page, engine, view = make_page()
@@ -598,6 +595,7 @@ window.destroy()
 pump(20)
 gc.collect()
 pump(20)
+release_widgets(globals())
 print()
 print('%d failure(s)' % len(failures) if failures else 'all passed')
 sys.exit(1 if failures else 0)

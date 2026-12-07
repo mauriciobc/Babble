@@ -26,12 +26,12 @@ import sys
 import traceback
 import weakref
 
-from gi.repository import GLib, GObject, Gio  # noqa: E402
+from gi.repository import GLib, GObject, Gio
 
-from . import plugin as api  # noqa: E402
-from .i18n import gettext as _  # noqa: E402
-from .plugincontext import Context as _Context  # noqa: E402
-from .plugincontext import _Settings, post_of  # noqa: E402, F401
+from . import plugin as api
+from .i18n import gettext as _
+from .plugincontext import Context as _Context
+from .plugincontext import _Settings, _log, post_of  # noqa: F401
 
 ACTIVE_KEY = 'active-plugins'
 API_KEY = 'Babble-Api'  # X-Babble-Api= in the .plugin file
@@ -40,13 +40,6 @@ HTTP_TIMEOUT_SECONDS = 30
 
 _host = None
 _menu_listeners = []  # weak methods, told when the main menu's entries change
-
-
-def _log(level, message, plugin_id=None):
-    fields = {'MESSAGE': GLib.Variant('s', message)}
-    if plugin_id:
-        fields['BABBLE_PLUGIN'] = GLib.Variant('s', plugin_id)
-    GLib.log_variant('Babble', level, GLib.Variant('a{sv}', fields))
 
 
 def search_paths():

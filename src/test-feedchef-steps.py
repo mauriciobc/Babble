@@ -18,15 +18,15 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
 
-from src.testkit.feedchefkit import bootstrap, check, failures  # noqa: E402
-from src.feedchef import deps, heat, qrcode, relax  # noqa: E402
-from src.feedchef import decisionlog  # noqa: E402
-from src.feedchef import sharecodec  # noqa: E402
-from src.feedchef.engine import FeedEngine  # noqa: E402
-from src.feedchef.livecook import LiveCook, pantry_key  # noqa: E402
-from src.feedchef.recipe import (Modifier, default_recipe,  # noqa: E402
+from src.testkit.feedchefkit import bootstrap, check, failures
+from src.feedchef import deps, heat, qrcode, relax
+from src.feedchef import decisionlog
+from src.feedchef import sharecodec
+from src.feedchef.engine import FeedEngine
+from src.feedchef.livecook import LiveCook, pantry_key
+from src.feedchef.recipe import (Modifier, default_recipe,
                                  recipe_from_dict, recipe_to_dict)
-from src.feedchef.sentence import (chef_line, list_subtitle,  # noqa: E402
+from src.feedchef.sentence import (chef_line, list_subtitle,
                                    recipe_sentence)
 
 # The live cooks below run real engines that write audit logs: into a
@@ -162,11 +162,11 @@ check('a share with no sharer handle is the recipe as it is',
 
 # --- the compact share link
 
-import random  # noqa: E402
-import zlib  # noqa: E402
+import random
+import zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
-from feedchefaudit.fuzz import random_recipe  # noqa: E402
+from feedchefaudit.fuzz import random_recipe
 
 default_link = sharecodec.recipe_share_uri(default_recipe('Default'))
 check('a link is the compact form, r=2, and short for the default recipe '
@@ -302,7 +302,7 @@ else:
     link = sharecodec.recipe_share_uri(default_recipe('Q'),
                                        author='@me@example.org')
     side, pixels = qrcode.render(link)
-    import segno  # noqa: E402
+    import segno
     code = segno.make(link, error='m', micro=False)
     rows = [bytes(255 if m == 0 else 0 for m in row)
             for row in code.matrix_iter(border=4)]

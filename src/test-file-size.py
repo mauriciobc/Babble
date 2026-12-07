@@ -42,10 +42,9 @@ TESTKIT = 'testkit'
 SEAMS = ('portals.py', 'auth.py', 'drafts.py', 'clipboard.py',
          'navigation.py', 'sidebarhost.py', 'streamrouter.py')
 
-# Recorded in CLAUDE.md, not silently tolerated. The reason is stated
-# here, where a future reader will meet it, and mirrored in CLAUDE.md;
-# the line count itself is what this test prints above, so it is not
-# repeated here to go stale.
+# Not silently tolerated. The reason for any exception is stated here,
+# where a future reader will meet it; the line count itself is what this
+# test prints above, so it is not repeated here to go stale.
 EXCEPTIONS = {}
 
 failures = 0
@@ -171,12 +170,11 @@ check('every module over the limit declares why (%d undeclared)'
       % len(undeclared), not undeclared)
 
 
-
 # install_data (src/meson.build) is maintained by hand and nothing checked
 # it: a module left off it is missing from the installed app, and the
 # failure appears only at runtime, on a user's machine, as an ImportError.
-# The rule was in CLAUDE.md as prose while its siblings -- module length
-# and gate spelling -- each had a test.
+# The rule was once only prose while its siblings -- module length
+# and gate spelling -- each had a test; this check is where it lives now.
 
 build_path = os.path.join(srcdir, 'meson.build')
 with open(build_path, encoding='utf-8') as build_file:

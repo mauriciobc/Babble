@@ -28,7 +28,7 @@ sys.path.insert(0, srcdir)
 # Own Xvfb + X11 backend: the window under test is a real one, so the
 # session's WAYLAND_DISPLAY must not leak in. The display has to be set
 # before GDK reads it, which is before ``import gi``.
-from testkit.xvfb import start_xvfb  # noqa: E402
+from testkit.xvfb import start_xvfb
 
 start_xvfb()
 os.environ.setdefault('GDK_BACKEND', 'x11')
@@ -38,13 +38,13 @@ os.environ.setdefault('GDK_BACKEND', 'x11')
 os.environ['GSETTINGS_SCHEMA_DIR'] = os.path.join(builddir, 'data')
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Adw, Gio, GLib  # noqa: E402
+from gi.repository import Adw, Gio, GLib
 
 if not os.environ.get('DISPLAY'):
     print('SKIP - no display available for widget rendering')
@@ -54,12 +54,12 @@ resource = Gio.Resource.load(os.path.join(builddir, 'src', 'babble.gresource'))
 resource._register()
 Adw.init()
 
-from src import appsettings, linkrouting, pagenav  # noqa: E402
-from src.main import BabbleApplication  # noqa: E402
-from src.window import BabbleWindow  # noqa: E402
-from gettext import gettext as _  # noqa: E402
+from src import appsettings, linkrouting, pagenav
+from src.main import BabbleApplication
+from src.window import BabbleWindow
+from gettext import gettext as _
 
-from testkit import oauthkit as kit  # noqa: E402
+from testkit import oauthkit as kit
 from testkit.oauthkit import (PrefillView, REDIRECT_URI,
                               SearchClient, check)
 
@@ -124,11 +124,7 @@ check('app.open-uri routes the link through the window',
 
 # --- web+ap and web+mastodon links open inside the window --------------
 
-import src.main as main_module  # noqa: E402
-
-
-
-
+import src.main as main_module
 
 
 parse = main_module.parse_web_uri

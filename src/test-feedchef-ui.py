@@ -16,26 +16,26 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src.testkit.feedchefkit import (  # noqa: E402
+from src.testkit.feedchefkit import (
     Client, FakeEngine, bootstrap, check, failures, find, freed, ids,
-    install_ui_stubs, pump, pump_until, status)
+    install_ui_stubs, pump, pump_until, release_widgets, status)
 
 _TMP = bootstrap('babble-feedchef-ui-')
 
-import copy  # noqa: E402
-from types import SimpleNamespace  # noqa: E402
+import copy
+from types import SimpleNamespace
 
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk
 
-from src import feedchefbuilder, feedcheflist, feedchefpages, pins  # noqa: E402
-from src.feedchefsource import MAX_EMPTY_HOPS  # noqa: E402
-from src.feedchef import stages  # noqa: E402
-from src.feedchef import storage as storagemod  # noqa: E402
-from src.feedchef.recipe import Modifier, default_recipe  # noqa: E402
-from src.feedchef.refresh import RefreshResult  # noqa: E402
-from src.statusmenu import StatusMenuButton  # noqa: E402
-from src.timelinedata import StatusItem  # noqa: E402
-from src.timelinepage import TimelinePage  # noqa: E402
+from src import feedchefbuilder, feedcheflist, feedchefpages, pins
+from src.feedchefsource import MAX_EMPTY_HOPS
+from src.feedchef import stages
+from src.feedchef import storage as storagemod
+from src.feedchef.recipe import Modifier, default_recipe
+from src.feedchef.refresh import RefreshResult
+from src.statusmenu import StatusMenuButton
+from src.timelinedata import StatusItem
+from src.timelinepage import TimelinePage
 
 Adw.init()
 storagemod.set_root(os.path.join(_TMP, 'recipes'))
@@ -712,7 +712,7 @@ window.destroy()
 pump()
 
 # --- a superseded cook is answered, never left open ---
-from src.feedchefsource import FeedChefSource  # noqa: E402
+from src.feedchefsource import FeedChefSource
 
 _engine = FakeEngine([([], False, None), ([], False, None)])
 _source = FeedChefSource(_engine, default_recipe())
@@ -739,4 +739,5 @@ check('superseded cook: the second request is answered with its page',
 check('superseded cook: each request answered exactly once',
       len(_answers) == 2)
 
+release_widgets(globals())
 sys.exit(1 if failures else 0)

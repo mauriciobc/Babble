@@ -17,12 +17,12 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from .i18n import gettext as _, ngettext  # noqa: E402
+from .i18n import gettext as _, ngettext
 
-from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
-from . import appsettings, portals, uihelpers  # noqa: E402
-from .weakconnect import connect_weak, weak_method  # noqa: E402
+from . import appsettings, portals, uihelpers
+from .weakconnect import connect_weak, weak_method
 
 # The fallback, for an instance that advertises no
 # statuses.max_media_attachments; Mastodon's own default is 4, and its
