@@ -23,7 +23,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import (Adw, Gio, Gtk)
+from gi.repository import (Adw, GLib, Gio, Gtk)
 
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 srcroot = os.path.dirname(os.path.abspath(srcdir))
@@ -40,7 +40,8 @@ Gtk.init()
 
 from testkit import composekit as kit
 from testkit.composekit import (
-    check, collect_toasts, edits, posts, pump, set_text, tmp_png)
+    check, collect_toasts, edits, posts, pump, set_text, settle_until,
+    tmp_png)
 from src import composedialog
 from src.composedialog import ComposeDialog
 from src.composeoptions import VISIBILITIES
@@ -222,8 +223,30 @@ check('dialog shrinks back without the poll',
       dialog.view.get_height() == plain_height,
       '%d vs %d' % (dialog.view.get_height(), plain_height))
 # A narrow window still fits it: only the natural width is pinned.
+# A resize asked of a window the compositor has not finished configuring is
+# suspected to be dropped (measured once in 9 runs at -j4: the width stayed
+# 600 for the whole 10 s). So wait for the window to be configured, ask
+# once, and keep the re-ask only as a fallback. On timeout the check below
+# fails with the width it saw.
+settle_until(10, lambda: app_window.get_width() > 0
+             and dialog.view.get_width() > 0)
 app_window.set_default_size(360, 900)
-pump(400)
+
+
+_ask = [GLib.get_monotonic_time()]
+
+
+def _narrow():
+    # Fallback only: re-ask when ~2 s passed since the last ask and the
+    # width is still above 360.
+    if (dialog.view.get_width() > 360
+            and GLib.get_monotonic_time() - _ask[0] > 2 * GLib.USEC_PER_SEC):
+        app_window.set_default_size(360, 900)
+        _ask[0] = GLib.get_monotonic_time()
+    return 0 < dialog.view.get_width() <= 360
+
+
+settle_until(10, _narrow)
 check('dialog fits a narrow window',
       dialog.view.get_width() <= 360,
       '%d' % dialog.view.get_width())

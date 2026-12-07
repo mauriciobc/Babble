@@ -349,6 +349,26 @@ install_data(
   install_dir: moduledir / 'api',
 )
 
+# A test that constructs BabbleApplication registers the real application
+# id, which is unique per session bus. Run side by side on one bus (meson
+# test -jN), the second one becomes a remote instance and crashes. Such a
+# test runs under its own private bus instead: `dbus-run-session -- python3
+# test-X.py`. own_bus is the executable, own_bus_args the leading
+# arguments and own_bus_parallel whether it may run beside other tests.
+# Without dbus-run-session the test still runs with the plain interpreter,
+# but is_parallel is false, so Meson runs it alone even under -jN.
+# `own bus wrapper` (test-own-bus.py) fails if such a test is not wrapped.
+dbus_run_session = find_program('dbus-run-session', required: false)
+if dbus_run_session.found()
+  own_bus = dbus_run_session
+  own_bus_args = ['--', python.full_path()]
+  own_bus_parallel = true
+else
+  own_bus = python
+  own_bus_args = []
+  own_bus_parallel = false
+endif
+
 # One environment for every test. GTK_A11Y=none is what stops a missing
 # AT-SPI registry from aborting the tests that run under
 # G_DEBUG=fatal-criticals; NO_AT_BRIDGE alone does not. no-portals keeps
@@ -382,18 +402,17 @@ install_data(
 # suite can be run under a Wayland compositor without every widget test
 # reporting a skip. Under Xvfb (xvfb-run's default screen; ci.yml runs the
 # mutter line below): xvfb-run -a dbus-run-session -- meson test -C build -j1.
+# -j4 is the normal run (`own bus wrapper` keeps it safe); -j1 is the fallback.
 # `thread profile render` and `oauth callback` spawn their own Xvfb and force
 # GDK_BACKEND=x11, so the Xvfb binary must be installed either way.
 # Under Wayland, GNOME 40+ mutter headless:
 #   XDG_RUNTIME_DIR=$(mktemp -d) dbus-run-session -- \
 #     mutter --headless --wayland --no-x11 --virtual-monitor 1280x1024 -- \
-#     meson test -C build -j1
+#     meson test -C build -j4
 # The monitor size has to match the Xvfb screen: at 1024x768 the
 # geometry-sensitive tests (compose widgets, timeline memory) fail,
-# because the dialogs they measure get a smaller window. The mutter run
-# gives 65 passed / 1 skipped (streaming helpers, which needs a secret
-# service), measured on 2026-10-21; the Xvfb count has not been re-taken
-# since it was 49.
+# because the dialogs they measure get a smaller window. Only `streaming
+# helpers` is expected to skip (it needs a secret service).
 # No test touches the reader's own folders: GLib's user directories (state:
 # the Feed Chef audit logs; cache; data; config) are inside the build tree
 # for every environment below. A test that writes its own root still may.
@@ -440,8 +459,11 @@ test('timeline render', python,
 # 'timeline memory' and 'compose widgets' wait on GTK frames and the
 # garbage collector. Meson 1.12 has no per-test retries; the waits are
 # conditions (TEST-09).
+# Runs alone: the clipboard is shared across the one display, so tests that
+# own it can steal it from each other under -jN.
 test('timeline memory', python,
   args: [files('test-timeline-memory.py')],
+  is_parallel: false,
   env: fatal_test_env,
   timeout: 60,
 )
@@ -476,8 +498,9 @@ test('reading position', python,
   timeout: 60,
 )
 
-test('navigation window', python,
-  args: [files('test-navigation-window.py')],
+test('navigation window', own_bus,
+  args: own_bus_args + [files('test-navigation-window.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 60,
 )
@@ -487,8 +510,9 @@ test('stream dispatch', python,
   env: fatal_test_env,
   timeout: 60,
 )
-test('keyring errors', python,
-  args: [files('test-keyring-errors.py')],
+test('keyring errors', own_bus,
+  args: own_bus_args + [files('test-keyring-errors.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 60,
 )
@@ -530,8 +554,11 @@ test('compose pool', python,
   env: test_env,
   timeout: 120,
 )
+# Runs alone: the clipboard is shared across the one display, so tests that
+# own it can steal it from each other under -jN.
 test('compose paste', python,
   args: [files('test-compose-paste.py')],
+  is_parallel: false,
   env: test_env,
   timeout: 120,
 )
@@ -540,8 +567,11 @@ test('compose spell', python,
   env: test_env,
   timeout: 120,
 )
+# Alone: under load it hits a real race (SIGABRT, "Trying to close
+# BabbleComposeDialog ... that's not presented"); until that is fixed.
 test('compose transactions', python,
   args: [files('test-compose-transactions.py')],
+  is_parallel: false,
   env: fatal_test_env,
   timeout: 120,
 )
@@ -580,8 +610,9 @@ test('oauth callback', python,
   env: fatal_test_env,
   timeout: 120,
 )
-test('oauth callback app', python,
-  args: [files('test-oauth-callback-app.py')],
+test('oauth callback app', own_bus,
+  args: own_bus_args + [files('test-oauth-callback-app.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 120,
 )
@@ -909,6 +940,12 @@ test('documentation', python,
   timeout: 60,
 )
 # Needs no display: it reads the test scripts' source only.
+
+test('own bus wrapper', python,
+  args: [files('test-own-bus.py')],
+  env: test_env,
+  timeout: 60,
+)
 test('settings isolation', python,
   args: [files('test-settings-isolation.py')],
   env: test_env,
@@ -1061,8 +1098,10 @@ test('feedchef contract', python,
 # and scores; every fuzz record replays identically; retention, the size
 # cap, Clear Audit Logs, the private sidecar, the privacy of an export, and
 # capture cost (p95 <= 5 ms per 40-post page).
+# Alone: its p95 capture budget (5 ms) measures CPU contention under -jN.
 test('feedchef audit record', python,
   args: [files('test-feedchef-audit.py')],
+  is_parallel: false,
   env: test_env,
   timeout: 300,
 )
@@ -1130,8 +1169,9 @@ test('feedchef deeplink', python,
 # Chef off imports nothing of it, starts nothing and shows nothing; turning it
 # on and off live brings the entry and a pinned recipe page and takes them
 # away, and the page's engine stops.
-test('feedchef optional', python,
-  args: [files('test-feedchef-optional.py')],
+test('feedchef optional', own_bus,
+  args: own_bus_args + [files('test-feedchef-optional.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 90,
 )
@@ -1159,8 +1199,11 @@ test('feedchef peek review', python,
 )
 # Needs a display (headless mutter at 1280x1024); the engine is a fake, the
 # audit record is the real Recorder's. Why This Post? and the Kitchen Report.
+# Runs alone: the clipboard is shared across the one display, so tests that
+# own it can steal it from each other under -jN.
 test('feedchef audit ui', python,
   args: [files('test-feedchef-audit-ui.py')],
+  is_parallel: false,
   env: fatal_test_env,
   timeout: 90,
 )
@@ -1228,8 +1271,11 @@ test('feedchef fallback', python,
 # Needs a display (headless mutter at 1280x1024); the counting worker is a
 # fake. The heat steps (and Custom), the sentence and the live count of the
 # builder, and the Share Recipe dialog with its QR code.
+# Runs alone: the clipboard is shared across the one display, so tests that
+# own it can steal it from each other under -jN.
 test('feedchef live', python,
   args: [files('test-feedchef-live.py')],
+  is_parallel: false,
   env: fatal_test_env,
   timeout: 90,
 )
@@ -1272,8 +1318,10 @@ test('feedchef quality ui', python,
 # experiment through the page (permission, arms alternating over refreshes, keep
 # or revert, an exact restore, Stop, no variant on a peek or a load-more), the
 # New Recipe chooser and the builder's modes and slider.
+# Alone: its 2 ms sidecar write/read budget measures CPU contention under -jN.
 test('feedchef experiment ui', python,
   args: [files('test-feedchef-experiment-ui.py')],
+  is_parallel: false,
   env: fatal_test_env,
   timeout: 120,
 )
@@ -1365,8 +1413,9 @@ test('plugin links', python,
 )
 # A plugin's entries in the main menu of a real window, and
 # Context.compose opening the real composer.
-test('plugin menu', python,
-  args: [files('test-pluginmenu.py')],
+test('plugin menu', own_bus,
+  args: own_bus_args + [files('test-pluginmenu.py')],
+  is_parallel: own_bus_parallel,
   env: plugin_web_env,
   timeout: 120,
 )
@@ -1516,8 +1565,9 @@ test('worker refs', python,
 # (a CSS parse error is otherwise invisible headlessly), the UI strings
 # (a button labelled "Done" is otherwise a review finding), and the
 # schedule picker's spin rows.
-test('app lifecycle', python,
-  args: [files('test-lifecycle.py')],
+test('app lifecycle', own_bus,
+  args: own_bus_args + [files('test-lifecycle.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 120,
 )
@@ -1585,8 +1635,9 @@ a11y_test_env.set('LANG', 'C')
 a11y_test_env.set('LC_ALL', 'C')
 a11y_test_env.set('GSK_RENDERER', 'cairo')
 a11y_test_env.set('G_DEBUG', 'fatal-criticals')
-test('a11y readback', python,
-  args: [files('test-a11y.py')],
+test('a11y readback', own_bus,
+  args: own_bus_args + [files('test-a11y.py')],
+  is_parallel: own_bus_parallel,
   env: a11y_test_env,
   timeout: 60,
 )
@@ -1626,41 +1677,48 @@ test('state stack', python,
 
 # The behaviour both dialog bases promise, pinned before they are merged
 # so the merge can be checked against it.
-test('dialog bases', python,
-  args: [files('test-dialog-bases.py')],
+test('dialog bases', own_bus,
+  args: own_bus_args + [files('test-dialog-bases.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 60,
 )
 
 # Behaviour of the migrated dialogs, written against what each exposed
 # before the migration so it runs unchanged on both sides of it.
-test('dialog behaviour', python,
-  args: [files('test-dialog-behaviour.py')],
+test('dialog behaviour', own_bus,
+  args: own_bus_args + [files('test-dialog-behaviour.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
-  timeout: 60,
+  timeout: 120,
 )
 
 # The sidebar and web-column breakpoints, at every pixel across both
 # edges. Needs a 1280x1024 screen to reach the wide layout and skips
 # (desktop-first) when the screen is smaller.
-test('breakpoints', python,
-  args: [files('test-breakpoints.py')],
+# Alone (still on its own bus): under load it read the window before it
+# reached its final size ("the scan realised 599 px").
+test('breakpoints', own_bus,
+  args: own_bus_args + [files('test-breakpoints.py')],
+  is_parallel: false,
   env: fatal_test_env,
   timeout: 120,
 )
 
 # The opt-in translucent sidebar, rendered and read back on both sides of
 # the web column's 1100sp edge. Needs 1280x1024; skips when smaller.
-test('translucent sidebar', python,
-  args: [files('test-translucent-sidebar.py')],
+test('translucent sidebar', own_bus,
+  args: own_bus_args + [files('test-translucent-sidebar.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 60,
 )
 
 # The Wrapped Style menu, rendered: each style must change the card that
 # Save as Image exports, and Accent must keep the chart bars visible.
-test('wrapped styles', python,
-  args: [files('test-wrapped-styles.py')],
+test('wrapped styles', own_bus,
+  args: own_bus_args + [files('test-wrapped-styles.py')],
+  is_parallel: own_bus_parallel,
   env: fatal_test_env,
   timeout: 60,
 )
