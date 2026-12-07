@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: babble\n"
 "Report-Msgid-Bugs-To: https://github.com/mauriciobc/Babble/issues\n"
-"POT-Creation-Date: 2026-12-03 16:31-0300\n"
+"POT-Creation-Date: 2026-12-07 09:31-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1732,7 +1732,7 @@ msgid "Open Video on Bluesky"
 msgstr ""
 
 #. Translators: %s is a number, such as 3 or 1.5K
-#: src/blueskythread.py:202 src/feedchef/auditreport.py:269
+#: src/blueskythread.py:202 src/feedchef/auditreport.py:271
 #, python-format
 msgid "%s reply"
 msgid_plural "%s replies"
@@ -2146,7 +2146,7 @@ msgstr ""
 msgid "Density"
 msgstr ""
 
-#: src/catchup/pipeline.py:374 src/feedchef/auditreport.py:318
+#: src/catchup/pipeline.py:374 src/feedchef/auditreport.py:320
 msgid "Relevance"
 msgstr ""
 
@@ -2271,8 +2271,8 @@ msgstr ""
 msgid "%(shown)s of %(total)s"
 msgstr ""
 
-#: src/catchup/tiles.py:69 src/feedchef/auditreport.py:297
-#: src/feedchef/auditreport.py:450
+#: src/catchup/tiles.py:69 src/feedchef/auditreport.py:299
+#: src/feedchef/auditreport.py:463
 msgid "Trending"
 msgstr ""
 
@@ -3392,11 +3392,11 @@ msgid "_Don’t Remind Me Again"
 msgstr ""
 
 #: src/feedchef/advice.py:543 src/feedchef/relax.py:183
-#: src/feedchefmodifiers.py:341
+#: src/feedchefmodifiers.py:353
 msgid "Hide the Least Engaging"
 msgstr ""
 
-#: src/feedchef/advice.py:544 src/feedchefmodifiers.py:333
+#: src/feedchef/advice.py:544 src/feedchefmodifiers.py:345
 msgid "Favor Fresh Posts"
 msgstr ""
 
@@ -3463,13 +3463,13 @@ msgstr ""
 msgid "Custom (%d)"
 msgstr ""
 
-#: src/feedchef/advice.py:573 src/feedchef/auditreport.py:446
+#: src/feedchef/advice.py:573 src/feedchef/auditreport.py:459
 #: src/feedchefbuilder.py:282
 msgid "Newest first"
 msgstr ""
 
 #: src/feedchef/advice.py:574 src/feedchefbuilder.py:282
-#: src/feedchefmodifiers.py:328
+#: src/feedchefmodifiers.py:340
 msgid "Most engaging"
 msgstr ""
 
@@ -3846,109 +3846,113 @@ msgstr ""
 msgid "Your Own Post"
 msgstr ""
 
-#: src/feedchef/auditreport.py:231
+#: src/feedchef/auditreport.py:232
 msgid "From Someone You Follow"
 msgstr ""
 
 #: src/feedchef/auditreport.py:233
+msgid "From Someone in Your Extended Network"
+msgstr ""
+
+#: src/feedchef/auditreport.py:235
 msgid "Allowed by the Network Rule"
 msgstr ""
 
-#: src/feedchef/auditreport.py:244
+#: src/feedchef/auditreport.py:246
 msgid "Allowed by Your Filters"
 msgstr ""
 
-#: src/feedchef/auditreport.py:245
+#: src/feedchef/auditreport.py:247
 msgid "Mutes and keyword filters"
 msgstr ""
 
-#: src/feedchef/auditreport.py:248
+#: src/feedchef/auditreport.py:250
 msgid "No Checks Passed"
 msgstr ""
 
-#: src/feedchef/auditreport.py:249
+#: src/feedchef/auditreport.py:251
 msgid "See why it was removed below"
 msgstr ""
 
-#: src/feedchef/auditreport.py:251
+#: src/feedchef/auditreport.py:253
 msgid "No Rules Applied"
 msgstr ""
 
-#: src/feedchef/auditreport.py:252
+#: src/feedchef/auditreport.py:254
 msgid "Your recipe sets no limits that apply to this post"
 msgstr ""
 
-#: src/feedchef/auditreport.py:263
+#: src/feedchef/auditreport.py:265
 #, python-format
 msgid "%s favorite"
 msgid_plural "%s favorites"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/feedchef/auditreport.py:266
+#: src/feedchef/auditreport.py:268
 #, python-format
 msgid "%s boost"
 msgid_plural "%s boosts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/feedchef/auditreport.py:271
+#: src/feedchef/auditreport.py:273
 msgid "No reactions yet"
 msgstr ""
 
-#: src/feedchef/auditreport.py:285
+#: src/feedchef/auditreport.py:287
 msgid "Not Scored"
 msgstr ""
 
-#: src/feedchef/auditreport.py:285
+#: src/feedchef/auditreport.py:287
 msgid "This post was not ranked"
 msgstr ""
 
-#: src/feedchef/auditreport.py:287
+#: src/feedchef/auditreport.py:289
 msgid "Reaction Counts"
 msgstr ""
 
-#: src/feedchef/auditreport.py:289
+#: src/feedchef/auditreport.py:291
 msgid "Reactions"
 msgstr ""
 
-#: src/feedchef/auditreport.py:290
+#: src/feedchef/auditreport.py:292
 msgid "Favorites, boosts and replies, weighted"
 msgstr ""
 
-#: src/feedchef/auditreport.py:293 src/feedchef/auditreport.py:449
+#: src/feedchef/auditreport.py:295 src/feedchef/auditreport.py:462
 msgid "Freshness"
 msgstr ""
 
-#: src/feedchef/auditreport.py:294
+#: src/feedchef/auditreport.py:296
 msgid "Newer posts count for more"
 msgstr ""
 
-#: src/feedchef/auditreport.py:295 src/feedchef/auditreport.py:449
+#: src/feedchef/auditreport.py:297 src/feedchef/auditreport.py:462
 msgid "Positive Tone"
 msgstr ""
 
-#: src/feedchef/auditreport.py:296
+#: src/feedchef/auditreport.py:298
 msgid "Positive posts count for more"
 msgstr ""
 
-#: src/feedchef/auditreport.py:298
+#: src/feedchef/auditreport.py:300
 msgid "Posts on rising topics count for more"
 msgstr ""
 
-#: src/feedchef/auditreport.py:302
+#: src/feedchef/auditreport.py:304
 msgid "Older than the fade-out time"
 msgstr ""
 
-#: src/feedchef/auditreport.py:304
+#: src/feedchef/auditreport.py:306
 msgid "Kept from scoring zero because the recipe also boosts trending posts"
 msgstr ""
 
-#: src/feedchef/auditreport.py:309
+#: src/feedchef/auditreport.py:311
 msgid "Focus"
 msgstr ""
 
-#: src/feedchef/auditreport.py:309
+#: src/feedchef/auditreport.py:311
 msgid ""
 "None of the posts on this page match the focus, so they are in your recipe’s "
 "order"
@@ -3956,177 +3960,189 @@ msgstr ""
 
 #. Translators: how closely a post matches the focus of a More Like
 #. This, as a percentage, for example "62%"; %s is the number.
-#: src/feedchef/auditreport.py:316
+#: src/feedchef/auditreport.py:318
 #, python-format
 msgid "%s%%"
 msgstr ""
 
-#: src/feedchef/auditreport.py:319
+#: src/feedchef/auditreport.py:321
 msgid "How closely its words match the post you asked for more like"
 msgstr ""
 
-#: src/feedchef/auditreport.py:322
-msgid "Score"
+#: src/feedchef/auditreport.py:327 src/feedchef/auditreport.py:333
+msgid "Connections"
 msgstr ""
 
-#: src/feedchef/auditreport.py:323
-msgid "Posts are ordered by relevance while there is a focus"
-msgstr ""
-
-#: src/feedchef/auditreport.py:325
-msgid "Higher scores are shown first"
+#: src/feedchef/auditreport.py:328
+msgid "A bonus for posts from people you follow"
 msgstr ""
 
 #: src/feedchef/auditreport.py:334
-msgid "Position"
+msgid "Not applied: your follow list is not available"
 msgstr ""
 
 #: src/feedchef/auditreport.py:335
+msgid "Score"
+msgstr ""
+
+#: src/feedchef/auditreport.py:336
+msgid "Posts are ordered by relevance while there is a focus"
+msgstr ""
+
+#: src/feedchef/auditreport.py:338
+msgid "Higher scores are shown first"
+msgstr ""
+
+#: src/feedchef/auditreport.py:347
+msgid "Position"
+msgstr ""
+
+#: src/feedchef/auditreport.py:348
 #, python-format
 msgid "On page %s of this timeline"
 msgstr ""
 
-#: src/feedchef/auditreport.py:337
+#: src/feedchef/auditreport.py:350
 #, python-format
 msgid "%(place)s of %(total)s"
 msgstr ""
 
 #. Translators: the group a post belongs to among the groups of similar
 #. posts, for example "2 of 3".
-#: src/feedchef/auditreport.py:352
+#: src/feedchef/auditreport.py:365
 #, python-format
 msgid "%(group)s of %(count)s"
 msgstr ""
 
-#: src/feedchef/auditreport.py:355
+#: src/feedchef/auditreport.py:368
 msgid "Group of Similar Posts"
 msgstr ""
 
-#: src/feedchef/auditreport.py:356
+#: src/feedchef/auditreport.py:369
 msgid "Posts that read alike form a group, and only some of each group stay"
 msgstr ""
 
-#: src/feedchef/auditreport.py:359
+#: src/feedchef/auditreport.py:372
 msgid "Most Typical"
 msgstr ""
 
-#: src/feedchef/auditreport.py:360
+#: src/feedchef/auditreport.py:373
 msgid "This post is the middle of its group"
 msgstr ""
 
-#: src/feedchef/auditreport.py:374
+#: src/feedchef/auditreport.py:387
 msgid "Removed"
 msgstr ""
 
 #. Smart New Posts: a peek put this post on top after the page was
 #. shown.
-#: src/feedchef/auditreport.py:387
+#: src/feedchef/auditreport.py:400
 msgid "Arrived"
 msgstr ""
 
-#: src/feedchef/auditreport.py:387
+#: src/feedchef/auditreport.py:400
 msgid "It arrived later as a new post"
 msgstr ""
 
-#: src/feedchef/auditreport.py:388
+#: src/feedchef/auditreport.py:401
 msgid "Where It Came From"
 msgstr ""
 
-#: src/feedchef/auditreport.py:391
+#: src/feedchef/auditreport.py:404
 msgid "About This Post"
 msgstr ""
 
-#: src/feedchef/auditreport.py:392
+#: src/feedchef/auditreport.py:405
 msgid "Checks It Passed"
 msgstr ""
 
-#: src/feedchef/auditreport.py:395
+#: src/feedchef/auditreport.py:408
 msgid "Not Checked"
 msgstr ""
 
-#: src/feedchef/auditreport.py:397
+#: src/feedchef/auditreport.py:410
 msgid "Why It Was Removed"
 msgstr ""
 
-#: src/feedchef/auditreport.py:401
+#: src/feedchef/auditreport.py:414
 msgid "How It Was Ranked"
 msgstr ""
 
-#: src/feedchef/auditreport.py:430
+#: src/feedchef/auditreport.py:443
 msgid "Only people you follow"
 msgstr ""
 
-#: src/feedchef/auditreport.py:434
+#: src/feedchef/auditreport.py:447
 #, python-format
 msgid "%s hashtag included"
 msgid_plural "%s hashtags included"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/feedchef/auditreport.py:438
+#: src/feedchef/auditreport.py:451
 #, python-format
 msgid "%s hashtag excluded"
 msgid_plural "%s hashtags excluded"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/feedchef/auditreport.py:444
+#: src/feedchef/auditreport.py:457
 #, python-format
 msgid "%s diet rule"
 msgid_plural "%s diet rules"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/feedchef/auditreport.py:448
+#: src/feedchef/auditreport.py:461
 msgid "Most engaging first"
 msgstr ""
 
-#: src/feedchef/auditreport.py:450
+#: src/feedchef/auditreport.py:463
 msgid "Popularity cutoff"
 msgstr ""
 
-#: src/feedchef/auditreport.py:451
+#: src/feedchef/auditreport.py:464
 msgid "Limit per person"
 msgstr ""
 
-#: src/feedchef/auditreport.py:452
+#: src/feedchef/auditreport.py:465
 msgid "Similar posts grouped"
 msgstr ""
 
 #. Translators: separates the parts of a one-line summary.
-#: src/feedchef/auditreport.py:460
+#: src/feedchef/auditreport.py:473
 msgid " · "
 msgstr ""
 
-#: src/feedchef/auditreport.py:511
+#: src/feedchef/auditreport.py:524
 msgid "Seen more than once"
 msgstr ""
 
-#: src/feedchef/auditreport.py:513
+#: src/feedchef/auditreport.py:526
 msgid "Nothing was left out"
 msgstr ""
 
-#: src/feedchef/auditreport.py:514
+#: src/feedchef/auditreport.py:527
 msgid "Posts gathered"
 msgstr ""
 
-#: src/feedchef/auditreport.py:515 src/feedchefqualityview.py:234
+#: src/feedchef/auditreport.py:528 src/feedchefqualityview.py:234
 msgid "Posts shown"
 msgstr ""
 
-#: src/feedchef/auditreport.py:522
+#: src/feedchef/auditreport.py:535
 msgid "Language Guessing"
 msgstr ""
 
-#: src/feedchef/auditreport.py:523
+#: src/feedchef/auditreport.py:536
 msgid "Not available, so posts that declare no language are not judged"
 msgstr ""
 
-#: src/feedchef/auditreport.py:526
+#: src/feedchef/auditreport.py:539
 msgid "Last Cook"
 msgstr ""
 
-#: src/feedchef/auditreport.py:527
+#: src/feedchef/auditreport.py:540
 msgid "Left Out"
 msgstr ""
 
@@ -4200,15 +4216,15 @@ msgstr ""
 msgid "Only People I Follow"
 msgstr ""
 
-#: src/feedchef/relax.py:184 src/feedchefmodifiers.py:348
+#: src/feedchef/relax.py:184 src/feedchefmodifiers.py:360
 msgid "Limit Posts per Person"
 msgstr ""
 
-#: src/feedchef/relax.py:185 src/feedchefmodifiers.py:322
+#: src/feedchef/relax.py:185 src/feedchefmodifiers.py:334
 msgid "Count Servers Too"
 msgstr ""
 
-#: src/feedchef/relax.py:186 src/feedchefmodifiers.py:377
+#: src/feedchef/relax.py:186 src/feedchefmodifiers.py:396
 msgid "Group Similar Posts"
 msgstr ""
 
@@ -4853,103 +4869,126 @@ msgid_plural "%d per group"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/feedchefmodifiers.py:323
+#: src/feedchefmodifiers.py:322
+#, python-format
+msgid "%d point"
+msgid_plural "%d points"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/feedchefmodifiers.py:335
 msgid ""
 "Also limits the posts from each server, so one server cannot fill the feed"
 msgstr ""
 
-#: src/feedchefmodifiers.py:326
+#: src/feedchefmodifiers.py:338
 msgid "Post That Stays"
 msgstr ""
 
-#: src/feedchefmodifiers.py:327
+#: src/feedchefmodifiers.py:339
 msgid "In each group"
 msgstr ""
 
-#: src/feedchefmodifiers.py:328
+#: src/feedchefmodifiers.py:340
 msgid "Newest"
 msgstr ""
 
-#: src/feedchefmodifiers.py:329
+#: src/feedchefmodifiers.py:341
 msgid "Most representative"
 msgstr ""
 
-#: src/feedchefmodifiers.py:334
+#: src/feedchefmodifiers.py:346
 msgid "Newer posts rank higher"
 msgstr ""
 
-#: src/feedchefmodifiers.py:335
+#: src/feedchefmodifiers.py:347
 msgid "Fade-Out Time"
 msgstr ""
 
-#: src/feedchefmodifiers.py:336
+#: src/feedchefmodifiers.py:348
 msgid "In hours; older posts score zero"
 msgstr ""
 
-#: src/feedchefmodifiers.py:342
+#: src/feedchefmodifiers.py:354
 msgid "Hides the least engaging posts"
 msgstr ""
 
-#: src/feedchefmodifiers.py:349
+#: src/feedchefmodifiers.py:361
 msgid "Keeps one voice from filling the feed"
 msgstr ""
 
-#: src/feedchefmodifiers.py:350
+#: src/feedchefmodifiers.py:362
 msgid "Posts per Person"
 msgstr ""
 
-#: src/feedchefmodifiers.py:351
+#: src/feedchefmodifiers.py:363
 msgid "Until you refresh; a boost counts for the person who boosted"
 msgstr ""
 
-#: src/feedchefmodifiers.py:357
+#: src/feedchefmodifiers.py:369
 msgid "Boost Trending Topics"
 msgstr ""
 
-#: src/feedchefmodifiers.py:358
+#: src/feedchefmodifiers.py:370
 msgid ""
 "Posts on hashtags many people are using now, and posts trending on the "
 "server, rank higher"
 msgstr ""
 
-#: src/feedchefmodifiers.py:360
+#: src/feedchefmodifiers.py:372
 msgid "Minimum Momentum"
 msgstr ""
 
-#: src/feedchefmodifiers.py:360
+#: src/feedchefmodifiers.py:372
 msgid "How fast a hashtag must be growing, in percent"
 msgstr ""
 
-#: src/feedchefmodifiers.py:368
+#: src/feedchefmodifiers.py:380
 msgid "Favor Positive Posts"
 msgstr ""
 
-#: src/feedchefmodifiers.py:369
+#: src/feedchefmodifiers.py:381
 msgid "English and Portuguese posts that read as positive rank higher"
 msgstr ""
 
-#: src/feedchefmodifiers.py:371
+#: src/feedchefmodifiers.py:383
 msgid "Strength"
 msgstr ""
 
-#: src/feedchefmodifiers.py:371
+#: src/feedchefmodifiers.py:383
 msgid "In percent"
+msgstr ""
+
+#: src/feedchefmodifiers.py:389
+msgid "Boost People You Follow"
+msgstr ""
+
+#: src/feedchefmodifiers.py:390
+msgid "Posts from people you follow rank higher"
+msgstr ""
+
+#: src/feedchefmodifiers.py:391
+msgid "Bonus"
+msgstr ""
+
+#: src/feedchefmodifiers.py:391
+msgid "Added to the score"
 msgstr ""
 
 #. Translators: %(groups)d is the most groups a page is split into
 #. and %(posts)d the fewest posts it needs to be split at all.
-#: src/feedchefmodifiers.py:380
+#: src/feedchefmodifiers.py:399
 #, python-format
 msgid ""
 "Posts that read alike form up to %(groups)d groups, and only some of each "
 "group show. Needs %(posts)d posts or more."
 msgstr ""
 
-#: src/feedchefmodifiers.py:383
+#: src/feedchefmodifiers.py:402
 msgid "Posts per Group"
 msgstr ""
 
-#: src/feedchefmodifiers.py:383
+#: src/feedchefmodifiers.py:402
 msgid "How many posts of each group stay"
 msgstr ""
 
@@ -5444,12 +5483,12 @@ msgstr ""
 msgid "The recipe no longer exists, so nothing was restored"
 msgstr ""
 
-#: src/feedchefpages.py:210 src/feedchefpreview.py:83
+#: src/feedchefpages.py:210 src/feedchefpreview.py:85
 msgid "Cooking Your Timeline"
 msgstr ""
 
 #: src/feedchefpages.py:211 src/feedchefpages.py:255 src/feedchefpages.py:257
-#: src/feedchefpreview.py:87
+#: src/feedchefpreview.py:89
 msgid "Could Not Load This Recipe"
 msgstr ""
 
@@ -5486,7 +5525,7 @@ msgstr ""
 msgid "Older posts may still match this recipe"
 msgstr ""
 
-#: src/feedchefpages.py:439 src/feedchefpages.py:442 src/feedchefpreview.py:89
+#: src/feedchefpages.py:439 src/feedchefpages.py:442 src/feedchefpreview.py:91
 msgid "No Matching Posts"
 msgstr ""
 
@@ -5494,11 +5533,11 @@ msgstr ""
 msgid "The source has no posts yet"
 msgstr ""
 
-#: src/feedchefpages.py:443 src/feedchefpreview.py:91
+#: src/feedchefpages.py:443 src/feedchefpreview.py:93
 msgid "Try fewer filters or a wider scope"
 msgstr ""
 
-#: src/feedchefpages.py:583 src/feedchefpreview.py:84
+#: src/feedchefpages.py:583 src/feedchefpreview.py:86
 msgid "Gathering posts…"
 msgstr ""
 
@@ -5594,17 +5633,17 @@ msgid_plural "%d new posts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/feedchefsource.py:678
+#: src/feedchefsource.py:697
 msgid "The posts of this recipe did not load in time. Try again."
 msgstr ""
 
-#: src/feedchefsource.py:684
+#: src/feedchefsource.py:703
 msgid ""
 "Your list of follows could not be loaded, so nothing is shown rather than "
 "posts from people you do not follow."
 msgstr ""
 
-#: src/feedchefpreview.py:120 src/feedchefpreview.py:122
+#: src/feedchefpreview.py:122 src/feedchefpreview.py:124
 msgid "Preview"
 msgstr ""
 
