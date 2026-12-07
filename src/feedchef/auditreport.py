@@ -250,7 +250,10 @@ def _check_rows(entry: dict, words: Words,
             else:
                 title = _('Allowed by the Network Rule')
             rows.append(Row(title, recipe_rule))
-            if partial:
+            # Only a post let in through the extended network is touched by
+            # friends of friends being only partly loaded.
+            if partial and follow == 'follows' \
+                    and ((entry.get('follow') or {}).get('degree') or 1) >= 2:
                 rows.append(partial_network_row(words))
         elif promise == 'positive_only' and _tone(
                 (entry.get('sent') or {}).get('score'), words) is None:

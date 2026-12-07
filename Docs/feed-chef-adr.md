@@ -137,8 +137,33 @@ v1.
     account it did not reach is unknown and treated as not allowed (so a
     truncated graph can hide a post of a far degree, never show a stranger).
     The degrees are persisted with the list in the same per-account JSON,
-    and an older cache without them reads as degree one. While the list
-    is not known the cook **waits** for the preload (`FeedEngine.reach_wait_timeout`,
+    and an older cache without them reads as degree one. A graph larger
+    than the budget is a sample: each level's accounts are read in a random
+    order (a `random.Random` per walk, injectable for tests), so successive
+    walks reach different accounts instead of always the first ones in id
+    order; the degrees each cook used are recorded per post in the audit, so
+    replay is unaffected. The file also stores the `depth` the walk went
+    (the depth actually walked: a walk with no way to fetch an account's
+    following, over a viewer who follows someone, records 1). A first-degree
+    walk keeps the deeper entries a deeper walk saved (`keep_deeper`), and
+    then writes `truncated` as the new walk's flag **or** the old one's,
+    and the larger `depth`, so a sampled graph does not look complete after
+    a restart. A page that judges a graph that is `truncated`, or shallower
+    than its recipe's depth (the deeper walk had not landed when the bounded
+    wait ran out), records `follow.partial` in the audit (only when the
+    recipe's depth is above one, and only when true); Why This Post? shows
+    one "Network Only Partly Loaded" line for a post let in at degree two or
+    more, and the Kitchen Report one line for the cook. Ranking is
+    unchanged, so there is no engine revision. The walks are serialised on
+    one worker, and each freezes its depth when it is submitted. A deeper
+    request replaces a walk that has not started (it is cancelled, so one
+    walk runs, at the deeper depth; a cook waiting on the cancelled one
+    waits on the replacement) and queues behind one that runs. A walk
+    queued behind a **first-degree** walk reuses the viewer's list that
+    walk loaded instead of fetching it again (a deeper walk's `truncated`
+    also carries its breadth-first cut, so its list is fetched afresh).
+    After `shutdown()` the wait for a preload returns at once. While the
+    list is not known the cook **waits** for the preload (`FeedEngine.reach_wait_timeout`,
     20 s, cancellable); if it cannot be loaded (a failed page, no way to
     load it, or the timeout) the cook fails with `FollowListError` and the
     page shows its error page, titled "Could Not Check Who You Follow", with

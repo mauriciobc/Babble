@@ -14,6 +14,8 @@ import random
 import sys
 import tempfile
 import threading
+import time
+from concurrent.futures import Future
 
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
@@ -402,30 +404,32 @@ def cook_over(label, **graph):
     return load(expand([logmod.log_dir()])[0]).record
 
 
-def shown_rows(record):
+def shown_rows(record, author='b'):
     entry = next(item for item in record['posts']
-                 if item['facts'].get('author_id') == 'a')
+                 if item['facts'].get('author_id') == author)
     return [row.title for section in auditreport.explain_post(entry, record)
             for row in section.rows]
 
 
+PARTIAL_TITLE = auditreport.partial_network_row(auditreport.ENGLISH).title
 sampled_rec = cook_over('sampled', truncated=True, depth=2,
                         degrees={'me': 0, 'a': 1, 'b': 2})
-shallow_rec = cook_over('shallow', degrees={'me': 0, 'a': 1, 'b': 1})
+shallow_rec = cook_over('shallow', depth=1,
+                        degrees={'me': 0, 'a': 1, 'b': 2})
 whole_rec = cook_over('whole', depth=2, degrees={'me': 0, 'a': 1, 'b': 2})
 check('a page cooked over a sampled or a too-shallow graph records partial',
       sampled_rec['env']['follow'].get('partial') is True
       and shallow_rec['env']['follow'].get('partial') is True)
 check('a page cooked over a complete graph records no partial',
       'partial' not in whole_rec['env']['follow'])
-check('Why This Post? shows the partial-network row only for the partial '
-      'pages',
-      auditreport.partial_network_row(auditreport.ENGLISH).title
-      in shown_rows(sampled_rec)
-      and auditreport.partial_network_row(auditreport.ENGLISH).title
-      in shown_rows(shallow_rec)
-      and auditreport.partial_network_row(auditreport.ENGLISH).title
-      not in shown_rows(whole_rec))
+check('Why This Post? shows the partial-network row for a degree-2 post of '
+      'a partial page, not for a degree-1 post of it, nor on a whole page',
+      PARTIAL_TITLE in shown_rows(sampled_rec, 'b')
+      and PARTIAL_TITLE in shown_rows(shallow_rec, 'b')
+      and PARTIAL_TITLE not in shown_rows(sampled_rec, 'a')
+      and PARTIAL_TITLE not in shown_rows(shallow_rec, 'a')
+      and PARTIAL_TITLE not in shown_rows(whole_rec, 'b')
+      and PARTIAL_TITLE not in shown_rows(whole_rec, 'a'))
 check('the Kitchen Report shows it for a partial cook and not for a whole one',
       any(row.title == 'Network Only Partly Loaded'
           for section in auditreport.cook_report([sampled_rec]).sections
@@ -445,6 +449,10 @@ preload_following(nobody_new, following_page,
 check('with no way to fetch accounts the BFS never ran: depth 1, so a '
       'degree-2 recipe sees a partial graph',
       no_fetcher.cache_snapshot().depth == 1)
+loner = NetworkReachCalculator('acct#loner', 'me')
+preload_following(loner, lambda max_id: ([], None), max_degrees=2)
+check('a viewer who follows nobody has a whole graph even with no fetcher',
+      loner.cache_snapshot().depth == 2)
 check('a full walk where nobody is new at degree 2 keeps depth 2',
       nobody_new.cache_snapshot().depth == 2
       and not nobody_new.cache_snapshot().truncated)
@@ -549,5 +557,99 @@ check('a cook waiting while its walk is replaced still gets the list '
       and outcome['cache'].following_ids == {'a', 'b'}
       and walk.following_calls == 1)
 waiting_engine.shutdown()
+
+# After shutdown() a queued walk is cancelled with the executor and nothing
+# replaces it: the wait must return at once, not run out its budget.
+gate = threading.Event()
+shut_engine = CountingWalk().engine('shutdown')
+shut_engine._reach_executor.submit(gate.wait, 10)
+shut_engine.init_preload(1)
+shut_engine.init_preload(2)
+shut_engine.shutdown()
+began = time.monotonic()
+shut_engine._await_preload(threading.Event(), 1.0)
+shut_took = time.monotonic() - began
+gate.set()
+check('after shutdown the wait for a cancelled queued walk returns at once '
+      '(%.0f ms)' % (shut_took * 1000), shut_took < 0.2)
+
+orphan_engine = CountingWalk().engine('orphan')
+orphan = Future()
+orphan.cancel()
+orphan_engine._preload_future = orphan
+began = time.monotonic()
+orphan_engine._await_preload(threading.Event(), 1.0)
+orphan_took = time.monotonic() - began
+check('a cancelled walk that nothing replaced ends the wait at once '
+      '(%.0f ms)' % (orphan_took * 1000), orphan_took < 0.2)
+orphan_engine.shutdown()
+
+
+# Two callers asking the same depth: the one past the unlocked check queues
+# nothing when the other has already queued a walk by the time it has the
+# lock.
+class ProbeLock:
+    def __init__(self):
+        self.real = threading.Lock()
+        self.arrived = threading.Event()
+
+    def __enter__(self):
+        self.arrived.set()
+        self.real.acquire()
+
+    def __exit__(self, *_exc):
+        self.real.release()
+
+
+race_engine = CountingWalk().engine('race')
+probe = ProbeLock()
+race_engine._preload_lock = probe
+submitted = []
+real_submit = race_engine._reach_executor.submit
+race_engine._reach_executor.submit = (
+    lambda *args: submitted.append(args) or real_submit(*args))
+probe.real.acquire()
+second = threading.Thread(target=race_engine.init_preload, args=(1,))
+second.start()
+probe.arrived.wait(10)
+other = Future()
+race_engine._preload_future = other
+race_engine._preload_degrees = 1
+probe.real.release()
+second.join(10)
+check('a caller that lost the race for the lock does not queue a second '
+      'walk of the same depth',
+      not second.is_alive() and not submitted
+      and race_engine._preload_future is other)
+race_engine.shutdown()
+
+
+# A deeper walk reuses the viewer's list only from a degree-1 walk: the
+# truncation of an earlier BFS is not carried into a walk that is whole.
+class FlakyFirstAccount(CountingWalk):
+    def account(self, account_id, max_id):
+        with self._count:
+            first = not self.account_calls
+        if first:
+            self.account_calls.append(account_id)
+            raise RuntimeError('private account')
+        return super().account(account_id, max_id)
+
+
+gate = threading.Event()
+flaky = FlakyFirstAccount(gate)
+chain_engine = flaky.engine('chain')
+chain_engine.init_preload(2)
+flaky.entered.wait(10)
+chain_engine.init_preload(3)
+gate.set()
+chain_engine._preload_future.result(10)
+chain_snap = chain_engine.reach.cache_snapshot()
+check('a depth-3 walk queued behind a truncated depth-2 walk fetches the '
+      'list again and its truncated flag is its own (%d fetches)'
+      % flaky.following_calls,
+      flaky.following_calls == 2 and chain_snap.truncated is False
+      and chain_snap.depth == 3)
+chain_engine.shutdown()
 
 sys.exit(1 if failures else 0)

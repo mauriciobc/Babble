@@ -125,9 +125,11 @@ class FeedEngine:
         # deepen it; a running shallower load is not restarted).
         self._preload_degrees = 0
         self._preload_lock = threading.Lock()
-        # Whether the walk queued last runs behind one still running (it
-        # then reuses that walk's following list).
-        self._preload_behind = False
+        # The depth of the walk queued last, and of the running walk it was
+        # queued behind (0: none); a deeper walk reuses the viewer's list
+        # of a degree-1 one.
+        self._preload_walk_depth = 0
+        self._preload_behind = 0
         self._cancel = threading.Event()
         # Set by ``shutdown()``: work shared by every cook (the trends, the
         # follow list) stops on it, not on one cook's cancel.
@@ -160,26 +162,35 @@ class FeedEngine:
             return True
 
         with self._preload_lock:
+            # The check above ran without the lock: another caller may have
+            # queued a walk this deep since.
+            future = self._preload_future
+            if future is not None and not future.done() \
+                    and self._preload_degrees >= wanted:
+                return True
             # Before the worker starts, so a cook that asks right away sees
             # a load in progress and not the failure of the last one.
             self.reach.mark_loading()
             self._preload_degrees = max(wanted, self._preload_degrees)
             # The walk ahead: one not yet started is replaced by this one
             # (cancelled, so one walk runs, at the deeper depth); one
-            # running is left alone, and this one reuses the viewer's
-            # following list it loads instead of fetching it again.
+            # running is left alone. *behind* is the depth of the running
+            # walk this one queues behind (0: none).
             ahead = self._preload_future
-            behind = self._preload_behind
+            behind = 0
             if ahead is not None and not ahead.done():
-                behind = not ahead.cancel() or behind
-            else:
-                behind = False
+                behind = (self._preload_behind if ahead.cancel()
+                          else self._preload_walk_depth)
             self._preload_behind = behind
             depth = self._preload_degrees
+            self._preload_walk_depth = depth
 
             def work():
                 known = None
-                if behind:
+                # Only a degree-1 walk's list is reused: its ``truncated``
+                # says nothing but whether the viewer's own list was cut. A
+                # deeper walk's also carries its BFS truncation.
+                if behind == 1:
                     snap = self.reach.cache_snapshot()
                     if snap.following_ids is not None and not snap.stale \
                             and snap.status == 'ready':
@@ -245,8 +256,20 @@ class FeedEngine:
             # replaced by a deeper one, and the replacement is the one
             # to wait for.
             future = self._preload_future
-            if future is None or (future.done() and not future.cancelled()):
+            if future is None or future.done() and not future.cancelled():
                 return
+            # Shut down: a queued walk was cancelled with the executor and
+            # nothing replaces it. Likewise a cancelled walk that is still
+            # the current one has no replacement coming.
+            if self.shut_down.is_set():
+                return
+            if future.cancelled():
+                # A replacement is set under the lock together with the
+                # cancel, so once the lock is ours a future that is still
+                # the current one is final.
+                with self._preload_lock:
+                    if future is self._preload_future:
+                        return
             if cancel.is_set():
                 raise InterruptedError('cancelled')
             left = deadline - time.monotonic()

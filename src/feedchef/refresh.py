@@ -303,11 +303,9 @@ def gather_deltas(engine, recipe, *, min_id: str | None, count: int,
 
     def bound(fetch):
         def run(*args):
-            bind = getattr(engine, 'bind_cancel', None)
-            if bind is not None:
-                # The cook's cancel or the pantry deadline, whichever
-                # comes first: a hung page must not outlive the budget.
-                bind(pantrymod.CancelAfter(cancel, deadline))
+            # The cook's cancel or the pantry deadline, whichever comes
+            # first: a hung page must not outlive the budget.
+            engine.bind_cancel(pantrymod.CancelAfter(cancel, deadline))
             return fetch(*args)
         return run
 

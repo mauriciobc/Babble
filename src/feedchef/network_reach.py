@@ -431,7 +431,8 @@ def preload_following(
     # The depth actually walked: a breadth-first walk that could not run
     # (no way to fetch an account's following) read the first degree only.
     # A viewer who follows nobody has a whole (empty) graph at any depth.
-    walked = wanted if fetch_account_following is not None else 1
+    walked = wanted if (fetch_account_following is not None
+                        or not all_ids) else 1
     if fetch_account_following is not None and wanted > 1 and all_ids:
         budget = max(0, int(page_budget))
         per = max(1, int(pages_per_account))
