@@ -76,19 +76,23 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         started by the first cook, older page or peek the page asks of the
         source."""
         engine = self.engine
-        if self._preloaded is engine:
-            return
-        self._preloaded = engine
         # Nothing reads the graph (no reach filter, no Connections): the
         # walk would spend up to 40 requests against the rate limit for
-        # nothing.
+        # nothing. Nothing is marked then, so a later call on this engine
+        # with a recipe that does read it is not swallowed.
         if not reads_follow_graph(self.recipe):
             return
-        engine.init_preload(graph_depth(self.recipe))
+        wanted = graph_depth(self.recipe)
+        if self._preloaded is engine and self._preload_depth >= wanted:
+            return
+        self._preloaded = engine
+        self._preload_depth = wanted
+        engine.init_preload(wanted)
 
     def __init__(self, engine, recipe):
         self.engine = engine
         self._preloaded = None
+        self._preload_depth = 0
         self.recipe = recipe
         # Called with the stage name as the engine finishes a stage; set by
         # the page with a weak method, so the source never holds the page.
