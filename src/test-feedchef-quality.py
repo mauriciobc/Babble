@@ -132,10 +132,12 @@ check('scores that are all zero are all Low; none is empty',
       quality.distribution([0, 0, 0]) == {
           'low': 3, 'medium': 0, 'high': 0, 'very_high': 0}
       and quality.distribution([]) == {})
-check('a recipe score is excellent from 0.7, good from 0.5, moderate from '
-      '0.3, else poor',
-      [quality.state_of(s) for s in (0.7, 0.699, 0.5, 0.499, 0.3, 0.299)]
-      == ['excellent', 'good', 'good', 'moderate', 'moderate', 'poor'])
+check('a recipe score is excellent from 0.85, good from 0.7, moderate '
+      'from 0.55, else poor (the kitchen-stage floor is 0.5, so a '
+      'zero-engagement page is poor, not good)',
+      [quality.state_of(s) for s in (0.85, 0.849, 0.7, 0.699, 0.55, 0.549)]
+      == ['excellent', 'good', 'good', 'moderate', 'moderate', 'poor']
+      and quality.state_of(0.5) == 'poor')
 check('the empty aggregate is moshidon\'s (zeros, nothing to measure) and '
       'every aggregate says validity is enforced',
       quality.aggregate([])['total_toots'] == 0
@@ -631,6 +633,32 @@ check('a post dated after the record\'s clock keeps its engagement (the '
       'kitchen leaves its freshness be)',
       quality.quality_score({'fav': 10, 'created_c': future}, [60.0],
                             datetime(2026, 1, 1, tzinfo=timezone.utc)) == 10)
+check('proof: with the kitchen\'s floor the quality of an old post is '
+      'its engagement at the floor, not zero (the report judged floored '
+      'posts at zero, and the optimizer learned from it)',
+      quality.quality_score(
+          {'fav': 10, 'created_c': '2026-01-01T00:00:00+00:00'}, [60.0],
+          datetime(2026, 1, 11, tzinfo=timezone.utc)) == 0.0
+      and quality.quality_score(
+          {'fav': 10, 'created_c': '2026-01-01T00:00:00+00:00'}, [60.0],
+          datetime(2026, 1, 11, tzinfo=timezone.utc), floor=True) == 2.0)
+_floor_record = {
+    'outcome': {'status': 'ok'},
+    'clock': {'now_utc': '2026-01-11T00:00:00+00:00'},
+    'recipe': {'snapshot': {'kitchen': {'modifiers': [
+        {'type': 'freshness', 'decay_minutes': 60},
+        {'type': 'trending'}]}}},
+    'posts': [{'id': '1', 'rules': {}, 'facts': {
+        'fav': 10, 'created_c': '2026-01-01T00:00:00+00:00'}}]}
+check('proof: a trending recipe\'s recorded page is assessed with the '
+      'floor the kitchen applied',
+      quality.assess_pages([_floor_record])['kitchen']
+      ['avg_quality_score'] == 2.0)
+check('proof: advice impacts carry no invented numbers',
+      all('%' not in advice.describe(r).impact
+          and 'percent' not in advice.describe(r).impact
+          for r in advice.recommend(plain(), metrics(low=90, score=0.35))
+          if r.impact))
 naive = copy.deepcopy(shown[0])
 naive['clock']['now_utc'] = naive['clock']['now_utc'][:19]
 check('a clock with no zone is read as UTC, so the score is the same and '

@@ -153,8 +153,10 @@ def oracle_relevance(corpus, keywords, weights, fuzzy=True):
     """Relevance of each post of *corpus* to a focus, from Java's formulas
     written out again here (the tokens are textutil's: they have their own
     tests): smoothed IDF over the corpus, augmented TF, the fuzzy expansion
-    when the recipe enables it (trigrams; this app has no synonym
-    database), a reference vector from the keywords and weights, the
+    when the recipe enables it (trigrams and the bundled synonyms) applied
+    to the post vectors **and** to the reference vector (Babble's symmetric
+    deviation from Java, under which expanding only the posts dilutes every
+    cosine), a reference vector from the keywords and weights, the
     cosine."""
     total = len(corpus)
     tokens = [focus_tokens(s) for s in corpus]
@@ -204,6 +206,32 @@ def oracle_relevance(corpus, keywords, weights, fuzzy=True):
         weight = 1.0 if equal else (
             weights[index] if weights[index] > 0 else 0.1)
         ref[fold(word)] = weight
+    if fuzzy:
+        # The same expansion the posts get, over the reference's terms:
+        # synonyms x0.5 (at most 3), trigrams x0.2, merged by max, terms
+        # under 4 characters untouched (relevance.expand_vector).
+        expanded = dict(ref)
+        original = set(ref)
+        for word in sorted(ref):
+            value = ref[word]
+            if len(word) < 4 or value <= 0:
+                continue
+            added = 0
+            for synonym in BUNDLED_SYNONYMS.get(word, ()):
+                if added >= 3:
+                    break
+                if len(synonym) < 3 or synonym in original:
+                    continue
+                expanded[synonym] = max(expanded.get(synonym, 0.0),
+                                         value * 0.5)
+                added += 1
+            for index in range(len(word) - 2):
+                trigram = word[index:index + 3]
+                if trigram in original:
+                    continue
+                expanded[trigram] = max(expanded.get(trigram, 0.0),
+                                         value * 0.2)
+        ref = expanded
 
     def cosine(a, b):
         na = math.sqrt(sum(v * v for v in a.values()))

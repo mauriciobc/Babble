@@ -26,9 +26,12 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import logging
 import re
 import threading
 from typing import Any
+
+log = logging.getLogger('babble.feedchef')
 
 from . import deps
 from .textutil import content_of, squash_space, strip_html
@@ -98,14 +101,27 @@ def _classify(text: str) -> tuple[str, float] | None:
     if found is not None:
         return found
     with _lock:
-        if _identifier is None:
-            from py3langid.langid import MODEL_FILE, LanguageIdentifier
-            ident = LanguageIdentifier.from_model_file(
-                MODEL_FILE, norm_probs=True)
-            ident.set_languages(sorted(set(RUNTIME_LANGS)
-                                       & set(ident.labels)))
-            _identifier = ident
-        lang, prob = _identifier.classify(text)
+        if _identifier is False:
+            # A broken install (the package imports but its model or
+            # submodule does not load) is 'unavailable', permanently
+            # for this process: guessing again would raise the same
+            # way on every post, and a cook must never fail over a
+            # language guess — posts are simply not judged.
+            return None
+        try:
+            if _identifier is None:
+                from py3langid.langid import MODEL_FILE, LanguageIdentifier
+                ident = LanguageIdentifier.from_model_file(
+                    MODEL_FILE, norm_probs=True)
+                ident.set_languages(sorted(set(RUNTIME_LANGS)
+                                           & set(ident.labels)))
+                _identifier = ident
+            lang, prob = _identifier.classify(text)
+        except Exception as error:
+            _identifier = False
+            log.warning('feedchef: language guessing unavailable: %s',
+                        type(error).__name__)
+            return None
     result = (str(lang), float(prob))
     if len(_memo) >= _MEMO_MAX:
         _memo.clear()

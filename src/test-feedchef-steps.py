@@ -127,6 +127,33 @@ check('a phrase of the sentence is singular for one',
                             'kitchen': {'modifiers': [
                                 {'type': 'diversity',
                                  'max_per_cluster': 1}]}})))
+# The sentence must not claim a filter an imported recipe switched
+# off: include_unknown lets strangers in on purpose, degree >= 2
+# reaches friends of friends, and Only Positive hides judged-negative
+# EN/PT posts rather than promising positivity.
+reach_unknown = default_recipe('ReachOff')
+reach_unknown.pantry.network_reach.enabled = True
+reach_unknown.pantry.network_reach.max_degrees = 1
+reach_unknown.pantry.network_reach.include_unknown = True
+reach_unknown.kitchen.modifiers = []
+reach_deep = default_recipe('ReachDeep')
+reach_deep.pantry.network_reach.enabled = True
+reach_deep.pantry.network_reach.max_degrees = 2
+reach_deep.kitchen.modifiers = []
+positive = default_recipe('Positive')
+positive.diet.hard_filters.positive_only = True
+positive.kitchen.modifiers = []
+connected = default_recipe('Connected')
+connected.kitchen.modifiers = [Modifier(type='connection', bonus_score=5)]
+check('sentence: include_unknown is not claimed as following-only, '
+      'degree 2 says friends of friends, positive names its languages, '
+      'and Connections is named at all',
+      'only people you follow' not in recipe_sentence(reach_unknown)
+      and 'only people you follow, or people they follow' in
+      recipe_sentence(reach_deep)
+      and 'without negative English or Portuguese posts' in
+      recipe_sentence(positive)
+      and 'boosting people you follow' in recipe_sentence(connected))
 chef = default_recipe('Chef')
 chef.meta.author = '@ana@example.social'
 check('the chef is a line of its own, and the list adds it to the sentence',

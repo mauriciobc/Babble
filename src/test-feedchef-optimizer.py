@@ -125,7 +125,7 @@ running = optimizer.accept(state)
 check('only accept starts the experiment (and accepting twice is the '
       'same)', optimizer.phase(running) == 'running'
       and optimizer.accept(running) == running)
-final, plans = run_experiment(recipe, running, {'A': 0.4, 'B': 0.7})
+final, plans = run_experiment(recipe, running, {'A': 0.4, 'B': 0.8})
 tags = [p.tag for p in plans]
 check('10 trials, each arm at least twice, then a verdict: B won every '
       'cook and is kept',
@@ -150,17 +150,18 @@ check('the kept recipe is the current one with the edits (the one to '
       kept.kitchen.modifiers[0].decay_minutes == 600
       and stored(optimizer.restore(optimizer.turn_off(final), kept))
       == original and optimizer.result_recipe(running, recipe) is None)
-reverted, _p = run_experiment(recipe, running, {'A': 0.7, 'B': 0.4})
-tied, _p = run_experiment(recipe, running, {'A': 0.6, 'B': 0.6})
+reverted, _p = run_experiment(recipe, running, {'A': 0.8, 'B': 0.4})
+tied, _p = run_experiment(recipe, running, {'A': 0.75, 'B': 0.75})
 never, _p = run_experiment(recipe, running, {'A': 0.1, 'B': 0.1})
-check('B worse, a tie (both at the 0.6 reward) and nobody winning are all '
-      'reverted: the recipe is never changed without evidence',
+check('B worse, a tie (both at the 0.75 reward) and nobody winning are '
+      'all reverted: the recipe is never changed without evidence; the '
+      'default experiment is 20 cooks at the 0.75 reward',
       optimizer.phase(reverted) == 'reverted'
       and optimizer.phase(tied) == 'reverted'
       and optimizer.phase(never) == 'reverted'
       and optimizer.result_recipe(reverted, recipe) is None
-      and optimizer.REWARD_AT == 0.6
-      and optimizer.reward(0.6) and not optimizer.reward(0.599))
+      and optimizer.TRIALS == 20 and optimizer.REWARD_AT == 0.75
+      and optimizer.reward(0.75) and not optimizer.reward(0.749))
 first, plans_a = run_experiment(recipe, running, {'A': 0.5, 'B': 0.65})
 again, plans_b = run_experiment(recipe, running, {'A': 0.5, 'B': 0.65})
 check('the same state and the same results give the same arms, the same '
@@ -240,7 +241,7 @@ for _i in range(10):
         and plan.recipe.kitchen.active_focus_weights
         == current.kitchen.active_focus_weights)
     state_f = optimizer.record_result(state_f, plan.tag,
-                                      0.7 if plan.arm == 'B' else 0.3)
+                                      0.8 if plan.arm == 'B' else 0.3)
     focus.decay_focus(current.kitchen)       # the refresh fades the focus
 check('a focus that fades on every refresh does not end the experiment, '
       'and both arms cook the recipe as it is now (the strength went from '
@@ -417,7 +418,7 @@ for index in range(10):
         and all('variant' not in r for r in records[1:]))
     score = optimizer.score_of(records, plan.tag)
     scored.append(score == quality.cook_summary(records[:1])['score'])
-    state = optimizer.record_result(state, plan.tag, 0.7 if plan.arm == 'B'
+    state = optimizer.record_result(state, plan.tag, 0.8 if plan.arm == 'B'
                                     else 0.3)
 check('10 real cooks of an experiment: the first page of each carries its '
       'variant, the seed and the recipe the variant names (both arms %s), '

@@ -377,6 +377,38 @@ check('report: guessing that is unavailable is said, for a recipe that '
       'reads sentiment',
       any(row.title == 'Language Guessing'
           for section in unavailable.sections for row in section.rows))
+_fallback_ranked = {row.title: row for section in auditreport.explain_post(
+    new_entry, {**new_record, 'fresh_fallback': True})
+    if section.title == 'How It Was Ranked' for row in section.rows}
+check('proof: the freshness fallback is explained as the fallback, '
+      'not as trending (which this explanation previously blamed)',
+      'every post on this page was older' in
+      _fallback_ranked['Freshness'].subtitle
+      and 'trending' not in _fallback_ranked['Freshness'].subtitle)
+_down_ranked = {row.title: row for section in auditreport.explain_post(
+    new_entry, {**new_record, 'cluster': {'status': 'unavailable'}})
+    if section.title == 'How It Was Ranked' for row in section.rows}
+check('proof: ungrouped similarity is said on the post, not hidden '
+      'behind a settings line that claims grouping',
+      'Similar Posts Not Grouped' in _down_ranked
+      and 'could not run' in _down_ranked['Similar Posts Not Grouped']
+      .subtitle)
+_partial = auditreport.cook_report([{
+    'outcome': {'status': 'ok'}, 'summary': {},
+    'env': {'follow': {'status': 'stale'}},
+    'cluster': {'status': 'unavailable', 'reason': 'no kmedoids'},
+    'soft_failures': ['hashtag', 'trends'],
+    'recipe': {'snapshot': {
+        'pantry': {'scope': 'home'},
+        'diet': {'hard_filters': {}},
+        'kitchen': {'modifiers': [{'type': 'similarity_cluster'}]}}}}])
+_partial_titles = [row.title for section in _partial.sections
+                   for row in section.rows]
+check('proof: the Kitchen Report names a stale follow list, ungrouped '
+      'similar posts and each soft failure the record carries',
+      _partial_titles.count('Follow List May Be Stale') == 1
+      and _partial_titles.count('Similar Posts Not Grouped') == 1
+      and _partial_titles.count('Partly Loaded') == 2)
 
 # --- Kitchen Report -------------------------------------------------------
 

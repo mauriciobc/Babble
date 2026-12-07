@@ -612,14 +612,19 @@ def describe(rec: Recommendation, words: Words = ENGLISH) -> Text:
                             'better'),
         'validity': _('Only %(pct)s of the posts meet the rules'),
     }
+    # Impacts are qualitative on purpose: the analyzer does not
+    # measure what a change will do, and the previous wording invented
+    # numbers for it ("30 to 40 percent better") that no input to this
+    # function could produce. Direction only, labelled an estimate.
     impacts = {
-        'quality_a': _('about 30 to 40 percent better average engagement'),
-        'quality_b': _('about 20 percent better average engagement'),
+        'quality_a': _('higher average engagement of the posts shown'),
+        'quality_b': _('somewhat higher average engagement of the '
+                       'posts shown'),
         'high_share': _('a larger share of posts with a lot of '
                         'engagement'),
         'time_to_engage': _('posts get time to gather engagement'),
-        'more_posts_a': _('about 30 to 50 percent more posts'),
-        'more_posts_b': _('about 20 to 30 percent more posts'),
+        'more_posts_a': _('more posts shown'),
+        'more_posts_b': _('somewhat more posts shown'),
         'relevant': _('more relevant posts'),
         'fewer_requests': _('fewer requests and a faster page'),
         'focus': _('a more focused feed'),
@@ -628,9 +633,9 @@ def describe(rec: Recommendation, words: Words = ENGLISH) -> Text:
         'more_posts_keep': _('more posts and the same relevance'),
         'learn': _('learn from similar recipes'),
         'valid': _('more posts that meet your rules'),
-        'score_up': _('the score may rise above 0.7'),
+        'score_up': _('a better recipe score'),
     }
-    # Translators: the label before a guess of what a change would do.
+    # Translators: the label before an estimate of what a change would do.
     label = _('Estimate: %s')
     change = '' if rec.manual else '%s → %s' % (
         value_text(rec.field, rec.current, words),

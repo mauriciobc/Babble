@@ -29,8 +29,9 @@ permission and watch; if it improved keep it, else revert". Here:
   arm, seeded from the recorded seed and the number of cooks so far, so the
   choice is a pure function of the state and survives a restart). Each arm is
   guaranteed ``MIN_ARM`` cooks within the ``trials`` (at least 4, at most 50;
-  10 by default). The reward of a cook is its recipe score at least
-  ``REWARD_AT`` (0.6). Only the first page of a refresh cook counts
+  20 by default). The reward of a cook is its recipe score at least
+  ``REWARD_AT`` (0.75: half the engagement cap, above the score's 0.5
+  validity floor). Only the first page of a refresh cook counts
   (``score_of``): a peek or a load-more never consumes a trial (the engine
   records no variant for them).
 * **Verdict.** After ``trials`` cooks B is kept when its reward rate is
@@ -66,13 +67,20 @@ from .audit import recipe_hash
 from .recipe import FeedRecipe, recipe_to_dict
 
 VERSION = 2
-# Cooks of an experiment (moshidon: "after 10 uses"), and the range a
-# stored experiment may have: each arm needs MIN_ARM, and a long one is a
-# state nobody made.
-TRIALS = 10
+# Cooks of an experiment, and the range a stored experiment may have:
+# each arm needs MIN_ARM, and a long one is a state nobody made. 20
+# cooks (moshidon proposed 10): with a binary reward, 10 cooks split
+# across two arms cannot tell a real difference from noise — one cook
+# is 10-20 points of win rate — so the default is the smallest count
+# at which the verdict means anything, and the reader is told the
+# experiment compares engagement of shown posts, not "better".
+TRIALS = 20
 MIN_TRIALS, MAX_TRIALS = 4, 50
-# A cook is a win when its recipe score reaches this.
-REWARD_AT = 0.6
+# A cook is a win when its recipe score reaches this. The kitchen-stage
+# score floors at 0.5 (validity enforced, counted twice; see
+# quality.state_of), so 0.6 would reward a page at a fifth of the
+# engagement cap. 0.75 is engagement at half the cap.
+REWARD_AT = 0.75
 # Each arm cooks at least this many times before the verdict.
 MIN_ARM = 2
 

@@ -41,7 +41,6 @@ carry ``caveat: 'validity_enforced'`` for a screen to say so
 
 from __future__ import annotations
 
-import math
 import statistics
 from bisect import bisect_right
 from collections import Counter
@@ -51,7 +50,7 @@ from typing import Any
 from . import contract
 from .audit import SHOWN
 from .words import ENGLISH, Words
-from .textutil import parse_created_at
+from .textutil import parse_count, parse_created_at
 
 STAGES = ('pantry', 'diet', 'kitchen')
 BANDS = ('low', 'medium', 'high', 'very_high')
@@ -87,9 +86,16 @@ def band_names(words: Words = ENGLISH) -> dict[str, str]:
 
 
 def state_of(score: float) -> str:
-    """'excellent' (0.7 and up), 'good' (0.5), 'moderate' (0.3) or 'poor'."""
-    return next((name for floor, name in ((0.7, 'excellent'), (0.5, 'good'),
-                                           (0.3, 'moderate'))
+    """'excellent' (0.85 and up), 'good' (0.7), 'moderate' (0.55) or
+    'poor'. The bands sit where they do because the kitchen-stage score
+    cannot fall below 0.5: its validity term is 1 by construction (the
+    guard enforces every rule) and relevance carries validity again, so
+    a page of zero-engagement posts scores exactly 0.5. Bands at 0.7/0.5
+    would call that "good"; these bands grade the engagement the score
+    actually carries (0.85 ≈ engagement at half the cap, 0.7 ≈ a fifth).
+    """
+    return next((name for floor, name in ((0.85, 'excellent'), (0.7, 'good'),
+                                           (0.55, 'moderate'))
                  if score >= floor), 'poor')
 
 
@@ -112,28 +118,27 @@ def fresh_mods(snapshot: dict[str, Any]) -> list[float]:
 
 
 def count_of(value: Any) -> tuple[float, bool]:
-    """A reaction count as a number, and whether it was not one: a count
-    that is missing is 0 (fine), one that is not a finite, non-negative
-    number (text, NaN, infinity, a negative) is 0 and flagged, so no NaN
-    reaches a score, a sum or a JSON file."""
-    if value is None:
-        return 0.0, False
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return 0.0, True
-    if not math.isfinite(value) or value < 0:
-        return 0.0, True
-    return float(value), False
+    """A reaction count as a number, and whether it was not one: the
+    kitchen's own reading (``textutil.parse_count``), kept under this
+    name because the reports and tests ask for it. One parser for a
+    count everywhere, so the quality report cannot disagree with the
+    kitchen about the post it is judging."""
+    return parse_count(value)
 
 
 def quality_score(facts: dict[str, Any], decays: list[float],
-                  now: datetime | None) -> float:
+                  now: datetime | None, floor: bool = False) -> float:
     """Engagement times freshness, as moshidon's ``_calculate_quality_score``.
     A post dated after the record's clock (a server's clock ahead of ours)
-    keeps its engagement unfaded, as the kitchen leaves its freshness be."""
-    return _scored(facts, decays, now)[0]
+    keeps its engagement unfaded, as the kitchen leaves its freshness be.
+    *floor*: the kitchen raised this page's freshness factors to its
+    0.2 floor (a trending recipe, or the page's all-zero fallback), so
+    the quality of a floored post is its engagement faded to the floor,
+    not to zero — the report judges the page the kitchen showed."""
+    return _scored(facts, decays, now, floor)[0]
 
 
-def _scored(facts, decays, now) -> tuple[float, bool]:
+def _scored(facts, decays, now, floor: bool = False) -> tuple[float, bool]:
     fav, bad_a = count_of(facts.get('fav'))
     reblog, bad_b = count_of(facts.get('reblog'))
     reply, bad_c = count_of(facts.get('reply'))
@@ -146,12 +151,15 @@ def _scored(facts, decays, now) -> tuple[float, bool]:
     if age < 0:
         return score, flagged
     for decay in decays:
-        score *= max(0.0, 1.0 - age / decay)
+        factor = max(0.0, min(1.0, 1.0 - age / decay)) if decay > 0 else 1.0
+        if floor and factor < 0.2:
+            factor = 0.2
+        score *= factor
     return score, flagged
 
 
 def assess_entry(entry: dict[str, Any], decays: list[float],
-                 now: datetime | None) -> dict[str, Any]:
+                 now: datetime | None, floor: bool = False) -> dict[str, Any]:
     """The assessment of one post of a record: ``is_valid``,
     ``validation_score``, ``quality_score``, ``relevance_score`` and the
     ``reasons`` it is not valid, as ids (``pantry:hashtags_include``,
@@ -167,7 +175,7 @@ def assess_entry(entry: dict[str, Any], decays: list[float],
     if broken:
         score = 0.0
         reasons.extend('diet:' + name for name in broken)
-    quality, flagged = _scored(entry.get('facts') or {}, decays, now)
+    quality, flagged = _scored(entry.get('facts') or {}, decays, now, floor)
     return {'is_valid': not reasons, 'validation_score': score,
             'quality_score': quality, 'reasons': reasons,
             'bad_counts': flagged,
@@ -274,7 +282,17 @@ def _assess_stages(record: dict[str, Any]) -> dict[str, list[dict]]:
     snapshot = (record.get('recipe') or {}).get('snapshot') or {}
     decays = fresh_mods(snapshot)
     now = clock_of(record)
-    return {name: [assess_entry(entry, decays, now) for entry in entries]
+    # The kitchen's floor, as this page actually cooked: raised when the
+    # recipe boosts trending topics, or when the page's all-zero
+    # fallback fired (the record says so). Without this the report
+    # scored floored posts at zero and the optimizer learned from a
+    # quality the kitchen never showed.
+    types = {str(mod.get('type'))
+             for mod in (snapshot.get('kitchen') or {}).get('modifiers') or []
+             if isinstance(mod, dict)}
+    floor = 'trending' in types or bool(record.get('fresh_fallback'))
+    return {name: [assess_entry(entry, decays, now, floor)
+                   for entry in entries]
             for name, entries in stage_entries(record).items()}
 
 

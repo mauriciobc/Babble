@@ -1,5 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Kitchen scoring — mashdon ``applyKitchen`` order (not Elk rank)."""
+"""Kitchen scoring — mashdon ``applyKitchen`` order (not Elk rank).
+
+Math notes (inherited heuristics, not fitted values; see the ADR):
+base fav·1 + reblog·2.5 + reply·1.5 via ``parse_count`` (the quality
+report's reading too). Multiplicative modifiers apply once per type;
+``connection`` is additive in recipe order. Every factor is finite and
+bounded (sentiment clamped, trending capped, non-finite disables)
+because a stored recipe is imported text. Scores are page-relative,
+which is why the audit records every factor, not the total.
+"""
 
 from __future__ import annotations
 
@@ -16,13 +25,18 @@ from .audit import NULL
 from .contract import FRESHNESS_FLOOR
 from .recipe import FeedRecipe, Modifier, uses_connection
 from .recipe import max_per as max_per_value
-from .textutil import (account_of, content_of, host_of_account,
+from .textutil import (account_of, content_of, host_of_account, parse_count,
                        status_created_at)
 
 _HALF_LIFE_HOURS = 12.0
 _DECAY = math.log(2) / _HALF_LIFE_HOURS
 _SERVER_TAG_BOOST = 1.5
 _STATUS_TREND_BONUS = 5.0
+# The largest trending multiplier: heat grows with the page, so an
+# uncapped factor would let one hot post bury every other term. 10x is
+# above the server-trending floor (1 + 5) with headroom.
+TRENDING_FACTOR_CAP = 10.0
+_MAX_CONNECTION_BONUS = 1_000_000.0
 
 # D4: the most candidates a recomposition's similarity grouping runs on.
 # Above it the grouping sees a deterministic subset (protected first, then
@@ -59,17 +73,19 @@ EMPTY_TRENDS = ServerTrendContext()
 
 
 def base_score(status: dict[str, Any]) -> float:
+    """Engagement (fav x 1 + boosts x 2.5 + replies x 1.5), counts via
+    ``parse_count``: malformed is 0, never a cancellation/exception."""
     content = content_of(status)
-    fav = float(content.get('favourites_count')
-                or content.get('favouritesCount') or 0)
-    reblog = float(content.get('reblogs_count')
-                   or content.get('reblogsCount') or 0)
-    reply = float(content.get('replies_count')
-                  or content.get('repliesCount') or 0)
-    score = fav * 1.0 + reblog * 2.5 + reply * 1.5
-    if not math.isfinite(score) or score < 0:
-        return 0.0
-    return score
+    fav = parse_count(content.get('favourites_count')
+                      if content.get('favourites_count') is not None
+                      else content.get('favouritesCount'))[0]
+    reblog = parse_count(content.get('reblogs_count')
+                         if content.get('reblogs_count') is not None
+                         else content.get('reblogsCount'))[0]
+    reply = parse_count(content.get('replies_count')
+                        if content.get('replies_count') is not None
+                        else content.get('repliesCount'))[0]
+    return fav * 1.0 + reblog * 2.5 + reply * 1.5
 
 
 def _age_minutes(status: dict[str, Any],
@@ -85,10 +101,13 @@ def freshness_factor(status: dict[str, Any], mod: Modifier,
                      now: datetime | None = None,
                      floor: bool = False) -> float | None:
     """What freshness multiplies the score by; None: it leaves it be.
-    With *floor* (the recipe also has "trending") a factor under
-    `FRESHNESS_FLOOR` is raised to it."""
-    decay = float(mod.decay_minutes or 360)
-    if decay <= 0:
+    With *floor* a factor under `FRESHNESS_FLOOR` is raised to it; a
+    non-finite decay leaves the score be (never raise)."""
+    try:
+        decay = float(mod.decay_minutes or 360)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(decay) or decay <= 0:
         return None
     age = _age_minutes(status, now)
     if age < 0:
@@ -111,9 +130,17 @@ def has_trending(recipe: FeedRecipe) -> bool:
 
 
 def sentiment_factor(sentiment: float, mod: Modifier) -> float | None:
-    boost = float(mod.sentiment_boost or 0.0)
+    """``1 + sentiment x boost`` (boost clamped to [0, 1], non-finite
+    disabling); negative posts are not penalised."""
+    try:
+        boost = float(mod.sentiment_boost or 0.0)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(boost) or not math.isfinite(sentiment):
+        return None
+    boost = max(0.0, min(1.0, boost))
     if sentiment > 0 and boost > 0:
-        return 1.0 + sentiment * boost
+        return 1.0 + max(0.0, sentiment) * boost
     return None
 
 
@@ -123,10 +150,14 @@ def local_tag_heat(statuses: list[dict[str, Any]],
     heat: dict[str, float] = {}
     authors: dict[str, set[str]] = {}
     now = now or datetime.now(timezone.utc)
-    for status in statuses:
+    # Oldest first (order-independent full weight), and '' is one
+    # author like any other (unattributed posts cannot each count full).
+    dated = []
+    for position, status in enumerate(statuses):
         created = status_created_at(status, content=False)
-        if created is None:
-            continue
+        if created is not None:
+            dated.append((created, position, status))
+    for created, _position, status in sorted(dated):
         age_h = max(0.0, (now - created).total_seconds() / 3600.0)
         decay = math.exp(-_DECAY * age_h)
         if decay < 0.01:
@@ -139,8 +170,7 @@ def local_tag_heat(statuses: list[dict[str, Any]],
                 continue
             seen = authors.setdefault(name, set())
             amount = 1.0 * decay if author not in seen else 0.1 * decay
-            if author:
-                seen.add(author)
+            seen.add(author)
             heat[name] = heat.get(name, 0.0) + amount
     cleaned = {}
     for name, value in heat.items():
@@ -170,6 +200,7 @@ def connection_bonus(status: dict[str, Any],
         return None
     if not math.isfinite(bonus) or bonus <= 0:
         return None
+    bonus = min(bonus, _MAX_CONNECTION_BONUS)  # the import bound, here too
     author = str(account_of(status).get('id') or '')
     return bonus if author and author in following_ids else None
 
@@ -177,22 +208,30 @@ def connection_bonus(status: dict[str, Any],
 def trending_factor(status: dict[str, Any], tag_heat: dict[str, float],
                     server: ServerTrendContext,
                     mod: Modifier) -> float | None:
-    """What trending multiplies the score by; None: the post is not hot."""
+    """What trending multiplies the score by; None: not hot. The
+    threshold is absolute heat units, not a percent/growth rate; a
+    non-finite threshold never triggers, and the factor is capped
+    (``TRENDING_FACTOR_CAP``) because heat grows with the page."""
     content = content_of(status)
-    raw_threshold = mod.growth_threshold
-    if raw_threshold is None or float(raw_threshold) <= 0:
+    try:
+        threshold = float(mod.growth_threshold or 0)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(threshold):
+        return None
+    if threshold <= 0:
         threshold = 0.3
-    else:
-        threshold = float(raw_threshold)
     trend_score = 0.0
     for tag in content.get('tags') or []:
         name = str((tag or {}).get('name') or '').lower()
         trend_score = max(trend_score, tag_heat.get(name, 0.0))
+    if not math.isfinite(trend_score):
+        trend_score = TRENDING_FACTOR_CAP
     content_id = str(content.get('id') or '')
     if content_id and content_id in server.trending_status_ids:
         trend_score += _STATUS_TREND_BONUS
     if trend_score >= threshold:
-        return 1.0 + trend_score
+        return min(1.0 + trend_score, TRENDING_FACTOR_CAP)
     return None
 
 
@@ -536,8 +575,17 @@ def _score_posts(page):
     """The score of each post: its engagement, then each modifier in the
     recipe's order."""
     audit, scores = page.audit, page.scores
-    steps = [(FACTORS[mod.type], mod) for mod in page.recipe.kitchen.modifiers
-             if mod.type in FACTORS]
+    # One multiplicative modifier per type (the first): a duplicated
+    # freshness/trending/sentiment modifier must not square a fade or
+    # stack a boost. The additive connection bonus is exempt (above).
+    seen_types: set[str] = set()
+    steps = []
+    for mod in page.recipe.kitchen.modifiers:
+        if mod.type not in FACTORS or mod.type in seen_types:
+            continue
+        if mod.type not in ADDITIVE:
+            seen_types.add(mod.type)
+        steps.append((FACTORS[mod.type], mod))
     for status in page.statuses:
         sid = str(status.get('id') or '')
         content_id = str(content_of(status).get('id') or sid)

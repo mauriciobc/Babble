@@ -529,7 +529,6 @@ O manual cita os rótulos como o código-fonte os define, em inglês. A tabela a
 | `Show Replies To` | Mostrar respostas para |
 | `Show Sensitive Content` | Mostrar conteúdo sensível |
 | `Show or Hide Description` | Mostrar ou ocultar descrição |
-| `Showing more like %s` | Mostrando mais parecidas com %s |
 | `Sidebar` | Barra lateral |
 | `Sign-Ups` | Cadastros |
 | `Similar to people you followed` | Semelhante a pessoas que você seguiu |

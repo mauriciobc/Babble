@@ -222,6 +222,18 @@ class Unavailable(Exception):
     """The grouping cannot run here; the message says why."""
 
 
+# The most posts one grouping will look at, whatever the caller asks
+# for: the similarity matrix (and FasterPAM's dense copy of it) is
+# quadratic, so an unbounded page — a time-window emission over
+# everything fetched so far is the realistic one — would take minutes
+# and hundreds of megabytes. Refresh recomposition already subsets to
+# 500; an ordinary cook's pantry is a few hundred posts. 2,000 is far
+# above both and exists so the guard lives with the algorithm, not
+# with whichever caller remembers it. Above it the grouping is
+# 'unavailable' with this reason recorded, and removes nothing.
+MAX_FIT_POSTS = 2000
+
+
 def fit(statuses: list[dict[str, Any]], groups: int,
         words: WordCache | None = None
         ) -> tuple[list[int], list[int], float]:
@@ -230,7 +242,10 @@ def fit(statuses: list[dict[str, Any]], groups: int,
     group's medoid (groups are numbered by the position of their medoid in
     the page, whatever order FasterPAM returns them in) and the loss (the
     sum of the distances of the posts to their medoid). Raises
-    ``Unavailable`` when numpy or kmedoids is missing or fails."""
+    ``Unavailable`` when numpy or kmedoids is missing or fails, or when
+    there are more than ``MAX_FIT_POSTS`` posts to group."""
+    if len(statuses) > MAX_FIT_POSTS:
+        raise Unavailable('too many posts to group (%d)' % len(statuses))
     reason = deps.unavailable_reason('numpy', 'kmedoids')
     numpy = deps.get('numpy') if not reason else None
     medoid_lib = deps.get('kmedoids') if numpy is not None else None

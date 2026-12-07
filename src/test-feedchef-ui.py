@@ -632,14 +632,20 @@ kitchen = page.recipe.kitchen
 kitchen.active_focus_hashtags = ['a', 'b', 'c', 'd', 'e']
 kitchen.active_focus_keywords = ['kw']
 page.focus_ctl.update_ui()
-check('banner: at most three terms, hashtags first, then "and N more"',
-      page.focus_ctl.banner.get_title() == 'Showing more like #a, #b, #c and 3 more')
-check('banner: the tooltip keeps the whole list',
-      page.focus_ctl.banner.get_tooltip_text() == '#a, #b, #c, #d, #e, kw')
+check('banner: at most three terms, hashtags first, then "and N more", '
+      'and that the search is not limited to the recipe\'s source',
+      page.focus_ctl.banner.get_title()
+      == 'Showing more like #a, #b, #c and 3 more (from anywhere)')
+check('banner: the tooltip keeps the whole list, and says the focus '
+      'is saved in the recipe',
+      page.focus_ctl.banner.get_tooltip_text()
+      == '#a, #b, #c, #d, #e, kw\nSaved in this recipe. Its search is '
+         'not limited to the recipe’s source.')
 kitchen.active_focus_hashtags = ['a']
 page.focus_ctl.update_ui()
 check('banner: a short list is shown whole',
-      page.focus_ctl.banner.get_title() == 'Showing more like #a, kw')
+      page.focus_ctl.banner.get_title()
+      == 'Showing more like #a, kw (from anywhere)')
 kitchen.active_focus_hashtags = None
 kitchen.active_focus_keywords = None
 page.focus_ctl.update_ui()

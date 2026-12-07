@@ -51,8 +51,9 @@ The full feature inventory. The [README](../README.md) has the short version.
   four or nine in ten of the posts. Posts among the most engaging carry a
   Popular badge, and new posts that score well wait behind a pill instead of
   moving the page.
-- Every post can say why it is there or was left out (*Why This Post?*), and a
-  Kitchen Report summarises the last cooks. A health indicator, suggestions
+- Every shown post can say why it is there (*Why This Post?*), and a
+  Kitchen Report summarises the last cooks, including how many posts each
+  rule left out and anything that could not be loaded. A health indicator, suggestions
   and a short experiment that alternates a change with your recipe help you
   improve a recipe. The audit logs stay on your computer, and you can clear
   them.

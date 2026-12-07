@@ -580,5 +580,71 @@ check('a completed More Like This answer is still cached (searches %d)'
       and any(key.startswith('acct#done')
               for key in pantrymod._mlt_cache))
 
+# A generic search failure (a transient 5xx) is neither cached nor
+# mistaken for a timeout: the next cook retries the search instead of
+# serving the failure for the TTL, and the caller is told it failed.
+pantrymod._mlt_cache.clear()
+calls.clear()
+
+
+def flaky(query):
+    calls.append(query)
+    raise RuntimeError('502 from the instance')
+
+
+mlt_failed = []
+out = pantrymod.fetch_more_like_this(recipe_mlt, flaky, scope='acct#fail',
+                                     failed=mlt_failed)
+check('a failed More Like This search caches nothing, reports the '
+      'failure, and the next cook retries it (searches %d)' % len(calls),
+      out == [] and mlt_failed == [True] and pantrymod._mlt_cache == {}
+      and pantrymod.fetch_more_like_this(
+          recipe_mlt, fast_search, scope='acct#fail')
+      and calls == ['coffee', 'coffee'])
+
+# A failure part-way through the searches keeps what earlier searches
+# found (and still reports the failure, and still caches nothing).
+pantrymod._mlt_cache.clear()
+_partial_recipe = default_recipe('MLT partial')
+_partial_recipe.kitchen.active_focus_hashtags = ['cats', 'dogs']
+
+
+def partial_search(query):
+    if query == '#dogs':
+        raise RuntimeError('502 on the second tag')
+    return [post(42, content=query)]
+
+
+_partial_failed = []
+_partial_out = pantrymod.fetch_more_like_this(
+    _partial_recipe, partial_search, scope='acct#partial',
+    failed=_partial_failed)
+check('proof: a search failing part-way keeps the posts already '
+      'found, reports the failure, and caches nothing',
+      [str(p.get('id')) for p in _partial_out] == ['42']
+      and _partial_failed == [True] and pantrymod._mlt_cache == {})
+
+# The shared cache is locked: while another thread holds the lock, a
+# lookup waits instead of racing the prune/insert.
+pantrymod._mlt_cache_lock.acquire()
+lookup_done = []
+
+
+def lookup():
+    pantrymod.fetch_more_like_this(recipe_mlt, fast_search,
+                                   scope='acct#locked')
+    lookup_done.append(True)
+
+
+lookup_thread = threading.Thread(target=lookup, daemon=True)
+lookup_thread.start()
+lookup_thread.join(0.3)
+blocked = not lookup_done
+pantrymod._mlt_cache_lock.release()
+lookup_thread.join(5)
+check('the More Like This cache lookup waits for the lock (no '
+      'unlocked race between two cooks)', blocked and lookup_done == [True]
+      and not lookup_thread.is_alive())
+
 
 sys.exit(1 if failures else 0)

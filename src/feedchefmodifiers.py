@@ -345,7 +345,8 @@ def modifier_editors():
             'freshness', _('Favor Fresh Posts'),
             _('Newer posts rank higher'),
             spin_row(_('Fade-Out Time'),
-                  _('In hours; older posts score zero'), 6, 1, 48, 1),
+                  _('In hours; posts this old and older fade out'),
+                  6, 1, 48, 1),
             lambda m: clamp(round(num(m.decay_minutes, 360) / 60), 1, 48),
             lambda m, v: setattr(m, 'decay_minutes', int(round(v)) * 60),
             hours),
@@ -369,8 +370,17 @@ def modifier_editors():
             'trending', _('Boost Trending Topics'),
             _('Posts on hashtags many people are using now, and posts '
               'trending on the server, rank higher'),
-            spin_row(_('Minimum Momentum'), _('How fast a hashtag must be '
-                                          'growing, in percent'),
+            # Not a growth rate and not a percent of anything: the
+            # stored number is an absolute heat threshold (recent
+            # posts by different people about one hashtag, decayed
+            # over 12 hours, from this page and the server's trending
+            # list), shown on a 10-100 scale where 30 ≈ one recent
+            # distinct author. The row says that, because "growing, in
+            # percent" promised a measurement the modifier never makes.
+            spin_row(_('Minimum Buzz'), _('How much a hashtag must be '
+                                         'used by different people '
+                                         'lately; 10 is very little, '
+                                         '100 is a lot'),
                   30, 10, 100, 10),
             lambda m: clamp(round(num(m.growth_threshold, 0.3) * 100),
                             10, 100),
@@ -388,7 +398,9 @@ def modifier_editors():
         ModifierEditor(
             'connection', _('Boost People You Follow'),
             _('Posts from people you follow rank higher'),
-            spin_row(_('Bonus'), _('Added to the score'), 50, 0, 100, 5),
+            spin_row(_('Bonus'), _('Added to the score at this '
+                                  'modifier’s place in the recipe'),
+                  50, 0, 100, 5),
             lambda m: bonus(m.bonus_score),
             lambda m, v: setattr(m, 'bonus_score', int(round(v))),
             points),
@@ -396,8 +408,10 @@ def modifier_editors():
             'similarity_cluster', _('Group Similar Posts'),
             # Translators: %(groups)d is the most groups a page is split into
             # and %(posts)d the fewest posts it needs to be split at all.
-            _('Posts that read alike form up to %(groups)d groups, and only '
-              'some of each group show. Needs %(posts)d posts or more.')
+            _('Posts that read alike form up to %(groups)d groups, and '
+              'at most the posts-per-group number from each group '
+              'shows — so a page keeps at most %(groups)d times that '
+              'many posts. Needs %(posts)d posts or more.')
             % {'groups': MAX_GROUPS, 'posts': MIN_POSTS},
             spin_row(_('Posts per Group'), _('How many posts of each group '
                                           'stay'), 3, 1, 10, 1),

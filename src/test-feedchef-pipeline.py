@@ -115,6 +115,60 @@ old = status('old', fav=10,
 check('freshness zeros after decay',
       freshness_factor(old, fresh_mod) == 0.0)
 
+# --- proof: malformed counts and unbounded stored modifiers cannot
+# poison or dominate a score (the audit-remediation bounds) ---
+from src.feedchef import kitchen as kitchenmod
+
+check('proof: a negative count is 0, not a cancellation of the others, '
+      'and a text count is 0, not an exception',
+      base_score(status('neg', fav=-5, reblog=2)) == 5.0
+      and base_score(status('txt', fav='lots', reblog=2)) == 5.0
+      and base_score(status('nan', fav=float('nan'), reblog=2)) == 5.0)
+check('proof: sentiment boost is clamped to the builder percent and a '
+      'non-finite boost disables the factor instead of scoring inf',
+      kitchenmod.sentiment_factor(
+          0.9, Modifier(type='sentiment_boost', sentiment_boost=5)) == 1.9
+      and kitchenmod.sentiment_factor(
+          0.9, Modifier(type='sentiment_boost',
+                        sentiment_boost=float('inf'))) is None)
+check('proof: the trending multiplier is capped however hot the page '
+      'is, and a non-finite threshold never triggers',
+      kitchenmod.trending_factor(
+          status('hot', tags=['hot']), {'hot': 500.0},
+          kitchenmod.EMPTY_TRENDS,
+          Modifier(type='trending', growth_threshold=0.3))
+      == kitchenmod.TRENDING_FACTOR_CAP
+      and kitchenmod.trending_factor(
+          status('hot', tags=['hot']), {'hot': 500.0},
+          kitchenmod.EMPTY_TRENDS,
+          Modifier(type='trending',
+                   growth_threshold=float('nan'))) is None)
+_t0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
+_mid = status('mid', fav=10, created=_t0.isoformat())
+from src.feedchef.recipe import FeedRecipe, KitchenConfig
+
+_dup = FeedRecipe(kitchen=KitchenConfig(modifiers=[
+    Modifier(type='freshness', decay_minutes=60),
+    Modifier(type='freshness', decay_minutes=6000)]))
+_dup_scores = score_statuses(
+    [_mid], _dup, now=_t0 + timedelta(minutes=30))[1]
+check('proof: a duplicated freshness modifier applies once (the '
+      'first), it does not square the fade',
+      abs(_dup_scores['mid'] - 5.0) < 1e-9)
+_heat_now = _t0 + timedelta(hours=12)
+_heat_posts = [
+    status('h1', author='same', tags=['x'], created=_t0.isoformat()),
+    status('h2', author='same', tags=['x'],
+           created=(_t0 + timedelta(hours=11)).isoformat()),
+    status('h3', author='other', tags=['x'],
+           created=(_t0 + timedelta(hours=11)).isoformat())]
+check('proof: local tag heat does not depend on arrival order (the '
+      'author\'s earliest post counts in full either way)',
+      kitchenmod.local_tag_heat(_heat_posts, kitchenmod.EMPTY_TRENDS,
+                                _heat_now)
+      == kitchenmod.local_tag_heat(list(reversed(_heat_posts)),
+                                   kitchenmod.EMPTY_TRENDS, _heat_now))
+
 items = [status('a'), status('b'), status('c')]
 heat_mod = Modifier(type='heat', percentile_threshold=50)
 # Build score map by id
@@ -366,8 +420,14 @@ tags_c, words_c = extract_focus(cafe)
 check('focus: accent stripped keyword', 'cafe' in words_c)
 check('focus: no stopwords',
       not ({'this', 'just', 'the'} & set(words_c)))
-check('focus: stopword list verbatim', 'mastodon' in STOP_WORDS
-      and 'what' in STOP_WORDS and len(STOP_WORDS) == 39)
+check('focus: stopword list verbatim (Java\'s 39, plus Portuguese)',
+      {'the', 'and', 'is', 'of', 'to', 'in', 'for', 'on', 'it', 'this',
+       'that', 'with', 'are', 'was', 'but', 'not', 'have', 'has', 'had',
+       'from', 'they', 'them', 'his', 'her', 'she', 'him', 'you', 'your',
+       'http', 'https', 'www', 'com', 'net', 'org', 'mastodon', 'social',
+       'just', 'like', 'what'} <= STOP_WORDS
+      and {'que', 'para', 'uma', 'dos', 'das', 'mais', 'como', 'tambem'}
+      <= STOP_WORDS and len(STOP_WORDS) > 39)
 check('focus: top keyword is the repeated one', words_c[0] == 'cafe')
 check('focus: at most 5 keywords', len(words_c) <= 5)
 pt = status('p1', content='<p>Adoro o pão de queijo mineiro, pão quentinho</p>',

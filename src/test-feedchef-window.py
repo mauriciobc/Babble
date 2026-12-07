@@ -604,4 +604,137 @@ check('source: scrolling to the end cooks the next older page',
       == [p['id'] for p in below]
       and calls[-1] == window_cursor)
 
+# --- proof: a window emission cannot group unbounded posts, the whole
+# window has a budget, and cancelling the window reaches its fetch ---
+from src.feedchef import kitchen as kitchenmod
+
+_captured = {}
+_real_run = windowmod.WindowFetcher.run
+
+
+def _capture_run(self, args, **kw):
+    _captured['args'] = args
+    kw['on_done'](windowmod.WindowFacts(), False)
+
+
+windowmod.WindowFetcher.run = _capture_run
+try:
+    eng_cl = FeedEngine(
+        account_key='cluster-limit', self_account_id='me',
+        fetch_scope=lambda max_id, count: [],
+        ui_idle=lambda cb: cb())
+    eng_cl.start_window(
+        windowed(1), cursor='x', count=2, cook_id='cl', page_index=0,
+        scope_items=[], hashtag_posts=[], more_like_this=[], hide=None,
+        on_page=lambda result, index: None,
+        on_error=lambda error: None,
+        on_done=lambda facts, cancelled: None)
+    _deadline = time.monotonic() + 5
+    while 'args' not in _captured and time.monotonic() < _deadline:
+        time.sleep(0.01)
+finally:
+    windowmod.WindowFetcher.run = _real_run
+check('proof: window emissions carry the recomposition cluster bound '
+      '(500), not an unbounded grouping over everything fetched',
+      _captured.get('args') is not None
+      and _captured['args'].cluster_limit == kitchenmod.CLUSTER_LIMIT)
+eng_cl.shutdown()
+
+eng_budget = FeedEngine(
+    account_key='window-budget', self_account_id='me',
+    fetch_scope=Scope(pages=None, size=2), ui_idle=lambda cb: cb())
+eng_budget.clock = lambda: NOW
+eng_budget.window_total_timeout = 0.001
+_budget_out = run_window(eng_budget, windowed(12), 'start', {})
+check('proof: the time window stops on its total budget with the '
+      'posts it has (stopped=%r)'
+      % ((_budget_out['facts'].stopped_reason if _budget_out['facts']
+          else None),),
+      _budget_out['facts'] is not None
+      and _budget_out['facts'].stopped_reason == 'timeout')
+eng_budget.shutdown()
+
+_seen_cancel = {}
+
+
+def _slow_scope(max_id, count):
+    _seen_cancel['event'] = eng_cancel.fetch_cancel()
+    time.sleep(0.4)
+    return [post()]
+
+
+eng_cancel = FeedEngine(
+    account_key='window-cancel', self_account_id='me',
+    fetch_scope=_slow_scope, ui_idle=lambda cb: cb())
+eng_cancel.clock = lambda: NOW
+eng_cancel.start_window(
+    windowed(12), cursor='x', count=2, cook_id='wc', page_index=0,
+    scope_items=[], hashtag_posts=[], more_like_this=[], hide=None,
+    on_page=lambda result, index: None,
+    on_error=lambda error: None,
+    on_done=lambda facts, cancelled: None)
+_deadline = time.monotonic() + 5
+while 'event' not in _seen_cancel and time.monotonic() < _deadline:
+    time.sleep(0.01)
+_bound = _seen_cancel.get('event')
+eng_cancel.cancel_window()
+check('proof: the window fetch is bound to the fetcher\'s own cancel '
+      '(not the engine\'s current cook cancel), so cancel_window '
+      'reaches the in-flight request',
+      _bound is not None and _bound is not eng_cancel._cancel
+      and _bound.is_set())
+time.sleep(0.5)
+eng_cancel.shutdown()
+
+# --- proof: cooks share one in-flight trends fetch, and a failure is
+# not retried by every cook on the single trends worker ---
+_trend_calls = []
+_trend_release = threading.Event()
+
+
+def _slow_trends():
+    _trend_calls.append(1)
+    _trend_release.wait(5)
+    return kitchenmod.EMPTY_TRENDS
+
+
+eng_trends = FeedEngine(
+    account_key='trends-shared', self_account_id='me',
+    fetch_scope=lambda max_id, count: [], fetch_trends=_slow_trends,
+    ui_idle=lambda cb: cb())
+_trend_recipe = windowed(1)
+_trend_recipe.kitchen.modifiers = [Modifier(type='trending')]
+_f1 = eng_trends.trends_future(_trend_recipe)
+_f2 = eng_trends.trends_future(_trend_recipe)
+_deadline = time.monotonic() + 5
+while not _trend_calls and time.monotonic() < _deadline:
+    time.sleep(0.01)
+_trend_release.set()
+_f1.result(timeout=5)
+check('proof: two cooks asking while a trends fetch runs share the '
+      'same job (one fetch, not a queue behind it)',
+      _f1 is _f2 and len(_trend_calls) == 1)
+eng_trends.shutdown()
+
+_fail_calls = []
+
+
+def _failing_trends():
+    _fail_calls.append(1)
+    raise RuntimeError('server down')
+
+
+eng_fail = FeedEngine(
+    account_key='trends-fail', self_account_id='me',
+    fetch_scope=lambda max_id, count: [], fetch_trends=_failing_trends,
+    ui_idle=lambda cb: cb())
+_first_fail = eng_fail.server_trends(_trend_recipe)
+_second_fail = eng_fail.server_trends(_trend_recipe)
+check('proof: a failed trends fetch is not retried by the next cook '
+      '(one attempt, empty trends both times, for a minute)',
+      _first_fail is kitchenmod.EMPTY_TRENDS
+      and _second_fail is kitchenmod.EMPTY_TRENDS
+      and len(_fail_calls) == 1)
+eng_fail.shutdown()
+
 sys.exit(1 if failures else 0)

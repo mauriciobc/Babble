@@ -316,6 +316,8 @@ def build_record(rec) -> tuple[dict, dict[str, dict]]:
         **({'fresh_fallback': True} if rec.fallback_fresh else {}),
         **({'connection_fallback': True}
            if rec.connection_fallback_flag else {}),
+        **({'soft_failures': list(rec.soft_failures)}
+           if rec.soft_failures else {}),
         **({'variant': rec.variant} if rec.variant else {}),
     }
     return record, build.sidecar

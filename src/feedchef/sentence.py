@@ -83,14 +83,27 @@ def _extras(recipe: FeedRecipe, words: Words) -> list[str]:
     if hard.no_sensitive_media:
         found.append(_('without sensitive posts'))
     if hard.positive_only:
-        found.append(_('only positive posts'))
+        # What the rule does, exactly: it hides judged-negative posts
+        # in the two languages that are judged; it does not promise
+        # every post shown is positive.
+        found.append(_('without negative English or Portuguese posts'))
     if hard.min_content_length:
         found.append(ngettext('at least %d character',
                               'at least %d characters',
                               hard.min_content_length)
                      % hard.min_content_length)
-    if pantry.network_reach.enabled:
-        found.append(_('only people you follow'))
+    reach = pantry.network_reach
+    if reach.enabled and reach.max_degrees is not None \
+            and not reach.include_unknown:
+        # Only when the filter actually filters: an imported recipe
+        # with include_unknown lets strangers in on purpose, and the
+        # sentence must not claim otherwise (the builder's switch and
+        # this sentence used to disagree about exactly that recipe).
+        if isinstance(reach.max_degrees, int) and reach.max_degrees >= 2:
+            found.append(_('only people you follow, or people they '
+                           'follow'))
+        else:
+            found.append(_('only people you follow'))
     for mod in recipe.kitchen.modifiers:
         phrase = _modifier(mod, words)
         if phrase:
@@ -121,6 +134,8 @@ def _modifier(mod, words: Words) -> str:
         return ngettext('up to %d post per group of similar ones',
                         'up to %d posts per group of similar ones',
                         count) % count
+    if mod.type == 'connection':
+        return _('boosting people you follow')
     return ''
 
 

@@ -9,6 +9,7 @@ from feedchefaudit import evaluate as evalmod
 from feedchefaudit import replay as replaymod
 from feedchefaudit.collect import collect
 from feedchefaudit.langbench import langbench
+from feedchefaudit.outcomeeval import run as outcome_run
 from feedchefaudit.qualityreport import run as quality_run
 from feedchefaudit.records import LogError, Loaded, expand, load
 from feedchefaudit.selfcheck import run_self_test
@@ -69,6 +70,12 @@ def build_parser():
                       help='logs or folders (default: the app\'s)')
     lang.add_argument('--simplemma', action='store_true',
                       help='also compare simplemma, when importable')
+    outcome = commands.add_parser(
+        'outcome',
+        help='cook fixed configurations over synthetic worlds and '
+             'compare what a reader gets (validity, not correctness)')
+    outcome.add_argument('--seeds', type=int, default=12,
+                         help='how many worlds (default 12)')
     commands.add_parser('self-test', help='check the harness itself')
     return parser
 
@@ -143,6 +150,8 @@ def main(argv=None):
                            since=args.since, json_path=args.json_path)
     if args.command == 'langbench':
         return langbench(args.paths, with_simplemma=args.simplemma)
+    if args.command == 'outcome':
+        return outcome_run(args.seeds)
     if args.command == 'self-test':
         return run_self_test()
     return 2

@@ -210,10 +210,29 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         self.exclude = Adw.EntryRow(title=_('Exclude Hashtags'))
         self.exclude.set_text(' '.join(pantry.hashtags_exclude))
         group.add(self.exclude)
+        reach_cfg = pantry.network_reach
+        if reach_cfg.enabled and reach_cfg.include_unknown:
+            # An imported recipe can carry include_unknown, which
+            # switches this filter off entirely (strangers are let in
+            # on purpose) while the switch still reads on. Say so,
+            # here where the reader can act on it: saving with the
+            # switch on clears it (see _apply).
+            reach_subtitle = _(
+                'This recipe also lets through people you do not '
+                'follow. Turn this off and on, or save with it on, to '
+                'only follow people. Plus your own posts; boosts are '
+                'judged by the original author.')
+        elif reach_cfg.enabled and isinstance(reach_cfg.max_degrees, int) \
+                and reach_cfg.max_degrees >= 2:
+            reach_subtitle = _(
+                'Plus people they follow, and your own posts. Boosts '
+                'are judged by the original author.')
+        else:
+            reach_subtitle = _('Plus your own posts. Boosts are judged '
+                               'by the original author.')
         self.reach = Adw.SwitchRow(
             title=_('Only People I Follow'),
-            subtitle=_('Plus your own posts. Boosts are judged by the '
-                       'original author.'))
+            subtitle=reach_subtitle)
         self.reach.set_active(pantry.network_reach.enabled)
         self._reach_initial = self.reach.get_active()
         group.add(self.reach)
@@ -493,6 +512,14 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
             pantry.network_reach.enabled = reach
             if reach:
                 pantry.network_reach.max_degrees = 1
+        if reach:
+            # The switch says the filter is on; make it true. An
+            # imported include_unknown (let strangers in) is cleared
+            # whenever the reader saves with the switch on, so the
+            # recipe they think they have is the recipe that cooks —
+            # the subtitle above told them it was there. A deeper
+            # imported degree (>= 2) is kept, and disclosed there.
+            pantry.network_reach.include_unknown = False
         if self.blocklist.get_text() != self._blocklist_text:
             recipe.diet.keyword_blocklist = _words(self.blocklist.get_text())
         hard = recipe.diet.hard_filters

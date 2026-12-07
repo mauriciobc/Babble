@@ -264,6 +264,12 @@ class Recorder:
         # A "Connections" modifier ran with no follow list: its bonus was
         # not applied (a fallback, not a failure).
         self.connection_fallback_flag = False
+        # Soft failures of this page, by kind id only ('hashtag',
+        # 'more_like_this', 'trends'): a source that failed must not
+        # leave a page that looks complete, so the Kitchen Report
+        # names them. Kinds, never exception text (which can quote a
+        # URL): the record is built to be shareable with a bug report.
+        self.soft_failures: list[str] = []
         self.identity = {
             'session_id': session_id, 'cook_id': cook_id,
             'page_index': page_index, 'hop': hop, 'cursor_in': cursor_in,
@@ -458,6 +464,13 @@ class Recorder:
         """A "Connections" modifier ran while the follow list was not
         loaded: its flat bonus was not applied (the cook goes on)."""
         self.connection_fallback_flag = True
+
+    def soft_failure(self, kind: str) -> None:
+        """One soft failure of this page, by kind ('hashtag',
+        'more_like_this', 'trends'): the cook goes on without that
+        source, and the record says so once per kind."""
+        if kind not in self.soft_failures:
+            self.soft_failures.append(kind)
 
     def fresh_floor(self, sid: str) -> None:
         """The freshness factor of this post was raised to the floor."""

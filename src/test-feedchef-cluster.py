@@ -264,6 +264,14 @@ check('and the kitchen reports it, with nothing removed (meta, audit)',
       and not recorder.kitchen_removed)
 check('the reason is what the builder shows (no import needed)',
       'simulated' in deps.unavailable_reason('numpy', 'kmedoids'))
+try:
+    clustermod.fit([{}] * (clustermod.MAX_FIT_POSTS + 1), 5)
+    _too_many = False
+except clustermod.Unavailable:
+    _too_many = True
+check('proof: grouping refuses more than MAX_FIT_POSTS posts inside '
+      'fit itself, whatever the caller asks for (the quadratic guard)',
+      _too_many)
 engine = FeedEngine(
     account_key='down#1', self_account_id='me',
     fetch_scope=lambda max_id, count: [dict(p) for p in posts40],

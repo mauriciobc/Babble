@@ -50,7 +50,14 @@ class FocusController(PageController):
             feedback.show_toast(page, _('Nothing to focus on in this post'))
             return
         self._set(tags, keywords)
-        feedback.show_toast(page, _('Focus set from this post'))
+        # Say both things the old toast hid: the focus is saved into
+        # the recipe itself (it survives restarts and is shared with
+        # the recipe), and the search behind it is the server's whole
+        # search — it is not limited to the recipe's source.
+        feedback.show_toast(
+            page, _('Focus set from this post. It is saved in your '
+                    'recipe, and its search can bring posts from '
+                    'anywhere, not just this recipe’s source'))
 
     def _set(self, tags, keywords):
         """Store the focus (none when both are empty) and cook again."""
@@ -106,8 +113,18 @@ class FocusController(PageController):
                       'order') % terms)
             else:
                 # Translators: %s lists the hashtags and words the timeline
-                # is focused on, for example "#python, decorators".
-                self.banner.set_title(_('Showing more like %s') % terms)
+                # is focused on, for example "#python, decorators"; the
+                # search behind the focus is server-wide, not limited to
+                # the recipe's source.
+                self.banner.set_title(
+                    _('Showing more like %s (from anywhere)') % terms)
         # The whole list, for when the title had to leave some out.
-        self.banner.set_tooltip_text(', '.join(parts) if parts else None)
+        tooltip = ', '.join(parts) if parts else None
+        if parts:
+            # Translators: the note after the focus terms; the focus is
+            # stored in the recipe itself.
+            note = _('Saved in this recipe. Its search is not limited '
+                     'to the recipe’s source.')
+            tooltip = '%s\n%s' % (tooltip, note) if tooltip else note
+        self.banner.set_tooltip_text(tooltip)
         self.banner.set_revealed(bool(parts))

@@ -307,9 +307,21 @@ def relevance_scores(statuses: list[dict[str, Any]],
     """The relevance of each post, by the id of its timeline entry: the
     cosine of its vector with the reference vector of the focus.
 
-    *fuzzy* is the recipe's "enable fuzzy matching": the post vectors are
-    expanded (the reference vector is Java's, unexpanded)."""
+    *fuzzy* is the recipe's "enable fuzzy matching": the post vectors
+    are expanded, and so is the reference vector (Babble deviation from
+    Java, which expands only the posts). Expanding only one side made
+    the expansion work against itself: a post's trigram features almost
+    never equal a whole-word reference term, so they only inflated the
+    post's norm and diluted every cosine, while synonyms of a focus
+    keyword in a post's own vocabulary — the expansion's actual value —
+    could never match. Expanding both sides with the same weights
+    (synonym x0.5, trigram x0.2, merged by max) keeps the geometry
+    symmetric; the reference keeps its keyword weights as the merged
+    base, so a keyword's own term still outscores its expansions."""
     reference = reference_vector(keywords, weights)
+    if fuzzy:
+        pool = synonyms if synonyms is not None else _synonyms
+        reference = Vector(expand_vector(reference.terms, pool))
     scores: dict[str, float] = {}
     for status, vector in zip(statuses, vectors_of(
             statuses, cache, fuzzy=fuzzy, synonyms=synonyms),

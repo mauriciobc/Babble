@@ -105,9 +105,12 @@ check('builder: Favor Positive Posts is a modifier editor, off, 10 to 100 '
            adjustment.get_step_increment()) == (10, 100, 10)
       and sentiment_editor.spin.get_value() == 50)
 adjustment = trending_editor.spin.get_adjustment()
-check('builder: trending growth is a percent, 10 to 100, shown as read',
-      (adjustment.get_lower(), adjustment.get_upper(),
-       adjustment.get_step_increment()) == (10, 100, 10)
+check('builder: trending buzz is shown on the 10 to 100 scale, shown '
+      'as read, and is not labelled a percent growth rate',
+      trending_editor.spin.get_title() == 'Minimum Buzz'
+      and 'percent' not in trending_editor.spin.get_subtitle().lower()
+      and (adjustment.get_lower(), adjustment.get_upper(),
+           adjustment.get_step_increment()) == (10, 100, 10)
       and trending_editor.spin.get_value() == 40)
 shown = ' '.join(
     '%s %s' % (r.get_title(), r.get_subtitle())
@@ -159,6 +162,27 @@ pump()
 check('builder: a new sentiment modifier defaults to 0.5',
       [m for m in store.get_recipe_by_id(plain.id).kitchen.modifiers
        if m.type == 'sentiment_boost'][0].sentiment_boost == 0.5)
+
+# An imported recipe whose follow filter is switched off by
+# include_unknown: the builder says so, and saving with the switch on
+# repairs it instead of silently keeping strangers allowed.
+imported_reach = default_recipe('Imported Reach')
+imported_reach.pantry.network_reach.enabled = True
+imported_reach.pantry.network_reach.max_degrees = 1
+imported_reach.pantry.network_reach.include_unknown = True
+store.save_recipe(imported_reach)
+dialog = open_builder(imported_reach, False)
+check('proof: the builder warns that this recipe also lets through '
+      'people not followed, instead of a plain on-switch',
+      dialog.reach.get_active()
+      and 'also lets through people you do not follow'
+      in dialog.reach.get_subtitle())
+header_button(dialog, '_Save').emit('clicked')
+pump()
+_saved_reach = store.get_recipe_by_id(imported_reach.id).pantry.network_reach
+check('proof: saving with Only People I Follow on clears '
+      'include_unknown, so the recipe cooks as its switch reads',
+      _saved_reach.enabled and not _saved_reach.include_unknown)
 
 # The modifiers' subtitles show their value while they are on.
 dialog = open_builder(default_recipe('Subtitles'), True)

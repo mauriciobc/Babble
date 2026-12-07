@@ -86,9 +86,11 @@ check('experiment: nothing runs before the reader says yes',
       and all(c.variant is None for c in CALLS))
 body = start_experiment(page)
 check('experiment: the dialog says what changes, that it alternates over '
-      'the next 10 refreshes, and that it can be stopped at any time',
+      'the next 20 refreshes, that it is kept only if the posts shown '
+      'get more engagement, and that it can be stopped at any time',
       'Favor Fresh Posts: 5 hours → 10 hours' in body
-      and 'alternate' in body and 'next 10 refreshes' in body
+      and 'alternate' in body and 'next 20 refreshes' in body
+      and 'more engagement' in body
       and 'stop at any time' in body)
 check('experiment: accepting starts it and saves it in the sidecar, not '
       'in the recipe',
@@ -99,14 +101,14 @@ check('experiment: accepting starts it and saves it in the sidecar, not '
 check('experiment: the indicator shows how far it is, with Stop',
       page.experiment.experiment_banner.get_revealed()
       and page.experiment.experiment_banner.get_title()
-      == 'Experiment running (0 of 10)'
+      == 'Experiment running (0 of 20)'
       and page.experiment.experiment_banner.get_button_label() == 'Stop Experiment')
 del CALLS[:]
 for _n in range(3):
     refresh_once(page)
 check('experiment: each refresh moves the indicator',
       page.experiment.experiment_banner.get_title()
-      == 'Experiment running (3 of 10)')
+      == 'Experiment running (3 of 20)')
 persisted = storage.load_optimizer('opt-1')
 check('experiment: its state is written as it goes, on the worker',
       persisted is not None and optimizer.done(persisted) == 3)
@@ -123,15 +125,15 @@ check('experiment: a load-more carries no variant and cooks the arm of '
       CALLS[-1].max_id and CALLS[-1].variant is None
       and recipe_to_dict(CALLS[-1].recipe)
       == recipe_to_dict(last_refresh.recipe))
-for _n in range(7):
+for _n in range(17):
     refresh_once(page)
 tags = [c.variant for c in CALLS if c.variant]
-check('experiment: ten refreshes cooked ten tagged pages, both arms, '
-      'numbered in order',
-      [t['n'] for t in tags] == list(range(10))
+check('experiment: twenty refreshes cooked twenty tagged pages, both '
+      'arms, numbered in order',
+      [t['n'] for t in tags] == list(range(20))
       and {t['id'] for t in tags} == {'A', 'B'}
       and all(tags[i]['id'] == 'B'
-              for i in range(10) if recipeedit.current(
+              for i in range(20) if recipeedit.current(
                   [c for c in CALLS if c.variant][i].recipe,
                   'freshness') == 600))
 check('experiment: the arm B pages cooked the change, the A pages the '
@@ -164,14 +166,14 @@ page = None
 
 page, original = new_experiment({'A': 'good', 'B': 'bad'})
 start_experiment(page)
-for _n in range(10):
+for _n in range(20):
     refresh_once(page)
 settle()
 verdict = [t for t in TOASTS if t.text.startswith('Experiment finished')]
 check('experiment: B did worse, so it is reverted: a toast, and the recipe '
       'was never touched',
       optimizer.phase(page.experiment.opt_state) == optimizer.REVERTED and verdict
-      and 'did not help' in verdict[-1].text
+      and 'got no more engagement' in verdict[-1].text
       and stored(page.recipe) == original
       and stored(storage.get_recipe_by_id('opt-1')) == original)
 page = None
@@ -279,7 +281,7 @@ check('two windows: the page that did not start it cooked variants, and '
       'its indicator follows the sidecar',
       other.experiment.experiment_banner.get_revealed()
       and other.experiment.experiment_banner.get_title()
-      == 'Experiment running (4 of 10)')
+      == 'Experiment running (4 of 20)')
 other = page = None
 
 # A proposal the reader declined is not offered again until the recipe

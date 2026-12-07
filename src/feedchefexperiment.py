@@ -236,13 +236,17 @@ class ExperimentController(PageController):
         # Translators: the question before an experiment; %s is the change
         # that will be tried, such as "Favor Fresh Posts: 6 hours → 12
         # hours"; %d is how many refreshes it takes.
+        # What "better" means here is engagement of the posts shown,
+        # and the dialog says exactly that (the ADR forbids a bare
+        # "better": the experiment cannot see anything else).
         body = ngettext(
             'Babble will alternate “%(change)s” with your recipe on your '
-            'next %(count)d refresh, and keep it only if it does better. '
-            'You can stop at any time.',
+            'next %(count)d refresh, and keep it only if the posts it '
+            'shows get more engagement. You can stop at any time.',
             'Babble will alternate “%(change)s” with your recipe over your '
-            'next %(count)d refreshes, and keep it only if it does '
-            'better. You can stop at any time.', state['trials']) % {
+            'next %(count)d refreshes, and keep it only if the posts it '
+            'shows get more engagement. You can stop at any time.',
+            state['trials']) % {
             'change': change, 'count': state['trials']}
         alert = Adw.AlertDialog(heading=_('Try This Change?'), body=body)
         alert.add_response('cancel', _('_Cancel'))
@@ -374,8 +378,8 @@ class ExperimentController(PageController):
         page = self.owner
         if state['phase'] == optimizer.REVERTED:
             feedback.show_toast(
-                page, _('Experiment finished: the change did not help, so '
-                        'your recipe stays as it was'))
+                page, _('Experiment finished: the change got no more '
+                        'engagement, so your recipe stays as it was'))
             return
         done = optimizer.result_recipe(state, page.recipe)
         if done is None or not page.switch_to(done):

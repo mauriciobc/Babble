@@ -323,6 +323,13 @@ def _rank_rows(entry: dict, record: dict, snapshot: dict,
         if kind in types or (factor is not None and factor != 1.0):
             if kind == 'freshness' and factor == 0:
                 hint = _('Older than the fade-out time')
+            elif kind == 'freshness' and record.get('fresh_fallback'):
+                # The page's all-zero fallback raised the factor: every
+                # post on it was older than its fade-out. Naming
+                # trending here (the floor's other cause) would be a
+                # false explanation on exactly those pages.
+                hint = _('Kept from scoring zero because every post on '
+                         'this page was older than the fade-out time')
             elif kind == 'freshness' and score.get('fresh_floor'):
                 hint = _('Kept from scoring zero because the recipe also '
                          'boosts trending posts')
@@ -380,6 +387,15 @@ def _group_rows(entry: dict, record: dict, words: Words) -> list[Row]:
     group = entry.get('cluster')
     page = record.get('cluster') or {}
     if not isinstance(group, dict) or page.get('status') != 'ok':
+        if page.get('status') == 'unavailable':
+            return [Row(_('Similar Posts Not Grouped'),
+                        _('Grouping could not run here, so this post '
+                          'was not removed for being similar'))]
+        if page.get('status') == 'skipped':
+            return [Row(_('Similar Posts Not Grouped'),
+                        _('Too few posts on this page to group, so '
+                          'this post was not removed for being '
+                          'similar'))]
         return []
     # Translators: the group a post belongs to among the groups of similar
     # posts, for example "2 of 3".
@@ -485,10 +501,11 @@ def settings_line(snapshot: dict, words: Words = ENGLISH) -> str:
     names = {'freshness': _('Freshness'), 'sentiment_boost': _('Positive Tone'),
              'trending': _('Trending'), 'heat': _('Popularity cutoff'),
              'diversity': _('Limit per person'),
-             'similarity_cluster': _('Similar posts grouped')}
+             'similarity_cluster': _('Similar posts grouped'),
+             'connection': _('People you follow boosted')}
     mods = [names[kind] for kind in ('freshness', 'sentiment_boost',
                                      'trending', 'heat', 'diversity',
-                                     'similarity_cluster')
+                                     'similarity_cluster', 'connection')
             if kind in _modifier_types(snapshot)]
     if mods:
         parts.append(', '.join(mods))
@@ -560,6 +577,45 @@ def cook_report(records: list[dict], words: Words = ENGLISH) -> Report:
               'judged')))
     if _follow_partial(last):
         last_rows.append(partial_network_row(words))
+    follow_env = ((last.get('env') or {}).get('follow') or {})
+    if follow_env.get('status') == 'stale':
+        # The disk list from an earlier session judged this page until
+        # this session's preload lands: a follow or unfollow made
+        # elsewhere since is not reflected yet.
+        last_rows.append(Row(
+            _('Follow List May Be Stale'),
+            _('Checked against the saved list from an earlier visit; '
+              'refresh again once it has loaded to be exact')))
+    cluster = last.get('cluster') or {}
+    if 'similarity_cluster' in _modifier_types(snapshot) \
+            and cluster.get('status') not in (None, 'ok'):
+        # The modifier is in the recipe but grouped nothing on this
+        # page: say so beside the settings that claim it does.
+        if cluster.get('status') == 'unavailable':
+            cluster_text = _('Grouping could not run here, so no '
+                             'posts were removed for being similar')
+        else:
+            cluster_text = _('Too few posts on this page to group, '
+                             'so nothing was removed for similarity')
+        last_rows.append(Row(_('Similar Posts Not Grouped'),
+                             cluster_text))
+    for kind in last.get('soft_failures') or ():
+        text = {
+            'hashtag': _('A hashtag timeline could not be loaded, so '
+                         'its posts are missing from this page'),
+            'more_like_this': _('The More Like This search failed, so '
+                                'its posts are missing from this page'),
+            'trends': _('Trending topics could not be loaded, so '
+                        'nothing was boosted for them'),
+        }.get(str(kind))
+        if text:
+            last_rows.append(Row(_('Partly Loaded'), text))
+    recomposition = last.get('recomposition') or {}
+    if recomposition.get('soft_errors'):
+        last_rows.append(Row(
+            _('Partly Loaded'),
+            _('Some sources could not be loaded during the refresh, '
+              'so this page may be missing posts')))
     sections = [
         Section(_('Last Cook'), last_rows),
         Section(_('Left Out'), left_out)]

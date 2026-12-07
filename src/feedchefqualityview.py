@@ -306,7 +306,8 @@ class QualityReport(PageController):
             return
         row = _row(_('Try a Change'),
                    _('Test the most useful suggestion on your next '
-                     'refreshes, and keep it only if it does better'),
+                     'refreshes, and keep it only if the posts it shows '
+                     'get more engagement'),
                    'view-refresh-symbolic')
         button = Gtk.Button(label=_('Try…'), valign=Gtk.Align.CENTER,
                             action_name='quality.try')

@@ -16,7 +16,10 @@ Positive Posts".
 
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+log = logging.getLogger('babble.feedchef')
 
 from . import langguess
 from .textutil import content_of, strip_html
@@ -25,14 +28,24 @@ _analyzers: dict[str, Any] = {}
 
 
 def _analyzer(kind: str):
-    cached = _analyzers.get(kind)
-    if cached is not None:
-        return cached
-    if kind == 'leia':
-        from .vendor.leia import SentimentIntensityAnalyzer
-    else:
-        from .vendor.vader import SentimentIntensityAnalyzer
-    analyzer = SentimentIntensityAnalyzer()
+    """The vendored analyzer of *kind*, or None when it cannot be built
+    (a broken install): the lexicons are installed files, so this is
+    not expected, but its failure must read as "not judged" like every
+    other unavailable engine, never as a failed cook. The failure is
+    cached under the kind, so a broken build is paid for once."""
+    if kind in _analyzers:
+        return _analyzers[kind]
+    try:
+        if kind == 'leia':
+            from .vendor.leia import SentimentIntensityAnalyzer
+        else:
+            from .vendor.vader import SentimentIntensityAnalyzer
+        analyzer = SentimentIntensityAnalyzer()
+    except Exception as error:
+        log.warning('feedchef: sentiment engine %s unavailable: %s',
+                    kind, type(error).__name__)
+        _analyzers[kind] = None
+        return None
     _analyzers[kind] = analyzer
     return analyzer
 
@@ -57,7 +70,10 @@ def compound_score(text: str, language: str | None = None) -> float | None:
     cleaned = (text or '').strip()
     if not cleaned:
         return 0.0
-    scores = _analyzer(engine).polarity_scores(cleaned)
+    analyzer = _analyzer(engine)
+    if analyzer is None:
+        return None
+    scores = analyzer.polarity_scores(cleaned)
     try:
         return float(scores.get('compound') or 0.0)
     except (TypeError, ValueError):

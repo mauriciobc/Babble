@@ -209,6 +209,23 @@ refused(lambda d: d['pantry'].update(network_reach={
 refused(lambda d: d['pantry'].update(network_reach='all'),
         'network_reach as text')
 
+refused(lambda d: d['diet'].update(keyword_blocklist=[
+    'word%d' % i for i in range(501)]),
+    'a blocklist over the entry cap')
+refused(lambda d: d['kitchen'].update(modifiers=[
+    {'type': 'freshness'}] * 65), 'more modifiers than the cap')
+refused(lambda d: d['pantry'].update(hashtags_include=['x' * 101]),
+        'an over-long hashtag entry')
+refused(lambda d: d.update(id='i' * 201), 'an over-long recipe id')
+check('proof: recipes at the caps still import (the caps refuse '
+      'excess, not ordinary recipes)',
+      validate_for_import({**base_dict(), 'diet': {
+          **base_dict()['diet'],
+          'keyword_blocklist': ['w%d' % i for i in range(500)]}}) is not None
+      and validate_for_import({**base_dict(), 'kitchen': {
+          **base_dict()['kitchen'],
+          'modifiers': [{'type': 'freshness'}] * 64}}) is not None)
+
 check('schema enums follow the engine',
       recipeschema.SCOPES == recipeedit.SCOPES
       and recipeschema.SORTS == tuple(recipeedit.SORTS)

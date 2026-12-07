@@ -64,6 +64,13 @@ class FeedEngine:
     # The pause between the pages of the time window, in seconds: Catch
     # Up's FETCH_PAUSE_SECONDS. An attribute so a test can turn it off.
     page_pause = 1.0
+    # The whole time window's budget, fetch and cooking together: the
+    # per-page budget bounds one page, but 100 pages of a slow server
+    # (plus a recook of the accumulated set after each) is an unbounded
+    # background job without a total. Ten minutes reaches the page cap
+    # of a healthy server many times over; past it the window stops
+    # with the posts it has, like a page timeout does.
+    window_total_timeout = 600.0
 
     def __init__(
         self,
@@ -143,6 +150,13 @@ class FeedEngine:
         # ``cancel()`` stops it.
         self._window: windowmod.WindowFetcher | None = None
         self._trend_cache: tuple[float, kitchenmod.ServerTrendContext] | None = None
+        # The in-flight trends fetch, shared by every cook that asks
+        # while it runs (the trends worker is one thread: a cook every
+        # few seconds must not queue a fetch apiece behind a slow one),
+        # and when a fetch last failed (failures are cached briefly, or
+        # every cook retries a down server on that same worker).
+        self._trends_future = None
+        self._trend_failure_until = 0.0
         self.reach = reachmod.NetworkReachCalculator(
             account_key, self_account_id)
 
@@ -574,6 +588,20 @@ class FeedEngine:
             # happen, so a short-lived thread does it.
             threading.Thread(target=guarded, daemon=True).start()
 
+    def trends_future(self, recipe: FeedRecipe):
+        """The shared in-flight trends job (see ``_trends_future``):
+        the future of the fetch already running, or a new one. Callers
+        wait on it with their own timeout and use empty trends when it
+        does not answer; the job itself is never duplicated, so a slow
+        trends fetch cannot accumulate a queue of later cooks' fetches
+        behind it on the one trends worker."""
+        future = self._trends_future
+        if future is not None and not future.done():
+            return future
+        self._trends_future = future = self.trends_executor.submit(
+            self.server_trends, recipe)
+        return future
+
     def server_trends(self, recipe: FeedRecipe
                        ) -> kitchenmod.ServerTrendContext:
         """Run on the trends worker only — call ``fetch_trends`` directly.
@@ -588,10 +616,17 @@ class FeedEngine:
         now = time.time()
         if self._trend_cache and now - self._trend_cache[0] < 300:
             return self._trend_cache[1]
+        if now < self._trend_failure_until:
+            # A failed fetch is retried after a minute, not by every
+            # cook: the trends worker is one thread and a down server
+            # would otherwise keep it (and the cooks queued on it) busy
+            # doing nothing.
+            return kitchenmod.EMPTY_TRENDS
         try:
             context = self.fetch_trends()
         except Exception as error:
             log.warning('feedchef: trends fetch failed: %s', error)
+            self._trend_failure_until = time.time() + 60
             return kitchenmod.EMPTY_TRENDS
         self._trend_cache = (now, context)
         return context
@@ -716,7 +751,12 @@ class FeedEngine:
                 fetcher.run(
                     CookArgs(max_id=cursor, count=count, cook_id=cook_id,
                              page_index=page_index, hide=hide,
-                             author_counts={}, instance_counts={}),
+                             author_counts={}, instance_counts={},
+                             # An emission re-cooks everything fetched so
+                             # far: without the recomposition's bound the
+                             # similarity grouping would run unbounded
+                             # over thousands of posts, once per page.
+                             cluster_limit=kitchenmod.CLUSTER_LIMIT),
                     on_page=on_page, on_error=on_error, on_done=on_done)
             finally:
                 if self._window is fetcher:
