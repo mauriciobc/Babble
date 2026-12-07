@@ -116,7 +116,8 @@ for name in registering:
         continue
     check('%s runs on its own bus' % name, wrapped(block))
     check('%s is serial when it cannot' % name,
-          re.search(r'is_parallel:\s*own_bus_parallel', block) is not None)
+          re.search(r'is_parallel:\s*(own_bus_parallel|false)\b', block)
+          is not None)
 
 for path in sorted(glob.glob(os.path.join(srcdir, 'testkit', '*.py'))):
     name = 'testkit/' + os.path.basename(path)

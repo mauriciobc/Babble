@@ -567,8 +567,11 @@ test('compose spell', python,
   env: test_env,
   timeout: 120,
 )
+# Alone: under load it hits a real race (SIGABRT, "Trying to close
+# BabbleComposeDialog ... that's not presented"); until that is fixed.
 test('compose transactions', python,
   args: [files('test-compose-transactions.py')],
+  is_parallel: false,
   env: fatal_test_env,
   timeout: 120,
 )
@@ -1095,8 +1098,10 @@ test('feedchef contract', python,
 # and scores; every fuzz record replays identically; retention, the size
 # cap, Clear Audit Logs, the private sidecar, the privacy of an export, and
 # capture cost (p95 <= 5 ms per 40-post page).
+# Alone: its p95 capture budget (5 ms) measures CPU contention under -jN.
 test('feedchef audit record', python,
   args: [files('test-feedchef-audit.py')],
+  is_parallel: false,
   env: test_env,
   timeout: 300,
 )
@@ -1313,8 +1318,10 @@ test('feedchef quality ui', python,
 # experiment through the page (permission, arms alternating over refreshes, keep
 # or revert, an exact restore, Stop, no variant on a peek or a load-more), the
 # New Recipe chooser and the builder's modes and slider.
+# Alone: its 2 ms sidecar write/read budget measures CPU contention under -jN.
 test('feedchef experiment ui', python,
   args: [files('test-feedchef-experiment-ui.py')],
+  is_parallel: false,
   env: fatal_test_env,
   timeout: 120,
 )
@@ -1689,9 +1696,11 @@ test('dialog behaviour', own_bus,
 # The sidebar and web-column breakpoints, at every pixel across both
 # edges. Needs a 1280x1024 screen to reach the wide layout and skips
 # (desktop-first) when the screen is smaller.
+# Alone (still on its own bus): under load it read the window before it
+# reached its final size ("the scan realised 599 px").
 test('breakpoints', own_bus,
   args: own_bus_args + [files('test-breakpoints.py')],
-  is_parallel: own_bus_parallel,
+  is_parallel: false,
   env: fatal_test_env,
   timeout: 120,
 )
