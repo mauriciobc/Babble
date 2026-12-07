@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: babble\n"
 "Report-Msgid-Bugs-To: https://github.com/mauriciobc/Babble/issues\n"
-"POT-Creation-Date: 2026-12-07 13:16-0300\n"
+"POT-Creation-Date: 2026-12-07 14:09-0300\n"
 "PO-Revision-Date: 2026-10-10 00:00+0000\n"
 "Last-Translator: Babble contributors\n"
 "Language-Team: French\n"
@@ -125,24 +125,36 @@ msgstr ""
 "l’est après un redémarrage."
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:105
+msgid "Show every Feed Chef recipe setting in the builder"
+msgstr "Afficher tous les réglages de recettes Feed Chef dans le constructeur"
+
+#: data/io.github.mauriciobc.Babble.gschema.xml:106
+msgid ""
+"When off, the recipe builder shows only the everyday settings (name, icon, "
+"source, included hashtags, follow filter, style, order and the heat level); "
+"everything else is one Advanced switch away. The choice is remembered per "
+"user, not per recipe, and never changes a recipe by itself."
+msgstr "Désactivé, le constructeur de recettes n’affiche que les réglages du quotidien (nom, icône, source, hashtags inclus, filtre d’abonnement, style, ordre et niveau de chaleur) ; tout le reste est à un interrupteur Avancé. Le choix est mémorisé par utilisateur, pas par recette, et ne modifie jamais une recette à lui seul."
+
+#: data/io.github.mauriciobc.Babble.gschema.xml:110
 msgid "Feed Chef recipes pinned to the sidebar, as \"account-id/recipe-id\""
 msgstr ""
 "Recettes Feed Chef épinglées à la barre latérale, sous la forme \"account-id/"
 "recipe-id\""
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:109
+#: data/io.github.mauriciobc.Babble.gschema.xml:114
 msgid "Hide the Explore page from the sidebar"
 msgstr "Masquer la page Explorer de la barre latérale"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:113
+#: data/io.github.mauriciobc.Babble.gschema.xml:118
 msgid "Hide the Local timeline from the sidebar"
 msgstr "Masquer la chronologie locale de la barre latérale"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:117
+#: data/io.github.mauriciobc.Babble.gschema.xml:122
 msgid "Hide the Federated timeline from the sidebar"
 msgstr "Masquer la chronologie fédérée de la barre latérale"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:121
+#: data/io.github.mauriciobc.Babble.gschema.xml:126
 msgid ""
 "Show local and federated timelines the server disabled but this account may "
 "still read"
@@ -150,11 +162,11 @@ msgstr ""
 "Afficher les chronologies locale et fédérée désactivées par le serveur mais "
 "que ce compte peut encore lire"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:125
+#: data/io.github.mauriciobc.Babble.gschema.xml:130
 msgid "Style preference: follow the system, light or dark"
 msgstr "Préférence de style : suivre le système, clair ou sombre"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:129
+#: data/io.github.mauriciobc.Babble.gschema.xml:134
 msgid ""
 "Language of the interface, as a gettext locale name such as pt_BR; empty "
 "follows the system. Applied on the next start"
@@ -162,30 +174,30 @@ msgstr ""
 "Langue de l’interface, sous forme de nom de locale gettext tel que pt_BR ; "
 "vide suit le système. Appliqué au prochain démarrage"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:133 src/preferences.py:338
+#: data/io.github.mauriciobc.Babble.gschema.xml:138 src/preferences.py:338
 msgid "Increase the line height in posts"
 msgstr "Augmenter l’interligne dans les messages"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:137
+#: data/io.github.mauriciobc.Babble.gschema.xml:142
 msgid "Dim post media while the dark style is in use"
 msgstr "Atténuer les médias des messages pendant l’utilisation du style sombre"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:141
+#: data/io.github.mauriciobc.Babble.gschema.xml:146
 msgid "Render favorite, boost and follow notifications less prominently"
 msgstr ""
 "Afficher les notifications de favoris, boost et abonnement de manière moins "
 "visible"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:145
+#: data/io.github.mauriciobc.Babble.gschema.xml:150
 msgid "Render custom emojis in posts at a larger size"
 msgstr ""
 "Afficher les emojis personnalisés dans les messages en plus grande taille"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:149
+#: data/io.github.mauriciobc.Babble.gschema.xml:154
 msgid "Slightly enlarge custom emojis under the pointer"
 msgstr "Agrandir légèrement les emojis personnalisés sous le pointeur"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:153
+#: data/io.github.mauriciobc.Babble.gschema.xml:158
 msgid ""
 "Blur the desktop behind a translucent sidebar, where the compositor supports "
 "it"
@@ -194,43 +206,43 @@ msgstr ""
 "le prend en chargeFlouter le bureau derrière la barre latérale. Nécessite un "
 "compositeur prenant en charge le flou d’arrière-plan"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:157
+#: data/io.github.mauriciobc.Babble.gschema.xml:162
 msgid "Sidebar presentation when it is expanded: full labels, or an icon rail"
 msgstr ""
 "Présentation de la barre latérale dépliée : étiquettes complètes ou rail "
 "d’icônes"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:161
+#: data/io.github.mauriciobc.Babble.gschema.xml:166
 msgid "Hide the expanded sidebar; the content header keeps the shell controls"
 msgstr ""
 "Masquer la barre latérale dépliée ; l’en-tête de contenu conserve les "
 "contrôles de l’application"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:165
+#: data/io.github.mauriciobc.Babble.gschema.xml:170
 msgid "Collapse long posts behind a Show More button"
 msgstr "Réduire les longs messages derrière un bouton « Voir plus »"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:169
+#: data/io.github.mauriciobc.Babble.gschema.xml:174
 msgid "Letterbox media instead of cropping it to the preview frame"
 msgstr ""
 "Afficher les médias en mode letterbox au lieu de les rogner dans le cadre "
 "d’aperçu"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:173
+#: data/io.github.mauriciobc.Babble.gschema.xml:178
 msgid ""
 "How the media viewer opens photos: as a box over the window, or filling it"
 msgstr ""
 "Comment le visionneuse de médias ouvre les photos : comme boîte par-dessus "
 "la fenêtre, ou en la remplissant"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:177
+#: data/io.github.mauriciobc.Babble.gschema.xml:182
 msgid ""
 "Whether to load media your server has no copy of from the original server"
 msgstr ""
 "Charger ou non les médias dont votre serveur n’a pas de copie depuis le "
 "serveur d’origine"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:178
+#: data/io.github.mauriciobc.Babble.gschema.xml:183
 msgid ""
 "Mastodon servers keep a copy of the media in posts they show you. When your "
 "server has none, the original lives on the author's server, and loading it "
@@ -243,11 +255,11 @@ msgstr ""
 "adresse IP et que vous l’avez consulté. « ask » demande à chaque fois, "
 "« load » le charge, « never » ne le charge pas."
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:182
+#: data/io.github.mauriciobc.Babble.gschema.xml:187
 msgid "Play animated GIFs by themselves"
 msgstr "Lire les GIF animés automatiquement"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:183
+#: data/io.github.mauriciobc.Babble.gschema.xml:188
 msgid ""
 "Mastodon GIFs are muted loops. When off, they wait for a click. Reduced "
 "motion, disabled animations and power saving stop them even when this is on."
@@ -256,11 +268,11 @@ msgstr ""
 "fait attendre un clic. La réduction des animations, les animations "
 "désactivées et l’économie d’énergie les arrêtent même quand elle est activée."
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:187
+#: data/io.github.mauriciobc.Babble.gschema.xml:192
 msgid "Play animated GIFs inside timelines"
 msgstr "Lire les GIF animés dans les fils"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:188
+#: data/io.github.mauriciobc.Babble.gschema.xml:193
 msgid ""
 "Plays the animated GIF that is most in view in a timeline, one at a time. It "
 "needs autoplay of animated media to be on too. It uses more memory than "
@@ -271,11 +283,11 @@ msgstr ""
 "mémoire que des images fixes et peut figer brièvement la fenêtre la première "
 "fois qu’un GIF est lu."
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:192
+#: data/io.github.mauriciobc.Babble.gschema.xml:197
 msgid "When video, audio and animated GIFs load without a click"
 msgstr "Quand la vidéo, l’audio et les GIF animés se chargent sans clic"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:193
+#: data/io.github.mauriciobc.Babble.gschema.xml:198
 msgid ""
 "Images always load. \"always\" loads streamed media at once, \"unmetered\" "
 "waits for a click on a metered connection, \"never\" always waits for a "
@@ -285,36 +297,36 @@ msgstr ""
 "immédiatement, \"unmetered\" attend un clic sur une connexion limitée et "
 "\"never\" attend toujours un clic."
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:197
+#: data/io.github.mauriciobc.Babble.gschema.xml:202
 msgid "Reveal media marked as sensitive without a click"
 msgstr "Révéler les médias marqués comme sensibles sans cliquer"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:201
+#: data/io.github.mauriciobc.Babble.gschema.xml:206
 msgid "Expand posts behind content warnings by default"
 msgstr ""
 "Développer les messages derrière les avertissements de contenu par défaut"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:205
+#: data/io.github.mauriciobc.Babble.gschema.xml:210
 msgid "Show link preview cards under posts"
 msgstr "Afficher les cartes d’aperçu des liens sous les messages"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:209
+#: data/io.github.mauriciobc.Babble.gschema.xml:214
 msgid "Show Bluesky posts natively"
 msgstr "Afficher les messages Bluesky nativement"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:213
+#: data/io.github.mauriciobc.Babble.gschema.xml:218
 msgid "Show reply, boost and favorite counts on post actions"
 msgstr ""
 "Afficher les compteurs de réponses, boosts et favoris sur les actions de "
 "message"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:217
+#: data/io.github.mauriciobc.Babble.gschema.xml:222
 msgid "Show the reply, boost and favorite actions on every post in timelines"
 msgstr ""
 "Afficher les actions de réponse, boost et favori sur chaque message dans les "
 "chronologies"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:221
+#: data/io.github.mauriciobc.Babble.gschema.xml:226
 msgid ""
 "Group bursts of boosts into a horizontal carousel instead of listing each "
 "boost in the timeline"
@@ -324,52 +336,52 @@ msgstr ""
 "surtout composée de partages, les regroupe dans un carrousel horizontal au "
 "lieu d’une ligne chacun. S’applique aux fils ouverts ensuite"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:225
+#: data/io.github.mauriciobc.Babble.gschema.xml:230
 msgid "Show only the first boost of a post that several people boosted"
 msgstr ""
 "Afficher uniquement le premier boost d’un message boosté par plusieurs "
 "personnesN’affiche que le premier partage d’un message partagé par plusieurs "
 "personnes. S’applique aux fils ouverts ensuite"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:229
+#: data/io.github.mauriciobc.Babble.gschema.xml:234
 msgid "Hide reply posts on the home timeline from people you do not follow"
 msgstr ""
 "Masquer les messages de réponse sur la chronologie d’accueil des personnes "
 "que vous ne suivez pas"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:233
+#: data/io.github.mauriciobc.Babble.gschema.xml:238
 msgid "Hide boosts on the home timeline"
 msgstr "Masquer les partages dans l’accueil"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:237
+#: data/io.github.mauriciobc.Babble.gschema.xml:242
 msgid "Reopen the home timeline at the post you were reading"
 msgstr "Rouvrir le fil d’accueil au message que vous étiez en train de lire"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:241
+#: data/io.github.mauriciobc.Babble.gschema.xml:246
 msgid "The post each account was reading on the home timeline, by account key"
 msgstr ""
 "Le message que chaque compte lisait sur le fil d’accueil, par clé de compte"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:245
+#: data/io.github.mauriciobc.Babble.gschema.xml:250
 msgid "Ask for visibility (and offer quoting) before boosting"
 msgstr "Demander la visibilité (et proposer une citation) avant de booster"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:249
+#: data/io.github.mauriciobc.Babble.gschema.xml:254
 msgid "Remove tracking parameters from opened links"
 msgstr "Supprimer les paramètres de suivi des liens ouverts"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:253
+#: data/io.github.mauriciobc.Babble.gschema.xml:258
 msgid "Open links to posts and profiles on other servers inside Babble"
 msgstr ""
 "Ouvrir les liens vers des messages et profils sur d’autres serveurs à "
 "l’intérieur de BabbleOuvrir dans l’application les liens vers des messages "
 "et profils d’autres serveurs"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:257
+#: data/io.github.mauriciobc.Babble.gschema.xml:262
 msgid "Open web links in a column beside the timeline"
 msgstr "Ouvrir les liens web dans une colonne à côté du fil"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:258
+#: data/io.github.mauriciobc.Babble.gschema.xml:263
 msgid ""
 "When off, or when WebKitGTK is not installed, web links open in the default "
 "browser."
@@ -377,17 +389,17 @@ msgstr ""
 "Désactivé, ou si WebKitGTK n’est pas installé, les liens web s’ouvrent dans "
 "le navigateur par défaut."
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:262
+#: data/io.github.mauriciobc.Babble.gschema.xml:267
 msgid "Let pages opened in Babble run JavaScript"
 msgstr "Autoriser les pages ouvertes dans Babble à exécuter du JavaScript"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:266
+#: data/io.github.mauriciobc.Babble.gschema.xml:271
 msgid "Offer to open post and profile links found on the clipboard"
 msgstr ""
 "Proposer d’ouvrir les liens de messages et profils trouvés dans le presse-"
 "papiers"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:267
+#: data/io.github.mauriciobc.Babble.gschema.xml:272
 msgid ""
 "When the window gains focus, check the clipboard for a link to a post, "
 "profile or hashtag and offer to open it in Babble."
@@ -395,31 +407,31 @@ msgstr ""
 "Lorsque la fenêtre gagne le focus, vérifier le presse-papiers pour un lien "
 "vers un message, profil ou hashtag et proposer de l’ouvrir dans Babble."
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:271
+#: data/io.github.mauriciobc.Babble.gschema.xml:276
 msgid "Warn before replying to a post older than three months"
 msgstr "Avertir avant de répondre à un message de plus de trois mois"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:275
+#: data/io.github.mauriciobc.Babble.gschema.xml:280
 msgid "Warn before copying a link to a non-public post"
 msgstr "Avertir avant de copier un lien vers un message non public"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:279
+#: data/io.github.mauriciobc.Babble.gschema.xml:284
 msgid "Warn before boosting a post with media that lacks alt text"
 msgstr ""
 "Avertir avant de booster un message avec des médias sans texte alternatif"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:283
+#: data/io.github.mauriciobc.Babble.gschema.xml:288
 msgid "Keep running after the window closes to deliver notifications"
 msgstr ""
 "Continuer à fonctionner après la fermeture de la fenêtre pour délivrer les "
 "notificationsContinuer à fonctionner après la fermeture de la fenêtre pour "
 "afficher les notifications"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:287
+#: data/io.github.mauriciobc.Babble.gschema.xml:292
 msgid "Bind a system-wide shortcut that opens the composer"
 msgstr "Lier un raccourci système qui ouvre le compositeur"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:288
+#: data/io.github.mauriciobc.Babble.gschema.xml:293
 msgid ""
 "Registered through the XDG GlobalShortcuts portal; the key combination is "
 "chosen in the system settings."
@@ -427,80 +439,80 @@ msgstr ""
 "Enregistré via le portail XDG GlobalShortcuts ; la combinaison de touches "
 "est choisie dans les paramètres du système."
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:292
+#: data/io.github.mauriciobc.Babble.gschema.xml:297
 msgid "Stream new posts and notifications in real time"
 msgstr "Fluxer les nouveaux messages et notifications en temps réel"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:296
+#: data/io.github.mauriciobc.Babble.gschema.xml:301
 msgid "Also stream the Local and Federated timelines"
 msgstr "Fluxer également les chronologies locale et fédérée"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:300
+#: data/io.github.mauriciobc.Babble.gschema.xml:305
 msgid "ISO 639-1 language of new posts; empty follows the system locale"
 msgstr ""
 "Langue ISO 639-1 des nouveaux messages ; vide suit la langue du système"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:304
+#: data/io.github.mauriciobc.Babble.gschema.xml:309
 msgid "Default quote policy on your server account (not per post in Babble)"
 msgstr ""
 "Politique de citation par défaut sur votre compte de serveur (pas par "
 "message dans Babble)"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:308
+#: data/io.github.mauriciobc.Babble.gschema.xml:313
 msgid "Mark new posts sensitive in the composer and on your server"
 msgstr ""
 "Marquer les nouveaux messages comme sensibles dans le compositeur et sur "
 "votre serveur"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:312
+#: data/io.github.mauriciobc.Babble.gschema.xml:317
 msgid "Notification types announced on the desktop"
 msgstr "Types de notifications annoncés sur le bureau"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:316
+#: data/io.github.mauriciobc.Babble.gschema.xml:321
 msgid "Combine desktop notifications of the same type and post"
 msgstr ""
 "Regrouper les notifications de bureau du même type et messageRegrouper en "
 "une seule les notifications de même type et de même message"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:320
+#: data/io.github.mauriciobc.Babble.gschema.xml:325
 msgid "Notification types hidden from the Notifications page"
 msgstr "Types de notifications masqués de la page Notifications"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:324
+#: data/io.github.mauriciobc.Babble.gschema.xml:329
 msgid "Most recent search queries, newest first"
 msgstr "Requêtes de recherche les plus récentes, d’abord les plus récentes"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:328
+#: data/io.github.mauriciobc.Babble.gschema.xml:333
 msgid "Shortcodes of recently inserted custom emojis, newest first"
 msgstr ""
 "Codes courts des emojis personnalisés insérés récemment, d’abord les plus "
 "récents"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:332
+#: data/io.github.mauriciobc.Babble.gschema.xml:337
 msgid "Lists pinned to the sidebar, as \"account-id/list-id\""
 msgstr "Listes épinglées à la barre latérale, comme \"account-id/list-id\""
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:336
+#: data/io.github.mauriciobc.Babble.gschema.xml:341
 msgid "Hashtags pinned to the sidebar, as \"account-id/tag\""
 msgstr "Hashtags épinglés à la barre latérale, comme \"account-id/tag\""
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:340
+#: data/io.github.mauriciobc.Babble.gschema.xml:345
 msgid "Saved multi-hashtag timelines as JSON {\"title\", \"tags\": [...]}"
 msgstr ""
 "Chronologies multi-hashtag enregistrées au format JSON {\"title\", \"tags\": "
 "[...]}"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:344
+#: data/io.github.mauriciobc.Babble.gschema.xml:349
 msgid "Unsent composer drafts as JSON, newest first"
 msgstr ""
 "Brouillons de compositeur non envoyés au format JSON, d’abord les plus "
 "récents"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:349
+#: data/io.github.mauriciobc.Babble.gschema.xml:354
 msgid "Volume of videos and audio in the media viewer"
 msgstr "Volume des vidéos et de l’audio dans la visionneuse de médias"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:350
+#: data/io.github.mauriciobc.Babble.gschema.xml:355
 msgid ""
 "The volume the media viewer last played video and audio at, from 0 (silent) "
 "to 1 (full). It is restored when the next video or audio opens. Whether the "
@@ -1057,7 +1069,7 @@ msgstr "IP"
 #: src/adminaccounts.py:145 src/adminaccounts.py:157 src/composeattach.py:634
 #: src/composequote.py:151 src/feedback.py:43 src/profileactions.py:218
 #: src/profileactions.py:224 src/profileactions.py:250
-#: src/profileactions.py:268 src/statusactions.py:555
+#: src/profileactions.py:268 src/statusactions.py:587
 msgid "_Undo"
 msgstr "_Annuler"
 
@@ -1246,11 +1258,11 @@ msgstr "_Débloquer"
 #: src/adminreports.py:422 src/catchup/page_controls.py:70
 #: src/composepost.py:459 src/collectionedit.py:41 src/feedback.py:120
 #: src/feedback.py:148 src/feedchefbuilder.py:93 src/feedchefexperiment.py:252
-#: src/feedchefpages.py:702 src/hashtags.py:452 src/lists.py:169
+#: src/feedchefpages.py:735 src/hashtags.py:452 src/lists.py:169
 #: src/notificationctrl.py:658 src/profiledialogs.py:56
 #: src/profiledialogs.py:84 src/profileedit.py:231 src/remotemedia.py:78
-#: src/scheduled.py:123 src/searchadvanced.py:28 src/statusactions.py:628
-#: src/statusactions.py:676 src/windowsession.py:431
+#: src/scheduled.py:123 src/searchadvanced.py:28 src/statusactions.py:663
+#: src/statusactions.py:711 src/windowsession.py:431
 msgid "_Cancel"
 msgstr "_Annuler"
 
@@ -1896,7 +1908,7 @@ msgstr "Bluesky"
 msgid "Bluesky hides this post from people who are not signed in."
 msgstr "Bluesky masque ce message aux personnes non connectées."
 
-#: src/blueskycard.py:174 src/blueskycard.py:268 src/feedchefbuilder.py:342
+#: src/blueskycard.py:174 src/blueskycard.py:268 src/feedchefbuilder.py:377
 #: src/notificationpolicy.py:68
 msgid "Loading…"
 msgstr "Chargement…"
@@ -1935,7 +1947,7 @@ msgid "Open Video on Bluesky"
 msgstr "Ouvrir la vidéo sur Bluesky"
 
 #. Translators: %s is a number, such as 3 or 1.5K
-#: src/blueskythread.py:202 src/feedchef/auditreport.py:292
+#: src/blueskythread.py:202 src/feedchef/auditreport.py:293
 #, python-format
 msgid "%s reply"
 msgid_plural "%s replies"
@@ -2361,7 +2373,7 @@ msgstr "Favoris"
 msgid "Density"
 msgstr "Densité"
 
-#: src/catchup/pipeline.py:373 src/feedchef/auditreport.py:348
+#: src/catchup/pipeline.py:373 src/feedchef/auditreport.py:349
 msgid "Relevance"
 msgstr "Pertinence"
 
@@ -2486,8 +2498,8 @@ msgstr "Publications dans le temps"
 msgid "%(shown)s of %(total)s"
 msgstr "%(shown)s sur %(total)s"
 
-#: src/catchup/tiles.py:69 src/feedchef/auditreport.py:320
-#: src/feedchef/auditreport.py:512
+#: src/catchup/tiles.py:69 src/feedchef/auditreport.py:321
+#: src/feedchef/auditreport.py:513
 msgid "Trending"
 msgstr "Tendance"
 
@@ -2710,7 +2722,7 @@ msgid "Quote Post"
 msgstr "Citer le message"
 
 #: src/composedialog.py:123 src/desktopnotify.py:236 src/scheduled.py:421
-#: src/statusactions.py:336 src/statusmenu.py:290
+#: src/statusactions.py:365 src/statusmenu.py:290
 msgid "Reply"
 msgstr "Répondre"
 
@@ -2857,7 +2869,7 @@ msgstr "1 jour"
 msgid "7 days"
 msgstr "7 jours"
 
-#: src/composeoptions.py:72 src/statusactions.py:507
+#: src/composeoptions.py:72 src/statusactions.py:536
 #, python-format
 msgid "%d day"
 msgid_plural "%d days"
@@ -2865,7 +2877,7 @@ msgstr[0] "%d jour"
 msgstr[1] "%d jours"
 
 #: src/composeoptions.py:73 src/feedchef/advice.py:579
-#: src/feedchefmodifiers.py:309
+#: src/feedchefmodifiers.py:310
 #, python-format
 msgid "%d hour"
 msgid_plural "%d hours"
@@ -2987,7 +2999,7 @@ msgstr "Abandonner le brouillon ?"
 msgid "The text, attachments and poll of this post will be lost"
 msgstr "Le texte, les pièces jointes et le sondage de ce message seront perdus"
 
-#: src/composepost.py:460 src/feedchefbuilder.py:474 src/profileedit.py:653
+#: src/composepost.py:460 src/feedchefbuilder.py:509 src/profileedit.py:653
 msgid "_Discard"
 msgstr "_Abandonner"
 
@@ -3130,11 +3142,11 @@ msgstr[1] "%(first)s, %(second)s et %(count)d autres"
 msgid "Follow Back"
 msgstr "Suivre en retour"
 
-#: src/desktopnotify.py:238 src/statusactions.py:346 src/statusmenu.py:294
+#: src/desktopnotify.py:238 src/statusactions.py:375 src/statusmenu.py:294
 msgid "Favorite"
 msgstr "Ajouter aux favoris"
 
-#: src/desktopnotify.py:241 src/statusactions.py:339 src/statusactions.py:452
+#: src/desktopnotify.py:241 src/statusactions.py:368 src/statusactions.py:481
 #: src/statusmenu.py:291
 msgid "Boost"
 msgstr "Partager"
@@ -3485,7 +3497,7 @@ msgstr "_Enregistrer"
 msgid "_Create"
 msgstr "_Créer"
 
-#: src/collectionedit.py:52 src/feedchefbuilder.py:136
+#: src/collectionedit.py:52 src/feedchefbuilder.py:170
 msgid "Name"
 msgstr "Nom"
 
@@ -3493,8 +3505,8 @@ msgstr "Nom"
 msgid "Topic (Hashtag)"
 msgstr "Sujet (hashtag)"
 
-#: src/collectionedit.py:62 src/feedchef/auditreport.py:190
-#: src/feedchef/auditreport.py:199 src/search.py:92
+#: src/collectionedit.py:62 src/feedchef/auditreport.py:191
+#: src/feedchef/auditreport.py:200 src/search.py:92
 msgid "Language"
 msgstr "Langue"
 
@@ -3626,11 +3638,11 @@ msgid "_Don’t Remind Me Again"
 msgstr "_Ne plus me le rappeler"
 
 #: src/feedchef/advice.py:551 src/feedchef/relax.py:183
-#: src/feedchefmodifiers.py:366
+#: src/feedchefmodifiers.py:367
 msgid "Hide the Least Engaging"
 msgstr "Masquer les moins engageants"
 
-#: src/feedchef/advice.py:552 src/feedchefmodifiers.py:351
+#: src/feedchef/advice.py:552 src/feedchefmodifiers.py:352
 msgid "Favor Fresh Posts"
 msgstr "Favoriser les messages récents"
 
@@ -3643,22 +3655,22 @@ msgid "Source"
 msgstr "Source"
 
 #: src/feedchef/advice.py:555 src/feedchef/relax.py:180
-#: src/feedchefbuilder.py:207
+#: src/feedchefbuilder.py:241
 msgid "Include Hashtags"
 msgstr "Inclure des hashtags"
 
 #: src/feedchef/advice.py:556 src/feedchef/relax.py:178
-#: src/feedchefbuilder.py:294
+#: src/feedchefbuilder.py:328
 msgid "Minimum Length"
 msgstr "Longueur minimale"
 
 #: src/feedchef/advice.py:557 src/feedchef/relax.py:175
-#: src/feedchefbuilder.py:279
+#: src/feedchefbuilder.py:313
 msgid "Require Alt Text on Media"
 msgstr "Exiger un texte alternatif sur les médias"
 
 #: src/feedchef/advice.py:558 src/feedchef/relax.py:179
-#: src/feedchefbuilder.py:266
+#: src/feedchefbuilder.py:300
 msgid "Blocked Words"
 msgstr "Mots bloqués"
 
@@ -3679,15 +3691,15 @@ msgstr "Désactivé"
 msgid "Cool"
 msgstr "Frais"
 
-#: src/feedchef/advice.py:571 src/feedchefmodifiers.py:29
+#: src/feedchef/advice.py:571 src/feedchefmodifiers.py:30
 msgid "Warm"
 msgstr "Tiède"
 
-#: src/feedchef/advice.py:571 src/feedchefmodifiers.py:29
+#: src/feedchef/advice.py:571 src/feedchefmodifiers.py:30
 msgid "Hot"
 msgstr "Chaud"
 
-#: src/feedchef/advice.py:572 src/feedchefmodifiers.py:30
+#: src/feedchef/advice.py:572 src/feedchefmodifiers.py:31
 msgid "Fire"
 msgstr "Feu"
 
@@ -3697,13 +3709,13 @@ msgstr "Feu"
 msgid "Custom (%d)"
 msgstr "Personnalisé (%d)"
 
-#: src/feedchef/advice.py:581 src/feedchef/auditreport.py:508
-#: src/feedchefbuilder.py:308
+#: src/feedchef/advice.py:581 src/feedchef/auditreport.py:509
+#: src/feedchefbuilder.py:343
 msgid "Newest first"
 msgstr "Les plus récents d’abord"
 
-#: src/feedchef/advice.py:582 src/feedchefbuilder.py:308
-#: src/feedchefmodifiers.py:346
+#: src/feedchef/advice.py:582 src/feedchefbuilder.py:343
+#: src/feedchefmodifiers.py:347
 msgid "Most engaging"
 msgstr "Plus d’engagement"
 
@@ -3717,7 +3729,7 @@ msgid "Federated"
 msgstr "Fédéré"
 
 #: src/feedchef/advice.py:585 src/feedchefbuilder.py:37
-#: src/feedchefbuilder.py:205 src/lists.py:527 src/navigation.py:358
+#: src/feedchefbuilder.py:239 src/lists.py:527 src/navigation.py:358
 #: src/navigation.py:426
 msgid "List"
 msgstr "Liste"
@@ -3878,181 +3890,181 @@ msgstr "Estimation : %s"
 
 #. Translators: a multiplier too small to write out, for example
 #. "× less than 0.001".
-#: src/feedchef/auditreport.py:65
+#: src/feedchef/auditreport.py:66
 msgid "× less than 0.001"
 msgstr "× moins de 0,001"
 
 #. Translators: a multiplier, for example "× 1.3"; %s is the number.
-#: src/feedchef/auditreport.py:71
+#: src/feedchef/auditreport.py:72
 #, python-format
 msgid "× %s"
 msgstr "× %s"
 
-#: src/feedchef/auditreport.py:76
+#: src/feedchef/auditreport.py:77
 msgid "Your home timeline"
 msgstr "Votre chronologie d’accueil"
 
-#: src/feedchef/auditreport.py:77
+#: src/feedchef/auditreport.py:78
 msgid "The local timeline"
 msgstr "La chronologie locale"
 
-#: src/feedchef/auditreport.py:78
+#: src/feedchef/auditreport.py:79
 msgid "The federated timeline"
 msgstr "La chronologie fédérée"
 
-#: src/feedchef/auditreport.py:79
+#: src/feedchef/auditreport.py:80
 msgid "One of your lists"
 msgstr "Une de vos listes"
 
-#: src/feedchef/auditreport.py:79
+#: src/feedchef/auditreport.py:80
 msgid "Your timeline"
 msgstr "Votre chronologie"
 
-#: src/feedchef/auditreport.py:94
+#: src/feedchef/auditreport.py:95
 msgid "English"
 msgstr "Anglais"
 
-#: src/feedchef/auditreport.py:96
+#: src/feedchef/auditreport.py:97
 msgid "Portuguese"
 msgstr "Portugais"
 
-#: src/feedchef/auditreport.py:97
+#: src/feedchef/auditreport.py:98
 msgid "Another language"
 msgstr "Une autre langue"
 
-#: src/feedchef/auditreport.py:104
+#: src/feedchef/auditreport.py:105
 msgid "Removed by a safety check"
 msgstr "Retiré par un contrôle de sécurité"
 
-#: src/feedchef/auditreport.py:106
+#: src/feedchef/auditreport.py:107
 msgid "Had a hashtag you excluded"
 msgstr "Avait un hashtag que vous avez exclu"
 
-#: src/feedchef/auditreport.py:108
+#: src/feedchef/auditreport.py:109
 msgid "Had none of the hashtags you included"
 msgstr "N’avait aucun des hashtags que vous avez inclus"
 
-#: src/feedchef/auditreport.py:109
+#: src/feedchef/auditreport.py:110
 msgid "Contained a blocked word"
 msgstr "Contenait un mot bloqué"
 
-#: src/feedchef/auditreport.py:110
+#: src/feedchef/auditreport.py:111
 msgid "Had no media"
 msgstr "Sans média"
 
-#: src/feedchef/auditreport.py:111
+#: src/feedchef/auditreport.py:112
 msgid "Had media without a description"
 msgstr "Avait un média sans description"
 
-#: src/feedchef/auditreport.py:112
+#: src/feedchef/auditreport.py:113
 msgid "Marked as sensitive"
 msgstr "Marqué comme sensible"
 
-#: src/feedchef/auditreport.py:113
+#: src/feedchef/auditreport.py:114
 msgid "Too short"
 msgstr "Trop court"
 
-#: src/feedchef/auditreport.py:114
+#: src/feedchef/auditreport.py:115
 msgid "Read as negative"
 msgstr "Jugé négatif"
 
-#: src/feedchef/auditreport.py:115
+#: src/feedchef/auditreport.py:116
 msgid "Not from someone you follow"
 msgstr "Pas de quelqu’un que vous suivez"
 
-#: src/feedchef/auditreport.py:116
+#: src/feedchef/auditreport.py:117
 msgid "Hidden by your mutes and filters"
 msgstr "Masqué par vos sourdines et filtres"
 
-#: src/feedchef/auditreport.py:117
+#: src/feedchef/auditreport.py:118
 msgid "Below the popularity cutoff"
 msgstr "Sous le seuil de popularité"
 
-#: src/feedchef/auditreport.py:118
+#: src/feedchef/auditreport.py:119
 msgid "Over the limit per person"
 msgstr "Au-dessus de la limite par personne"
 
-#: src/feedchef/auditreport.py:119
+#: src/feedchef/auditreport.py:120
 msgid "Over the limit per server"
 msgstr "Au-dessus de la limite par serveur"
 
-#: src/feedchef/auditreport.py:120
+#: src/feedchef/auditreport.py:121
 msgid "Left out as too similar to a post that stayed"
 msgstr "Écarté car trop semblable à un message conservé"
 
-#: src/feedchef/auditreport.py:122
+#: src/feedchef/auditreport.py:123
 msgid "Removed for another reason"
 msgstr "Retiré pour une autre raison"
 
 #. Translators: %s is a hashtag name, without the #.
-#: src/feedchef/auditreport.py:132
+#: src/feedchef/auditreport.py:133
 #, python-format
 msgid "The hashtag #%s"
 msgstr "Le hashtag #%s"
 
 #. Translators: %s is a word or hashtag from a More Like This search.
-#: src/feedchef/auditreport.py:135
+#: src/feedchef/auditreport.py:136
 #, python-format
 msgid "A More Like This search for “%s”"
 msgstr "Une recherche de messages semblables à « %s »"
 
-#: src/feedchef/auditreport.py:142
+#: src/feedchef/auditreport.py:143
 msgid "Found Through"
 msgstr "Trouvé par"
 
-#: src/feedchef/auditreport.py:147
+#: src/feedchef/auditreport.py:148
 msgid "Also Found Through"
 msgstr "Aussi trouvé par"
 
-#: src/feedchef/auditreport.py:149
+#: src/feedchef/auditreport.py:150
 msgid "Boosted"
 msgstr "Partagé"
 
-#: src/feedchef/auditreport.py:149
+#: src/feedchef/auditreport.py:150
 msgid "Someone else shared it"
 msgstr "Quelqu’un d’autre l’a partagé"
 
-#: src/feedchef/auditreport.py:157
+#: src/feedchef/auditreport.py:158
 msgid "No Blocked Words"
 msgstr "Aucun mot bloqué"
 
-#: src/feedchef/auditreport.py:158
+#: src/feedchef/auditreport.py:159
 msgid "Has Media"
 msgstr "A un média"
 
-#: src/feedchef/auditreport.py:159
+#: src/feedchef/auditreport.py:160
 msgid "Media Has Descriptions"
 msgstr "Les médias ont une description"
 
-#: src/feedchef/auditreport.py:160
+#: src/feedchef/auditreport.py:161
 msgid "Not Marked as Sensitive"
 msgstr "Non marqué comme sensible"
 
-#: src/feedchef/auditreport.py:161
+#: src/feedchef/auditreport.py:162
 msgid "Long Enough"
 msgstr "Assez long"
 
-#: src/feedchef/auditreport.py:162
+#: src/feedchef/auditreport.py:163
 msgid "Not Negative"
 msgstr "Non négatif"
 
-#: src/feedchef/auditreport.py:163
+#: src/feedchef/auditreport.py:164
 msgid "No Excluded Hashtags"
 msgstr "Aucun hashtag exclu"
 
-#: src/feedchef/auditreport.py:164
+#: src/feedchef/auditreport.py:165
 msgid "Has an Included Hashtag"
 msgstr "A un hashtag inclus"
 
-#: src/feedchef/auditreport.py:174
+#: src/feedchef/auditreport.py:175
 msgid "Positive"
 msgstr "Positif"
 
-#: src/feedchef/auditreport.py:176
+#: src/feedchef/auditreport.py:177
 msgid "Negative"
 msgstr "Négatif"
 
-#: src/feedchef/auditreport.py:177
+#: src/feedchef/auditreport.py:178
 msgid "Neutral"
 msgstr "Neutre"
 
@@ -4060,28 +4072,28 @@ msgstr "Neutre"
 #. guessed from its text; %(language)s is a language name and
 #. %(percent)s how sure the guess was, for example "Guessed as
 #. English, 78% sure".
-#: src/feedchef/auditreport.py:196
+#: src/feedchef/auditreport.py:197
 #, python-format
 msgid "Guessed as %(language)s, %(percent)s%% sure"
 msgstr "Estimé comme %(language)s, sûr à %(percent)s%%"
 
-#: src/feedchef/auditreport.py:199
+#: src/feedchef/auditreport.py:200
 msgid "The post does not say which"
 msgstr "Le message n’indique pas laquelle"
 
-#: src/feedchef/auditreport.py:203 src/feedchef/auditreport.py:211
+#: src/feedchef/auditreport.py:204 src/feedchef/auditreport.py:212
 msgid "Tone"
 msgstr "Ton"
 
-#: src/feedchef/auditreport.py:211
+#: src/feedchef/auditreport.py:212
 msgid "Tone is only judged for English and Portuguese posts"
 msgstr "Le ton n’est évalué que pour les messages en anglais et en portugais"
 
-#: src/feedchef/auditreport.py:220
+#: src/feedchef/auditreport.py:221
 msgid "Network Only Partly Loaded"
 msgstr "Réseau chargé en partie seulement"
 
-#: src/feedchef/auditreport.py:221
+#: src/feedchef/auditreport.py:222
 msgid ""
 "Friends of friends were only partly loaded, so some of their posts may be "
 "missing"
@@ -4089,109 +4101,109 @@ msgstr ""
 "Les amis de vos amis n’ont été chargés qu’en partie, il peut donc manquer "
 "certaines de leurs publications"
 
-#: src/feedchef/auditreport.py:238
+#: src/feedchef/auditreport.py:239
 msgid "Recipe rule"
 msgstr "Règle de la recette"
 
-#: src/feedchef/auditreport.py:245
+#: src/feedchef/auditreport.py:246
 msgid "Your Own Post"
 msgstr "Votre propre message"
 
-#: src/feedchef/auditreport.py:248
+#: src/feedchef/auditreport.py:249
 msgid "From Someone You Follow"
 msgstr "D’une personne que vous suivez"
 
-#: src/feedchef/auditreport.py:249
+#: src/feedchef/auditreport.py:250
 msgid "From Someone in Your Extended Network"
 msgstr "D’une personne de votre réseau étendu"
 
-#: src/feedchef/auditreport.py:251
+#: src/feedchef/auditreport.py:252
 msgid "Allowed by the Network Rule"
 msgstr "Autorisé par la règle de réseau"
 
-#: src/feedchef/auditreport.py:267
+#: src/feedchef/auditreport.py:268
 msgid "Allowed by Your Filters"
 msgstr "Autorisé par vos filtres"
 
-#: src/feedchef/auditreport.py:268
+#: src/feedchef/auditreport.py:269
 msgid "Mutes and keyword filters"
 msgstr "Sourdines et filtres de mots-clés"
 
-#: src/feedchef/auditreport.py:271
+#: src/feedchef/auditreport.py:272
 msgid "No Checks Passed"
 msgstr "Aucun contrôle réussi"
 
-#: src/feedchef/auditreport.py:272
+#: src/feedchef/auditreport.py:273
 msgid "See why it was removed below"
 msgstr "Voir ci-dessous pourquoi il a été retiré"
 
-#: src/feedchef/auditreport.py:274
+#: src/feedchef/auditreport.py:275
 msgid "No Rules Applied"
 msgstr "Aucune règle appliquée"
 
-#: src/feedchef/auditreport.py:275
+#: src/feedchef/auditreport.py:276
 msgid "Your recipe sets no limits that apply to this post"
 msgstr "Votre recette ne définit aucune limite applicable à ce message"
 
-#: src/feedchef/auditreport.py:286
+#: src/feedchef/auditreport.py:287
 #, python-format
 msgid "%s favorite"
 msgid_plural "%s favorites"
 msgstr[0] "%s favori"
 msgstr[1] "%s favoris"
 
-#: src/feedchef/auditreport.py:289
+#: src/feedchef/auditreport.py:290
 #, python-format
 msgid "%s boost"
 msgid_plural "%s boosts"
 msgstr[0] "%s partage"
 msgstr[1] "%s partages"
 
-#: src/feedchef/auditreport.py:294
+#: src/feedchef/auditreport.py:295
 msgid "No reactions yet"
 msgstr "Aucune réaction pour l’instant"
 
-#: src/feedchef/auditreport.py:308
+#: src/feedchef/auditreport.py:309
 msgid "Not Scored"
 msgstr "Sans score"
 
-#: src/feedchef/auditreport.py:308
+#: src/feedchef/auditreport.py:309
 msgid "This post was not ranked"
 msgstr "Ce message n’a pas été classé"
 
-#: src/feedchef/auditreport.py:310
+#: src/feedchef/auditreport.py:311
 msgid "Reaction Counts"
 msgstr "Nombre de réactions"
 
-#: src/feedchef/auditreport.py:312
+#: src/feedchef/auditreport.py:313
 msgid "Reactions"
 msgstr "Réactions"
 
-#: src/feedchef/auditreport.py:313
+#: src/feedchef/auditreport.py:314
 msgid "Favorites, boosts and replies, weighted"
 msgstr "Favoris, partages et réponses, pondérés"
 
-#: src/feedchef/auditreport.py:316 src/feedchef/auditreport.py:511
+#: src/feedchef/auditreport.py:317 src/feedchef/auditreport.py:512
 msgid "Freshness"
 msgstr "Fraîcheur"
 
-#: src/feedchef/auditreport.py:317
+#: src/feedchef/auditreport.py:318
 msgid "Newer posts count for more"
 msgstr "Les messages plus récents comptent davantage"
 
-#: src/feedchef/auditreport.py:318 src/feedchef/auditreport.py:511
+#: src/feedchef/auditreport.py:319 src/feedchef/auditreport.py:512
 msgid "Positive Tone"
 msgstr "Ton positif"
 
-#: src/feedchef/auditreport.py:319
+#: src/feedchef/auditreport.py:320
 msgid "Positive posts count for more"
 msgstr "Les messages positifs comptent davantage"
 
-#: src/feedchef/auditreport.py:321
+#: src/feedchef/auditreport.py:322
 msgid "Posts on rising topics count for more"
 msgstr "Les messages sur des sujets en hausse comptent davantage"
 
-#: src/feedchef/auditreport.py:325
+#: src/feedchef/auditreport.py:326
 msgid "Older than the fade-out time"
 msgstr "Plus ancien que le délai d’estompage"
 
@@ -4199,23 +4211,23 @@ msgstr "Plus ancien que le délai d’estompage"
 #. post on it was older than its fade-out. Naming
 #. trending here (the floor's other cause) would be a
 #. false explanation on exactly those pages.
-#: src/feedchef/auditreport.py:331
+#: src/feedchef/auditreport.py:332
 msgid ""
 "Kept from scoring zero because every post on this page was older than the "
 "fade-out time"
 msgstr "Empêché de scorer zéro parce que toutes les publications de cette page étaient plus anciennes que le délai de fondu"
 
-#: src/feedchef/auditreport.py:334
+#: src/feedchef/auditreport.py:335
 msgid "Kept from scoring zero because the recipe also boosts trending posts"
 msgstr ""
 "Empêché d’avoir un score de zéro parce que la recette favorise aussi les "
 "messages en tendance"
 
-#: src/feedchef/auditreport.py:339
+#: src/feedchef/auditreport.py:340
 msgid "Focus"
 msgstr "Cible"
 
-#: src/feedchef/auditreport.py:339
+#: src/feedchef/auditreport.py:340
 msgid ""
 "None of the posts on this page match the focus, so they are in your recipe’s "
 "order"
@@ -4225,66 +4237,66 @@ msgstr ""
 
 #. Translators: how closely a post matches the focus of a More Like
 #. This, as a percentage, for example "62%"; %s is the number.
-#: src/feedchef/auditreport.py:346
+#: src/feedchef/auditreport.py:347
 #, python-format
 msgid "%s%%"
 msgstr "%s %%"
 
-#: src/feedchef/auditreport.py:349
+#: src/feedchef/auditreport.py:350
 msgid "How closely its words match the post you asked for more like"
 msgstr ""
 "À quel point ses mots ressemblent à ceux du message dont vous avez demandé "
 "des semblables"
 
-#: src/feedchef/auditreport.py:355 src/feedchef/auditreport.py:361
+#: src/feedchef/auditreport.py:356 src/feedchef/auditreport.py:362
 msgid "Connections"
 msgstr "Connexions"
 
-#: src/feedchef/auditreport.py:356
+#: src/feedchef/auditreport.py:357
 msgid "A bonus for posts from people you follow"
 msgstr "Un bonus pour les messages des personnes que vous suivez"
 
-#: src/feedchef/auditreport.py:362
+#: src/feedchef/auditreport.py:363
 msgid "Not applied: your follow list is not available"
 msgstr "Non appliqué : votre liste d’abonnements n’est pas disponible"
 
-#: src/feedchef/auditreport.py:363
+#: src/feedchef/auditreport.py:364
 msgid "Score"
 msgstr "Score"
 
-#: src/feedchef/auditreport.py:364
+#: src/feedchef/auditreport.py:365
 msgid "Posts are ordered by relevance while there is a focus"
 msgstr "Les messages sont classés par pertinence tant qu’il y a une cible"
 
-#: src/feedchef/auditreport.py:366
+#: src/feedchef/auditreport.py:367
 msgid "Higher scores are shown first"
 msgstr "Les scores les plus élevés sont affichés en premier"
 
-#: src/feedchef/auditreport.py:375
+#: src/feedchef/auditreport.py:376
 msgid "Position"
 msgstr "Position"
 
-#: src/feedchef/auditreport.py:376
+#: src/feedchef/auditreport.py:377
 #, python-format
 msgid "On page %s of this timeline"
 msgstr "Sur la page %s de cette chronologie"
 
-#: src/feedchef/auditreport.py:378
+#: src/feedchef/auditreport.py:379
 #, python-format
 msgid "%(place)s of %(total)s"
 msgstr "%(place)s sur %(total)s"
 
-#: src/feedchef/auditreport.py:391 src/feedchef/auditreport.py:395
-#: src/feedchef/auditreport.py:617
+#: src/feedchef/auditreport.py:392 src/feedchef/auditreport.py:396
+#: src/feedchef/auditreport.py:622
 msgid "Similar Posts Not Grouped"
 msgstr "Publications similaires non regroupées"
 
-#: src/feedchef/auditreport.py:392
+#: src/feedchef/auditreport.py:393
 msgid ""
 "Grouping could not run here, so this post was not removed for being similar"
 msgstr "Le regroupement n’a pas pu s’exécuter ici, cette publication n’a donc pas été retirée pour similarité"
 
-#: src/feedchef/auditreport.py:396
+#: src/feedchef/auditreport.py:397
 msgid ""
 "Too few posts on this page to group, so this post was not removed for being "
 "similar"
@@ -4292,173 +4304,173 @@ msgstr "Trop peu de publications sur cette page pour les regrouper, cette public
 
 #. Translators: the group a post belongs to among the groups of similar
 #. posts, for example "2 of 3".
-#: src/feedchef/auditreport.py:402
+#: src/feedchef/auditreport.py:403
 #, python-format
 msgid "%(group)s of %(count)s"
 msgstr "%(group)s sur %(count)s"
 
-#: src/feedchef/auditreport.py:405
+#: src/feedchef/auditreport.py:406
 msgid "Group of Similar Posts"
 msgstr "Groupe de messages similaires"
 
-#: src/feedchef/auditreport.py:406
+#: src/feedchef/auditreport.py:407
 msgid "Posts that read alike form a group, and only some of each group stay"
 msgstr ""
 "Les messages qui se ressemblent forment un groupe, et seuls certains de "
 "chaque groupe sont conservés"
 
-#: src/feedchef/auditreport.py:409
+#: src/feedchef/auditreport.py:410
 msgid "Most Typical"
 msgstr "Le plus typique"
 
-#: src/feedchef/auditreport.py:410
+#: src/feedchef/auditreport.py:411
 msgid "This post is the middle of its group"
 msgstr "Ce message est le centre de son groupe"
 
-#: src/feedchef/auditreport.py:424
+#: src/feedchef/auditreport.py:425
 msgid "Removed"
 msgstr "Retiré"
 
 #. Smart New Posts: a peek put this post on top after the page was
 #. shown.
-#: src/feedchef/auditreport.py:437
+#: src/feedchef/auditreport.py:438
 msgid "Arrived"
 msgstr "Arrivé"
 
-#: src/feedchef/auditreport.py:437
+#: src/feedchef/auditreport.py:438
 msgid "It arrived later as a new post"
 msgstr "Arrivé plus tard comme nouveau message"
 
-#: src/feedchef/auditreport.py:438
+#: src/feedchef/auditreport.py:439
 msgid "Where It Came From"
 msgstr "D’où il vient"
 
-#: src/feedchef/auditreport.py:441
+#: src/feedchef/auditreport.py:442
 msgid "About This Post"
 msgstr "À propos de ce message"
 
-#: src/feedchef/auditreport.py:443
+#: src/feedchef/auditreport.py:444
 msgid "Checks It Passed"
 msgstr "Contrôles réussis"
 
-#: src/feedchef/auditreport.py:447
+#: src/feedchef/auditreport.py:448
 msgid "Not Checked"
 msgstr "Non contrôlé"
 
-#: src/feedchef/auditreport.py:449
+#: src/feedchef/auditreport.py:450
 msgid "Why It Was Removed"
 msgstr "Pourquoi il a été retiré"
 
-#: src/feedchef/auditreport.py:453
+#: src/feedchef/auditreport.py:454
 msgid "How It Was Ranked"
 msgstr "Comment il a été classé"
 
-#: src/feedchef/auditreport.py:488
+#: src/feedchef/auditreport.py:489
 msgid "Only your own posts"
 msgstr "Uniquement vos propres publications"
 
-#: src/feedchef/auditreport.py:490
+#: src/feedchef/auditreport.py:491
 msgid "Only people you follow and their follows"
 msgstr "Uniquement les personnes que vous suivez et celles qu’elles suivent"
 
-#: src/feedchef/auditreport.py:492
+#: src/feedchef/auditreport.py:493
 msgid "Only people you follow"
 msgstr "Seulement les personnes que vous suivez"
 
-#: src/feedchef/auditreport.py:496
+#: src/feedchef/auditreport.py:497
 #, python-format
 msgid "%s hashtag included"
 msgid_plural "%s hashtags included"
 msgstr[0] "%s hashtag inclus"
 msgstr[1] "%s hashtags inclus"
 
-#: src/feedchef/auditreport.py:500
+#: src/feedchef/auditreport.py:501
 #, python-format
 msgid "%s hashtag excluded"
 msgid_plural "%s hashtags excluded"
 msgstr[0] "%s hashtag exclu"
 msgstr[1] "%s hashtags exclus"
 
-#: src/feedchef/auditreport.py:506
+#: src/feedchef/auditreport.py:507
 #, python-format
 msgid "%s diet rule"
 msgid_plural "%s diet rules"
 msgstr[0] "%s règle du régime"
 msgstr[1] "%s règles du régime"
 
-#: src/feedchef/auditreport.py:510
+#: src/feedchef/auditreport.py:511
 msgid "Most engaging first"
 msgstr "Plus d’engagement d’abord"
 
-#: src/feedchef/auditreport.py:512
+#: src/feedchef/auditreport.py:513
 msgid "Popularity cutoff"
 msgstr "Seuil de popularité"
 
-#: src/feedchef/auditreport.py:513
+#: src/feedchef/auditreport.py:514
 msgid "Limit per person"
 msgstr "Limite par personne"
 
-#: src/feedchef/auditreport.py:514
+#: src/feedchef/auditreport.py:515
 msgid "Similar posts grouped"
 msgstr "Messages similaires regroupés"
 
-#: src/feedchef/auditreport.py:515
+#: src/feedchef/auditreport.py:516
 msgid "People you follow boosted"
 msgstr "Boosté par des personnes que vous suivez"
 
 #. Translators: separates the parts of a one-line summary.
-#: src/feedchef/auditreport.py:524
+#: src/feedchef/auditreport.py:525
 msgid " · "
 msgstr " · "
 
-#: src/feedchef/auditreport.py:577
+#: src/feedchef/auditreport.py:582
 msgid "Seen more than once"
 msgstr "Vu plus d’une fois"
 
-#: src/feedchef/auditreport.py:579
+#: src/feedchef/auditreport.py:584
 msgid "Nothing was left out"
 msgstr "Rien n’a été écarté"
 
-#: src/feedchef/auditreport.py:580
+#: src/feedchef/auditreport.py:585
 msgid "Posts gathered"
 msgstr "Messages rassemblés"
 
-#: src/feedchef/auditreport.py:581 src/feedchefqualityview.py:234
+#: src/feedchef/auditreport.py:586 src/feedchefqualityview.py:234
 msgid "Posts shown"
 msgstr "Messages affichés"
 
-#: src/feedchef/auditreport.py:588
+#: src/feedchef/auditreport.py:593
 msgid "Language Guessing"
 msgstr "Détection de la langue"
 
-#: src/feedchef/auditreport.py:589
+#: src/feedchef/auditreport.py:594
 msgid "Not available, so posts that declare no language are not judged"
 msgstr "Indisponible, donc les messages sans langue déclarée ne sont pas jugés"
 
-#: src/feedchef/auditreport.py:602
+#: src/feedchef/auditreport.py:607
 msgid "Follow List May Be Stale"
 msgstr "La liste des abonnements peut être obsolète"
 
-#: src/feedchef/auditreport.py:603
+#: src/feedchef/auditreport.py:608
 msgid ""
 "Checked against the saved list from an earlier visit; refresh again once it "
 "has loaded to be exact"
 msgstr "Vérifié avec la liste enregistrée d’une visite précédente ; actualisez à nouveau une fois chargée pour être exact"
 
-#: src/feedchef/auditreport.py:612
+#: src/feedchef/auditreport.py:617
 msgid "Grouping could not run here, so no posts were removed for being similar"
 msgstr "Le regroupement n’a pas pu s’exécuter ici, aucune publication n’a donc été retirée pour similarité"
 
-#: src/feedchef/auditreport.py:615
+#: src/feedchef/auditreport.py:620
 msgid ""
 "Too few posts on this page to group, so nothing was removed for similarity"
 msgstr "Trop peu de publications sur cette page pour les regrouper, rien n’a donc été retiré pour similarité"
 
-#: src/feedchef/auditreport.py:626
+#: src/feedchef/auditreport.py:631
 msgid "Heat Level Stepped Down"
 msgstr "Niveau de chaleur abaissé"
 
-#: src/feedchef/auditreport.py:628
+#: src/feedchef/auditreport.py:633
 #, python-format
 msgid "%d page hid less than asked, so at least 5 posts remained"
 msgid_plural "%d pages hid less than asked, so at least 5 posts remained"
@@ -4469,46 +4481,66 @@ msgstr[1] ""
 "%d pages ont masqué moins que demandé, pour qu’il reste au moins 5 "
 "publications"
 
-#: src/feedchef/auditreport.py:633
+#: src/feedchef/auditreport.py:638
 msgid "Connections Bonus Not Applied"
 msgstr "Bonus de connexions non appliqué"
 
-#: src/feedchef/auditreport.py:634
+#: src/feedchef/auditreport.py:639
 msgid "Your follow list was not available, so people you follow got no bonus"
 msgstr ""
 "Votre liste de suivi n’était pas disponible, les personnes que vous suivez "
 "n’ont donc reçu aucun bonus"
 
-#: src/feedchef/auditreport.py:643
+#: src/feedchef/auditreport.py:648
 msgid ""
 "A hashtag timeline could not be loaded, so its posts are missing from this "
 "page"
 msgstr "Une chronologie de hashtag n’a pas pu être chargée, ses publications manquent donc sur cette page"
 
-#: src/feedchef/auditreport.py:645
+#: src/feedchef/auditreport.py:650
 msgid ""
 "The More Like This search failed, so its posts are missing from this page"
 msgstr "La recherche de publications similaires a échoué, ses publications manquent donc sur cette page"
 
-#: src/feedchef/auditreport.py:647
+#: src/feedchef/auditreport.py:652
 msgid "Trending topics could not be loaded, so nothing was boosted for them"
 msgstr "Les sujets tendance n’ont pas pu être chargés, rien n’a donc été boosté pour eux"
 
-#: src/feedchef/auditreport.py:651 src/feedchef/auditreport.py:655
+#: src/feedchef/auditreport.py:656 src/feedchef/auditreport.py:660
 msgid "Partly Loaded"
 msgstr "Chargé partiellement"
 
-#: src/feedchef/auditreport.py:656
+#: src/feedchef/auditreport.py:661
 msgid ""
 "Some sources could not be loaded during the refresh, so this page may be "
 "missing posts"
 msgstr "Certaines sources n’ont pas pu être chargées pendant l’actualisation, des publications peuvent donc manquer sur cette page"
 
-#: src/feedchef/auditreport.py:659
+#: src/feedchef/auditreport.py:707
+msgid "Shown posts favourited, bookmarked or boosted after this cook"
+msgstr "Publications affichées mises en favori, enregistrées ou boostées après cette préparation"
+
+#: src/feedchef/auditreport.py:709
+msgid "No reader actions journalled yet for these posts"
+msgstr "Aucune action du lecteur encore journalisée pour ces publications"
+
+#: src/feedchef/auditreport.py:712
+msgid "Reader Actions"
+msgstr "Actions du lecteur"
+
+#: src/feedchef/auditreport.py:718
+msgid "Reader Actions (Top 10)"
+msgstr "Actions du lecteur (Top 10)"
+
+#: src/feedchef/auditreport.py:719
+msgid "Of the first 10 shown posts"
+msgstr "Des 10 premières publications affichées"
+
+#: src/feedchef/auditreport.py:724
 msgid "Last Cook"
 msgstr "Dernière cuisson"
 
-#: src/feedchef/auditreport.py:660
+#: src/feedchef/auditreport.py:725
 msgid "Left Out"
 msgstr "Écartés"
 
@@ -4565,35 +4597,35 @@ msgstr "Élevé"
 msgid "Very High"
 msgstr "Très élevé"
 
-#: src/feedchef/relax.py:174 src/feedchefbuilder.py:277
+#: src/feedchef/relax.py:174 src/feedchefbuilder.py:311
 msgid "Only Posts With Media"
 msgstr "Seulement les messages avec médias"
 
-#: src/feedchef/relax.py:176 src/feedchefbuilder.py:282
+#: src/feedchef/relax.py:176 src/feedchefbuilder.py:316
 msgid "Hide Posts Marked Sensitive"
 msgstr "Masquer les messages marqués comme sensibles"
 
-#: src/feedchef/relax.py:177 src/feedchefbuilder.py:285
+#: src/feedchef/relax.py:177 src/feedchefbuilder.py:319
 msgid "Only Positive Posts"
 msgstr "Seulement les messages positifs"
 
-#: src/feedchef/relax.py:181 src/feedchefbuilder.py:210
+#: src/feedchef/relax.py:181 src/feedchefbuilder.py:244
 msgid "Exclude Hashtags"
 msgstr "Exclure des hashtags"
 
-#: src/feedchef/relax.py:182 src/feedchefbuilder.py:214
+#: src/feedchef/relax.py:182 src/feedchefbuilder.py:248
 msgid "Only People I Follow"
 msgstr "Seulement les personnes que je suis"
 
-#: src/feedchef/relax.py:184 src/feedchefmodifiers.py:373
+#: src/feedchef/relax.py:184 src/feedchefmodifiers.py:374
 msgid "Limit Posts per Person"
 msgstr "Limiter les messages par personne"
 
-#: src/feedchef/relax.py:185 src/feedchefmodifiers.py:340
+#: src/feedchef/relax.py:185 src/feedchefmodifiers.py:341
 msgid "Count Servers Too"
 msgstr "Compter aussi les serveurs"
 
-#: src/feedchef/relax.py:186 src/feedchefmodifiers.py:420
+#: src/feedchef/relax.py:186 src/feedchefmodifiers.py:421
 msgid "Group Similar Posts"
 msgstr "Regrouper les messages similaires"
 
@@ -4996,7 +5028,7 @@ msgstr "Toque de chef"
 msgid "New Recipe"
 msgstr "Nouvelle recette"
 
-#: src/feedchefbuilder.py:77 src/feedchefpages.py:197 src/feedchefpages.py:399
+#: src/feedchefbuilder.py:77 src/feedchefpages.py:201 src/feedchefpages.py:403
 msgid "Edit Recipe"
 msgstr "Modifier la recette"
 
@@ -5008,19 +5040,27 @@ msgstr "A_perçu de la recette"
 msgid "S_hare Recipe"
 msgstr "Parta_ger la recette"
 
-#: src/feedchefbuilder.py:145
+#: src/feedchefbuilder.py:163
+msgid "Advanced Settings"
+msgstr "Réglages avancés"
+
+#: src/feedchefbuilder.py:164
+msgid "Show every recipe setting"
+msgstr "Afficher tous les réglages de la recette"
+
+#: src/feedchefbuilder.py:179
 msgid "Icon"
 msgstr "Icône"
 
-#: src/feedchefbuilder.py:177
+#: src/feedchefbuilder.py:211
 msgid "Choose Icon"
 msgstr "Choisir une icône"
 
-#: src/feedchefbuilder.py:193 src/feedchefqualityview.py:231
+#: src/feedchefbuilder.py:227 src/feedchefqualityview.py:231
 msgid "Pantry"
 msgstr "Garde-manger"
 
-#: src/feedchefbuilder.py:194
+#: src/feedchefbuilder.py:228
 msgid ""
 "Where posts come from. Separate hashtags with spaces. With included "
 "hashtags, only posts with at least one of them show; a post with an excluded "
@@ -5030,41 +5070,44 @@ msgstr ""
 "hashtags inclus, seuls les messages ayant au moins l’un d’eux s’affichent ; "
 "un message avec un hashtag exclu ne s’affiche jamais."
 
-#: src/feedchefbuilder.py:199
+#: src/feedchefbuilder.py:233
 msgid "Posts From"
 msgstr "Messages de"
 
-#: src/feedchefbuilder.py:222
+#: src/feedchefbuilder.py:256
 msgid ""
 "This recipe also lets through people you do not follow. Turn this on to only "
 "follow people. Plus your own posts; boosts are judged by the original author."
-msgstr "Cette recette laisse aussi passer des publications de personnes que vous ne suivez pas. Activez ceci pour ne suivre que des personnes. Plus vos propres publications ; les boosts sont jugés selon l’auteur d’origine."
+msgstr ""
+"Cette recette laisse aussi passer des publications de personnes que vous ne "
+"suivez pas. Activez ceci pour ne suivre que des personnes. Plus vos propres "
+"publications ; les boosts sont jugés selon l’auteur d’origine."
 
-#: src/feedchefbuilder.py:227
+#: src/feedchefbuilder.py:261
 msgid "Only My Own Posts"
 msgstr "Uniquement mes publications"
 
-#: src/feedchefbuilder.py:228
+#: src/feedchefbuilder.py:262
 msgid "Boosts are judged by the original author."
 msgstr "Les boosts sont jugés selon l’auteur d’origine."
 
-#: src/feedchefbuilder.py:233
+#: src/feedchefbuilder.py:267
 msgid ""
 "Plus people they follow, and your own posts. Boosts are judged by the "
 "original author."
 msgstr "Plus les personnes qu’elles suivent, et vos propres publications. Les boosts sont jugés selon l’auteur d’origine."
 
-#: src/feedchefbuilder.py:236
+#: src/feedchefbuilder.py:270
 msgid "Plus your own posts. Boosts are judged by the original author."
 msgstr ""
 "Plus vos propres messages. Les partages sont jugés d’après l’auteur "
 "d’origine."
 
-#: src/feedchefbuilder.py:252
+#: src/feedchefbuilder.py:286
 msgid "First Load Window"
 msgstr "Fenêtre du premier chargement"
 
-#: src/feedchefbuilder.py:253
+#: src/feedchefbuilder.py:287
 msgid ""
 "Hours the first load reaches back, cooking older posts in the background; 0 "
 "turns that off"
@@ -5072,11 +5115,11 @@ msgstr ""
 "Nombre d’heures couvertes par le premier chargement ; les messages plus "
 "anciens sont préparés en arrière-plan. 0 désactive cela"
 
-#: src/feedchefbuilder.py:262 src/feedchefqualityview.py:233
+#: src/feedchefbuilder.py:296 src/feedchefqualityview.py:233
 msgid "Diet"
 msgstr "Régime"
 
-#: src/feedchefbuilder.py:263
+#: src/feedchefbuilder.py:297
 msgid ""
 "Separate words with spaces. Whole words only, in the post and its content "
 "warning, ignoring case."
@@ -5084,73 +5127,73 @@ msgstr ""
 "Séparez les mots par des espaces. Mots entiers uniquement, dans le message "
 "et son avertissement de contenu, sans tenir compte de la casse."
 
-#: src/feedchefbuilder.py:280
+#: src/feedchefbuilder.py:314
 msgid "Posts without media still show"
 msgstr "Les messages sans média s’affichent quand même"
 
-#: src/feedchefbuilder.py:283
+#: src/feedchefbuilder.py:317
 msgid "Hides posts flagged as sensitive, often those with a content warning"
 msgstr ""
 "Masque les messages marqués comme sensibles, souvent ceux avec un "
 "avertissement de contenu"
 
-#: src/feedchefbuilder.py:286
+#: src/feedchefbuilder.py:320
 msgid "Hides English and Portuguese posts that read as negative"
 msgstr "Masque les messages en anglais et en portugais jugés négatifs"
 
-#: src/feedchefbuilder.py:295
+#: src/feedchefbuilder.py:329
 msgid "In characters of text, links counted in full; 0 turns it off"
 msgstr "En caractères de texte, liens comptés en entier ; 0 désactive"
 
-#: src/feedchefbuilder.py:303 src/feedchefqualityview.py:234
+#: src/feedchefbuilder.py:338 src/feedchefqualityview.py:234
 msgid "Kitchen"
 msgstr "Cuisine"
 
-#: src/feedchefbuilder.py:304
+#: src/feedchefbuilder.py:339
 msgid "How posts are ordered and balanced"
 msgstr "Comment les messages sont ordonnés et équilibrés"
 
-#: src/feedchefbuilder.py:306
+#: src/feedchefbuilder.py:341
 msgid "Order"
 msgstr "Ordre"
 
-#: src/feedchefbuilder.py:349
+#: src/feedchefbuilder.py:384
 msgid "Could not load lists"
 msgstr "Impossible de charger les listes"
 
-#: src/feedchefbuilder.py:380
+#: src/feedchefbuilder.py:415
 msgid "No lists"
 msgstr "Aucune liste"
 
-#: src/feedchefbuilder.py:383
+#: src/feedchefbuilder.py:418
 msgid "Create a list first"
 msgstr "Créez d’abord une liste"
 
-#: src/feedchefbuilder.py:471 src/profileedit.py:650
+#: src/feedchefbuilder.py:506 src/profileedit.py:650
 msgid "Discard Changes?"
 msgstr "Abandonner les modifications ?"
 
-#: src/feedchefbuilder.py:472
+#: src/feedchefbuilder.py:507
 msgid "Your changes to this recipe will be lost."
 msgstr "Vos modifications de cette recette seront perdues."
 
-#: src/feedchefbuilder.py:473 src/profileedit.py:652
+#: src/feedchefbuilder.py:508 src/profileedit.py:652
 msgid "_Keep Editing"
 msgstr "_Continuer la modification"
 
-#: src/feedchefbuilder.py:510
+#: src/feedchefbuilder.py:545
 msgid "Untitled Recipe"
 msgstr "Recette sans titre"
 
 #. Deleted since (in another window, or under an Undo toast):
 #. saving would bring it back.
-#: src/feedchefbuilder.py:552 src/feedcheffocus.py:101 src/feedchefpages.py:634
+#: src/feedchefbuilder.py:587 src/feedcheffocus.py:101 src/feedchefpages.py:667
 #: src/feedchefrefreshctl.py:312 src/feedchefrefreshctl.py:355
 msgid "This recipe no longer exists"
 msgstr "Cette recette n’existe plus"
 
-#: src/feedchefbuilder.py:555 src/feedcheffocus.py:97 src/feedchefpages.py:95
-#: src/feedchefpages.py:628 src/feedchefpages.py:740
+#: src/feedchefbuilder.py:590 src/feedcheffocus.py:97 src/feedchefpages.py:96
+#: src/feedchefpages.py:661 src/feedchefpages.py:773
 #: src/feedchefrefreshctl.py:304 src/feedchefrefreshctl.py:352
 msgid "Could not save the recipe"
 msgstr "Impossible d’enregistrer la recette"
@@ -5207,23 +5250,23 @@ msgstr "Impossible de compter les messages"
 msgid "The recipe can still be saved or previewed"
 msgstr "La recette peut toujours être enregistrée ou prévisualisée"
 
-#: src/feedchefmodifiers.py:38
+#: src/feedchefmodifiers.py:39
 msgid "every post"
 msgstr "tous les messages"
 
 #. Translators: the heat level of a recipe imported with its own
 #. percent, kept as it is; %s is that percent, such as "62".
-#: src/feedchefmodifiers.py:43
+#: src/feedchefmodifiers.py:44
 #, python-format
 msgid "Imported level (%s%%)"
 msgstr "Niveau importé (%s %%)"
 
-#: src/feedchefmodifiers.py:62 src/feedchefmodifiers.py:66
-#: src/feedchefmodifiers.py:88
+#: src/feedchefmodifiers.py:63 src/feedchefmodifiers.py:67
+#: src/feedchefmodifiers.py:89
 msgid "Heat Level"
 msgstr "Niveau de chaleur"
 
-#: src/feedchefmodifiers.py:70
+#: src/feedchefmodifiers.py:71
 #, python-format
 msgid ""
 "Warm hides half of the posts, Hot three in four, Fire nine in ten. A page "
@@ -5233,34 +5276,34 @@ msgstr ""
 "dix. Une page ne conserve jamais moins de %d messages : elle passe à un "
 "niveau plus frais si nécessaire."
 
-#: src/feedchefmodifiers.py:81
+#: src/feedchefmodifiers.py:82
 msgid "Hides the weaker half"
 msgstr "Masque la moitié la plus faible"
 
-#: src/feedchefmodifiers.py:82
+#: src/feedchefmodifiers.py:83
 msgid "Hides three posts in four"
 msgstr "Masque trois messages sur quatre"
 
-#: src/feedchefmodifiers.py:83
+#: src/feedchefmodifiers.py:84
 msgid "Hides nine posts in ten"
 msgstr "Masque neuf messages sur dix"
 
-#: src/feedchefmodifiers.py:111
+#: src/feedchefmodifiers.py:112
 #, python-format
 msgid "Imported value: %s%%. Choose a level to replace it."
 msgstr "Valeur importée : %s %%. Choisissez un niveau pour la remplacer."
 
-#: src/feedchefmodifiers.py:209 src/feedchefmodifiers.py:236
+#: src/feedchefmodifiers.py:210 src/feedchefmodifiers.py:237
 msgid "Needs an optional component that is not installed"
 msgstr "Nécessite un composant facultatif qui n’est pas installé"
 
-#: src/feedchefmodifiers.py:245
+#: src/feedchefmodifiers.py:246
 #, python-format
 msgid "%(what)s · %(value)s"
 msgstr "%(what)s · %(value)s"
 
 #. Translators: a percentage, such as "50%".
-#: src/feedchefmodifiers.py:313
+#: src/feedchefmodifiers.py:314
 #, python-format
 msgid "%d%%"
 msgstr "%d %%"
@@ -5268,95 +5311,95 @@ msgstr "%d %%"
 #. The trending scale is a plain 10-100 heat scale, not a
 #. percent: showing "30%" in the expander subtitle contradicted
 #. the spin row's own explanation.
-#: src/feedchefmodifiers.py:319
+#: src/feedchefmodifiers.py:320
 #, python-format
 msgid "%d"
 msgstr "%d"
 
-#: src/feedchefmodifiers.py:322
+#: src/feedchefmodifiers.py:323
 #, python-format
 msgid "%d per person"
 msgid_plural "%d per person"
 msgstr[0] "%d par personne"
 msgstr[1] "%d par personne"
 
-#: src/feedchefmodifiers.py:325
+#: src/feedchefmodifiers.py:326
 #, python-format
 msgid "%d per group"
 msgid_plural "%d per group"
 msgstr[0] "%d par groupe"
 msgstr[1] "%d par groupe"
 
-#: src/feedchefmodifiers.py:328
+#: src/feedchefmodifiers.py:329
 #, python-format
 msgid "%d point"
 msgid_plural "%d points"
 msgstr[0] "%d point"
 msgstr[1] "%d points"
 
-#: src/feedchefmodifiers.py:341
+#: src/feedchefmodifiers.py:342
 msgid ""
 "Also limits the posts from each server, so one server cannot fill the feed"
 msgstr ""
 "Limite aussi les messages de chaque serveur, pour qu’un seul serveur ne "
 "remplisse pas le fil"
 
-#: src/feedchefmodifiers.py:344
+#: src/feedchefmodifiers.py:345
 msgid "Post That Stays"
 msgstr "Message conservé"
 
-#: src/feedchefmodifiers.py:345
+#: src/feedchefmodifiers.py:346
 msgid "In each group"
 msgstr "Dans chaque groupe"
 
-#: src/feedchefmodifiers.py:346
+#: src/feedchefmodifiers.py:347
 msgid "Newest"
 msgstr "Le plus récent"
 
-#: src/feedchefmodifiers.py:347
+#: src/feedchefmodifiers.py:348
 msgid "Most representative"
 msgstr "Le plus représentatif"
 
-#: src/feedchefmodifiers.py:352
+#: src/feedchefmodifiers.py:353
 msgid "Newer posts rank higher"
 msgstr "Les messages plus récents sont mieux classés"
 
-#. The toggle-on default is the Balanced preset's 12 hours
-#. (templates.BALANCED): on real audit-log posts a 6-hour
-#. fade destroys most of the engagement ordering while 12-24h
-#. keeps it (see the ADR field evidence). The round-trip
-#. default below stays the engine's 360 for a stored modifier
-#. that carries no decay at all.
-#: src/feedchefmodifiers.py:359
+#. The toggle-on default is the Balanced preset's fade
+#. (templates.BALANCED, referenced not copied): on real
+#. audit-log posts a 6-hour fade destroys most of the
+#. engagement ordering while 12-24h keeps it (see the ADR
+#. field evidence). The round-trip default below stays the
+#. engine's 360 for a stored modifier with no decay at all.
+#: src/feedchefmodifiers.py:360
 msgid "Fade-Out Time"
 msgstr "Délai d’estompage"
 
-#: src/feedchefmodifiers.py:360
+#: src/feedchefmodifiers.py:361
 msgid "In hours; posts this old and older fade out"
 msgstr "En heures ; les publications de cet âge ou plus anciennes s’estompent"
 
-#: src/feedchefmodifiers.py:367
+#: src/feedchefmodifiers.py:368
 msgid "Hides the least engaging posts"
 msgstr "Masque les messages les moins engageants"
 
-#: src/feedchefmodifiers.py:374
+#: src/feedchefmodifiers.py:375
 msgid "Keeps one voice from filling the feed"
 msgstr "Empêche une seule voix de remplir le fil"
 
-#: src/feedchefmodifiers.py:375
+#: src/feedchefmodifiers.py:376
 msgid "Posts per Person"
 msgstr "Messages par personne"
 
-#: src/feedchefmodifiers.py:376
+#: src/feedchefmodifiers.py:377
 msgid "Until you refresh; a boost counts for the person who boosted"
 msgstr ""
 "Jusqu’à l’actualisation ; un partage compte pour la personne qui a partagé"
 
-#: src/feedchefmodifiers.py:382
+#: src/feedchefmodifiers.py:383
 msgid "Boost Trending Topics"
 msgstr "Mettre en avant les sujets en tendance"
 
-#: src/feedchefmodifiers.py:383
+#: src/feedchefmodifiers.py:384
 msgid ""
 "Posts on hashtags many people are using now, and posts trending on the "
 "server, rank higher"
@@ -5371,52 +5414,52 @@ msgstr ""
 #. list), shown on a 10-100 scale where 30 ≈ one recent
 #. distinct author. The row says that, because "growing, in
 #. percent" promised a measurement the modifier never makes.
-#: src/feedchefmodifiers.py:392
+#: src/feedchefmodifiers.py:393
 msgid "Minimum Buzz"
 msgstr "Agitation minimale"
 
-#: src/feedchefmodifiers.py:392
+#: src/feedchefmodifiers.py:393
 msgid ""
 "How much a hashtag must be used by different people lately; 10 is very "
 "little, 100 is a lot"
 msgstr "Combien de personnes différentes doivent utiliser un hashtag récemment ; 10 est très peu, 100 est beaucoup"
 
-#: src/feedchefmodifiers.py:402
+#: src/feedchefmodifiers.py:403
 msgid "Favor Positive Posts"
 msgstr "Favoriser les messages positifs"
 
-#: src/feedchefmodifiers.py:403
+#: src/feedchefmodifiers.py:404
 msgid "English and Portuguese posts that read as positive rank higher"
 msgstr ""
 "Les messages en anglais et en portugais jugés positifs sont mieux classés"
 
-#: src/feedchefmodifiers.py:405
+#: src/feedchefmodifiers.py:406
 msgid "Strength"
 msgstr "Intensité"
 
-#: src/feedchefmodifiers.py:405
+#: src/feedchefmodifiers.py:406
 msgid "In percent"
 msgstr "En pourcentage"
 
-#: src/feedchefmodifiers.py:411
+#: src/feedchefmodifiers.py:412
 msgid "Boost People You Follow"
 msgstr "Mettre en avant les personnes que vous suivez"
 
-#: src/feedchefmodifiers.py:412
+#: src/feedchefmodifiers.py:413
 msgid "Posts from people you follow rank higher"
 msgstr "Les messages des personnes que vous suivez sont mieux classés"
 
-#: src/feedchefmodifiers.py:413
+#: src/feedchefmodifiers.py:414
 msgid "Bonus"
 msgstr "Bonus"
 
-#: src/feedchefmodifiers.py:413
+#: src/feedchefmodifiers.py:414
 msgid "Added to the score at this modifier’s place in the recipe"
 msgstr "Ajouté au score à la place de ce modificateur dans la recette"
 
 #. Translators: %(groups)d is the most groups a page is split into
 #. and %(posts)d the fewest posts it needs to be split at all.
-#: src/feedchefmodifiers.py:423
+#: src/feedchefmodifiers.py:424
 #, python-format
 msgid ""
 "Posts that read alike form up to %(groups)d groups, and at most the posts-"
@@ -5428,11 +5471,11 @@ msgstr ""
 "donc au plus %(groups)d fois ce nombre. Nécessite %(posts)d publications ou "
 "plus."
 
-#: src/feedchefmodifiers.py:428
+#: src/feedchefmodifiers.py:429
 msgid "Posts per Group"
 msgstr "Messages par groupe"
 
-#: src/feedchefmodifiers.py:428
+#: src/feedchefmodifiers.py:429
 msgid "How many posts of each group stay"
 msgstr "Combien de messages de chaque groupe sont conservés"
 
@@ -5587,7 +5630,7 @@ msgstr ""
 msgid "Improve This Recipe"
 msgstr "Améliorer cette recette"
 
-#: src/feedchefexplain.py:120 src/feedchefpages.py:200
+#: src/feedchefexplain.py:120 src/feedchefpages.py:204
 msgid "Kitchen Report"
 msgstr "Rapport de la cuisine"
 
@@ -5719,7 +5762,7 @@ msgstr "_Copier le lien de partage"
 msgid "Options for “%s”"
 msgstr "Options pour « %s »"
 
-#: src/feedcheflist.py:206 src/feedchefpages.py:650
+#: src/feedcheflist.py:206 src/feedchefpages.py:683
 msgid "Recipe saved"
 msgstr "Recette enregistrée"
 
@@ -5946,20 +5989,20 @@ msgstr "Essayer…"
 msgid "Applied"
 msgstr "Appliqué"
 
-#: src/feedchefpages.py:83
+#: src/feedchefpages.py:84
 msgid "The recipe no longer exists, so nothing was restored"
 msgstr "La recette n’existe plus, donc rien n’a été restauré"
 
-#: src/feedchefpages.py:204 src/feedchefpreview.py:85
+#: src/feedchefpages.py:208 src/feedchefpreview.py:85
 msgid "Cooking Your Timeline"
 msgstr "Cuisson de votre chronologie"
 
-#: src/feedchefpages.py:205 src/feedchefpages.py:249 src/feedchefpages.py:251
+#: src/feedchefpages.py:209 src/feedchefpages.py:253 src/feedchefpages.py:255
 #: src/feedchefpreview.py:89
 msgid "Could Not Load This Recipe"
 msgstr "Impossible de charger cette recette"
 
-#: src/feedchefpages.py:247
+#: src/feedchefpages.py:251
 msgid "Could Not Check Who You Follow"
 msgstr "Impossible de vérifier qui vous suivez"
 
@@ -5967,96 +6010,96 @@ msgstr "Impossible de vérifier qui vous suivez"
 #. asks for, such as "Fire", and the second the cooler one the page
 #. used instead, such as "Hot" (or "every post"), because the page
 #. would have kept fewer than five posts.
-#: src/feedchefpages.py:267
+#: src/feedchefpages.py:271
 #, python-format
 msgid "Too few posts for %(asked)s. Showing %(used)s."
 msgstr "Trop peu de messages pour %(asked)s. Affichage de %(used)s."
 
-#: src/feedchefpages.py:279
+#: src/feedchefpages.py:283
 msgid "Popular"
 msgstr "Populaire"
 
-#: src/feedchefpages.py:280
+#: src/feedchefpages.py:284
 msgid "Popular, among the most engaging posts"
 msgstr "Populaire, parmi les messages les plus engageants"
 
-#: src/feedchefpages.py:380
+#: src/feedchefpages.py:384
 msgid "Load Older Posts"
 msgstr "Charger les messages plus anciens"
 
-#: src/feedchefpages.py:430
+#: src/feedchefpages.py:434
 msgid "No Matching Posts Yet"
 msgstr "Aucun message correspondant pour l’instant"
 
-#: src/feedchefpages.py:431
+#: src/feedchefpages.py:435
 msgid "Older posts may still match this recipe"
 msgstr "Des messages plus anciens peuvent encore correspondre à cette recette"
 
-#: src/feedchefpages.py:433 src/feedchefpages.py:436 src/feedchefpreview.py:91
+#: src/feedchefpages.py:437 src/feedchefpages.py:440 src/feedchefpreview.py:91
 msgid "No Matching Posts"
 msgstr "Aucun message correspondant"
 
-#: src/feedchefpages.py:434
+#: src/feedchefpages.py:438
 msgid "The source has no posts yet"
 msgstr "La source n’a pas encore de messages"
 
-#: src/feedchefpages.py:437 src/feedchefpreview.py:93
+#: src/feedchefpages.py:441 src/feedchefpreview.py:93
 msgid "Try fewer filters or a wider scope"
 msgstr "Essayez moins de filtres ou une portée plus large"
 
-#: src/feedchefpages.py:577 src/feedchefpreview.py:86
+#: src/feedchefpages.py:581 src/feedchefpreview.py:86
 msgid "Gathering posts…"
 msgstr "Rassemblement des messages…"
 
-#: src/feedchefpages.py:580
+#: src/feedchefpages.py:584
 msgid "Applying your diet…"
 msgstr "Application de votre régime…"
 
-#: src/feedchefpages.py:581
+#: src/feedchefpages.py:585
 msgid "Seasoning…"
 msgstr "Assaisonnement…"
 
 #. Translators: post menu entries; the underscore marks the access
 #. key (L and W), which no other entry of that menu uses.
-#: src/feedchefpages.py:591
+#: src/feedchefpages.py:595
 msgid "More _Like This"
 msgstr "Plus comme c_eci"
 
-#: src/feedchefpages.py:592
+#: src/feedchefpages.py:596
 msgid "_Why This Post?"
 msgstr "Pour_quoi ce message ?"
 
-#: src/feedchefpages.py:689
+#: src/feedchefpages.py:722
 msgid "Replace Recipe?"
 msgstr "Remplacer la recette ?"
 
-#: src/feedchefpages.py:690
+#: src/feedchefpages.py:723
 #, python-format
 msgid "This replaces your recipe “%s”."
 msgstr "Cela remplace votre recette « %s »."
 
-#: src/feedchefpages.py:691
+#: src/feedchefpages.py:724
 msgid "_Replace"
 msgstr "_Remplacer"
 
-#: src/feedchefpages.py:694
+#: src/feedchefpages.py:727
 msgid "Import Recipe?"
 msgstr "Importer la recette ?"
 
-#: src/feedchefpages.py:695
+#: src/feedchefpages.py:728
 #, python-format
 msgid "Import “%s” into this account?"
 msgstr "Importer « %s » dans ce compte ?"
 
-#: src/feedchefpages.py:696
+#: src/feedchefpages.py:729
 msgid "_Import"
 msgstr "_Importer"
 
-#: src/feedchefpages.py:703
+#: src/feedchefpages.py:736
 msgid "_Preview"
 msgstr "A_perçu"
 
-#: src/feedchefpages.py:744
+#: src/feedchefpages.py:777
 msgid "Recipe imported"
 msgstr "Recette importée"
 
@@ -7806,7 +7849,7 @@ msgid "Notification request dismissed"
 msgstr "Demande de notification ignorée"
 
 #: src/pages.py:376 src/pages.py:779 src/profileactions.py:308
-#: src/statusactions.py:548 src/statusactions.py:571
+#: src/statusactions.py:577 src/statusactions.py:603
 msgid "Action failed"
 msgstr "L’action a échoué"
 
@@ -10171,27 +10214,27 @@ msgstr "Impossible d’ouvrir le message cité"
 msgid "Collection %s"
 msgstr "Collection %s"
 
-#: src/statusactions.py:343 src/statusactions.py:448 src/statusmenu.py:293
+#: src/statusactions.py:372 src/statusactions.py:477 src/statusmenu.py:293
 msgid "Quote"
 msgstr "Citer"
 
-#: src/statusactions.py:350 src/statusmenu.py:295
+#: src/statusactions.py:379 src/statusmenu.py:295
 msgid "Bookmark"
 msgstr "Ajouter aux signets"
 
-#: src/statusactions.py:449
+#: src/statusactions.py:478
 msgid "This post can’t be quoted"
 msgstr "Ce message ne peut pas être cité"
 
-#: src/statusactions.py:452
+#: src/statusactions.py:481
 msgid "This post can’t be boosted"
 msgstr "Ce message ne peut pas être partagé"
 
-#: src/statusactions.py:504
+#: src/statusactions.py:533
 msgid "Reply to an Old Post?"
 msgstr "Répondre à un message ancien ?"
 
-#: src/statusactions.py:505
+#: src/statusactions.py:534
 #, python-format
 msgid ""
 "This post is %(age)s old. You can still reply, but it may no longer be "
@@ -10200,47 +10243,47 @@ msgstr ""
 "Ce message date de %(age)s. Vous pouvez toujours répondre, mais il n’est "
 "peut-être plus d’actualité."
 
-#: src/statusactions.py:508
+#: src/statusactions.py:537
 msgid "_Reply"
 msgstr "_Répondre"
 
-#: src/statusactions.py:553
+#: src/statusactions.py:585
 msgid "Boost removed"
 msgstr "Partage annulé"
 
-#: src/statusactions.py:622
+#: src/statusactions.py:657
 msgid "This Post Has Media Without Alt Text"
 msgstr "Ce message contient des médias sans texte alternatif"
 
-#: src/statusactions.py:623
+#: src/statusactions.py:658
 msgid "Some of your followers might not be able to understand it."
 msgstr "Certains de vos abonnés pourraient ne pas le comprendre."
 
-#: src/statusactions.py:625
+#: src/statusactions.py:660
 msgid "Don’t _remind me again"
 msgstr "Ne plus me le _rappeler"
 
-#: src/statusactions.py:629 src/statusactions.py:679
+#: src/statusactions.py:664 src/statusactions.py:714
 msgid "_Boost"
 msgstr "_Partager"
 
-#: src/statusactions.py:654
+#: src/statusactions.py:689
 msgid "Visible for all"
 msgstr "Visible par tous"
 
-#: src/statusactions.py:655
+#: src/statusactions.py:690
 msgid "Visible for all, but not in public timelines"
 msgstr "Visible par tous, mais pas dans les fils publics"
 
-#: src/statusactions.py:656
+#: src/statusactions.py:691
 msgid "Visible for your followers only"
 msgstr "Visible par vos abonnés uniquement"
 
-#: src/statusactions.py:674
+#: src/statusactions.py:709
 msgid "Boost With Visibility"
 msgstr "Partager avec une visibilité"
 
-#: src/statusactions.py:678
+#: src/statusactions.py:713
 msgid "_Quote"
 msgstr "_Citer"
 
@@ -11508,5 +11551,9 @@ msgstr ""
 
 #~ msgid "This attachment has no address to load."
 #~ msgstr "Cette pièce jointe n’a aucune adresse à charger."
+
+
+
+
 
 

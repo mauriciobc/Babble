@@ -423,6 +423,7 @@ check('proof: the Kitchen Report says when the heat level stepped '
           for section in _heat_report.sections for row in section.rows))
 _outcome_record = {
     'outcome': {'status': 'ok'}, 'page_index': 0,
+    'clock': {'now_utc': '2026-01-01T00:00:00+00:00'},
     'summary': {'raw_fetched': 2, 'selected': 2},
     'recipe': {'snapshot': {
         'pantry': {'scope': 'home'}, 'diet': {'hard_filters': {}},
@@ -435,12 +436,14 @@ _outcome_record = {
 _outcome_report = auditreport.cook_report(
     [_outcome_record], actions=[
         {'post_id': '1', 'action': 'favourite'},
+        {'post_id': '2', 'action': 'bookmark', 'epoch': 0},
         {'post_id': '9', 'action': 'bookmark'}])
 _outcome_rows = {row.title: row for section in _outcome_report.sections
                  for row in section.rows
                  if row.title.startswith('Reader Actions')}
 check('proof: the Kitchen Report counts reader actions on shown '
-      'posts (overall and in the top 10; off-page actions excluded)',
+      'posts (overall and in the top 10; off-page and pre-cook actions '
+      'excluded)',
       _outcome_rows['Reader Actions'].value == '1 of 2'
       and _outcome_rows['Reader Actions (Top 10)'].value == '1 of 2')
 

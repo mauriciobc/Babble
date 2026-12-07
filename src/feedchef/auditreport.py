@@ -13,6 +13,7 @@ and dates only.
 from __future__ import annotations
 
 import locale
+from datetime import datetime, timezone
 from typing import Any, Callable, NamedTuple
 
 from .audit import SHOWN
@@ -675,14 +676,41 @@ def cook_report(records: list[dict], words: Words = ENGLISH,
                 sid = str(entry.get('id') or '')
                 if sid and sid not in shown_order:
                     shown_order.append(sid)
+        # Only actions from this cook onward count: an action
+        # journalled under an earlier cook that reshows the same post
+        # here is not this cook's outcome. Entries without a usable
+        # epoch count (they were journalled under this cook's era).
+        cook_starts = []
+        for record in usable:
+            try:
+                parsed = datetime.fromisoformat(
+                    str((record.get('clock') or {}).get('now_utc') or '')
+                    .replace('Z', '+00:00'))
+            except ValueError:
+                continue
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            cook_starts.append(parsed.timestamp())
+        cook_start = min(cook_starts) if cook_starts else None
+
+        def _after_cook(action):
+            epoch = action.get('epoch')
+            return cook_start is None \
+                or not isinstance(epoch, (int, float)) \
+                or isinstance(epoch, bool) or epoch >= cook_start
+
         acted = {str(a.get('post_id') or '') for a in actions
-                 if a.get('action') in ('favourite', 'bookmark', 'reblog')}
+                 if a.get('action') in ('favourite', 'bookmark', 'reblog')
+                 and _after_cook(a)}
         if shown_order:
             acted_shown = [sid for sid in shown_order if sid in acted]
+            subtitle = _('Shown posts favourited, bookmarked or boosted '
+                         'after this cook') if actions else _(
+                             'No reader actions journalled yet for '
+                             'these posts')
             last_rows.append(Row(
                 _('Reader Actions'),
-                _('Shown posts favourited, bookmarked or boosted '
-                  'after this cook'),
+                subtitle,
                 '%s of %s' % (whole(len(acted_shown)),
                               whole(len(shown_order)))))
             head = shown_order[:10]

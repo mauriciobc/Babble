@@ -611,10 +611,12 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         """
         if not active or item is None:
             return
-        tag = None
-        active_tag = getattr(self.source, 'active_tag', None)
-        if callable(active_tag):
-            tag = active_tag()
+        # The landed cook's variant: active_tag() is only set while a
+        # cook is in flight, and actions happen after it landed.
+        tag = getattr(self.source, '_last_variant', None)
+        if tag is None:
+            active_tag = getattr(self.source, 'active_tag', None)
+            tag = active_tag() if callable(active_tag) else None
         decisionlog.journal_action(
             accounts.account_key(self.account),
             {'epoch': time.time(),
