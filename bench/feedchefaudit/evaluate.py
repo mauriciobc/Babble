@@ -504,12 +504,9 @@ def _check_floor(tally, rebuilt):
         return
     now = datetime.fromisoformat(rebuilt.record['clock']['now_utc'])
     scored = [e for e in rebuilt.entries() if e['score'] is not None]
-    if scored and any((entry['score'] or {}).get('connection')
-                      for entry in scored):
-        # An additive Connections bonus can rescue a score that freshness
-        # zeroed, and the record does not keep the modifier order needed to
-        # know if it did: the decision is not judged (the floor's own
-        # factors are, below).
+    if any((entry['score'] or {}).get('connection') for entry in scored):
+        # Connections can rescue a score freshness zeroed, and the record
+        # keeps no modifier order to tell: only the factors are judged.
         tally.add('floor', 1, 0, 'the freshness fallback is not judged: an '
                   'additive Connections bonus can rescue a zero score')
     elif scored:
