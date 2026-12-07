@@ -133,15 +133,10 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         connect_weak(self, 'close-attempt', self._on_close_attempt)
 
     def _apply_tier(self):
-        """Show or hide the advanced controls for the tier switch.
-
-        Simple tier: name, icon, Posts From (+ List when the scope is a
-        list), Include Hashtags, the follow filter, Style (mode +
-        slider), Order, the heat expander, Preview/Share. Advanced-only:
-        Exclude Hashtags, First Load Window, the whole Diet group and
-        every modifier expander but heat. Hidden widgets keep their
-        values, so _collect()/_state() are untouched by the tier.
-        """
+        """Simple tier shows the everyday settings (name, icon, source,
+        included hashtags, follow filter, style, order, heat, preview/
+        share); advanced adds Exclude, First Load Window, Diet and the
+        other expanders. Hidden widgets keep values (_collect untouched)."""
         advanced = self.advanced_row.get_active()
         rows = [self.exclude, self.window, self._diet_group]
         rows += [editor.row for editor in self.editors
@@ -280,7 +275,6 @@ class FeedChefBuilderDialog(CloseWhenFeedChefOff, ToastDialog):
         self.reach.set_active(
             bool(reach_cfg.enabled and reach_cfg.max_degrees is not None
                  and not reach_cfg.include_unknown))
-        self._reach_initial = self.reach.get_active()
         group.add(self.reach)
         self.window = _spin(
             _('First Load Window'),

@@ -600,31 +600,33 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
             self.source.audit_for(status.get('id'))).present(self)
 
     def record_outcome(self, kind, active, item):
-        """Journal one successful reader action on a shown post.
-
-        Called by StatusActions through the feedchef_outcome_page
-        marker (see statusactions._PostBound._outcome): only actions
-        toggled on are reader outcomes worth counting. Attributed to
-        the source's current cook (and the experiment arm cooking, if
-        any) at action time; stored beside the audit logs, deleted
-        with them by Clear Audit Logs (decisionlog.journal_action).
-        """
+        """Journal one successful toggled-on reader action (called by
+        StatusActions via the feedchef_outcome_page marker), attributed
+        to the landed cook/arm; deleted with the logs by Clear."""
         if not active or item is None:
             return
-        # The landed cook's variant: active_tag() is only set while a
-        # cook is in flight, and actions happen after it landed.
+        # Landed cook's variant (active_tag() is in-flight only).
         tag = getattr(self.source, '_last_variant', None)
         if tag is None:
             active_tag = getattr(self.source, 'active_tag', None)
             tag = active_tag() if callable(active_tag) else None
-        decisionlog.journal_action(
-            accounts.account_key(self.account),
-            {'epoch': time.time(),
-             'post_id': str(item.status_id or ''),
-             'action': kind,
-             'cook_id': str(getattr(self.source, '_cook_id', '') or ''),
-             'recipe_id': self.recipe.id,
-             'variant': tag.get('id') if isinstance(tag, dict) else None})
+        raw = getattr(item, 'raw', None)
+        entry = {'epoch': time.time(),
+                 # status_id is the content id; wrapper_id the entry's.
+                 'post_id': str(item.status_id or ''),
+                 'wrapper_id': str(raw.get('id') or '')
+                 if isinstance(raw, dict) else '',
+                 'action': kind,
+                 'cook_id': str(getattr(self.source, '_cook_id', '') or ''),
+                 'recipe_id': self.recipe.id,
+                 'variant': tag.get('id') if isinstance(tag, dict) else None}
+        key = accounts.account_key(self.account)
+        # Off the main thread where offered: the toggle already succeeded.
+        background = getattr(self.engine, 'run_background', None)
+        if background is not None:
+            background(lambda: decisionlog.journal_action(key, entry))
+        else:
+            decisionlog.journal_action(key, entry)
 
     def _on_report_clicked(self, _button):
         feedchefexplain.KitchenReportDialog(

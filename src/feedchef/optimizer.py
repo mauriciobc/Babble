@@ -276,10 +276,14 @@ def reader_rate(actions, records) -> dict[str, Any] | None:
         slot['cooks'].add(cook_id)
         for entry in record.get('posts') or ():
             rank = entry.get('rank')
-            if rank is None or rank >= 10 or entry.get('removal') is not None:
+            if rank is None or rank < 0 or rank >= 10 \
+                    or entry.get('removal') is not None:
                 continue
             slot['shown'] += 1
-            if (cook_id, str(entry.get('id') or '')) in acted:
+            # Journalled post ids are content ids (the boosted post's),
+            # so match on cid first, entry id as fallback.
+            if (cook_id, str(entry.get('cid') or entry.get('id') or '')) \
+                    in acted:
                 slot['acted'] += 1
     if any(len(per_arm.get(arm, {}).get('cooks', ())) < READER_MIN_COOKS
            or not per_arm.get(arm, {}).get('shown') for arm in ('A', 'B')):

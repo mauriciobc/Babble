@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 
+import logging
+
 import gi
 
 gi.require_version('Gtk', '4.0')
@@ -28,6 +30,9 @@ from .timelinebase import (
     plain_text)
 from .mediabox import status_picture, _rewatch
 from .timelinedata import BoostCarouselItem
+
+log = logging.getLogger('babble.statusactions')
+_outcome_warned = False
 
 
 class QuoteCard(Gtk.Button):
@@ -291,7 +296,13 @@ class _PostBound:
         try:
             hook(kind, active, item)
         except Exception:
-            pass
+            # Never break a toggle that succeeded, but do not swallow
+            # the failure silently either: warn once per process.
+            global _outcome_warned
+            if not _outcome_warned:
+                _outcome_warned = True
+                log.warning('feedchef: outcome hook failed',
+                            exc_info=True)
 
     @property
     def client(self):

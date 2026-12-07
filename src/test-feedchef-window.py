@@ -737,4 +737,41 @@ check('proof: a failed trends fetch is not retried by the next cook '
       and len(_fail_calls) == 1)
 eng_fail.shutdown()
 
+# A partial trends answer (one endpoint down) is used for the cook
+# that asked, never cached as a success, and recorded as a soft
+# failure — the working endpoint's data is not wiped with the failed one.
+_partial_calls = []
+
+
+def _partial_trends():
+    _partial_calls.append(1)
+    return kitchenmod.ServerTrendContext(
+        trending_hashtags={'cats': 1.0}, partial=True)
+
+
+eng_partial = FeedEngine(
+    account_key='trends-partial', self_account_id='me',
+    fetch_scope=lambda max_id, count: [post()],
+    fetch_trends=_partial_trends, ui_idle=lambda cb: cb())
+_partial_recipe = windowed(1)
+_partial_recipe.kitchen.modifiers = [Modifier(type='trending')]
+_partial_first = eng_partial.server_trends(_partial_recipe)
+_partial_second = eng_partial.server_trends(_partial_recipe)
+check('proof: a partial trends answer is used but not cached as '
+      'success (served through the cooldown, refetched after it)',
+      _partial_first.partial and _partial_first.trending_hashtags
+      and _partial_second is _partial_first and len(_partial_calls) == 1
+      and eng_partial._trend_cache is None)
+eng_partial._trend_failure_until = 0.0
+eng_partial.server_trends(_partial_recipe)
+check('proof: after the cooldown a partial answer is refetched',
+      len(_partial_calls) == 2)
+_partial_result = eng_partial.process_feed_sync(
+    _partial_recipe, count=1)
+check('proof: a partial trends answer records a trends soft failure '
+      'on the cook',
+      'trends' in (_partial_result.logger.record.get('soft_failures')
+                   or ()))
+eng_partial.shutdown()
+
 sys.exit(1 if failures else 0)

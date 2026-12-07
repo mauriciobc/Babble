@@ -502,11 +502,12 @@ def kitchen(ctx: CookContext, after_reach, judge, trends_future, follow=None):
         except Exception:
             server = kitchenmod.EMPTY_TRENDS
             audit.soft_failure('trends')
-    if trends_future is not None and server is kitchenmod.EMPTY_TRENDS \
-            and time.time() < getattr(ctx.engine, '_trend_failure_until',
-                                      0.0):
-        # Fetch failed: empty trends must not look like 'nothing trending'.
-        audit.soft_failure('trends')
+    if trends_future is not None and (
+            getattr(server, 'partial', False)
+            or (server is kitchenmod.EMPTY_TRENDS
+                and time.time() < getattr(ctx.engine,
+                                          '_trend_failure_until', 0.0))):
+        audit.soft_failure('trends')  # failed/in part != nothing trending
     audit.trends_seen(server)
 
     # A focused, fuzzy page needs the bundled synonyms: read once, here.

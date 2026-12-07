@@ -756,5 +756,30 @@ check('proof: a reader action journals under the account and reads '
 logmod.clear()
 check('proof: after Clear, the journal reads empty (new generation)',
       logmod.read_actions('acct#journal') == [])
+logmod.journal_action('acct#journal', {
+    'epoch': 2.0, 'post_id': '43', 'action': 'bookmark',
+    'cook_id': 'cook-2', 'recipe_id': 'r1', 'variant': 'A'})
+# Simulate a restart: the in-memory generation resets, the persisted
+# one (written by clear) must be adopted so the entry survives.
+logmod._generation = 0
+logmod._generation_root = None
+check('proof: a post-Clear journal entry survives a restart (the '
+      'generation is persisted, not process memory)',
+      [a['post_id'] for a in logmod.read_actions('acct#journal')]
+      == ['43'])
+# Bounds: the trim keeps the newest lines; the tail read returns them.
+_outcome_file = logmod._outcome_path(
+    'acct#journal', logmod._current_generation())
+with open(_outcome_file, 'w', encoding='utf-8') as _handle:
+    for _i in range(3000):
+        _handle.write('{"post_id": "%d", "action": "favourite", '
+                      '"epoch": 3.0}\n' % _i)
+logmod._trim_outcomes(_outcome_file)
+_trimmed = logmod.read_actions('acct#journal')
+check('proof: the journal trim keeps the newest entries and the tail '
+      'read returns them',
+      len(_trimmed) == logmod._JOURNAL_KEEP_LINES
+      and _trimmed[0]['post_id'] == '1000'
+      and _trimmed[-1]['post_id'] == '2999')
 
 sys.exit(1 if failures else 0)

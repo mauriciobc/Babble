@@ -668,12 +668,17 @@ def cook_report(records: list[dict], words: Words = ENGLISH,
         shown_order = []
         for record in sorted(usable,
                              key=lambda r: r.get('page_index') or 0):
+            # Rank -1 is "not ranked" (a removed post's marker), never
+            # shown: it must not enter the shown or top-10 denominators.
             shown = [e for e in record.get('posts') or []
-                     if e.get('rank') is not None
+                     if e.get('rank') is not None and e.get('rank') >= 0
                      and e.get('removal') is None
                      and e.get('score') is not None]
             for entry in sorted(shown, key=lambda e: e.get('rank') or 0):
-                sid = str(entry.get('id') or '')
+                # Keyed by content id (cid): that is what a reader action
+                # journals (StatusItem.status_id is the boosted post's
+                # id for a boost row, while the entry id is the wrapper).
+                sid = str(entry.get('cid') or entry.get('id') or '')
                 if sid and sid not in shown_order:
                     shown_order.append(sid)
         # Only actions from this cook onward count: an action
@@ -699,27 +704,35 @@ def cook_report(records: list[dict], words: Words = ENGLISH,
                 or not isinstance(epoch, (int, float)) \
                 or isinstance(epoch, bool) or epoch >= cook_start
 
+        # Attributed to this recipe: an action journalled under another
+        # recipe that reshows the same post is not this cook's outcome
+        # (entries without a recipe_id, from before the field existed,
+        # still count).
+        _recipe_id = str((last.get('recipe') or {}).get('id') or '')
         acted = {str(a.get('post_id') or '') for a in actions
                  if a.get('action') in ('favourite', 'bookmark', 'reblog')
-                 and _after_cook(a)}
+                 and _after_cook(a)
+                 and a.get('recipe_id') in (None, _recipe_id)}
         if shown_order:
             acted_shown = [sid for sid in shown_order if sid in acted]
             subtitle = _('Shown posts favourited, bookmarked or boosted '
                          'after this cook') if actions else _(
                              'No reader actions journalled yet for '
                              'these posts')
+            # Translators: "%(acted)s of %(total)s", such as "3 of 42".
             last_rows.append(Row(
                 _('Reader Actions'),
                 subtitle,
-                '%s of %s' % (whole(len(acted_shown)),
-                              whole(len(shown_order)))))
+                _('%(acted)s of %(total)s') % {
+                    'acted': whole(len(acted_shown)),
+                    'total': whole(len(shown_order))}))
             head = shown_order[:10]
             last_rows.append(Row(
                 _('Reader Actions (Top 10)'),
                 _('Of the first 10 shown posts'),
-                '%s of %s' % (whole(sum(1 for sid in head
-                                        if sid in acted)),
-                              whole(len(head)))))
+                _('%(acted)s of %(total)s') % {
+                    'acted': whole(sum(1 for sid in head if sid in acted)),
+                    'total': whole(len(head))}))
     sections = [
         Section(_('Last Cook'), last_rows),
         Section(_('Left Out'), left_out)]

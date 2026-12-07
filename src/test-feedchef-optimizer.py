@@ -499,5 +499,24 @@ check('proof: reader_rate needs 20 cooks per arm, then counts actions '
                             + _arm_records('B', 20)) is None
       and optimizer.reader_rate(_reader_actions, _reader_records)
       == {'A': 0.0, 'B': 0.1, 'cooks': {'A': 20, 'B': 20}})
+# Boosts: the journal records the content id, the record's entry id is
+# the wrapper's; a rank -1 entry is not shown.
+_boost_records = []
+for _arm in ('A', 'B'):
+    for _i in range(20):
+        _boost_records.append({
+            'variant': {'id': _arm}, 'page_index': 0,
+            'cook_id': '%s-boost-%d' % (_arm.lower(), _i),
+            'outcome': {'status': 'ok'},
+            'posts': [{'id': 'w-%s-%d' % (_arm, _i), 'cid': 'c-%s-%d'
+                       % (_arm, _i), 'rank': 0, 'removal': None},
+                      {'id': 'ghost', 'cid': 'ghost', 'rank': -1,
+                       'removal': None}]})
+_boost_actions = [{'post_id': 'c-B-%d' % i, 'action': 'reblog',
+                   'cook_id': 'b-boost-%d' % i} for i in range(20)]
+check('proof: reader_rate matches boosted posts by content id and '
+      'ignores rank -1 entries',
+      optimizer.reader_rate(_boost_actions, _boost_records)
+      == {'A': 0.0, 'B': 1.0, 'cooks': {'A': 20, 'B': 20}})
 
 sys.exit(1 if failures else 0)

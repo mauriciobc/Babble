@@ -62,6 +62,7 @@ class Protection:
 class ServerTrendContext:
     trending_hashtags: dict[str, float] = field(default_factory=dict)
     trending_status_ids: set[str] = field(default_factory=set)
+    partial: bool = False  # one trends endpoint failed; this half is real
 
 
 EMPTY_TRENDS = ServerTrendContext()

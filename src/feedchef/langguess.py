@@ -85,8 +85,10 @@ def status() -> tuple[str, str]:
     imports anything. A identifier that failed to load inside the cooldown
     reports unavailable (the audit env must not claim guessing works
     while nothing is judged)."""
-    if _identifier is False \
-            and time.monotonic() - _failed_at < _RETRY_AFTER:
+    if _identifier is False:
+        # A failed load is unavailable until a retry succeeds, whenever
+        # that retry falls due: reporting 'ok' in between would claim
+        # guessing works while nothing is judged.
         return ('unavailable', 'the language identifier could not be loaded')
     reason = deps.unavailable_reason('py3langid')
     return ('unavailable', reason) if reason else ('ok', '')
@@ -131,11 +133,20 @@ def _classify(text: str) -> tuple[str, float] | None:
                 ident.set_languages(sorted(set(RUNTIME_LANGS)
                                            & set(ident.labels)))
                 _identifier = ident
-            lang, prob = _identifier.classify(text)
         except Exception as error:
+            # A load failure: unavailable until the cooldown retry.
             _identifier = False
             _failed_at = time.monotonic()
             log.warning('feedchef: language guessing unavailable: %s',
+                        type(error).__name__)
+            return None
+        try:
+            lang, prob = _identifier.classify(text)
+        except Exception as error:
+            # A classify failure on one text must not discard a healthy
+            # loaded identifier (which would force a model reload every
+            # cooldown): this post is simply not judged.
+            log.warning('feedchef: language guess failed for one post: %s',
                         type(error).__name__)
             return None
     result = (str(lang), float(prob))

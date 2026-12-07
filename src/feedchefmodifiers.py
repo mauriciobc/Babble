@@ -317,7 +317,7 @@ def modifier_editors():
         # The trending scale is a plain 10-100 heat scale, not a
         # percent: showing "30%" in the expander subtitle contradicted
         # the spin row's own explanation.
-        return _('%d') % value
+        return str(int(value))
 
     def per_person(value):
         return ngettext('%d per person', '%d per person', value) % value

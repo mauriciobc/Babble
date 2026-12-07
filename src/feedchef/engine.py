@@ -158,6 +158,7 @@ class FeedEngine:
         self._trends_future = None
         self._trends_lock = threading.Lock()
         self._trend_failure_until = 0.0
+        self._trend_partial = None
         self.reach = reachmod.NetworkReachCalculator(
             account_key, self_account_id)
 
@@ -624,7 +625,10 @@ class FeedEngine:
             # A failed fetch is retried after a minute, not by every
             # cook: the trends worker is one thread and a down server
             # would otherwise keep it (and the cooks queued on it) busy
-            # doing nothing.
+            # doing nothing. A partial answer from the failed attempt
+            # is still served meanwhile (flagged, so cooks record it).
+            if self._trend_partial is not None:
+                return self._trend_partial[1]
             return kitchenmod.EMPTY_TRENDS
         try:
             context = self.fetch_trends()
@@ -632,6 +636,15 @@ class FeedEngine:
             log.warning('feedchef: trends fetch failed: %s', error)
             self._trend_failure_until = time.time() + 60
             return kitchenmod.EMPTY_TRENDS
+        if getattr(context, 'partial', False):
+            # One endpoint answered: use it (and serve it through the
+            # cooldown), but do not cache it as a success for five
+            # minutes — retry after the short failure cooldown, and
+            # let each cook record the partial failure.
+            self._trend_partial = (now, context)
+            self._trend_failure_until = time.time() + 60
+            return context
+        self._trend_partial = None
         self._trend_cache = (now, context)
         return context
 

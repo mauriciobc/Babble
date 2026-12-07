@@ -437,6 +437,8 @@ _outcome_report = auditreport.cook_report(
     [_outcome_record], actions=[
         {'post_id': '1', 'action': 'favourite'},
         {'post_id': '2', 'action': 'bookmark', 'epoch': 0},
+        {'post_id': '2', 'action': 'bookmark',
+         'epoch': 1767225601, 'recipe_id': 'OTHER-RECIPE'},
         {'post_id': '9', 'action': 'bookmark'}])
 _outcome_rows = {row.title: row for section in _outcome_report.sections
                  for row in section.rows
@@ -446,6 +448,33 @@ check('proof: the Kitchen Report counts reader actions on shown '
       'excluded)',
       _outcome_rows['Reader Actions'].value == '1 of 2'
       and _outcome_rows['Reader Actions (Top 10)'].value == '1 of 2')
+_boost_record = {
+    'outcome': {'status': 'ok'}, 'page_index': 0,
+    'clock': {'now_utc': '2026-01-01T00:00:00+00:00'},
+    'summary': {'raw_fetched': 3, 'selected': 2},
+    'recipe': {'id': 'r1', 'snapshot': {
+        'pantry': {'scope': 'home'}, 'diet': {'hard_filters': {}},
+        'kitchen': {'modifiers': []}}},
+    'posts': [
+        {'id': 'w1', 'cid': 'c1', 'rank': 0, 'removal': None,
+         'score': {'final': 3.0}},
+        {'id': 'x1', 'cid': 'x1', 'rank': -1, 'removal': None,
+         'score': {'final': 9.0}},
+        {'id': 'p2', 'cid': 'p2', 'rank': 1, 'removal': None,
+         'score': {'final': 2.0}}]}
+_boost_report = auditreport.cook_report(
+    [_boost_record], actions=[
+        {'post_id': 'c1', 'action': 'favourite',
+         'epoch': 1767225601, 'recipe_id': 'r1'},
+        {'post_id': 'x1', 'action': 'bookmark',
+         'epoch': 1767225601, 'recipe_id': 'r1'}])
+_boost_rows = {row.title: row for section in _boost_report.sections
+               for row in section.rows
+               if row.title.startswith('Reader Actions')}
+check('proof: an action on a boosted post counts (content id), and a '
+      'rank -1 entry is neither shown nor a top-10 slot',
+      _boost_rows['Reader Actions'].value == '1 of 2'
+      and _boost_rows['Reader Actions (Top 10)'].value == '1 of 2')
 
 # --- Kitchen Report -------------------------------------------------------
 

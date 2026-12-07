@@ -267,6 +267,31 @@ if HAVE:
           _broken_score is None
           and sentiment.compound_score('I am happy', 'en') is not None)
 
+    # A classify failure on one text must not discard the loaded
+    # identifier (which forced a model reload every cooldown):
+    class _Flaky:
+        calls = 0
+
+        def classify(self, text):
+            _Flaky.calls += 1
+            if _Flaky.calls == 1:
+                raise RuntimeError('one bad text')
+            return ('en', 0.9)
+
+    _saved_flaky = langguess._identifier
+    langguess._identifier = _Flaky()
+    langguess._memo.clear()
+    _flaky_first = langguess._classify(EN + ' flaky probe one')
+    _flaky_second = langguess._classify(EN + ' flaky probe two')
+    _identifier_kept = langguess._identifier is not None \
+        and langguess._identifier is not False
+    langguess._identifier = _saved_flaky
+    langguess._memo.clear()
+    check('proof: a classify failure on one post keeps the loaded '
+          'identifier (no reload), the next post still guesses',
+          _flaky_first is None and _flaky_second == ('en', 0.9)
+          and _identifier_kept)
+
     # --- the contract predicate --------------------------------------------------
 
     recipe = default_recipe()

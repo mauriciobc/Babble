@@ -383,11 +383,29 @@ def _validity(ctx: Context) -> list[Recommendation]:
                  else 'keyword_blocklist' if 'keyword' in reason
                  else 'hard.must_have_alt_text' if 'alt_text' in reason
                  else None)
-        if field is not None:
-            found.append(_rec('review_' + field, 'quality', 'validity_issues',
-                              'high', field, None, None, 'validity',
-                              {'pct': '%d%%' % rate}, 'valid', manual=True))
+        # A rejection by a rule the recipe itself turns on is the diet
+        # working, not an anomaly to review: e.g. a recipe requiring
+        # alt text correctly removes alt-less posts, and pantry-stage
+        # validity below 90% is then the expected signature. Only
+        # rejections by rules the recipe does not ask for are
+        # surprising enough to review.
+        if field is None or _rule_enabled(ctx.recipe, field):
+            continue
+        found.append(_rec('review_' + field, 'quality', 'validity_issues',
+                          'high', field, None, None, 'validity',
+                          {'pct': '%d%%' % rate}, 'valid', manual=True))
     return found
+
+
+def _rule_enabled(recipe, field) -> bool:
+    """Whether *recipe* itself asks for the rule named by *field*."""
+    if field == 'hashtags_include':
+        return bool(recipe.pantry.hashtags_include)
+    if field == 'keyword_blocklist':
+        return bool(recipe.diet.keyword_blocklist)
+    if field == 'hard.must_have_alt_text':
+        return bool(recipe.diet.hard_filters.must_have_alt_text)
+    return False
 
 
 def quality_based(ctx: Context) -> list[Recommendation]:

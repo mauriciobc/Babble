@@ -389,6 +389,17 @@ check('an unmet rule at the pantry stage (validity under 90 there; '
               'pantry:hashtags_include': 2}))
        if r.id.startswith('review_')} >= {'hard.must_have_alt_text',
                                           'hashtags_include'})
+_alt_on = plain()
+_alt_on.diet.hard_filters.must_have_alt_text = True
+_alt_fields = {r.field for r in advice.recommend(_alt_on, metrics(
+    pantry_validity=89, pantry_reasons={
+        'diet:must_have_alt_text': 720,
+        'pantry:hashtags_include': 3}))
+    if r.id.startswith('review_')}
+check('proof: a rejection by a rule the recipe turns on is the diet '
+      'working, not review advice (only surprise rejections fire)',
+      'hard.must_have_alt_text' not in _alt_fields
+      and 'hashtags_include' in _alt_fields)
 # The analyzer: 20 more, to 90 at most.
 check('the analyzer steps the heat up by 20 (to 90 at most)',
       by_id(advice.recommend(plain(mods=[Modifier(

@@ -29,8 +29,67 @@ _root = None
 # or a prune would bring a deleted log back).
 _lock = threading.RLock()
 _generation = 0
+_generation_root: str | None = None
 # The roots whose flat logs (from before the account folders) were removed.
 _legacy_dropped: set[str] = set()
+
+
+def _current_generation() -> int:
+    """The log generation for the current root, persisted across
+    restarts: ``<root>/generation`` written by clear(). Without it the
+    counter reset to 0 each process, so a journal written after a
+    clear (generation 1) became unreadable — and prune-deleted — on
+    the next start. Falls back to the newest outcomes-g<N> file when
+    no marker exists yet (pre-marker journals stay readable)."""
+    global _generation, _generation_root
+    root = _root_dir()
+    with _lock:
+        if _generation_root == root:
+            return _generation
+        _generation_root = root
+        stored = None
+        try:
+            with open(os.path.join(root, 'generation'),
+                      encoding='utf-8') as handle:
+                stored = int(handle.read().strip())
+        except (OSError, ValueError):
+            stored = None
+        if stored is None:
+            stored = 0
+            for folder in [root] + [
+                    os.path.join(root, name)
+                    for name in _safe_listdir(root)
+                    if name.startswith(_ACCOUNT_PREFIX)]:
+                for name in _safe_listdir(folder):
+                    marker = _outcome_generation(name)
+                    if marker is not None:
+                        stored = max(stored, marker)
+        _generation = stored
+        return _generation
+
+
+def _safe_listdir(path: str) -> list[str]:
+    try:
+        return os.listdir(path)
+    except OSError:
+        return []
+
+
+def _outcome_generation(name: str) -> int | None:
+    if not name.startswith('outcomes-g') or not name.endswith('.jsonl'):
+        return None
+    try:
+        return int(name[len('outcomes-g'):-len('.jsonl')])
+    except ValueError:
+        return None
+
+
+def _store_generation(root: str, generation: int) -> None:
+    try:
+        privatefiles.atomic_write_text(
+            os.path.join(root, 'generation'), '%d\n' % generation)
+    except OSError:
+        pass
 
 
 def set_root(path: str | None) -> None:
@@ -82,7 +141,7 @@ def _write_if(generation: int, path: str, payload: Any) -> bool:
     """``_write`` that does nothing once the logs were cleared since
     *generation*."""
     with _lock:
-        return generation == _generation and _write(path, payload)
+        return generation == _current_generation() and _write(path, payload)
 
 
 def _write(path: str, payload: Any) -> bool:
@@ -118,7 +177,7 @@ class FeedDecisionLogger:
         self.account_key = account_key
         # Read without the lock: a plain int read is atomic, and a logger
         # made while a clear runs is either before it (stopped) or after.
-        self._generation = _generation
+        self._generation = _current_generation()
         self.audit = NULL if audit is None else audit
         self.cook_id = cook_id or uuid.uuid4().hex[:12]
         self.timestamp = time.time()
@@ -162,7 +221,7 @@ class FeedDecisionLogger:
         if record is not None:
             payload['audit'] = record
         with _lock:
-            if self._generation != _generation:
+            if self._generation != _current_generation():
                 return None
             return self._write_log(payload, record)
 
@@ -341,7 +400,7 @@ def prune(directory: str, generation: int | None = None) -> None:
     page by page, oldest first. The newest page always stays. Does nothing
     when *generation* is given and the logs were cleared since."""
     with _lock:
-        if generation is None or generation == _generation:
+        if generation is None or generation == _current_generation():
             _prune(directory)
 
 
@@ -355,6 +414,14 @@ def _prune(directory: str) -> None:
         kept.extend(cooks[:MAX_COOKS])
     kept.sort(key=lambda row: row['mtime'])
     total = sum(row['size'] for row in kept)
+    # The current outcome journal counts toward the cap too (its own
+    # writer trims it at _JOURNAL_MAX_BYTES; counting it here keeps the
+    # folder's total honest when cooks are evicted).
+    try:
+        total += os.path.getsize(os.path.join(
+            directory, 'outcomes-g%d.jsonl' % _current_generation()))
+    except OSError:
+        pass
     while total > MAX_BYTES and len(kept) > 1:
         oldest = kept.pop(0)
         total -= oldest['size']
@@ -379,30 +446,62 @@ def _outcome_path(account_key: str | None, generation: int) -> str:
                         'outcomes-g%d.jsonl' % generation)
 
 
+_JOURNAL_MAX_BYTES = 512 * 1024
+_JOURNAL_KEEP_LINES = 2000
+_JOURNAL_READ_TAIL = 1024 * 1024
+
+
 def journal_action(account_key: str | None, entry: dict) -> None:
     """Append one reader action to the account's outcome journal.
     Best-effort by construction (the caller wraps it): never raises
-    into a toggle that already succeeded on the server."""
+    into a toggle that already succeeded on the server. The file is
+    bounded: past ``_JOURNAL_MAX_BYTES`` it is rewritten keeping the
+    newest ``_JOURNAL_KEEP_LINES`` actions, so a heavy reader's
+    journal cannot grow without limit beside the capped audit logs."""
     with _lock:
         directory = log_dir(account_key)
         os.makedirs(directory, mode=0o700, exist_ok=True)
-        path = _outcome_path(account_key, _generation)
+        path = _outcome_path(account_key, _current_generation())
         line = json.dumps(entry, ensure_ascii=False,
                           separators=(',', ':')) + '\n'
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         try:
             os.write(fd, line.encode('utf-8'))
+            oversized = os.fstat(fd).st_size > _JOURNAL_MAX_BYTES
         finally:
             os.close(fd)
+        if oversized:
+            _trim_outcomes(path)
+
+
+def _trim_outcomes(path: str) -> None:
+    try:
+        with open(path, encoding='utf-8') as handle:
+            lines = handle.readlines()
+    except OSError:
+        return
+    kept = lines[-_JOURNAL_KEEP_LINES:]
+    try:
+        privatefiles.atomic_write_text(path, ''.join(kept))
+    except OSError:
+        pass
 
 
 def read_actions(account_key: str | None) -> list[dict]:
-    """The current generation's journal entries ({}-skipping bad lines)."""
+    """The current generation's journal entries (bad lines skipped).
+    Only the tail is read: the Kitchen Report opens this on the main
+    thread, and a heavy reader's journal must not cost a full-file
+    read to report on (the first partial line parses as bad and is
+    skipped)."""
     with _lock:
-        path = _outcome_path(account_key, _generation)
+        path = _outcome_path(account_key, _current_generation())
         try:
-            with open(path, encoding='utf-8') as handle:
-                lines = handle.readlines()
+            with open(path, 'rb') as handle:
+                handle.seek(0, os.SEEK_END)
+                size = handle.tell()
+                handle.seek(size - _JOURNAL_READ_TAIL
+                            if size > _JOURNAL_READ_TAIL else 0)
+                lines = handle.read().decode('utf-8', 'replace').splitlines()
         except OSError:
             return []
     actions = []
@@ -430,7 +529,7 @@ def _drop_outcomes(directory: str) -> None:
             generation = int(name[len('outcomes-g'):-len('.jsonl')])
         except ValueError:
             continue
-        if generation != _generation:
+        if generation != _current_generation():
             with contextlib.suppress(OSError):
                 os.remove(os.path.join(directory, name))
 
@@ -468,8 +567,9 @@ def clear(recipe_id: str | None = None) -> tuple[int, int]:
     writes again."""
     global _generation
     with _lock:
-        _generation += 1
+        _generation = _current_generation() + 1
         root = _root_dir()
+        _store_generation(root, _generation)
         if not os.path.isdir(root):
             return 0, 0
         recipe = None if recipe_id is None else _sanitize_recipe_id(recipe_id)

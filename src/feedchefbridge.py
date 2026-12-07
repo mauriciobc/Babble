@@ -249,15 +249,18 @@ def make_engine(client, account_key, account_id, recipe,
                         out[value] = 1.0
             except Exception:
                 failures += 1
-        if failures:
-            # An endpoint failed: that is a (partial) failure, not
-            # "nothing is trending". Raising lets the engine's trends
-            # path apply its cooldown and the cook record a soft
-            # failure, instead of caching a partial context as a
-            # successful fetch for five minutes in silence.
+        if failures == 2:
+            # Both endpoints failed: that is a failure, not "nothing is
+            # trending". Raising lets the engine's trends path apply
+            # its cooldown and the cook record a soft failure, instead
+            # of caching an empty context as a successful fetch.
             raise RuntimeError('trends unavailable')
+        # One endpoint failed: return what answered, flagged partial —
+        # the engine uses it for this cook but does not cache it as a
+        # success, and the cook records a trends soft failure.
         return ServerTrendContext(trending_hashtags=tags,
-                                  trending_status_ids=set(ids))
+                                  trending_status_ids=set(ids),
+                                  partial=bool(failures))
 
     def fetch_account_following(target_id, max_id):
         params = {'limit': '80'}

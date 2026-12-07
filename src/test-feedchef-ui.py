@@ -656,8 +656,7 @@ _focus_fields = ('active_focus_hashtags', 'active_focus_keywords',
 _saved_focus = tuple(getattr(kitchen, f) for f in _focus_fields)
 page.storage.update_recipe = lambda r: (_ for _ in ()).throw(RuntimeError('disk full'))
 del TOASTS[:]
-page.focus_ctl.more_like_this(
-    status(777, tags=['cats'], text='python cats everywhere'))
+page.focus_ctl.more_like_this(status(777, tags=['cats'], text='python cats'))
 pump()
 del page.storage.update_recipe
 page.record_outcome('favourite', True, SimpleNamespace(status_id='777'))
