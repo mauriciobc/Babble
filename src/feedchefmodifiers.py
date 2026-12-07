@@ -318,6 +318,18 @@ def modifier_editors():
     def per_group(value):
         return ngettext('%d per group', '%d per group', value) % value
 
+    def points(value):
+        return ngettext('%d point', '%d points', value) % value
+
+    def bonus(value):
+        """A stored connection bonus: 0 when it is missing or not a number
+        (the kitchen's reading), kept as written otherwise."""
+        if value is None or isinstance(value, bool) \
+                or not isinstance(value, (int, float)) \
+                or not math.isfinite(value):
+            return 0
+        return clamp(round(value), 0, 100)
+
     servers = Adw.SwitchRow(
         title=_('Count Servers Too'),
         subtitle=_('Also limits the posts from each server, so one server '
@@ -373,6 +385,13 @@ def modifier_editors():
                             10, 100),
             lambda m, v: setattr(m, 'sentiment_boost', round(v / 100.0, 2)),
             percent),
+        ModifierEditor(
+            'connection', _('Boost People You Follow'),
+            _('Posts from people you follow rank higher'),
+            spin_row(_('Bonus'), _('Added to the score'), 50, 0, 100, 5),
+            lambda m: bonus(m.bonus_score),
+            lambda m, v: setattr(m, 'bonus_score', int(round(v))),
+            points),
         ModifierEditor(
             'similarity_cluster', _('Group Similar Posts'),
             # Translators: %(groups)d is the most groups a page is split into

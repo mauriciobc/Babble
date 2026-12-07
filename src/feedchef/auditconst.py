@@ -15,7 +15,7 @@ from .recipe import FeedRecipe, recipe_to_dict
 SCHEMA = 2
 # Bumped by hand whenever the meaning of a stage changes; a replay refuses
 # a record made by another revision unless it is forced.
-ENGINE_REV = 5
+ENGINE_REV = 9
 # The stripped text kept per post in the sidecar.
 TEXT_CAP = 2000
 

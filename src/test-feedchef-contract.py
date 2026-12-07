@@ -13,6 +13,7 @@ broken on purpose it must drop and record every violator.
 """
 
 import html
+import json
 import math
 import os
 import unicodedata
@@ -29,6 +30,12 @@ os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
     os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(srcdir))
+
+# The synonym database the app bundles, read here as plain data: an oracle
+# written against the engine's own loader would prove nothing.
+with open(os.path.join(srcdir, 'feedchef', 'own-pt-synonyms.json'),
+          encoding='utf-8') as _synonyms_file:
+    BUNDLED_SYNONYMS = json.load(_synonyms_file)
 
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
@@ -142,11 +149,13 @@ def key_of(status):
             int(status['id']))
 
 
-def oracle_relevance(corpus, keywords, weights):
+def oracle_relevance(corpus, keywords, weights, fuzzy=True):
     """Relevance of each post of *corpus* to a focus, from Java's formulas
     written out again here (the tokens are textutil's: they have their own
-    tests): smoothed IDF over the corpus, augmented TF, a reference vector
-    from the keywords and weights, the cosine."""
+    tests): smoothed IDF over the corpus, augmented TF, the fuzzy expansion
+    when the recipe enables it (trigrams; this app has no synonym
+    database), a reference vector from the keywords and weights, the
+    cosine."""
     total = len(corpus)
     tokens = [focus_tokens(s) for s in corpus]
     df = {}
@@ -159,9 +168,31 @@ def oracle_relevance(corpus, keywords, weights):
         for word in words:
             counts[word] = counts.get(word, 0) + 1
         top = max(counts.values()) if counts else 1
-        return {word: (0.5 + 0.5 * n / top)
-                * (math.log(total / (1 + df[word])) + 1)
-                for word, n in counts.items()}
+        scores = {word: (0.5 + 0.5 * n / top)
+                  * (math.log(total / (1 + df[word])) + 1)
+                  for word, n in counts.items()}
+        if fuzzy:
+            original = set(counts)
+            for word in sorted(counts):
+                score = scores[word]
+                if len(word) < 4 or score <= 0:
+                    continue
+                added = 0
+                for synonym in BUNDLED_SYNONYMS.get(word, ()):
+                    if added >= 3:
+                        break
+                    if len(synonym) < 3 or synonym in original:
+                        continue
+                    scores[synonym] = max(scores.get(synonym, 0.0),
+                                          score * 0.5)
+                    added += 1
+                for index in range(len(word) - 2):
+                    trigram = word[index:index + 3]
+                    if trigram in original:
+                        continue
+                    scores[trigram] = max(scores.get(trigram, 0.0),
+                                         score * 0.2)
+        return scores
 
     def fold(word):
         word = unicodedata.normalize('NFD', word.lower())
@@ -285,7 +316,8 @@ for case in range(CASES):
                 fail('order by relevance', seed, 'page not by relevance')
             again = oracle_relevance(
                 [by_id[sid] for sid in found], keywords,
-                recipe.kitchen.active_focus_weights)
+                recipe.kitchen.active_focus_weights,
+                recipe.kitchen.enable_fuzzy_matching)
             if any(abs(again[sid] - found[sid]) > 1e-9 for sid in found):
                 fail('relevance', seed, 'a cosine is not Java\'s')
             count_seen('order by relevance', len(items))

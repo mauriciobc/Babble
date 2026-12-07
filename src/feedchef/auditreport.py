@@ -319,6 +319,16 @@ def _rank_rows(entry: dict, record: dict, snapshot: dict,
             _('How closely its words match the post you asked for more '
               'like'), shown))
     rows.extend(_group_rows(entry, record, words))
+    if record.get('connection_fallback'):
+        rows.append(Row(
+            _('Connections'),
+            _('Not applied: your follow list was still loading'), ''))
+    bonus = score.get('connection')
+    if bonus is not None or 'connection' in types:
+        rows.append(Row(
+            _('Connections'),
+            _('A bonus for posts from people you follow'),
+            number(bonus or 0)))
     rows.append(Row(_('Score'),
                     _('Posts are ordered by relevance while there is a '
                       'focus') if relevance is not None

@@ -316,6 +316,7 @@ def _judge(tally, rebuilt, record):
     env_args = {
         'follow_ids': frozenset(rebuilt.follow_ids())
         if kind == 'follows' else None,
+        'degrees': rebuilt.follow_degrees() if kind == 'follows' else None,
         'self_id': env['self_id'], 'native_bluesky': env['native_bluesky'],
         'sentiment': lambda status: rebuilt.sentiment.get(
             str(status.get('id') or ''))}
@@ -375,11 +376,15 @@ def _relevance_map(rebuilt):
         return None
     if not rebuilt.words_whole():
         return False
+    # The database the cook had: evaluate runs no stage, so without this only
+    # trigrams expand and a correct page would be judged wrong.
+    relevancemod.ensure_synonyms()
     corpus = [rebuilt.statuses[e['id']] for e in rebuilt.entries()
               if e['score'] is not None
               and not _removed_by(e, 'cluster_cap', 'heat_cut')]
     found = relevancemod.relevance_scores(
-        corpus, keywords, recipe.kitchen.active_focus_weights)
+        corpus, keywords, recipe.kitchen.active_focus_weights,
+        fuzzy=recipe.kitchen.enable_fuzzy_matching)
     if corpus and not relevancemod.matched(found):
         # No post matched the focus: the page keeps the recipe's order.
         return None
@@ -499,7 +504,15 @@ def _check_floor(tally, rebuilt):
         return
     now = datetime.fromisoformat(rebuilt.record['clock']['now_utc'])
     scored = [e for e in rebuilt.entries() if e['score'] is not None]
-    if scored:
+    if scored and any((entry['score'] or {}).get('connection')
+                      for entry in scored):
+        # An additive Connections bonus can rescue a score that freshness
+        # zeroed, and the record does not keep the modifier order needed to
+        # know if it did: the decision is not judged (the floor's own
+        # factors are, below).
+        tally.add('floor', 1, 0, 'the freshness fallback is not judged: an '
+                  'additive Connections bonus can rescue a zero score')
+    elif scored:
         rows = [(e['score']['base'], contract.expected_fresh_factor(
             rebuilt.statuses[e['id']], recipe, now, False)) for e in scored]
         tally.add('floor', 1, fallback != contract.fresh_fallback_wanted(

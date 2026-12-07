@@ -1,0 +1,27 @@
+OpenWordnet-PT (Portuguese Wordnet)
+===================================
+
+The file own-pt-synonyms.json is a modified extract of OpenWordnet-PT
+2026.04.07, a Portuguese wordnet by Alexandre Rademaker, Valeria de
+Paiva and the OpenWordnet-PT team.
+
+  Title:    OpenWordnet-PT
+  Creator:  the OpenWordnet-PT team
+            (https://github.com/own-pt/openWordnet-PT#team)
+  Source:   https://github.com/own-pt/openWordnet-PT
+            release v1.1.0, file own-pt-2026.04.07.xml
+  Licence:  Creative Commons Attribution 4.0 International (CC BY 4.0)
+            https://creativecommons.org/licenses/by/4.0/
+
+Changes made by Babble: the WN-LMF XML was converted to a JSON object
+mapping each lemma to the lemmas of its synsets; lemmas were lowercased
+and stripped of accents, and entries that do not tokenize to a single
+word were left out. No lemmas were added.
+
+OpenWordnet-PT is constructed from Princeton WordNet 3.0, distributed
+under the WordNet licence
+(https://wordnet.princeton.edu/license-and-commercial-use).
+
+The material is provided "as is", without warranties of any kind, as
+CC BY 4.0 says; Babble's changes are released under Babble's own
+GPL-3.0-or-later.

@@ -147,7 +147,7 @@ check('a real page of one-minute fade-out: the fallback is in the kitchen '
       and page.guard['dropped'] == {}
       and all(page.score_map[i['id']] > 0 for i in page.items
               if kitchen.base_score(i) > 0)
-      and record['engine_rev'] == auditmod.ENGINE_REV == 5)
+      and record['engine_rev'] == auditmod.ENGINE_REV == 9)
 
 
 class Collect:
@@ -168,15 +168,15 @@ selfcases.fresh_cases(collector, fresh_logs('selfcheck-fresh'))
 selfcases.variant_cases(collector, fresh_logs('selfcheck-variant'))
 # A kitchen that claims the fallback for a recipe without freshness: the
 # guard records it and evaluate fails it.
-saved = kitchen.fresh_fallback_wanted
-kitchen.fresh_fallback_wanted = lambda recipe, rows: True
+saved = kitchen._fallback_needed
+kitchen._fallback_needed = lambda page: True
 try:
     bad_recipe_ = plain(scope='home')
     fresh_logs('lying')
     bad = fuzz.cook(fuzz.World(random.Random(5), bad_recipe_), bad_recipe_,
                     2, pages=1, now=NOW)[0]
 finally:
-    kitchen.fresh_fallback_wanted = saved
+    kitchen._fallback_needed = saved
 check('a stage that claims the fallback for a recipe that cannot need it '
       'is caught by the guard (recorded in its stats) and fails evaluate',
       bad.guard['dropped'].get('fresh_fallback') == 1

@@ -277,12 +277,11 @@ check('builder: edit is titled Edit Recipe',
       dialog.get_title() == 'Edit Recipe')
 inert_rows = find(dialog.page, Adw.ActionRow, lambda r: r.get_title()
                   == 'Some Ingredients Are Not Supported Yet')
-check('builder: an unsupported ingredient is named in plain words, and '
-      'sentiment and similarity grouping, which are active now, are not',
-      len(inert_rows) == 1 and 'connections' in inert_rows[0].get_subtitle()
-      and 'sentiment' not in inert_rows[0].get_subtitle()
-      and 'similarity' not in inert_rows[0].get_subtitle()
-      and 'positive' not in inert_rows[0].get_subtitle())
+check('builder: every modifier has a row of its own, so nothing is '
+      'reported as unsupported',
+      inert_rows == []
+      and {e.kind for e in dialog.editors}
+      >= {'connection', 'diversity', 'freshness'})
 dialog.name_row.set_text('Renamed')
 dialog.min_length.set_value(120)
 dialog.reach.set_active(True)

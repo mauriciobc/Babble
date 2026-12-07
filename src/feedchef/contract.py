@@ -44,6 +44,8 @@ class Facts:
     """What a predicate may need besides the recipe and the post."""
 
     follow_ids: frozenset[str] | None = None
+    # account id -> degree (0 the viewer, 1 a follow, 2+ through the graph)
+    degrees: dict[str, int] | None = None
     self_id: str = ''
     sentiment: SentimentJudge | None = None
     # Whether the native Bluesky setting is on: it decides whether the row
@@ -129,7 +131,7 @@ def author_id(status: dict[str, Any]) -> str:
 def reach_kind(config: NetworkReachConfig) -> str | None:
     """What "Only People I Follow" lets through: None when the filter is
     off (or switched off by ``include_unknown``, which lets strangers in
-    on purpose), 'follows' for degree one, 'self' for degree zero.
+    on purpose), 'follows' for one degree or more, 'self' for degree zero.
 
     The builder never sets ``include_unknown``; an imported recipe may,
     and it is honoured as written. Own posts always pass (a set
@@ -141,9 +143,26 @@ def reach_kind(config: NetworkReachConfig) -> str | None:
     return 'follows' if int(config.max_degrees) >= 1 else 'self'
 
 
+def degree_of(account_id: str,
+              follow_ids: frozenset[str] | set[str] | None,
+              degrees: dict[str, int] | None = None) -> int:
+    """The degree of an account in the follow graph: 0 the viewer, 1 a
+    follow, 2+ through the graph, -1 unknown. *degrees* is the graph the
+    preload built; *follow_ids* alone is the degree-1 fallback of an older
+    cache."""
+    if degrees:
+        found = degrees.get(account_id)
+        if found is not None:
+            return int(found)
+    if follow_ids is not None and account_id in follow_ids:
+        return 1
+    return -1
+
+
 def reach_allows(config: NetworkReachConfig, account_id: str,
                  follow_ids: frozenset[str] | set[str] | None,
-                 self_id: str) -> bool:
+                 self_id: str,
+                 degrees: dict[str, int] | None = None) -> bool:
     kind = reach_kind(config)
     if kind is None:
         return True
@@ -151,8 +170,10 @@ def reach_allows(config: NetworkReachConfig, account_id: str,
         return False
     if account_id == self_id:
         return True
-    return kind == 'follows' and follow_ids is not None \
-        and account_id in follow_ids
+    if kind != 'follows':
+        return False
+    degree = degree_of(account_id, follow_ids, degrees)
+    return 0 < degree <= int(config.max_degrees)
 
 
 # The promises, in the order the diet checks them
@@ -202,7 +223,7 @@ def _included(recipe, status, facts):
 
 def _follows(recipe, status, facts):
     return reach_allows(recipe.pantry.network_reach, author_id(status),
-                        facts.follow_ids, facts.self_id)
+                        facts.follow_ids, facts.self_id, facts.degrees)
 
 
 def _guessed(recipe, status, facts):
@@ -273,15 +294,18 @@ def violations(
     only: frozenset[str] | set[str] | None = None,
     first: bool = False,
     native_bluesky: bool = False,
+    degrees: dict[str, int] | None = None,
 ) -> list[str]:
     """Ids of the promises of *recipe* that *status* breaks, in order.
 
     *follow_ids* is the viewer's follow set (None when it is not known,
-    which fails "Only People I Follow" closed), *sentiment* the judge of
-    the post's language, *only* narrows the check to some ids and *first*
-    stops at the first broken promise."""
+    which fails "Only People I Follow" closed), *degrees* the follow graph
+    (account id -> degree) when the preload built more than the first
+    degree, *sentiment* the judge of the post's language, *only* narrows
+    the check to some ids and *first* stops at the first broken promise."""
     facts = Facts(
         follow_ids=None if follow_ids is None else frozenset(follow_ids),
+        degrees=dict(degrees) if degrees else None,
         self_id=str(self_id or ''), sentiment=sentiment,
         native_bluesky=native_bluesky)
     # A generator, so *first* stops checking at the first broken promise.

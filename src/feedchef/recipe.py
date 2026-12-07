@@ -398,8 +398,8 @@ def _import_checked(data: dict[str, Any]) -> FeedRecipe:
     return recipe
 
 
-# Inert: connection (no synonyms / embeddings). Similarity grouping
-# and the focus (relevance) sort run since engine revision 3.
-INERT_WITHOUT_GAP = frozenset({
-    'connection',
-})
+# Every modifier type is applied now: "Connections" adds its flat bonus for
+# first-degree follows, and similarity grouping and the focus (relevance)
+# sort run since engine revision 3. The set stays for a type a later port
+# finds inert.
+INERT_WITHOUT_GAP = frozenset()

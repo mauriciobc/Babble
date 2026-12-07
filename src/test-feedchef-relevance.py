@@ -13,6 +13,7 @@ worker, in plain Python (no numpy is imported by it).
 import math
 import os
 import random
+import subprocess
 import sys
 import tempfile
 import threading
@@ -116,6 +117,90 @@ check('a vector keeps at most 100 terms, the best first (Java)',
       and 't049' not in relevancemod.Vector(
           {'t%03d' % i: float(i) for i in range(150)}, 100).terms)
 
+# --- fuzzy expansion (TFIDFCalculator: synonyms x0.5, trigrams x0.2) --------
+
+names = {'coffee': ('espresso', 'brew', 'ffe', 'mocha')}
+expanded = relevancemod.expand_vector({'coffee': 2.0, 'off': 3.0}, names)
+check('expansion: the top 3 synonyms at half the score, merged by max',
+      expanded['espresso'] == 1.0 and expanded['brew'] == 1.0
+      and expanded['ffe'] == 1.0 and 'mocha' not in expanded)
+check('expansion: trigrams at a fifth, and a real word keeps its score',
+      expanded['cof'] == 0.4 and expanded['fee'] == 0.4
+      and expanded['off'] == 3.0)
+check('expansion: only terms of 4+ characters with a positive score',
+      relevancemod.expand_vector({'cat': 5.0, 'zero': 0.0})
+      == {'cat': 5.0, 'zero': 0.0})
+check('expansion: a skipped synonym does not use one of the three slots',
+      (lambda vector: vector['espresso'] == 1.0
+       and vector['mocha'] == 1.0 and vector['bean'] == 1.0)(
+          relevancemod.expand_vector(
+              {'coffee': 2.0, 'brew': 1.0},
+              {'coffee': ('brew', 'espresso', 'mocha', 'bean')})))
+
+check('a synonym database reads both mashdon formats, lowercased, for the '
+      'language asked',
+      relevancemod.load_synonyms(
+          {'en': {'Coffee': ['Espresso']}, 'pt': {'cafe': ['cafezinho']}})
+      == {'coffee': ('espresso',)}
+      and relevancemod.load_synonyms(
+          {'en': {'Coffee': ['Espresso']},
+           'pt': {'cafe': ['cafezinho']}}, 'pt') == {'cafe': ('cafezinho',)}
+      and relevancemod.load_synonyms({'coffee': ['espresso']})
+      == {'coffee': ('espresso',)}
+      and relevancemod.load_synonyms({'en': {'x': 'not a list'}}) == {})
+
+tep = relevancemod.load_tep("""1. [Verbo] {subir, ascender, montar} <200>
+2. [Verbo] {descer, baixar}
+3. [Substantivo] {personal computer, pc}
+""", """[Verbo] subir SINONIMO_DE elevar
+[Verbo] subir ANTONIMO_DE descer
+[Substantivo] anátema SINONIMO_DE excomunhão
+""")
+check('TeP: synset members are mutual synonyms, triples add both ways',
+      tep['subir'] == ('ascender', 'montar', 'elevar')
+      and tep['ascender'] == ('subir', 'montar')
+      and tep['elevar'] == ('subir',))
+check('TeP: antonyms are never synonyms (the <n> and ANTONIMO_DE skipped)',
+      'descer' not in tep['subir'] and 'baixar' not in tep['subir']
+      and 'subir' not in tep.get('descer', ()))
+check('TeP: entries are folded as posts are, multi-word ones left out',
+      tep['anatema'] == ('excomunhao',)
+      and 'excomunhao' in tep and tep['excomunhao'] == ('anatema',)
+      and 'pc' not in tep and 'personal computer' not in tep)
+
+related = [post('1', 'coffee grinder'), post('2', 'espresso machine')]
+plain = relevancemod.vectors_of(related)
+fuzzy = relevancemod.vectors_of(
+    related, fuzzy=True, synonyms={'coffee': ('espresso',)})
+check('fuzzy: a synonym gives two posts a shared term, so their cosine '
+      'is no longer 0',
+      relevancemod.cosine(plain[0], plain[1]) == 0.0
+      and relevancemod.cosine(fuzzy[0], fuzzy[1]) > 0.0)
+off = relevancemod.relevance_scores(
+    related, ['espresso'], fuzzy=False, synonyms={'coffee': ('espresso',)})
+on = relevancemod.relevance_scores(
+    related, ['espresso'], fuzzy=True, synonyms={'coffee': ('espresso',)})
+check('the flag gates the expansion: the coffee post is irrelevant to '
+      '"espresso" without it, relevant with it',
+      off['1'] == 0.0 and on['1'] > 0.0 and on['2'] > 0.0)
+
+relevancemod.set_synonyms({'espresso': ('coffee',)})
+gated = default_recipe()
+gated.kitchen.modifiers = []
+gated.kitchen.active_focus_keywords = ['coffee']
+gated.kitchen.enable_fuzzy_matching = False
+_ordered, _s, gate_off = kitchenmod.score_statuses(
+    [post('1', 'espresso machine')], gated, now=NOW)
+gated.kitchen.enable_fuzzy_matching = True
+_ordered, _s, gate_on = kitchenmod.score_statuses(
+    [post('1', 'espresso machine')], gated, now=NOW)
+relevancemod.set_synonyms(None)
+check('the kitchen reads the recipe\'s flag (off: no match, the recipe\'s '
+      'order; on: relevant)',
+      gate_off.get('relevance_scores') is None
+      and gate_off.get('focus_unmatched') is True
+      and gate_on['relevance_scores']['1'] > 0.0)
+
 # --- Java's RelevanceComparatorTest ----------------------------------------
 
 space = [post('ref1', 'space exploration rockets stars'),
@@ -161,6 +246,53 @@ check('a blank keyword is no focus',
           active_focus_keywords=[' ', ''])) == []
       and relevancemod.focus_keywords(KitchenConfig(
           active_focus_keywords=['coffee'])) == ['coffee'])
+
+# --- the bundled OpenWordnet-PT database ------------------------------------
+
+# A fresh process, so the one-load memo is unset (the kitchen above has
+# already asked): the file beside the module is found, read and kept.
+probe = subprocess.run(
+    [sys.executable, '-c',
+     'import sys; sys.path.insert(0, %r);'
+     'from src.feedchef import relevance;'
+     'print(relevance.ensure_synonyms());'
+     'print(len(relevance._synonyms or {}));'
+     'print("casa" in (relevance._synonyms or {}))'
+     % os.path.dirname(srcdir)],
+    capture_output=True, text=True)
+lines = probe.stdout.split()
+check('the bundled synonym database is found and loaded once (%s terms)'
+      % (lines[1] if len(lines) > 1 else '?'),
+      lines[:1] == ['True'] and len(lines) == 3 and int(lines[1]) > 10000
+      and lines[2] == 'True')
+relevancemod.set_synonyms({'mine': ('yours',)})
+check('an existing database is never replaced by the bundled one',
+      relevancemod.ensure_synonyms()
+      and relevancemod._synonyms == {'mine': ('yours',)})
+relevancemod.set_synonyms(None)
+# The audit evaluator runs no stage: in a fresh process it must still expand
+# with the bundled database, or a correct cook is judged wrong ('abrigo' and
+# 'casa' are synonyms; nothing else makes them match).
+probe = subprocess.run(
+    [sys.executable, '-c',
+     'import sys; sys.path.insert(0, %r); sys.path.insert(0, %r);'
+     'from types import SimpleNamespace;'
+     'from feedchefaudit import evaluate;'
+     'from src.feedchef.recipe import FeedRecipe, KitchenConfig;'
+     'recipe = FeedRecipe(kitchen=KitchenConfig('
+     'active_focus_keywords=["casa"]));'
+     'post = {"id": "1", "content": "<p>abrigo</p>",'
+     ' "account": {"id": "a"}, "created_at": "2026-12-06T12:00:00Z"};'
+     'rebuilt = SimpleNamespace(recipe=recipe, statuses={"1": post},'
+     ' entries=lambda: [{"id": "1", "score": {"final": 1.0},'
+     ' "removal": None}], words_whole=lambda: True);'
+     'print(evaluate._relevance_map(rebuilt)["1"])'
+     % (os.path.dirname(srcdir),
+        os.path.join(os.path.dirname(srcdir), 'bench'))],
+    capture_output=True, text=True)
+check('the audit evaluator expands with the bundled database too (%s)'
+      % probe.stdout.strip(),
+      probe.returncode == 0 and float(probe.stdout.strip() or 0) > 0)
 
 # --- no numpy, no dependence on order ---------------------------------------
 
@@ -330,6 +462,19 @@ scores = relevancemod.relevance_scores(equal, ['alpha', 'beta'], [0.7, 0.3])
 check('equally relevant posts tie exactly, whatever the rounding of the '
       'sums (%r)' % sorted(set(scores.values())),
       len(set(scores.values())) == 1)
+
+# --- the 100-term trim runs after expansion (Java, parity kept) -------------
+# Measured over 1,200 real posts: 398 have at least one original term evicted
+# (616 terms, the largest cosine loss 0.07). Java trims the expanded vector
+# too, so this is pinned, not changed.
+
+crowded = {'common': 10.0}
+crowded.update({'word%03d' % i: 1.0 for i in range(120)})
+cut = relevancemod.Vector(relevancemod.expand_vector(crowded), 100)
+check('the 100-term trim runs after expansion (Java): a trigram of a strong '
+      'term can push a weak original out',
+      'common' in cut.terms and 'com' in cut.terms
+      and 'word119' not in cut.terms)
 
 # --- a focus that matches nothing keeps the recipe's order (N4) -------------
 

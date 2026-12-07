@@ -32,10 +32,10 @@ v1.
 | Base score | fav·1 + reblog·2.5 + reply·1.5 on content | same | **= Java** (not Elk `rank()`) |
 | `freshness` | `23277cd`: `score *= factor`. `bc0b874`: `score *= 0.6 + 0.4 * factor`, with the floor of 0.2 on the factor | blend 0.4 | **`score *= factor`, no blend, with the floor of 0.2 under trending (deviation 21).** In Java at `bc0b874` the blend keeps a score at 60% or more of itself, so its floor is nearly inert; here, with no blend, the floor is what keeps an old viral post from scoring zero |
 | `heat` / `diversity` | heat after scores, before structural; diversity pre-sort, author only | PRD order / instance | **Java order; heat hides exactly floor(P x n / 100), the lowest first** (see Promises) |
-| `similarity_cluster` / TF-IDF / synonyms | present | present | **active** since engine revision 3: TF-IDF relevance sort and similarity grouping (deviations 6, 20, 21); **synonyms and trigrams stay off** (no `synonyms.json` 16 MB LGPL in the binary); grouping needs the optional `kmedoids` package and says so when it is missing |
+| `similarity_cluster` / TF-IDF / synonyms | present | present | **active** since engine revision 3: TF-IDF relevance sort and similarity grouping (deviations 6, 20, 21); **fuzzy expansion** (revision 6) is Java's when `enable_fuzzy_matching` is on: trigrams always, synonyms only with a database (no `synonyms.json` 16 MB LGPL in the binary); grouping needs the optional `kmedoids` package and says so when it is missing |
 | Sentiment | `SimpleSentimentAnalyzer` + `sentiment_words.json` (~94 KB); often `0` if missing | present | **Vendored VADER (EN) + LeIA (pt*)** — MIT, no PyPI; activates `positive_only` / `sentiment_boost` (Babble upgrade, not Java JSON parity) |
 | Server trends | deadlocked same executor | own executor / 2 s | **separate thread + 5 min memory cache**; never nest `submit`+`get` on that pool |
-| Network reach | degree 1 only; `null` disables; author = **boosted** content account; everyone passes while the list loads or is empty | BFS / null=∞ | **degree 1; null=off; boosted author** (= Java), but **fails closed** (deviation 12) |
+| Network reach | degree 1 only; `null` disables; author = **boosted** content account; everyone passes while the list loads or is empty | BFS / null=∞ | **BFS to `max_degrees` (revision 7), bounded and persisted; null=off; boosted author** (= Java), but **fails closed** (deviation 12) |
 | More Like This | same timeline pantry when focus is set; UI can set focus | dedicated fragment | **pantry MLT = Java**; focus via import **or** timeline “More like this” (no dedicated fragment) |
 | Builder controls | full (icon, lists, diet/kitchen sliders, modifiers) + preview sheet | full | Java form fields in a HIG `Adw.Dialog` (`src/feedchefbuilder.py`), without `include_unknown` (deviation 7), plus an icon table, `positive_only`, `sentiment_boost`, the similarity grouping (posts per group, which post stays), the server dimension of the person cap, and a **preview** (`FeedChefPreviewDialog`, own engine) |
 | Import confirm | always confirm (name/author); then upsert replaces silently | varies | **= Java** (always confirm; replace without a second prompt) |
@@ -50,7 +50,12 @@ v1.
 3. `babble://feedchef?recipe=` is handled in `BabbleApplication.on_open`
    before OAuth; Base64 URL-safe with padding restored; host must be
    `feedchef` (not an arbitrary path segment).
-4. Fuzzy synonyms stay **off** in v1 (no 16 MB LGPL `synonyms.json`).
+4. Fuzzy matching expands by trigrams when the recipe enables it
+   (`enable_fuzzy_matching`, on by default, revision 6); synonym expansion
+   needs a database, and Babble ships none (no 16 MB LGPL `synonyms.json`),
+   so only trigrams apply in the app. `relevance.set_synonyms()` takes one
+   when an app has it. The builder has no control for the flag: an imported
+   recipe's value is kept (on when absent).
 5. Sentiment is **vendored VADER + LeIA** (`src/feedchef/vendor/`, MIT
    NOTICE), not mashdon’s JSON lexicon and not a PyPI dependency: the
    copies track upstream master (VADER `44fc044`, 2026-03-02; LeIA
@@ -69,8 +74,8 @@ v1.
    not given for every keyword, 0.1 for a weight not above zero), and the
    cosine; the page is ordered by it, then by the tie rule of deviation 16.
    The focus replaces `base_sort` while it is set, as in Java. What differs:
-   synonyms and trigrams (Java's fuzzy matching, on by default there) stay
-   off, as for deviation 4, and `enable_fuzzy_matching` is read as off; a
+   the fuzzy expansion (Java's synonyms and trigrams) follows the recipe's
+   `enable_fuzzy_matching`, as for deviation 4; a
    keyword is lowercased and stripped of accents like the words of a post
    (Java compares it as written); sums run over sorted terms, so a score does
    not depend on dictionary order. The code is plain Python, not numpy: at the
@@ -80,8 +85,8 @@ v1.
    `score.relevance` for every post that reached the order.
 7. The Java builder is ported in part, on purpose (see Builder below). Not
    exposed, each for a reason in the code, not for want of time:
-   `include_unknown` (with degree 1 the only thing it would do is switch the
-   follow filter off, which "Only People I Follow" already does). The
+   `include_unknown` (the only thing it does is switch the follow filter
+   off, which "Only People I Follow" already does). The
    similarity grouping ("Group Similar Posts": posts per
    group and which post stays) and the server dimension of the person cap
    ("Count Servers Too") are exposed since engine revision 3, each active in
@@ -123,7 +128,16 @@ v1.
 
 12. **"Only People I Follow" fails closed.** Java let everyone in while the
     follow list was loading or empty. Here the content author (the boosted
-    account for a boost) must be followed or be the viewer. While the list
+    account for a boost) must be within `max_degrees` or be the viewer.
+    Degrees come from the follow graph, walked breadth-first from the
+    viewer's list: the viewer is 0, a follow 1, their follows 2, and so on.
+    Above degree one the walk reads one page of each account's following
+    and spends at most 40 requests per preload; a graph cut by that budget,
+    or by a failed page of a later account, is flagged `truncated`, and an
+    account it did not reach is unknown and treated as not allowed (so a
+    truncated graph can hide a post of a far degree, never show a stranger).
+    The degrees are persisted with the list in the same per-account JSON,
+    and an older cache without them reads as degree one. While the list
     is not known the cook **waits** for the preload (`FeedEngine.reach_wait_timeout`,
     20 s, cancellable); if it cannot be loaded (a failed page, no way to
     load it, or the timeout) the cook fails with `FollowListError` and the
@@ -136,9 +150,10 @@ v1.
     the preload runs whenever a timeline opens, and the decision log records
     the `network_reach_stale_cache` fallback). A failed refresh keeps a
     stale list; only "no list at all" is an error. A failed page fails the
-    whole load (a partial list would hide followed people and be saved as
-    complete). The page cap is 250 x 80 accounts, above Mastodon's default
-    follow limit of 7,500; a hit is logged and flagged `truncated`.
+    whole load of the viewer's own list (a partial list would hide followed
+    people and be saved as complete). That list's page cap is 250 x 80
+    accounts, above Mastodon's default follow limit of 7,500; a hit is
+    logged and flagged `truncated`.
     `include_unknown` is a recipe field and is **honoured as written** (true
     lets strangers in and needs no list), but the builder never sets it. An
     own post always passes, `include_self` or not (the viewer is degree
@@ -614,19 +629,21 @@ include and exclude hashtags, and "Only People I Follow" (network reach on,
 one degree, or off; an imported recipe's other degree count is kept until
 the switch is changed); diet blocklist, media, alt text and sensitive-media
 filters, "Only Positive Posts" (`positive_only`) and the minimum length;
-the kitchen order (most engaging or newest first) and the six modifiers
+the kitchen order (most engaging or newest first) and the seven modifiers
 that run today (freshness in hours, heat percent, posts per person with a
 "Count Servers Too" switch for the server dimension, trending growth in
 percent, "Favor Positive Posts" as a strength of 10 to 100 percent, written as
-`sentiment_boost` 0.1 to 1.0, and "Group Similar Posts" with posts per group
-and which post stays: most engaging, newest, or most typical), each an
-expander with an enable switch. The grouping row needs numpy and kmedoids:
+`sentiment_boost` 0.1 to 1.0, "Boost People You Follow" as a flat bonus of 0
+to 100 points (50 when first switched on), and "Group Similar Posts" with
+posts per group and which post stays: most engaging, newest, or most
+typical), each an expander with an enable switch. The grouping row needs numpy and kmedoids:
 asked without importing them (`deps.unavailable_reason`), it is shown but not
 editable, with the reason, when they are missing. Writing back keeps the modifier order, adds a newly
 enabled one at the end, removes a switched-off one, and leaves unsupported
-modifiers and values the reader did not touch as they were. Unsupported
-ingredients (connections) are named in one plain row; sentiment, the
-similarity grouping and the focus sort are no longer among them.
+modifiers and values the reader did not touch as they were. No ingredient is
+unsupported any more, so the plain "not supported" row is not shown;
+sentiment, connections, the similarity grouping and the focus sort all have
+their own controls.
 
 **Sentiment is active.** `positive_only` hides posts whose score is
 negative, and `sentiment_boost` lifts positive ones, scored by the vendored
@@ -1318,9 +1335,9 @@ hash.
 ## Out of v1
 
 `RequestMode` as a recipe-facing enum, `LocalPostRepository` in the engine,
-`FeedEngineFactory`, `expected_outcome`, BFS degree ≥ 2, dedicated MLT
+`FeedEngineFactory`, `expected_outcome`, dedicated MLT
 fragment, mashdon `sentiment_words.json` (replaced by VADER/LeIA),
-freshness blend 0.4, synonyms and trigram expansion,
+freshness blend 0.4, the synonym database (trigram expansion is in, revision 6),
 federated 8 h manual QA. The pantry time window arrived in v1.1
 (deviation 26) without a recipe-facing `RequestMode`. Internally the engine
 names first page, older page, peek and recomposition explicitly; older
@@ -1385,9 +1402,20 @@ The kitchen applies the modifiers that act on a page as a whole through
 `order`, `diversity`) whose sequence `kitchen.ORDER` fixes (Java's), and the
 per-post factors through `kitchen.FACTORS`.
 
-Silent no-ops are forbidden. Modifiers the kitchen does not apply
-(`connection`) show as inert in the builder/import UI, and one that cannot run
-here (grouping without numpy and kmedoids) is marked `unavailable` with the
-reason in the kitchen meta and the audit record, and not editable in the
-builder. Elk `rank()` / DPP / `affinity` are not
+Silent no-ops are forbidden. Every modifier type now has a handler; one that
+cannot run here (grouping without numpy and kmedoids) is marked `unavailable`
+with the reason in the kitchen meta and the audit record, and not editable in
+the builder. Elk `rank()` / DPP / `affinity` are not
 kitchen implementations.
+
+**Connections** (`connection`, which no Java stage applied): the kitchen adds
+the modifier's `bonus_score` to the score of a post whose content author is in
+the viewer's first-degree following list, the one "Only People I Follow"
+filters with. It is an additive step in the recipe's modifier order, so a
+freshness factor listed after it scales the bonus and one listed before does
+not. A boost counts for the author of the post it shows (as reach judges it),
+the viewer's own posts are degree zero and get no bonus, and a missing,
+non-positive or non-finite `bonus_score` adds nothing. The list is read from
+the reach cache without waiting: while it is unknown (or has never loaded)
+the bonus is simply not applied, and the cook never fails for it. The audit
+records the summed bonus as the `connection` factor of the post's score.

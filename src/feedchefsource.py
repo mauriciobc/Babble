@@ -68,16 +68,24 @@ class FeedChefSource(SourceRefresh, SourcePeek):
     audit_keep = AUDIT_PAGES
 
     def ensure_preload(self):
-        """Start loading the follow list, once for each engine. A page
-        restored from the cache starts none (the follow list is the most
-        expensive part of a cook): it is started by the first cook, older
-        page or peek the page asks of the source."""
+        """Start loading the follow graph, once for each engine, at the
+        depth the recipe asks for (a shallower walk already running is
+        deepened by the engine). A page restored from the cache starts none
+        (the follow list is the most expensive part of a cook): it is
+        started by the first cook, older page or peek the page asks of the
+        source."""
         engine = self.engine
         if self._preloaded is engine:
             return
         self._preloaded = engine
         start = getattr(engine, 'init_preload', None)
-        if start is not None:
+        if start is None:
+            return
+        wanted = max(1, int(self.recipe.pantry.network_reach.max_degrees or 1))
+        try:
+            start(wanted)
+        except TypeError:
+            # An engine older than the depth argument: degree one.
             start()
 
     def __init__(self, engine, recipe):

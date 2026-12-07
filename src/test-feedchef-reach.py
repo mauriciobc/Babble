@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Feed Chef network reach: the bounded breadth-first follow graph.
+
+Display-free. A fake following fetch serves a small graph, and the test
+checks the degree each account gets (its first one wins), that
+``max_degrees`` is the filter's bound, that the page budget bounds the
+walk, that the graph is persisted, and that a failed account page only
+truncates it.
+"""
+
+import os
+import sys
+import tempfile
+import threading
+
+os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
+
+srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
+    os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(srcdir))
+sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
+
+from src.testkit.feedchefkit import check, failures  # noqa: E402
+from feedchefaudit import replay as replaymod  # noqa: E402
+from feedchefaudit.records import expand, load  # noqa: E402
+from src.feedchef import decisionlog as logmod  # noqa: E402
+from src.feedchef import network_reach as reachmod  # noqa: E402
+from src.feedchef.engine import FeedEngine  # noqa: E402
+from src.feedchef.network_reach import (  # noqa: E402
+    NetworkReachCalculator, apply_network_reach, preload_following,
+)
+from src.feedchef.recipe import (  # noqa: E402
+    FeedRecipe, Modifier, NetworkReachConfig, default_recipe,
+)
+from src.feedchefsource import FeedChefSource  # noqa: E402
+
+TMP = tempfile.TemporaryDirectory()
+reachmod.set_root(os.path.join(TMP.name, 'reach'))
+# The cooks below write audit logs: into the temp folder, never the
+# reader's state.
+logmod.set_root(os.path.join(TMP.name, 'logs'))
+
+
+def status(sid, author):
+    return {'id': sid, 'created_at': '2026-12-06T12:00:00Z',
+            'content': 'hello',
+            'account': {'id': author, 'url': 'https://host/@%s' % author},
+            'favourites_count': 1, 'reblogs_count': 0, 'replies_count': 0}
+
+
+graph = {'a': ['c', 'd'], 'b': ['d', 'e'], 'c': ['f'],
+         'd': [], 'e': [], 'f': []}
+
+
+def following_page(max_id):
+    return [{'id': 'a'}, {'id': 'b'}], None
+
+
+def account_following(account_id, max_id):
+    return [{'id': sid} for sid in graph.get(account_id, ())], None
+
+
+deep = NetworkReachCalculator('acct#deep', 'me')
+preload_following(deep, following_page,
+                  fetch_account_following=account_following,
+                  max_degrees=2, pages_per_account=1, page_budget=10)
+snap = deep.cache_snapshot()
+check('the graph keeps each account at its first degree',
+      snap.degrees['me'] == 0 and snap.degrees['a'] == 1
+      and snap.degrees['c'] == 2 and snap.degrees['d'] == 2
+      and snap.degrees['e'] == 2 and 'f' not in snap.degrees)
+
+recipe = FeedRecipe()
+recipe.pantry.network_reach = NetworkReachConfig(
+    enabled=True, max_degrees=2, include_self=True)
+posts = [status('own', 'me'), status('d1', 'b'), status('d2', 'c'),
+         status('d3', 'f')]
+kept, _stats = apply_network_reach(posts, recipe, deep)
+check('max_degrees 2 keeps self, a follow and degree 2, not degree 3',
+      {item['id'] for item in kept} == {'own', 'd1', 'd2'})
+recipe.pantry.network_reach.max_degrees = 1
+kept, _stats = apply_network_reach(posts, recipe, deep)
+check('max_degrees 1 keeps only self and follows',
+      {item['id'] for item in kept} == {'own', 'd1'})
+
+deeper = NetworkReachCalculator('acct#deeper', 'me')
+preload_following(deeper, following_page,
+                  fetch_account_following=account_following,
+                  max_degrees=3, pages_per_account=1, page_budget=10)
+check('degree 3 is reached when the recipe asks for it',
+      deeper.cache_snapshot().degrees['f'] == 3)
+
+tight = NetworkReachCalculator('acct#tight', 'me')
+preload_following(tight, following_page,
+                  fetch_account_following=account_following,
+                  max_degrees=3, pages_per_account=1, page_budget=1)
+tight_snap = tight.cache_snapshot()
+check('the page budget bounds the walk and the graph says so',
+      tight_snap.degrees['c'] == 2 and 'e' not in tight_snap.degrees
+      and tight_snap.truncated)
+
+again = NetworkReachCalculator('acct#deep', 'me')
+again_snap = again.cache_snapshot()
+check('the graph is persisted and used at once, stale',
+      again_snap.degrees == snap.degrees and again_snap.stale)
+
+
+def flaky(account_id, max_id):
+    if account_id == 'a':
+        raise RuntimeError('private account')
+    return account_following(account_id, max_id)
+
+
+partial_graph = NetworkReachCalculator('acct#partial', 'me')
+preload_following(partial_graph, following_page,
+                  fetch_account_following=flaky,
+                  max_degrees=2, page_budget=10)
+partial_snap = partial_graph.cache_snapshot()
+check('a failed account page is a truncated graph, not a failed load',
+      partial_snap.following_ids == {'a', 'b'}
+      and 'c' not in partial_snap.degrees
+      and partial_snap.degrees['e'] == 2 and partial_snap.truncated)
+
+# A cancelled walk (shutdown, account removed) writes nothing: the graph a
+# previous session persisted stays, and no further page is asked for.
+cancelled = threading.Event()
+asked = []
+
+
+def cancelling(account_id, max_id):
+    asked.append(account_id)
+    cancelled.set()
+    return [{'id': 'c'}], None
+
+
+persisted = NetworkReachCalculator('acct#cancel', 'me')
+persisted.set_following({'a'}, degrees={'me': 0, 'a': 1, 'x': 2})
+preload_following(persisted, following_page,
+                  fetch_account_following=cancelling,
+                  max_degrees=2, page_budget=10, cancel=cancelled)
+after_cancel = NetworkReachCalculator('acct#cancel', 'me').cache_snapshot()
+check('a cancelled walk stops after its page and keeps the persisted graph',
+      asked == ['a'] and after_cancel.degrees.get('x') == 2
+      and 'c' not in after_cancel.degrees)
+
+# One page judges one follow-graph snapshot: reach, Connections and the
+# final guard never disagree because the background walk moved. Every read
+# after the first three (the wait's two and ready's one) answers a list that
+# would let 'b' in; if any stage read again, 'b' would be cooked.
+reads = []
+
+
+def moving_snapshot():
+    reads.append(1)
+    allowed = {'a'} if len(reads) <= 3 else {'a', 'b'}
+    return reachmod.ReachCache(
+        status='ready', following_ids=allowed,
+        degrees={'me': 0, 'a': 1} | ({'b': 1} if 'b' in allowed else {}))
+
+
+engine = FeedEngine(
+    account_key='acct#one', self_account_id='me',
+    fetch_scope=lambda max_id, count: [status('1', 'a'), status('2', 'b')],
+    fetch_following_page=lambda max_id: ([{'id': 'a'}], None))
+engine.reach.set_following({'a'}, degrees={'me': 0, 'a': 1})
+engine.reach.cache_snapshot = moving_snapshot
+one_page = default_recipe()
+one_page.kitchen.modifiers = [Modifier(type='connection', bonus_score=10)]
+one_page.pantry.network_reach = NetworkReachConfig(
+    enabled=True, max_degrees=1, include_self=True)
+result = engine.process_feed_sync(one_page, count=10)
+engine.shutdown()
+check('one page judges one follow-graph snapshot (%d reads): b, let in only '
+      'by a later one, is not cooked'
+      % len(reads), [str(s['id']) for s in result.items] == ['1'])
+
+# The first preload asks the recipe's depth: a degree-2 recipe gets its
+# graph on the first cook, not the next one.
+first_engine = FeedEngine(
+    account_key='acct#first', self_account_id='me',
+    fetch_scope=lambda max_id, count: [],
+    fetch_following_page=lambda max_id: ([{'id': 'a'}, {'id': 'b'}], None),
+    fetch_account_following=account_following)
+first_recipe = FeedRecipe()
+first_recipe.pantry.network_reach = NetworkReachConfig(
+    enabled=True, max_degrees=2, include_self=True)
+FeedChefSource(first_engine, first_recipe).ensure_preload()
+first_engine._preload_future.result(10)
+first_snap = first_engine.reach.cache_snapshot()
+check('the first preload asks the recipe\'s depth: degree 2 is there',
+      first_snap.degrees.get('c') == 2 and first_snap.degrees.get('e') == 2)
+first_engine.shutdown()
+
+
+class OlderEngine:
+    """An engine from before the depth argument."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def init_preload(self):
+        self.calls += 1
+
+
+older = OlderEngine()
+FeedChefSource(older, first_recipe).ensure_preload()
+check('an engine whose init_preload takes no depth still preloads',
+      older.calls == 1)
+
+# Item 8: a follow-reading modifier preloads (Preview asks this), and a cook
+# that runs before the list lands records the fallback instead of doing
+# nothing silently.
+plain = FeedRecipe()
+connections = FeedRecipe()
+connections.kitchen.modifiers = [Modifier(type='connection', bonus_score=10)]
+check('a recipe reads the follow graph for reach or for Connections',
+      reachmod.reads_follow_graph(first_recipe)
+      and reachmod.reads_follow_graph(connections)
+      and not reachmod.reads_follow_graph(plain))
+
+fallback_engine = FeedEngine(
+    account_key='acct#fallback', self_account_id='me',
+    fetch_scope=lambda max_id, count: [status('1', 'a')])
+first = fallback_engine.process_feed_sync(connections, count=10)
+check('Connections without the follow list records the fallback and adds '
+      'nothing', first.logger.record.get('connection_fallback') is True
+      and first.score_map['1'] == 1.0)
+fallback_engine.reach.set_following({'a'})
+second = fallback_engine.process_feed_sync(connections, count=10)
+check('with the follow list the bonus applies and no fallback is recorded',
+      not second.logger.record.get('connection_fallback')
+      and second.score_map['1'] == 11.0)
+fallback_engine.shutdown()
+
+# Item 2: a recorded page with Connections replays identically. The record
+# says each author's degree, so reach gets every allowed author back while
+# Connections boosts the first degree only (b is degree 2: shown by reach,
+# never boosted).
+for label, reach_on in (('Connections only', False),
+                        ('reach to degree 2', True)):
+    logmod.set_root(os.path.join(TMP.name, 'logs-replay-%d' % reach_on))
+    engine = FeedEngine(
+        account_key='acct#replay#%d' % reach_on, self_account_id='me',
+        fetch_scope=lambda max_id, count: [
+            status('1', 'a'), status('2', 'b'), status('3', 'z')])
+    engine.reach.set_following({'a'}, degrees={'me': 0, 'a': 1, 'b': 2})
+    replayed_recipe = FeedRecipe()
+    replayed_recipe.kitchen.modifiers = [
+        Modifier(type='connection', bonus_score=10)]
+    if reach_on:
+        replayed_recipe.pantry.network_reach = NetworkReachConfig(
+            enabled=True, max_degrees=2, include_self=True)
+    engine.process_feed_sync(replayed_recipe, count=10)
+    engine.shutdown()
+    loaded = [load(path) for path in expand([logmod.log_dir()])]
+    degrees = {entry['facts']['author_id']:
+               (entry.get('follow') or {}).get('degree')
+               for entry in loaded[0].record['posts']
+               if entry['facts'].get('author_id')}
+    again = [replaymod.replay(item) for item in loaded]
+    check('%s: the record keeps each author\'s degree (a=%s, b=%s) and '
+          'replays identically'
+          % (label, degrees.get('a'), degrees.get('b')),
+          degrees.get('a') == 1 and degrees.get('b') == 2
+          and again and all(result.status == 'identical' for result in again))
+
+sys.exit(1 if failures else 0)
