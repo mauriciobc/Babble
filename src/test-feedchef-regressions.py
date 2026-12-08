@@ -268,6 +268,19 @@ check('buzz: a fresh zero-engagement post on a hot tag rises above zero, '
       'below an engaged one; one with no hot tag stays at zero',
       _buzz_scores['9'] > 0.0 and _buzz_scores['9'] < _buzz_scores['1']
       and _buzz_scores['10'] == 0.0)
+check('buzz: an unset, None or 0 threshold cooks at the shared default '
+      '(the slider\'s buzz-30 position, 2.2): two-author heat 1.99 does '
+      'not pass it, a busier tag does, and explicit 2.2 is identical',
+      all(kitchenmod.trending_factor(
+              two_authors[0], heat_two, trends,
+              Modifier(type='trending', growth_threshold=value)) is None
+          for value in (None, 0, kitchenmod.BUZZ_DEFAULT))
+      and kitchenmod.trending_factor(
+          two_authors[0], {'coffee': 4.0}, trends,
+          Modifier(type='trending', growth_threshold=None)) is not None
+      and kitchenmod.trending_factor(
+          two_authors[0], heat_two, trends,
+          Modifier(type='trending', growth_threshold=HIGH_BUZZ)) is None)
 
 
 # --- shared pager for the source cases -----------------------------------

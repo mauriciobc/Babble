@@ -15,9 +15,10 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(srcdir))
 
 from src.testkit.feedchefkit import check, failures
+from src.feedchef.auditconst import recipe_hash
 from src.feedchef.recipe import (
-    buzz_from_setting, buzz_setting, default_recipe, migrate_recipe,
-    recipe_from_dict, recipe_to_dict,
+    BUZZ_DEFAULT, buzz_from_setting, buzz_setting, buzz_threshold,
+    default_recipe, migrate_recipe, recipe_from_dict, recipe_to_dict,
     validate_for_import, validate_for_save,
 )
 from src.feedchef.sharecodec import (
@@ -97,6 +98,15 @@ check('the buzz helpers map the slider both ways, round-trip stable',
       == [10, 20, 30, 40, 100]
       and all(buzz_setting(buzz_from_setting(v)) == v
               for v in range(10, 101)))
+check('the unset threshold is the slider\'s default position, shared '
+      'with the kitchen (2.2), and a recipe missing the key keeps it '
+      'through a snapshot round-trip (hash equality)',
+      buzz_setting(None) == 30 and buzz_from_setting(30) == 2.2
+      and buzz_threshold(None) is None and BUZZ_DEFAULT == 2.2
+      and recipe_hash(recipe_from_dict(recipe_to_dict(trending_recipe(
+          None)))) == recipe_hash(trending_recipe(None))
+      and trending_recipe(None).kitchen.modifiers[0].growth_threshold
+      is None)
 
 fresh = default_recipe()
 check('default has diversity modifier',

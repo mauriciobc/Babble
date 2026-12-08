@@ -23,7 +23,8 @@ from . import heat as heatmod
 from . import relevance as relevancemod
 from .audit import NULL
 from .contract import FRESHNESS_FLOOR
-from .recipe import FeedRecipe, Modifier, buzz_threshold, uses_connection
+from .recipe import (BUZZ_DEFAULT, FeedRecipe, Modifier, buzz_threshold,
+                     uses_connection)
 from .recipe import max_per as max_per_value
 from .textutil import (account_of, content_of, host_of_account, parse_count,
                        status_created_at)
@@ -180,8 +181,9 @@ def local_tag_heat(statuses: list[dict[str, Any]],
         # heat >= 1.5 (Java's escape). The unknown author ('') counts
         # for neither: twenty unattributed posts are one identity
         # repeating, not a crowd, and must not clear the bar alone.
-        # A tag on the server's own trending list needs no local crowd:
-        # the server vouches for it, so one real local author passes.
+        # A tag on the server's own trending list skips the local author
+        # and noise gate entirely: the server's own trending list is the
+        # crowd evidence, so no local heat or author is required at all.
         if name not in server.trending_hashtags:
             real = {a for a in authors.get(name, ()) if a}
             if len(real) < 2 and (not real or value < 1.5):
@@ -224,8 +226,7 @@ def _tag_trend(status: dict[str, Any], tag_heat: dict[str, float]) -> float:
 
 def carries_hot_tag(status: dict[str, Any],
                     tag_heat: dict[str, float]) -> bool:
-    """Whether the post carries a tag the noise gate admitted — a hot
-    tag, the only case the trending step lifts a zero score for."""
+    """Whether the post carries a hot tag: the only case the lift applies."""
     return _tag_trend(status, tag_heat) > 0
 
 
@@ -235,11 +236,10 @@ def trending_factor(status: dict[str, Any], tag_heat: dict[str, float],
     """What trending multiplies the score by; None: not hot. The
     threshold is absolute heat units, not a percent/growth rate; a
     non-finite threshold never triggers, and the factor is capped
-    (``TRENDING_FACTOR_CAP``) because heat grows with the page."""
+    (``TRENDING_FACTOR_CAP``): heat grows with the page."""
     content = content_of(status)
-    # The stored slider value is a heat threshold now; a recipe still
-    # carrying an old slider number reads as its migrated heat unit, so
-    # a recipe and its recorded snapshot cook the same.
+    # A stored slider value is a heat threshold; an old slider number
+    # reads as its migrated unit, so recipe and snapshot cook the same.
     threshold = buzz_threshold(mod.growth_threshold)
     try:
         threshold = float(threshold or 0)
@@ -247,8 +247,8 @@ def trending_factor(status: dict[str, Any], tag_heat: dict[str, float],
         return None
     if not math.isfinite(threshold):
         return None
-    if threshold <= 0:
-        threshold = 0.3
+    if threshold <= 0:  # unset, None or 0: the shared buzz-30 default
+        threshold = BUZZ_DEFAULT
     trend_score = _tag_trend(status, tag_heat)
     if not math.isfinite(trend_score):
         trend_score = TRENDING_FACTOR_CAP

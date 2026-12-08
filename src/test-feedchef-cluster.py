@@ -2,13 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Feed Chef: similarity grouping, the cap per server and the search stagger.
 
-Display-free. Java's `PostSimilarityCalculatorTest`, `KMeansClusteringTest` and
-`ClusterSelector` are ported, and the hybrid similarity, the number of groups,
-the three strategies and the round robin are held to Java's formulas. A group
-of posts is chosen by FasterPAM from a fixed start, so the same posts always
-give the same groups. It needs the optional `kmedoids` package: without it the
-checks that group posts are skipped (exit 77), and the ones that say what
-happens when it is missing still run. Everything runs on the engine worker.
+Display-free. Java's `PostSimilarityCalculatorTest`, `KMeansClusteringTest`
+and `ClusterSelector` are ported, and the hybrid similarity, the number of
+groups, the three strategies and the round robin are held to Java's formulas.
+A group of posts is chosen by FasterPAM from a fixed start, so the same posts
+always give the same groups. It needs the optional `kmedoids` package: without
+it the checks that group posts are skipped (exit 77); the rest still run.
 """
 
 import os
@@ -47,8 +46,7 @@ NOW = FUZZ_NOW
 HAVE_KMEDOIDS = not deps.unavailable_reason('numpy', 'kmedoids')
 
 
-def close(a, b, tol=1e-12):
-    return abs(a - b) <= tol
+def close(a, b, tol=1e-12): return abs(a - b) <= tol
 
 
 def post(sid, text, *, fav=0, reblog=0, reply=0, age_min=10, author=None,
@@ -63,8 +61,7 @@ def post(sid, text, *, fav=0, reblog=0, reply=0, age_min=10, author=None,
         'tags': [{'name': t} for t in tags], 'media_attachments': []}
 
 
-def ids(statuses):
-    return [s['id'] for s in statuses]
+def ids(statuses): return [s['id'] for s in statuses]
 
 
 # --- everything runs on the engine worker (Principle 5) ------------------------
@@ -94,8 +91,7 @@ if HAVE_KMEDOIDS:
         ui_idle=lambda cb: cb(),
         fetch_scope=lambda max_id, count: [dict(p) for p in posts40],
         search_statuses=lambda q: [])
-    done = threading.Event()
-    box = []
+    done, box = threading.Event(), []
     engine.process_feed(group_recipe, count=40,
                         on_done=lambda r: (box.append(r), done.set()),
                         on_error=lambda e: (box.append(e), done.set()))
@@ -108,8 +104,8 @@ if HAVE_KMEDOIDS:
           worker is not None and worker is not threading.main_thread()
           and worker.name.startswith('feedchef-engine'))
     check('numpy and kmedoids were imported there, never on the main thread',
-          not {'numpy', 'kmedoids'} & deps._warned
-          and box and not isinstance(box[0], BaseException)
+          not {'numpy', 'kmedoids'} & deps._warned and box
+          and not isinstance(box[0], BaseException)
           and len(box[0].items) == 4)
 
 
@@ -145,14 +141,14 @@ check('another person adds nothing, and no person id is never "the same"',
 check('the Jaccard index of the hashtags: 1/3, 1, and 0 when one is empty',
       close(clustermod.hashtag_similarity(
           frozenset('ab'), frozenset('bc')), 1 / 3)
-      and clustermod.hashtag_similarity(
-          frozenset('ab'), frozenset('ab')) == 1.0
+      and clustermod.hashtag_similarity(frozenset('ab'),
+                                        frozenset('ab')) == 1.0
       and clustermod.hashtag_similarity(frozenset(), frozenset('a')) == 0.0)
 boost = {'id': 'w1', 'created_at': NOW.isoformat(), 'content': '',
          'account': {'id': 'booster', 'url': 'https://b.example/@booster'},
          'reblog': post('b1', 'coffee morning', tags=['Coffee'])}
-check('a boost is read as the post it shows (tags, words), and counts for '
-      'the person who boosted it',
+check('a boost is read as the post it shows (tags, words), and counts '
+      'for the booster',
       clustermod._tags(boost) == {'coffee'}
       and clustermod._person(boost) == 'booster')
 
@@ -187,8 +183,7 @@ check('strategies: best_score is the default, centroid_then_score is '
 labels = [0] * 5 + [1] * 4 + [2] * 3
 members = [post('p%02d' % i, 'x', fav=10 * (i % 5) + i, age_min=100 - i)
            for i in range(12)]
-# The medoids are the 3rd post of each group.
-medoids = [2, 7, 10]
+medoids = [2, 7, 10]  # the 3rd post of each group
 
 
 def pick(strategy, per):
@@ -269,9 +264,8 @@ try:
     _too_many = False
 except clustermod.Unavailable:
     _too_many = True
-check('proof: grouping refuses more than MAX_FIT_POSTS posts inside '
-      'fit itself, whatever the caller asks for (the quadratic guard)',
-      _too_many)
+check('proof: grouping refuses more than MAX_FIT_POSTS posts '
+      'inside fit itself (the quadratic guard)', _too_many)
 engine = FeedEngine(
     account_key='down#1', self_account_id='me',
     fetch_scope=lambda max_id, count: [dict(p) for p in posts40],
@@ -322,12 +316,12 @@ check('the instance dimension alone does not cap people',
       ids(kitchenmod.diversity_pass(same_person, only)[0]) == ['q1', 'q2'])
 check('no dimensions, or only the author, is what it was: the person (Java)',
       ids(kitchenmod.diversity_pass(
-          same_person, Modifier(type='diversity', max_per_cluster=1))[0]) ==
-      ['q1', 'q3']
+          same_person, Modifier(type='diversity', max_per_cluster=1))[0])
+      == ['q1', 'q3']
       and ids(kitchenmod.diversity_pass(
           same_person, Modifier(type='diversity', max_per_cluster=1,
-                                diversity_dimensions=['author']))[0]) ==
-      ['q1', 'q3'])
+                                diversity_dimensions=['author']))[0])
+      == ['q1', 'q3'])
 nohost = [{**post('n1', 'x'), 'account': {'id': 'x'}},
           {**post('n2', 'x'), 'account': {'id': 'y'}}]
 check('a post whose account has no server is never capped by it (Java)',
@@ -348,14 +342,13 @@ pantrymod._mlt_cache.clear()
 found = pantrymod.fetch_more_like_this(
     focus, lambda q: (searched.append(q), [])[1],
     pause=lambda: pauses.append(len(searched)))
-check('one pause between two searches, none before the first (3 searches: '
-      '%s)' % pauses, searched == ['#one', '#two', '#three']
+check('one pause between two searches, none before the first '
+      '(%s)' % pauses, searched == ['#one', '#two', '#three']
       and pauses == [1, 2])
 check('Java\'s stagger is 450 ms', FeedEngine.search_stagger_ms == 450)
 
 
-def stopping():
-    raise pantrymod.Cancelled('cancelled')
+def stopping(): raise pantrymod.Cancelled('cancelled')
 
 
 pantrymod._mlt_cache.clear()
@@ -387,8 +380,7 @@ pantrymod._mlt_cache.clear()
 start = time.monotonic()
 engine.process_feed_sync(focus, count=10)
 spent = time.monotonic() - start
-check('the engine staggers its searches (3 searches took %.2f s, two '
-      'pauses of 0.12 s)' % spent, spent >= 0.24
+check('the engine staggers its searches (%.2f s)' % spent, spent >= 0.24
       and calls[1][1] - calls[0][1] >= 0.11)
 engine.shutdown()
 
@@ -494,11 +486,10 @@ check('fresh floor: a stage that forgets the floor is caught (%s)'
 check('the guard\'s reasons are in the closed set of removal reasons',
       all(is_reason('guard:' + promise) for promise in contract.LIST_IDS)
       and not is_reason('guard:made_up'))
-# Without trending the floor must never be applied, and a floor that is
-# applied anyway is caught too.
+# The floor lifts old posts without trending too (and is caught).
 plain_floor = default_recipe()
 plain_floor.kitchen.modifiers = [Modifier(type='freshness',
-                                          decay_minutes=600)]
+    decay_minutes=600)]
 check('fresh floor: the floor lifts old posts without trending too',
       any(lifted for _f, lifted in
           cook(plain_floor).kitchen_meta['fresh'].values()))
@@ -549,8 +540,7 @@ facts_ = lambda factor, now=NOW: contract.ListFacts(  # noqa: E731
     fresh={'o': (factor, factor == 0.2)}, now=now)
 check('fresh_floor: the floored factor is right without trending too, '
       'and 0.0 is a violation',
-      contract.list_violations(floor_recipe_, old_post, facts_(0.2))
-      == {}
+      contract.list_violations(floor_recipe_, old_post, facts_(0.2)) == {}
       and contract.list_violations(floor_recipe_, old_post, facts_(0.0))
       == {'o': ['fresh_floor']})
 floor_recipe_.kitchen.modifiers.append(Modifier(type='trending'))
@@ -761,17 +751,28 @@ _sel_recipe.kitchen.modifiers = [
     Modifier(type='freshness', decay_minutes=60),
     Modifier(type='similarity_cluster', max_per_cluster=1,
              cluster_strategy='best_score')]
-_sel_posts = [post('viral', 'alpha beta gamma', fav=1000, age_min=43200),
-              post('fresh', 'alpha beta gamma', fav=10, age_min=0)]
-_sel_posts += [post('fill%d' % i, 'alpha beta gamma delta', age_min=30)
-               for i in range(8)]
-_sel_kept, _sel_scores, _sel_meta = kitchenmod.score_statuses(
-    _sel_posts, _sel_recipe, now=NOW)
-check('proof: similarity selection ranks by the modified score (the '
-      'viral post, floored to 200, now wins its group over the fresh '
-      'one; the selection reads the cook\'s scores)',
-      'viral' in ids(_sel_kept) and 'fresh' not in ids(_sel_kept)
-      and abs(_sel_scores['viral'] - 200.0) < 1e-9)
+def _sel_run(tag, fresh_favs):
+    posts = [post('viral' + tag, 'alpha beta gamma', fav=1000,
+                  age_min=43200),
+             post('fresh' + tag, 'alpha beta gamma', fav=fresh_favs,
+                  age_min=0),
+             *(post('%s%d' % (tag, i), 'alpha beta gamma delta',
+                    age_min=30) for i in range(8))]
+    kept, scores, _meta = kitchenmod.score_statuses(
+        posts, _sel_recipe, now=NOW)
+    return kept, scores
+
+
+_sel_kept, _sel_scores = _sel_run('a', 10)
+check('proof: the modified score ranks the group (the floored viral wins)',
+      'virala' in ids(_sel_kept) and 'fresha' not in ids(_sel_kept)
+      and abs(_sel_scores['virala'] - 200.0) < 1e-9)
+_sel_kept2, _sel_scores2 = _sel_run('b', 300)
+check('proof: selection ranks by the MODIFIED score, not raw engagement '
+      '(floored viral 200 loses to fresh 300; raw 1000 beats 300)',
+      ids(_sel_kept2) == ['freshb'] and abs(
+          _sel_scores2['freshb'] - 300.0) < 1e-9
+      and abs(_sel_scores2['viralb'] - 200.0) < 1e-9)
 record = recorder.build()
 check('the record holds each post\'s group and medoid, and the loss, '
       'start, seed, weights and strategy of the page',

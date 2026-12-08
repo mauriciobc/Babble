@@ -106,16 +106,23 @@ def buzz_from_setting(setting) -> float:
 
 def buzz_setting(threshold) -> int:
     """A stored ``growth_threshold`` as the buzz slider setting to show
-    (10-100), the inverse of ``buzz_from_setting``; the kitchen's own
-    default for an unset threshold (0.3, the old slider's 30) shows 30."""
+    (10-100), the inverse of ``buzz_from_setting``; an unset threshold
+    shows the slider's own default position."""
     try:
         number = float(threshold)
     except (TypeError, ValueError, OverflowError):
-        number = 0.3
+        number = BUZZ_DEFAULT
     if not math.isfinite(number) or number <= 0:
-        number = 0.3
+        number = BUZZ_DEFAULT
     return max(10, min(100, int(round((number - BUZZ_LOW) / _BUZZ_STEP)
                                 + 10)))
+
+
+# The unset threshold cooks at the slider's own default position (buzz
+# 30): the modifier's presence is the on/off, so missing, None and 0 are
+# "the default", not "off" and not the old inert 0.3.
+DEFAULT_BUZZ = 30
+BUZZ_DEFAULT = buzz_from_setting(DEFAULT_BUZZ)
 
 
 @dataclass
