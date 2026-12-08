@@ -238,24 +238,21 @@ def trending_factor(status: dict[str, Any], tag_heat: dict[str, float],
 def apply_heat(statuses: list[dict[str, Any]], scores: dict[str, float],
                mod: Modifier, protected_ids: frozenset[str] | set[str] | None = None
                ) -> list[dict[str, Any]]:
-    """Hide exactly floor(P x n / 100) of the n posts: the ones with the
-    lowest score, the older first among equals, and never all of them
-    (a batch of one is never emptied). The rest keep their order.
+    """Hide exactly floor(P x n' / 100) of the n' posts the cut judges:
+    the ones with the lowest score, the older first among equals, and
+    never all of them (a batch of one is never emptied). The rest keep
+    their order.
 
-    *protected_ids* (a recomposition, D6) counts toward n but is never
-    hidden: the cut takes the weakest unprotected posts, and stops when it
-    runs out of them. The row the caller records carries how many it spared
-    so the guard can accept the overrun."""
-    total = len(statuses)
-    hide = heatmod.hidden_count(mod.percentile_threshold, total)
-    if hide <= 0 or not statuses:
-        return statuses
+    On an ordinary page the cut judges every post (n' == n). On a
+    recomposition (D6) *protected_ids* are the posts already on screen:
+    the cut judges only the new, unprotected posts — a protected post is
+    neither counted in n' nor ever hidden, so the screen is not emptied."""
     protected = protected_ids or frozenset()
     candidates = [item for item in statuses
                   if str(item.get('id') or '') not in protected] \
         if protected else statuses
-    hide = min(hide, len(candidates))
-    if hide <= 0:
+    hide = heatmod.hidden_count(mod.percentile_threshold, len(candidates))
+    if hide <= 0 or not candidates:
         return statuses
 
     def weakest(item):
@@ -683,11 +680,19 @@ def _heat(working: list[dict[str, Any]], scores: dict[str, float],
           protected_ids: frozenset[str] | None = None
           ) -> list[dict[str, Any]]:
     """One modifier's heat cut at the first step leaving enough posts
-    (``heat.used``); *meta*/audit say asked vs used. *protected_ids* is
-    counted but never hidden (``protected_kept`` says how many spared)."""
+    (``heat.used``); *meta*/audit say asked vs used. On a recomposition
+    (D6) *protected_ids* are the posts already on screen: the cut judges
+    only the unprotected posts — the step the fallback picks (``used``)
+    and the count it hides both read that population, and the row records
+    it as ``judged`` (an ordinary page's row judges the whole page). A
+    protected post is never a candidate, so it is never hidden."""
     before = len(working)
+    protected = frozenset(protected_ids or ())
+    judged = sum(1 for item in working
+                 if str(item.get('id') or '') not in protected) \
+        if protected else before
     requested = heatmod.whole(heatmod.clean(mod.percentile_threshold))
-    percent = heatmod.used(requested, before)
+    percent = heatmod.used(requested, judged)
     stepped = mod if percent == requested else dataclasses.replace(
         mod, percentile_threshold=percent)
     # The ordinary call shape is the one a test may have replaced.
@@ -696,12 +701,7 @@ def _heat(working: list[dict[str, Any]], scores: dict[str, float],
     if audit.enabled:
         audit.kitchen_cut('heat_cut', working, kept)
     row = {'requested': requested, 'used': percent, 'before': before,
-           'after': len(kept)}
-    if protected_ids:
-        # Only a recomposition has anything to spare; an ordinary page
-        # keeps its row shape (the audit's schema checks it).
-        expected = heatmod.hidden_count(stepped.percentile_threshold, before)
-        row['protected_kept'] = max(0, expected - (before - len(kept)))
+           'after': len(kept), 'judged': judged}
     meta['heat_steps'].append(row)
     return kept
 

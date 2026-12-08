@@ -130,9 +130,10 @@ check('the guard\'s freshness check allows the floor on a fallback page and '
           fresh={'1': (0.0, False)}, now=NOW, fresh_fallback=True))
       == {'1': ['fresh_floor']})
 check('the heat half of moshidon\'s auto_fallback stays heat.py\'s: the '
-      'step down to a page of 5 posts (no second rule)',
+      'step down to a page of 4 posts (no second rule)',
       not hasattr(kitchen, 'reduce_heat_threshold')
-      and heat.used(90, 40) == 75 and heat.MIN_LEFT == 5)
+      and heat.used(90, 40) == 90 and heat.used(90, 30) == 75
+      and heat.MIN_LEFT == 4)
 
 # Through the real engine: the record, the guard, the audit's checks.
 fresh_logs('fallback')

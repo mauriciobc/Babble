@@ -421,6 +421,36 @@ check('proof: the Kitchen Report says when the heat level stepped '
       any(row.title == 'Heat Level Stepped Down'
           and '1 page hid less' in row.subtitle
           for section in _heat_report.sections for row in section.rows))
+
+
+def _stepped_subtitle(rows):
+    report = auditreport.cook_report([{
+        'outcome': {'status': 'ok'}, 'summary': {},
+        'heat': rows,
+        'recipe': {'snapshot': {
+            'pantry': {'scope': 'home'}, 'diet': {'hard_filters': {}},
+            'kitchen': {'modifiers': []}}}}])
+    return next(row.subtitle for section in report.sections
+                for row in section.rows
+                if row.title == 'Heat Level Stepped Down')
+
+
+check('proof: an old stepped row is reported with its own five-post '
+      'minimum',
+      _stepped_subtitle([{'requested': 90, 'used': 75, 'before': 40,
+                          'after': 10}]).endswith('at least 5 posts '
+                                                  'remained'))
+check('proof: a judged stepped row is reported with the current '
+      'four-post minimum',
+      _stepped_subtitle([{'requested': 95, 'used': 90, 'before': 40,
+                          'after': 4, 'judged': 40}]).endswith(
+          'at least 4 posts remained'))
+check('proof: a mixed report says the weaker true bound (4)',
+      _stepped_subtitle([{'requested': 90, 'used': 75, 'before': 40,
+                          'after': 10},
+                         {'requested': 95, 'used': 90, 'before': 38,
+                          'after': 2, 'judged': 38}]).endswith(
+          'at least 4 posts remained'))
 _outcome_record = {
     'outcome': {'status': 'ok'}, 'page_index': 0,
     'clock': {'now_utc': '2026-01-01T00:00:00+00:00'},

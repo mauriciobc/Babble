@@ -595,6 +595,109 @@ close(page)
 window.destroy()
 pump()
 release_widgets(globals())
+
+# --- E: the completed window backfill survives a snapshot and a restore --
+# Source-level: the cook-session snapshot the cache writes carries the
+# window completion, so an app restart does not fetch past the cutoff again.
+
+from src.feedchefsource import FeedChefSource
+
+
+class DoneEngine:
+    """An engine that only records the window starts a source asks for."""
+
+    def __init__(self):
+        self.start_calls = []
+
+    def init_preload(self, max_degrees=1):
+        pass
+
+    def cancel(self):
+        pass
+
+    def shutdown(self):
+        pass
+
+    def start_window(self, recipe, **kwargs):
+        self.start_calls.append(kwargs)
+        return 'generation'
+
+
+done_recipe = default_recipe('Done')
+done_recipe.pantry.time_window_hours = 8
+
+
+def cooked_source(engine, recipe):
+    """A source with a cursor and a result ``_keep_audit`` can read."""
+    source = FeedChefSource(engine, recipe)
+    source._cursor = '100'
+    result = SimpleNamespace(has_more=True, scope_items=[], hashtag_posts=[],
+                             more_like_this=[], items=[], score_map={},
+                             kitchen_meta={'heat_steps': [],
+                                           'fire': {'ids': []}},
+                             logger=SimpleNamespace(record=None),
+                             author_counts={}, instance_counts={})
+    return source, result
+
+
+live = FeedChefSource(DoneEngine(), done_recipe)
+live._cursor = '100'
+live.candidates.extend([post(2), post(1)], 'scope')
+_empty = SimpleNamespace(has_more=True, scope_items=[], hashtag_posts=[],
+                         more_like_this=[], items=[], score_map={},
+                         kitchen_meta={'heat_steps': [],
+                                       'fire': {'ids': []}},
+                         logger=SimpleNamespace(record=None),
+                         author_counts={}, instance_counts={})
+live._maybe_start_window(
+    SimpleNamespace(recipe=done_recipe, tag=None, cook_id='c',
+                    page_index=0), _empty)
+live._window_running = True
+live._on_window_done(
+    live._window_token,
+    SimpleNamespace(stopped_reason='hit_cutoff', complete=True,
+                    cursor='50', has_more=True), False)
+snapshot = live.snapshot_state()
+fresh = FeedChefSource(DoneEngine(), done_recipe)
+fresh.restore_state(snapshot)
+check('a restored list carries the completed window (%r, %r)'
+      % (fresh._window_complete, fresh._window_complete_key),
+      fresh._window_complete is True
+      and fresh._window_complete_key == (done_recipe.id,
+                                         done_recipe.pantry
+                                         .time_window_hours))
+fresh._window_running = False
+fresh._last_window_start = time.monotonic() - 10
+before = len(fresh.engine.start_calls)
+fresh._maybe_start_window(
+    SimpleNamespace(recipe=done_recipe, tag=None, cook_id='r',
+                    page_index=0), _empty)
+check('a restored list does not fetch past the cutoff again (%d)'
+      % (len(fresh.engine.start_calls) - before),
+      len(fresh.engine.start_calls) - before == 0)
+edited = default_recipe('Done Later')
+edited.pantry.time_window_hours = 12
+fresh._window_running = False
+fresh._last_window_start = time.monotonic() - 10
+fresh._maybe_start_window(
+    SimpleNamespace(recipe=edited, tag=None, cook_id='r2', page_index=0),
+    _empty)
+check('a restored list whose window changed starts the backfill (%d)'
+      % len(fresh.engine.start_calls),
+      len(fresh.engine.start_calls) == 1
+      and fresh._window_complete is False)
+for label, snapshot in (('a snapshot without the keys',
+                         {'cursor': '1', 'cook_id': 'old'}),
+                        ('a malformed key',
+                         {'cursor': '1', 'cook_id': 'old',
+                          'window_complete': True,
+                          'window_complete_key': 'not-a-key'})):
+    bare = FeedChefSource(DoneEngine(), done_recipe)
+    bare.restore_state(snapshot)
+    check('%s restores an unfinished window, not an error (%r)'
+          % (label, bare._window_complete), bare._window_complete is False)
+
+release_widgets(globals())
 if failures:
     print('%d failed' % len(failures))
 sys.exit(1 if failures else 0)

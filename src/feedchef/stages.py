@@ -765,18 +765,10 @@ def _guard_list(recipe, kept, facts, logger, audit, dropped):
         logger.add_error('contract:%s' % promise_id)
         log.warning('feedchef: contract %s broken by the heat cut of '
                     'the page', promise_id)
-    if protected and facts.heat:
-        # The overrun a recomposition is allowed: a row may say it spared
-        # heat victims, but no more than the protected posts still here.
-        kept_protected = sum(
-            1 for status in kept
-            if str(status.get('id') or '') in protected)
-        if any(int(row.get('protected_kept') or 0) > kept_protected
-               for row in facts.heat):
-            dropped['heat_count'] = dropped.get('heat_count', 0) + 1
-            logger.add_error('contract:heat_count')
-            log.warning('feedchef: contract heat_count broken by a '
-                        'protected count the page does not hold')
+    # No overrun to police: the cut judges the unprotected posts only
+    # (``apply_heat``), so a protected post is never hidden by heat — a
+    # protected post that is absent was removed by a hard diet, reach or
+    # viewer-hide rule, which the heat promises say nothing about (D6).
     for promise_id in contract.fresh_fallback_violations(
             recipe, facts.fresh_fallback):
         dropped[promise_id] = dropped.get(promise_id, 0) + 1

@@ -22,10 +22,10 @@ from feedchefaudit import replay as replaymod
 from feedchefaudit.committedcases import committed_cases
 from feedchefaudit.privacycases import privacy_cases
 from feedchefaudit.records import LogError, Loaded, expand, load
-from feedchefaudit.selfcases import (_cook_strict, _copy, _variant_tag,
-                                     heat_cases, negative_cases,
-                                     negative_cases_more, new_cases,
-                                     peek_cases)
+from feedchefaudit.selfcases import (_cli, _cook_strict, _copy, _write,
+                                     _variant_tag, heat_cases,
+                                     negative_cases, negative_cases_more,
+                                     new_cases, peek_cases)
 from src.feedchef import audit as auditmod
 from src.feedchef import decisionlog, deps
 from src.feedchef import network_reach as reachmod
@@ -112,6 +112,12 @@ def _run(checks, tmp):
         said = str(error)
     checks('a record of revision 3 is refused cleanly (%s)' % said[:40],
            said.startswith('made by engine revision 3'))
+    old_path = _write(os.path.join(tmp, 'logs'), 'session_old_rev.json',
+                      logs[0], record=old_rev.record)
+    code, printed = _cli('replay', old_path)
+    checks('the shipped replay refuses an old revision cleanly '
+           '(exit %d)' % code,
+           code == 2 and 'made by engine revision 3' in printed)
     checks('and replays when forced',
            replaymod.replay(stale, force=True).status == 'identical')
     loaded = _cook_strict(31, 900, os.path.join(tmp, 'logs'))

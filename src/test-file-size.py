@@ -110,6 +110,7 @@ testkit_files = [name for name in every_python
 PENDING_TEST_SPLITS = frozenset((
     'test-home-filters.py',
     'test-paged-list.py',
+    'test-feedchef-refresh.py',
 ))
 sized = [os.path.join(srcdir, name) for name in modules + testkit_files]
 sized += [os.path.join(srcdir, name)

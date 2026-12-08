@@ -505,26 +505,77 @@ engine.shutdown()
 
 # --- protected heat: only unprotected posts may be cut ---------------------
 
-protected_ids = {str(number) for number in range(1, 8)}
-weak = [status(number, fav=0) for number in range(1, 8)]
-strong = [status(number, fav=100) for number in range(8, 11)]
+protected_ids = {str(number) for number in range(1, 11)}
+weak = [status(number, fav=0) for number in range(1, 11)]
+strong = [status(number, fav=100) for number in range(11, 21)]
 heat_recipe = recipe_of(
     [Modifier(type='heat', percentile_threshold=50)])
 pool = pool_of(weak + strong)
 engine, _calls = make_engine()
 result = refresh(engine, heat_recipe, pool, visible_ids=protected_ids,
-                 newest_scope_id='10')
+                 newest_scope_id='20')
 items = ids(result.result.items)
 row = result.result.kitchen_meta['heat_steps'][-1]
 check('every post visible at refresh start survives the heat cut (AC-13)',
       protected_ids <= set(items) and set(items)
-      == {str(n) for n in range(1, 8)})
-check('the heat row records the overrun it was allowed',
-      row['requested'] == 50 and row['used'] == 50 and row['before'] == 10
-      and row['after'] == 7 and row['protected_kept'] == 2)
-check('the guard accepts the recorded protected overrun',
+      == {str(n) for n in range(1, 11)} | {str(n) for n in range(16, 21)})
+check('the cut judges only the 10 unprotected posts and records it '
+      '(judged, no protected_kept): 5 of them hidden',
+      row['requested'] == 50 and row['used'] == 50 and row['before'] == 20
+      and row['after'] == 15 and row['judged'] == 10
+      and 'protected_kept' not in row)
+check('the guard accepts the judged cut',
       result.result.guard['dropped'] == {}
-      and result.result.guard['protected'] == 7)
+      and result.result.guard['protected'] == 10)
+engine.shutdown()
+
+# Nothing unprotected: the cut judges nobody and hides nothing.
+pool = pool_of(weak)
+engine, _calls = make_engine()
+result = refresh(engine, heat_recipe, pool, visible_ids=protected_ids,
+                 newest_scope_id='10')
+row = result.result.kitchen_meta['heat_steps'][-1]
+check('a recomposition of only protected posts judges nobody (%s)' % row,
+      row == {'requested': 50, 'used': 0, 'before': 10, 'after': 10,
+              'judged': 0}
+      and len(result.result.items) == 10
+      and result.result.guard['dropped'] == {})
+engine.shutdown()
+
+# Five new posts under Fire: no step leaves 4 of 5, so the fallback reads
+# the judged posts and steps all the way down to Cool, hiding nothing.
+new = [status(number, fav=100) for number in range(1, 6)]
+pool = pool_of(new + [status(number, fav=0) for number in range(6, 11)])
+engine, _calls = make_engine()
+result = refresh(engine, recipe_of(
+    [Modifier(type='heat', percentile_threshold=90)]), pool,
+    visible_ids={str(n) for n in range(6, 11)}, newest_scope_id='10')
+row = result.result.kitchen_meta['heat_steps'][-1]
+check('Fire on 5 new posts steps down to Cool over the judged posts (%s)'
+      % row,
+      row == {'requested': 90, 'used': 0, 'before': 10, 'after': 10,
+              'judged': 5}
+      and len(result.result.items) == 10
+      and result.result.guard['dropped'] == {})
+engine.shutdown()
+
+# The fallback reads the judged posts, not the page: 7 new posts at 50%
+# leave 4, which is enough, so the cut runs at Warm on the judged posts
+# while the page itself has 20.
+new = [status(number, fav=100) for number in range(1, 8)]
+pool = pool_of(new + [status(number, fav=0) for number in range(8, 21)])
+engine, _calls = make_engine()
+result = refresh(engine, recipe_of(
+    [Modifier(type='heat', percentile_threshold=50)]), pool,
+    visible_ids={str(n) for n in range(8, 21)}, newest_scope_id='20')
+row = result.result.kitchen_meta['heat_steps'][-1]
+check('the fallback runs on the 7 judged posts, not the 20-post page (%s)'
+      % row,
+      row == {'requested': 50, 'used': 50, 'before': 20, 'after': 17,
+              'judged': 7}
+      and set(ids(result.result.items))
+      == {str(n) for n in range(8, 21)} | {str(n) for n in range(4, 8)}
+      and result.result.guard['dropped'] == {})
 engine.shutdown()
 
 # The same recipe as an ordinary cook: the cut is unchanged and no
@@ -533,9 +584,9 @@ engine, _calls = make_engine(scope=weak + strong)
 ordinary = engine.process_feed_sync(heat_recipe, count=40)
 ordinary_row = ordinary.kitchen_meta['heat_steps'][-1]
 check('an ordinary cook keeps its heat semantics and row shape',
-      set(ids(ordinary.items)) == {str(n) for n in range(6, 11)}
-      and ordinary_row == {'requested': 50, 'used': 50, 'before': 10,
-                           'after': 5}
+      set(ids(ordinary.items)) == {str(n) for n in range(11, 21)}
+      and ordinary_row == {'requested': 50, 'used': 50, 'before': 20,
+                           'after': 10, 'judged': 20}
       and ordinary.guard['dropped'] == {}
       and 'protected' not in ordinary.guard)
 engine.shutdown()

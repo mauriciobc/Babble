@@ -4477,13 +4477,13 @@ msgstr "Niveau de chaleur abaissé"
 
 #: src/feedchef/auditreport.py:633
 #, python-format
-msgid "%d page hid less than asked, so at least 5 posts remained"
-msgid_plural "%d pages hid less than asked, so at least 5 posts remained"
+msgid "%(pages)d page hid less than asked, so at least %(min)d posts remained"
+msgid_plural "%(pages)d pages hid less than asked, so at least %(min)d posts remained"
 msgstr[0] ""
-"%d pages ont masqué moins que demandé, pour qu’il reste au moins 5 "
+"%(pages)d pages ont masqué moins que demandé, pour qu’il reste au moins %(min)d "
 "publications"
 msgstr[1] ""
-"%d pages ont masqué moins que demandé, pour qu’il reste au moins 5 "
+"%(pages)d pages ont masqué moins que demandé, pour qu’il reste au moins %(min)d "
 "publications"
 
 #: src/feedchef/auditreport.py:638

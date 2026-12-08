@@ -384,26 +384,51 @@ def variant_cases(checks, folder):
 
 
 def heat_recipe():
-    """Fire heat on a page of 40 posts: it would leave 4, so the page steps
-    down to Hot (75), which leaves 10."""
+    """A Custom 95% heat on a page of 40 posts: it would leave 2, so the
+    page steps down to Fire (90), which leaves 4."""
     recipe = default_recipe('heat')
     recipe.kitchen.modifiers = [Modifier(type='heat',
-                                         percentile_threshold=90)]
+                                         percentile_threshold=95)]
     return recipe
 
 
 def _unjustified_step(record):
-    """Claim a step lower than the first that leaves 5 posts."""
+    """Claim a step lower than the first that leaves 4 posts."""
     row = record['heat'][0]
     row['used'] = 50
 
 
 def _skipped_fallback(record):
-    """Claim the cut was made at Fire and left 4: no fallback."""
+    """Claim the cut was made at the requested 95 and left 2: no
+    fallback."""
     row = record['heat'][0]
     row['used'] = row['requested']
     row['after'] = row['before'] - int(row['requested'] * row['before']
                                        / 100)
+
+
+def _wrong_judged(record):
+    """Claim the cut judged 38 posts and hid 34 of them: coherent with
+    itself, but the page it recorded judged 40."""
+    row = record['heat'][0]
+    row['judged'] = 38
+    row['after'] = 6
+
+
+def _low_judged(record):
+    """Claim a 2 percent cut judged 30 posts: it hides nothing either
+    way, so only the population can tell."""
+    row = record['heat'][0]
+    row['judged'] = 30
+
+
+def low_heat_recipe():
+    """A Custom 2% heat: it hides nothing of a 40-post page, so a wrong
+    judged count is coherent with the cut the record shows."""
+    recipe = default_recipe('low heat')
+    recipe.kitchen.modifiers = [Modifier(type='heat',
+                                         percentile_threshold=2)]
+    return recipe
 
 
 def _fire_at_the_line(record):
@@ -422,10 +447,10 @@ def heat_cases(checks, folder):
     caught by the check made for it (evaluate, and a replay mismatch)."""
     page = _cook_recipe(heat_recipe(), 45, 914, folder)
     row = (page.record.get('heat') or [{}])[0]
-    checks('a fire-heat page of 40 posts falls back to Hot and records both '
-           'steps (%s)' % row, row.get('requested') == 90
-           and row.get('used') == 75 and row.get('before') == 40
-           and row.get('after') == 10)
+    checks('a custom-95 page of 40 posts falls back to Fire and records '
+           'both steps (%s)' % row, row.get('requested') == 95
+           and row.get('used') == 90 and row.get('before') == 40
+           and row.get('after') == 4 and row.get('judged') == 40)
     tally = evalmod.evaluate_record(page)
     checks('an untouched page passes the heat and the Hot badge checks '
            '(%d, %d checked)' % (tally.checked['heat'], tally.checked['fire']),
@@ -433,12 +458,24 @@ def heat_cases(checks, folder):
            and tally.ok())
     for label, mutate in (('a step lower than needed', _unjustified_step),
                           ('a fallback that was not made',
-                           _skipped_fallback)):
+                           _skipped_fallback),
+                          ('a judged count the page cannot have',
+                           _wrong_judged)):
         bad = _copy(page, mutate)
         checks('%s fails the heat check' % label,
                evalmod.evaluate_record(bad).verdict('heat') == 'FAIL')
         checks('and is a replay mismatch at the kitchen',
                replaymod.replay(bad).stage == 'kitchen')
+    low = _cook_recipe(low_heat_recipe(), 46, 916, folder)
+    low_row = low.record['heat'][0]
+    checks('a 2 percent cut judges the whole page and hides nothing (%s)'
+           % low_row, low_row.get('judged') == 40
+           and low_row.get('used') == 2 and low_row.get('after') == 40)
+    bad = _copy(low, _low_judged)
+    checks('a judged count below the page it recorded fails the heat '
+           'check', evalmod.evaluate_record(bad).verdict('heat') == 'FAIL')
+    checks('and is a replay mismatch at the kitchen',
+           replaymod.replay(bad).stage == 'kitchen')
     for label, mutate in (('the Hot badge on the weakest post',
                            _fire_at_the_line),
                           ('no Hot badge on the strongest post',

@@ -14,8 +14,11 @@ from .recipe import FeedRecipe, recipe_to_dict
 
 SCHEMA = 2
 # Bumped by hand whenever the meaning of a stage changes; a replay refuses
-# a record made by another revision unless it is forced.
-ENGINE_REV = 10
+# a record made by another revision unless it is forced. 11: the heat cut
+# reads the unprotected posts of a recomposition (``judged`` rows) and its
+# floor is four posts; a replay of an older log would re-cook it with the
+# new math and mismatch instead of saying why.
+ENGINE_REV = 11
 # The stripped text kept per post in the sidecar.
 TEXT_CAP = 2000
 

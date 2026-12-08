@@ -791,8 +791,9 @@ check('the grouping runs before heat: heat judges what is left of it '
       and hmeta['heat_steps'][-1]['after'] == 6)
 heat_recipe.kitchen.modifiers[1].percentile_threshold = 50
 _o, _s, hmeta = kitchenmod.score_statuses(posts40, heat_recipe, now=NOW)
-check('and a cut that would leave 4 of those 8 steps down to Cool',
+check('and a cut that leaves 4 of those 8 runs at its step',
       hmeta['heat_steps'] == [
-          {'requested': 50, 'used': 0, 'before': 8, 'after': 8}])
+          {'requested': 50, 'used': 50, 'before': 8, 'after': 4,
+           'judged': 8}])
 
 sys.exit(1 if failures else 0)

@@ -240,7 +240,7 @@ These decisions must be frozen at H0. The plan uses the recommended defaults bel
 | D3 | Candidate bound | 1,000 candidates for retained hidden-state persistence. The in-memory pool may temporarily exceed 1,000 rather than evict an old visible post; disk persistence is skipped while over the cap. | approved |
 | D4 | Clustering at the bound | Cap clustering recompositions at 500 candidates. Do not silently accept the measured 749 ms path as the default. | approved |
 | D5 | Empty delta | Recompose retained candidates even when no new posts arrive, so focus decay, recipe changes, and A/B arms still take effect. | approved |
-| D6 | Can old visible posts disappear? | No post visible at refresh start may be removed by heat, clustering, or diversity. Hard diet, reach, and viewer-hide rules still apply if their inputs change. | approved |
+| D6 | Can old visible posts disappear? | No post visible at refresh start may be removed by heat, clustering, or diversity. Hard diet, reach, and viewer-hide rules still apply if their inputs change. The heat cut judges only the unprotected posts: a protected post is neither counted in its denominator nor hidden (`apply_heat` in `src/feedchef/kitchen.py`). | approved |
 | D7 | Cache TTL | Keep the existing six-hour TTL. “All” means all retained within that policy, not all history forever. | approved |
 
 ### 5.1 Protected-visible-set semantics

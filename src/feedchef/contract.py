@@ -563,17 +563,24 @@ def heat_violations(recipe: FeedRecipe,
     "Hide the Least Engaging" modifier asked for and did (``rows``, one per
     modifier, in order; None: nothing to judge):
 
-    * ``heat_count``: the cut hid exactly floor(P_used x n / 100) of the n
-      posts it judged, and never all of them.
+    * ``heat_count``: the cut hid exactly floor(P_used x n' / 100) of the
+      n' posts it judged, and never all of them. A row says which posts it
+      judged: its ``judged`` count (the unprotected posts of a
+      recomposition, D6; the whole page when it is absent — an ordinary
+      page or an older record's row).
     * ``heat_fallback``: the step asked for is the recipe's, and the step
       used is the first one, from it down, that leaves at least
-      ``heat.MIN_LEFT`` posts, or Cool (the fallback was neither skipped
-      nor made without need).
+      ``heat.MIN_LEFT`` posts of the judged ones, or Cool (the fallback was
+      neither skipped nor made without need).
 
-    *protected* (a recomposition, D6) lets a row spare posts the cut would
-    have hidden: ``protected_kept`` is then the count it says it spared, and
-    the count plus the posts it did hide must still be the cut's number. An
-    ordinary page (None) may not claim any."""
+    A row of the older shape (one with a heat-level ``protected_kept`` and
+    no ``judged``) judged the whole page and may spare posts the cut would
+    have hidden: ``protected_kept`` is then the count it says it spared,
+    and the count plus the posts it did hide must still be the cut's
+    number. *protected* (a recomposition, D6) is what makes that allowed;
+    an ordinary page (None) may not claim any. A row with a ``judged``
+    count claims nothing: the cut judges only the unprotected posts, and a
+    protected post is neither counted nor hidden."""
     if rows is None:
         return []
     mods = [mod for mod in recipe.kitchen.modifiers if mod.type == 'heat']
@@ -585,12 +592,40 @@ def heat_violations(recipe: FeedRecipe,
         add('heat_fallback')
     for mod, row in zip(mods, rows, strict=False):
         wanted = heatmod.whole(heatmod.clean(mod.percentile_threshold))
+        if 'judged' in row:
+            judged = row['judged']
+            if isinstance(judged, bool) or not isinstance(judged, int) \
+                    or judged < 0 or judged > row['before']:
+                add('heat_count')
+                judged = row['before']
+            elif not len(protected) and judged != row['before']:
+                # An ordinary page protects nobody: the cut judges all of
+                # it, and the row must say so.
+                add('heat_count')
+            elif len(protected) \
+                    and judged < row['before'] - len(protected):
+                # The posts the cut did not judge are the protected posts
+                # still there (D6): never more of them than the
+                # recomposition protects. Some protected posts may be
+                # gone before the cut (hard diet, reach, viewer-hide), so
+                # the bound is one-sided.
+                add('heat_count')
+        else:
+            judged = row['before']
         if row['requested'] != wanted or row['used'] != heatmod.used(
-                row['requested'], row['before']):
+                row['requested'], judged):
             add('heat_fallback')
         hidden = row['before'] - row['after']
-        claimed = int(row.get('protected_kept') or 0)
-        if claimed < 0 or hidden + claimed != heatmod.hidden_count(
-                row['used'], row['before']) or (claimed and not protected):
-            add('heat_count')
+        if 'judged' in row:
+            # The cut judges the unprotected posts only and claims
+            # nothing spared: a protected post is never a candidate.
+            if int(row.get('protected_kept') or 0) \
+                    or hidden != heatmod.hidden_count(row['used'], judged):
+                add('heat_count')
+        else:
+            claimed = int(row.get('protected_kept') or 0)
+            if claimed < 0 or hidden + claimed != heatmod.hidden_count(
+                    row['used'], row['before']) or (claimed
+                                                    and not protected):
+                add('heat_count')
     return list(dict.fromkeys(found))

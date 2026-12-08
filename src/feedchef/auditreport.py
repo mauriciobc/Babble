@@ -16,6 +16,7 @@ import locale
 from datetime import datetime, timezone
 from typing import Any, Callable, NamedTuple
 
+from . import heat as heatmod
 from .audit import SHOWN
 from .words import ENGLISH, Words, _plural  # noqa: F401 - re-exported
 
@@ -621,18 +622,30 @@ def cook_report(records: list[dict], words: Words = ENGLISH,
                              'so nothing was removed for similarity')
         last_rows.append(Row(_('Similar Posts Not Grouped'),
                              cluster_text))
-    stepped = sum(1 for record in usable for row in record.get('heat') or []
-                  if row.get('used') != row.get('requested'))
+    stepped_rows = [row for record in usable
+                    for row in record.get('heat') or []
+                    if row.get('used') != row.get('requested')]
+    stepped = len(stepped_rows)
     if stepped:
-        # The heat cut the page used is the first step down that left
-        # five posts; the report says when that happened instead of
+        # The heat cut the page used is the first step down that left the
+        # heat minimum; the report says when that happened instead of
         # leaving the requested level to speak for a page it did not fit.
+        # The minimum is the one the rows were written under: four since
+        # the cut judged the unprotected posts (a row with a ``judged``
+        # count), five before that. Four is a true weaker bound for an
+        # older cut, which left at least five.
+        minimum = heatmod.MIN_LEFT if any(
+            'judged' in row for row in stepped_rows) else 5
+        # The two numbers are named: a translation may order them either
+        # way.
         last_rows.append(Row(
             _('Heat Level Stepped Down'),
             words.ngettext(
-                '%d page hid less than asked, so at least 5 posts '
-                'remained', '%d pages hid less than asked, so at least '
-                '5 posts remained', stepped) % stepped))
+                '%(pages)d page hid less than asked, so at least '
+                '%(min)d posts remained',
+                '%(pages)d pages hid less than asked, so at least '
+                '%(min)d posts remained', stepped)
+            % {'pages': stepped, 'min': minimum}))
     if any(record.get('connection_fallback') for record in usable):
         last_rows.append(Row(
             _('Connections Bonus Not Applied'),

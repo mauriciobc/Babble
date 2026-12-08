@@ -149,6 +149,25 @@ def _list_difference(ours, theirs):
     return ours[index], 'moved: the lists differ at position %d' % index
 
 
+def _heat_pairs(recorded, replayed):
+    """(recorded, replayed) heat rows a replay compares, row by row. The
+    ``judged`` count is part of a current row and compared when both
+    sides have it; a record from before it has none while a fresh replay
+    writes one, so the key is then ignored — the cut's own before/after
+    say whatever it changed."""
+    recorded = list(recorded or ())
+    replayed = list(replayed or ())
+    pairs = []
+    for index in range(max(len(recorded), len(replayed))):
+        mine = dict(recorded[index]) if index < len(recorded) else None
+        theirs = dict(replayed[index]) if index < len(replayed) else None
+        if mine is not None and 'judged' not in mine \
+                and theirs is not None:
+            theirs.pop('judged', None)
+        pairs.append((mine, theirs))
+    return pairs
+
+
 def first_difference(recorded, replayed, unreliable=()):
     """(stage, post id, what) of the first difference between two records,
     or None when they agree on everything a replay reproduces."""
@@ -182,7 +201,8 @@ def first_difference(recorded, replayed, unreliable=()):
     for key in ('trends', 'local_heat'):
         if recorded['env'][key] != replayed['env'][key]:
             return 'kitchen', '', 'env.%s differs' % key
-    if recorded.get('heat') != replayed.get('heat'):
+    if any(mine != theirs for mine, theirs
+           in _heat_pairs(recorded.get('heat'), replayed.get('heat'))):
         return 'kitchen', '', 'heat differs'
     if recorded.get('fresh_fallback') != replayed.get('fresh_fallback'):
         return 'kitchen', '', 'fresh_fallback differs'

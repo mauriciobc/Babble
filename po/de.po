@@ -4472,13 +4472,13 @@ msgstr "Hitze-Level herabgestuft"
 
 #: src/feedchef/auditreport.py:633
 #, python-format
-msgid "%d page hid less than asked, so at least 5 posts remained"
-msgid_plural "%d pages hid less than asked, so at least 5 posts remained"
+msgid "%(pages)d page hid less than asked, so at least %(min)d posts remained"
+msgid_plural "%(pages)d pages hid less than asked, so at least %(min)d posts remained"
 msgstr[0] ""
-"%d Seiten verbargen weniger als verlangt, sodass mindestens 5 Beiträge "
+"%(pages)d Seiten verbargen weniger als verlangt, sodass mindestens %(min)d Beiträge "
 "blieben"
 msgstr[1] ""
-"%d Seiten verbargen weniger als verlangt, sodass mindestens 5 Beiträge "
+"%(pages)d Seiten verbargen weniger als verlangt, sodass mindestens %(min)d Beiträge "
 "blieben"
 
 #: src/feedchef/auditreport.py:638
