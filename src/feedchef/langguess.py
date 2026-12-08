@@ -8,9 +8,9 @@ the maintainer's decision. The rules, all of them gates a post must pass:
 
 * the post (the boosted post for a boost, else the wrapper) declares **no**
   language: a declared language is never second-guessed;
-* its visible text, with links and handles removed as
-  `bench/feedchefaudit/langbench.py` removes them (`clean`), is at least
-  `MIN_CHARS` characters;
+* its visible text — the content and the content warning, with links and
+  handles removed as `bench/feedchefaudit/langbench.py` removes them
+  (`clean`) — is at least `MIN_CHARS` characters;
 * py3langid, restricted to `RUNTIME_LANGS` and with normalised probabilities,
   answers with a probability of at least `MIN_P`;
 * the answer is 'en' or 'pt'. Any other language, or a lower probability, is
@@ -76,8 +76,13 @@ def declared(status: dict[str, Any]) -> str | None:
 
 
 def visible_text(status: dict[str, Any]) -> str:
-    """The cleaned visible text of the post the reader sees."""
-    return clean(squash_space(strip_html(content_of(status).get('content'))))
+    """The cleaned visible text of the post the reader sees: the content
+    and the content warning, as ``sentiment.score_status`` reads them."""
+    content = content_of(status)
+    spoiler = str(content.get('spoiler_text')
+                  or content.get('spoilerText') or '')
+    return clean(squash_space('%s %s' % (
+        strip_html(content.get('content')), strip_html(spoiler))))
 
 
 def status() -> tuple[str, str]:

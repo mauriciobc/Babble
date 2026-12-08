@@ -5,8 +5,9 @@
 The ``connection`` modifier was documented (mashdon's
 FEED_CHEF_ALGORITHM_DOCUMENTATION.md: ``bonus_score``, "flat bonus for 1st
 degree follows") but no stage applied it. Here it adds ``bonus_score`` to
-the score of a post whose author the viewer follows, in the recipe's
-modifier order, and does nothing when the follow list is unknown."""
+the score of a post whose author the viewer follows, after every
+multiplier (the recipe order cannot change it), and does nothing when the
+follow list is unknown."""
 
 import math
 import os
@@ -84,19 +85,22 @@ check('the bonus decides the order of equal engagement',
       and scored([stranger, followed], [FOLLOW_BONUS], {'b'}) == ['s', 'f']
       and scored([stranger, followed], [FOLLOW_BONUS], None) == ['s', 'f'])
 
-old = post('old', 'a', minutes=300, favourites_count=0, reblogs_count=0,
+old = post('old', 'a', minutes=720, favourites_count=0, reblogs_count=0,
            replies_count=0)
+companion = post('companion', 'b', minutes=5, favourites_count=100,
+                 reblogs_count=0, replies_count=0)
 first_then_second = kitchen.score_statuses(
-    [old], recipe(FOLLOW_BONUS,
-                  Modifier(type='freshness', decay_minutes=360)),
+    [old, companion], recipe(FOLLOW_BONUS,
+                             Modifier(type='freshness', decay_minutes=360)),
     now=NOW, following_ids={'a'})[1]['old']
 second_then_first = kitchen.score_statuses(
-    [old], recipe(Modifier(type='freshness', decay_minutes=360),
-                  FOLLOW_BONUS),
+    [old, companion], recipe(Modifier(type='freshness', decay_minutes=360),
+                             FOLLOW_BONUS),
     now=NOW, following_ids={'a'})[1]['old']
-check('the bonus is additive and the recipe order still applies',
-      abs(first_then_second - 50.0 * (1 - 300 / 360)) < 1e-9
-      and second_then_first == 50.0)
+check('the bonus is additive and comes after every multiplier, whatever '
+      'the recipe order says (an expired followed post at base 0: 50 '
+      'both ways)',
+      first_then_second == 50.0 and second_then_first == 50.0)
 check('no date, no engagement: the bonus alone still scores the post',
       kitchen.score_statuses(
           [{'id': 'x', 'account': {'id': 'a'}}], recipe(FOLLOW_BONUS),

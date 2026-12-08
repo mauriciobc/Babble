@@ -113,7 +113,7 @@ old = status('old', fav=10,
              created=(datetime.now(timezone.utc) - timedelta(hours=2)
                       ).isoformat())
 check('freshness zeros after decay',
-      freshness_factor(old, fresh_mod) == 0.0)
+      freshness_factor(old, fresh_mod, floor=False) == 0.0)
 
 # --- proof: malformed counts and unbounded stored modifiers ---
 from src.feedchef import kitchen as kitchenmod

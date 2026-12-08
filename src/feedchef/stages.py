@@ -561,7 +561,6 @@ def guard(ctx: CookContext, pantry, ordered, score_map, kitchen_meta,
             instance_counts=ctx.args.instance_counts, now=now,
             heat=kitchen_meta.get('heat_steps'), scores=score_map,
             fire=kitchen_meta.get('fire'),
-            fresh_fallback=bool(kitchen_meta.get('fresh_fallback')),
             protected=(frozenset(ctx.args.protected)
                        if ctx.args.protected else None)))
     audit.judged_scores(judge, pantry.items)
@@ -769,12 +768,6 @@ def _guard_list(recipe, kept, facts, logger, audit, dropped):
     # (``apply_heat``), so a protected post is never hidden by heat — a
     # protected post that is absent was removed by a hard diet, reach or
     # viewer-hide rule, which the heat promises say nothing about (D6).
-    for promise_id in contract.fresh_fallback_violations(
-            recipe, facts.fresh_fallback):
-        dropped[promise_id] = dropped.get(promise_id, 0) + 1
-        logger.add_error('contract:%s' % promise_id)
-        log.warning('feedchef: contract %s broken by the page: the '
-                    'freshness fallback was not needed', promise_id)
     broken = contract.list_violations(recipe, kept, facts)
     if not broken:
         return kept

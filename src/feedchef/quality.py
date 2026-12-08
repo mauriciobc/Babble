@@ -26,7 +26,8 @@ pantry's hashtags and the diet's rules, read from the record's per-post
 The aggregate of a stage has the validity rate, the mean and median
 quality, the mean relevance, the percentiles P25 to P95 (the value at
 index int(p x n / 100) of the sorted scores) and the bands Low, Medium,
-High and Very High (under 25, 50, 75 and 100 percent of the best score).
+High and Very High (under 25, 50, 75 and 100 percent of the page's 90th
+percentile, so one viral post does not flatten the rest into Low).
 The recipe score is validity x 0.4 + min(mean quality / 100, 1) x 0.35 +
 mean relevance x 0.25, of the kitchen stage.
 
@@ -130,18 +131,17 @@ def count_of(value: Any) -> tuple[float, bool]:
 
 
 def quality_score(facts: dict[str, Any], decays: list[float],
-                  now: datetime | None, floor: bool = False) -> float:
+                  now: datetime | None, floor: bool = True) -> float:
     """Engagement times freshness, as moshidon's ``_calculate_quality_score``.
     A post dated after the record's clock (a server's clock ahead of ours)
     keeps its engagement unfaded, as the kitchen leaves its freshness be.
-    *floor*: the kitchen raised this page's freshness factors to its
-    0.2 floor (a trending recipe, or the page's all-zero fallback), so
+    *floor*: the kitchen's freshness factor is floored at 0.2 (always), so
     the quality of a floored post is its engagement faded to the floor,
     not to zero — the report judges the page the kitchen showed."""
     return _scored(facts, decays, now, floor)[0]
 
 
-def _scored(facts, decays, now, floor: bool = False) -> tuple[float, bool]:
+def _scored(facts, decays, now, floor: bool = True) -> tuple[float, bool]:
     fav, bad_a = count_of(facts.get('fav'))
     reblog, bad_b = count_of(facts.get('reblog'))
     reply, bad_c = count_of(facts.get('reply'))
@@ -162,7 +162,7 @@ def _scored(facts, decays, now, floor: bool = False) -> tuple[float, bool]:
 
 
 def assess_entry(entry: dict[str, Any], decays: list[float],
-                 now: datetime | None, floor: bool = False) -> dict[str, Any]:
+                 now: datetime | None, floor: bool = True) -> dict[str, Any]:
     """The assessment of one post of a record: ``is_valid``,
     ``validation_score``, ``quality_score``, ``relevance_score`` and the
     ``reasons`` it is not valid, as ids (``pantry:hashtags_include``,
@@ -199,11 +199,13 @@ def percentiles(scores: list[float]) -> dict[str, float]:
 
 
 def distribution(scores: list[float]) -> dict[str, int]:
-    """How many scores are Low (under 25% of the best), Medium (under 50),
-    High (under 75) and Very High."""
+    """How many scores are Low (under 25% of the page's 90th
+    percentile), Medium (under 50), High (under 75) and Very High.
+    Relative to the percentile, not the maximum: one viral post must not
+    flatten the rest of a page into Low."""
     if not scores:
         return {}
-    best = max(scores)
+    best = percentiles(scores).get('p90', 0.0)
     found = dict.fromkeys(BANDS, 0)
     for score in scores:
         share = (score / best) * 100 if best > 0 else 0
@@ -285,16 +287,10 @@ def _assess_stages(record: dict[str, Any]) -> dict[str, list[dict]]:
     snapshot = (record.get('recipe') or {}).get('snapshot') or {}
     decays = fresh_mods(snapshot)
     now = clock_of(record)
-    # The kitchen's floor, as this page actually cooked: raised when the
-    # recipe boosts trending topics, or when the page's all-zero
-    # fallback fired (the record says so). Without this the report
-    # scored floored posts at zero and the optimizer learned from a
-    # quality the kitchen never showed.
-    types = {str(mod.get('type'))
-             for mod in (snapshot.get('kitchen') or {}).get('modifiers') or []
-             if isinstance(mod, dict)}
-    floor = 'trending' in types or bool(record.get('fresh_fallback'))
-    return {name: [assess_entry(entry, decays, now, floor)
+    # The kitchen's floor, as this page actually cooked: unconditional
+    # (a floored post's quality is its engagement faded to 0.2, not to
+    # zero, so the report judges the page the kitchen showed).
+    return {name: [assess_entry(entry, decays, now)
                    for entry in entries]
             for name, entries in stage_entries(record).items()}
 
@@ -342,8 +338,9 @@ def shares(kitchen: dict[str, Any]) -> tuple[int, float, float]:
 def cook_summary(records: list[dict[str, Any]]) -> dict[str, Any]:
     """Numbers and flags only, for one cook (its shown pages): the recipe
     score and its state, how many posts it showed, their mean quality, the
-    share of them that is Low, whether every score was zero, and whether the
-    page used the freshness fallback or a heat step lower than asked."""
+    share of them that is Low, whether every score was zero, and whether
+    the freshness floor lifted a factor or a heat step ran lower than
+    asked."""
     report = assess_pages(records)
     kitchen = report['kitchen']
     shown = [r for r in records
@@ -354,10 +351,17 @@ def cook_summary(records: list[dict[str, Any]]) -> dict[str, Any]:
         'posts': total, 'pages': report['pages'],
         'avg_quality': kitchen['avg_quality_score'], 'low_pct': low,
         'zero_scores': total > 0 and kitchen['avg_quality_score'] == 0,
-        'fresh_fallback': any(r.get('fresh_fallback') for r in shown),
+        'fresh_fallback': any(_floored(r) for r in shown),
         'heat_stepped': any(row.get('used') != row.get('requested')
                             for r in shown for row in r.get('heat') or ()),
     }
+
+
+def _floored(record: dict[str, Any]) -> bool:
+    """Whether any scored post of *record* had its freshness factor
+    lifted to the 0.2 floor (the per-post flag the record keeps)."""
+    return any((entry.get('score') or {}).get('fresh_floor')
+               for entry in record.get('posts') or ())
 
 
 def group_cooks(records: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:

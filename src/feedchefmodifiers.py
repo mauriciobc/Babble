@@ -16,7 +16,8 @@ from gi.repository import Adw, GObject, Gtk
 from .feedchef import heat as heatmod
 from .feedchef.cluster import (MAX_GROUPS, MIN_POSTS,
                                 STRATEGIES, strategy_of)
-from .feedchef.recipe import Modifier
+from .feedchef.recipe import (Modifier, buzz_from_setting, buzz_setting,
+                              buzz_threshold)
 from .feedchef.templates import BALANCED
 from .i18n import gettext as _, ngettext
 from .uihelpers import set_accessible_label
@@ -387,17 +388,22 @@ def modifier_editors():
             # stored number is an absolute heat threshold (recent
             # posts by different people about one hashtag, decayed
             # over 12 hours, from this page and the server's trending
-            # list), shown on a 10-100 scale where 30 ≈ one recent
-            # distinct author. The row says that, because "growing, in
-            # percent" promised a measurement the modifier never makes.
+            # list). The row shows it on a 10-100 buzz scale of heat
+            # units 1.4 to 5.0 (recipe.buzz_*), where 30 ≈ two recent
+            # distinct authors (heat ≈ 2.2) and 100 is a busy tag
+            # (5.0); the gate admits nothing under 1.0, so the scale
+            # now actually discriminates. The row says that, because
+            # "growing, in percent" promised a measurement the
+            # modifier never makes.
             spin_row(_('Minimum Buzz'), _('How much a hashtag must be '
                                          'used by different people '
                                          'lately; 10 is very little, '
                                          '100 is a lot'),
                   30, 10, 100, 10),
-            lambda m: clamp(round(num(m.growth_threshold, 0.3) * 100),
-                            10, 100),
-            lambda m, v: setattr(m, 'growth_threshold', round(v / 100.0, 2)),
+            # A recipe object that never went through a load still holds
+            # the old slider scale: migrate before showing (idempotent).
+            lambda m: buzz_setting(buzz_threshold(m.growth_threshold)),
+            lambda m, v: setattr(m, 'growth_threshold', buzz_from_setting(v)),
             buzz),
         ModifierEditor(
             'sentiment_boost', _('Favor Positive Posts'),
@@ -411,8 +417,8 @@ def modifier_editors():
         ModifierEditor(
             'connection', _('Boost People You Follow'),
             _('Posts from people you follow rank higher'),
-            spin_row(_('Bonus'), _('Added to the score at this '
-                                  'modifier’s place in the recipe'),
+            spin_row(_('Bonus'), _('Added to the score after the other '
+                                  'modifiers'),
                   50, 0, 100, 5),
             lambda m: bonus(m.bonus_score),
             lambda m, v: setattr(m, 'bonus_score', int(round(v))),

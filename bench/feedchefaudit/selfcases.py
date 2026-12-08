@@ -61,7 +61,8 @@ def grouped_recipe():
 
 
 def floor_recipe():
-    """Freshness with trending: the factor of an old post has a floor."""
+    """Freshness with trending: the factor of an old post has a floor
+    (as every freshness page does now)."""
     recipe = default_recipe('floor')
     recipe.kitchen.modifiers = [
         Modifier(type='freshness', decay_minutes=120),
@@ -281,13 +282,13 @@ def new_cases(checks, folder):
 def _floor_cases(checks, folder):
     floored = _cook_recipe(floor_recipe(), 43, 912, folder)
     tally = evalmod.evaluate_record(floored)
-    checks('a freshness page with trending passes the floor check (%d '
-           'posts)' % tally.checked['floor'],
+    checks('a trending freshness page passes the floor check (%d posts)'
+           % tally.checked['floor'],
            tally.verdict('floor') == 'PASS'
            and any((e['score'] or {}).get('fresh_floor')
                    for e in floored.record['posts']))
     missing = _copy(floored, _drop_floor)
-    checks('a floor that is not recorded fails the floor check',
+    checks('a lift that is not recorded fails the floor check',
            evalmod.evaluate_record(missing).verdict('floor') == 'FAIL')
     checks('and is a replay mismatch at the kitchen',
            replaymod.replay(missing).stage == 'kitchen')
@@ -296,52 +297,55 @@ def _floor_cases(checks, folder):
 
 
 def fade_recipe(decay=1):
-    """A fade-out of one minute: freshness zeroes every score of the
-    page, and with no trending it is the page's fallback that holds them
-    at the floor."""
+    """A fade-out of one minute: freshness floors every factor of the
+    page, whatever the scores."""
     recipe = default_recipe('fade')
     recipe.kitchen.modifiers = [Modifier(type='freshness',
                                          decay_minutes=decay)]
     return recipe
 
 
-def _drop_fallback(record):
-    """Forget that the page used the floor."""
-    del record['fresh_fallback']
+def _drop_floor(record):
+    """Forget that one post's freshness factor was lifted to the floor."""
+    for entry in record['posts']:
+        if entry.get('score') and entry['score'].get('fresh_floor'):
+            del entry['score']['fresh_floor']
+            return
 
 
-def _claim_fallback(record):
-    """Say the page used the floor when its scores were not all zero."""
-    record['fresh_fallback'] = True
+def _claim_floor(record):
+    """Flag a lift on a post whose freshness factor was not under it."""
+    for entry in record['posts']:
+        if entry.get('score') and not entry['score'].get('fresh_floor'):
+            entry['score']['fresh_floor'] = True
+            return
 
 
 def fresh_cases(checks, folder):
-    """The freshness fallback: a page whose scores are all zero because of
-    the fade-out uses the floor and records it; a record that hides it, or
-    claims it for a page that did not need it, is caught."""
+    """The freshness floor: every factor is at least 0.2 and the record
+    says which were lifted; a hidden or claimed lift is caught."""
     faded = _cook_recipe(fade_recipe(), 45, 914, folder)
-    tally = evalmod.evaluate_record(faded)
-    checks('a page whose scores freshness zeroed used the floor and says '
-           'so (%d posts), and passes the floor check'
+    checks('a one-minute fade-out page floors every factor (%d posts)'
            % faded.record['summary']['selected'],
-           faded.record.get('fresh_fallback') is True
-           and faded.record['summary']['selected'] > 0
-           and tally.verdict('floor') == 'PASS' and tally.ok()
+           faded.record['summary']['selected'] > 0
+           and evalmod.evaluate_record(faded).ok()
            and all((e['score'] or {}).get('fresh_floor')
                    for e in faded.record['posts'] if e['score']))
     checks('and replays identically',
            replaymod.replay(faded).status == 'identical')
-    missing = _copy(faded, _drop_fallback)
-    checks('a fallback that is not recorded fails the floor check',
+    missing = _copy(faded, _drop_floor)
+    checks('a lift that is not recorded fails the floor check',
            evalmod.evaluate_record(missing).verdict('floor') == 'FAIL')
     checks('and is a replay mismatch at the kitchen',
            replaymod.replay(missing).stage == 'kitchen')
     calm = _cook_recipe(fade_recipe(100000), 45, 915, folder)
-    checks('a page whose scores are not zero used no fallback, and passes',
-           'fresh_fallback' not in calm.record
+    checks('a page whose factors are all above the floor lifts none, and '
+           'passes',
+           not any((e['score'] or {}).get('fresh_floor')
+                   for e in calm.record['posts'] if e['score'])
            and evalmod.evaluate_record(calm).verdict('floor') == 'PASS')
-    claimed = _copy(calm, _claim_fallback)
-    checks('a fallback claimed for such a page fails the floor check',
+    claimed = _copy(calm, _claim_floor)
+    checks('a lift claimed for such a page fails the floor check',
            evalmod.evaluate_record(claimed).verdict('floor') == 'FAIL')
     checks('and is a replay mismatch at the kitchen',
            replaymod.replay(claimed).stage == 'kitchen')

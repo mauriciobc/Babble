@@ -4208,25 +4208,15 @@ msgstr "Les messages positifs comptent davantage"
 msgid "Posts on rising topics count for more"
 msgstr "Les messages sur des sujets en hausse comptent davantage"
 
-#: src/feedchef/auditreport.py:326
-msgid "Older than the fade-out time"
-msgstr "Plus ancien que le délai d’estompage"
-
 #. The page's all-zero fallback raised the factor: every
 #. post on it was older than its fade-out. Naming
 #. trending here (the floor's other cause) would be a
 #. false explanation on exactly those pages.
 #: src/feedchef/auditreport.py:332
-msgid ""
-"Kept from scoring zero because every post on this page was older than the "
-"fade-out time"
-msgstr "Empêché de scorer zéro parce que toutes les publications de cette page étaient plus anciennes que le délai de fondu"
-
 #: src/feedchef/auditreport.py:335
-msgid "Kept from scoring zero because the recipe also boosts trending posts"
-msgstr ""
-"Empêché d’avoir un score de zéro parce que la recette favorise aussi les "
-"messages en tendance"
+msgid "Kept from scoring zero: posts past the fade-out keep a minimum"
+msgstr "Empêché de scorer zéro : les publications passées le délai de fondu "
+       "gardent un minimum"
 
 #: src/feedchef/auditreport.py:340
 msgid "Focus"
@@ -5458,8 +5448,8 @@ msgid "Bonus"
 msgstr "Bonus"
 
 #: src/feedchefmodifiers.py:414
-msgid "Added to the score at this modifier’s place in the recipe"
-msgstr "Ajouté au score à la place de ce modificateur dans la recette"
+msgid "Added to the score after the other modifiers"
+msgstr "Ajouté au score après les autres modificateurs"
 
 #. Translators: %(groups)d is the most groups a page is split into
 #. and %(posts)d the fewest posts it needs to be split at all.

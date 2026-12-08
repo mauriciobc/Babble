@@ -16,13 +16,16 @@ of each post is *not* in it: it goes to a private sidecar
 
 A recomposition (``stages.recompose``) adds the top-level ``recomposition``
 object and a ``cache`` origin; both are additive, so the schema stays 2.
-``ENGINE_REV`` is 10: the relevance vectors are expanded by fuzzy matching
+``ENGINE_REV`` is 12: the relevance vectors are expanded by fuzzy matching
 when the recipe enables it (6), reach judges degrees from the follow graph
 instead of only the first one (7), the bundled OpenWordnet-PT synonym
 database makes the synonym half of that expansion actually present (8),
-the freshness fallback is decided from the real scores (9), and similarity
+the freshness fallback is decided from the real scores (9), similarity
 selection ranks by the cook's modified scores instead of raw engagement
-(10); each can rank differently, and a record of another revision is
+(10), the heat cut reads the unprotected posts of a recomposition (11),
+and the additive connection bonus and the freshness floor moved out of
+the recipe order and the page-wide fallback (12); each can rank
+differently, and a record of another revision is
 refused by the audit tools rather than replayed under new math.
 """
 
@@ -260,7 +263,6 @@ class Recorder:
         # The cook of the A/B optimizer (feedchef.optimizer): which variant
         # this page cooked, with the seed that chose it. Observed only.
         self.variant = dict(variant) if variant else None
-        self.fallback_fresh = False
         # A "Connections" modifier ran with no follow list: its bonus was
         # not applied (a fallback, not a failure).
         self.connection_fallback_flag = False
@@ -449,17 +451,6 @@ class Recorder:
         row[kind] = row[kind] * value if kind in row and kind != 'base' \
             else value
 
-    def rescored(self) -> None:
-        """The page is scored again (the freshness fallback was decided from
-        the first pass): its factors are dropped, never composed with the
-        second's."""
-        self.factors = {}
-
-    def fresh_fallback(self) -> None:
-        """Every score of the page was zero because freshness faded every
-        post, so the page used the floor of 0.2 (``kitchen.score_statuses``)."""
-        self.fallback_fresh = True
-
     def connection_fallback(self) -> None:
         """A "Connections" modifier ran while the follow list was not
         loaded: its flat bonus was not applied (the cook goes on)."""
@@ -585,7 +576,7 @@ for _name in ('clock', 'fetched', 'hashtag_fetched', 'pantry',
               'recomposition_inputs', 'counts',
               'follow_state', 'diet_decisions', 'reach_removed',
               'viewer_checked', 'trends_seen', 'judged_scores', 'heat_map',
-              'factor', 'rescored', 'fresh_floor', 'fresh_fallback',
+              'factor', 'fresh_floor',
               'connection_fallback', 'relevance',
               'focus_unmatched', 'words', 'cluster', 'heat_steps', 'fire',
               'kitchen_cut',

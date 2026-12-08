@@ -3962,22 +3962,8 @@ msgstr ""
 msgid "Posts on rising topics count for more"
 msgstr ""
 
-#: src/feedchef/auditreport.py:326
-msgid "Older than the fade-out time"
-msgstr ""
-
-#. The page's all-zero fallback raised the factor: every
-#. post on it was older than its fade-out. Naming
-#. trending here (the floor's other cause) would be a
-#. false explanation on exactly those pages.
-#: src/feedchef/auditreport.py:332
-msgid ""
-"Kept from scoring zero because every post on this page was older than the "
-"fade-out time"
-msgstr ""
-
 #: src/feedchef/auditreport.py:335
-msgid "Kept from scoring zero because the recipe also boosts trending posts"
+msgid "Kept from scoring zero: posts past the fade-out keep a minimum"
 msgstr ""
 
 #: src/feedchef/auditreport.py:340
@@ -5170,7 +5156,7 @@ msgid "Bonus"
 msgstr ""
 
 #: src/feedchefmodifiers.py:414
-msgid "Added to the score at this modifier’s place in the recipe"
+msgid "Added to the score after the other modifiers"
 msgstr ""
 
 #. Translators: %(groups)d is the most groups a page is split into

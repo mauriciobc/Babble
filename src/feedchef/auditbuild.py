@@ -317,7 +317,6 @@ def build_record(rec) -> tuple[dict, dict[str, dict]]:
            if rec.grouping is not None else {}),
         **({'focus_unmatched': True} if rec.unmatched else {}),
         **({'heat': rec.heat_rows} if rec.heat_rows else {}),
-        **({'fresh_fallback': True} if rec.fallback_fresh else {}),
         **({'connection_fallback': True}
            if rec.connection_fallback_flag else {}),
         **({'soft_failures': list(rec.soft_failures)}

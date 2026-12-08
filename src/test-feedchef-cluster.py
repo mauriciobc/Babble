@@ -499,14 +499,12 @@ check('the guard\'s reasons are in the closed set of removal reasons',
 plain_floor = default_recipe()
 plain_floor.kitchen.modifiers = [Modifier(type='freshness',
                                           decay_minutes=600)]
-check('fresh floor: without trending nothing is raised',
-      not any(lifted for _f, lifted in
-              cook(plain_floor).kitchen_meta['fresh'].values()))
-check('fresh_floor promise: iff trending',
-      contract.floor_holds(True, 0.2, True)
-      and not contract.floor_holds(True, 0.1, False)
-      and contract.floor_holds(False, 0.1, False)
-      and not contract.floor_holds(False, 0.2, True))
+check('fresh floor: the floor lifts old posts without trending too',
+      any(lifted for _f, lifted in
+          cook(plain_floor).kitchen_meta['fresh'].values()))
+check('fresh_floor promise: the factor is at least 0.2, always',
+      contract.floor_holds(0.2) and contract.floor_holds(0.5)
+      and not contract.floor_holds(0.1))
 
 # --- the scope is fetched while More Like This staggers (page one is not
 # delayed), and the searches stay 450 ms apart -----------------------------
@@ -549,12 +547,12 @@ floor_recipe_.kitchen.modifiers = [Modifier(type='freshness',
 old_post = [post('o', 'old news', age_min=600)]
 facts_ = lambda factor, now=NOW: contract.ListFacts(  # noqa: E731
     fresh={'o': (factor, factor == 0.2)}, now=now)
-check('fresh_floor: without trending a floored factor is a violation (a '
-      'stage that lifts it anyway), and 0.0 is right',
+check('fresh_floor: the floored factor is right without trending too, '
+      'and 0.0 is a violation',
       contract.list_violations(floor_recipe_, old_post, facts_(0.2))
-      == {'o': ['fresh_floor']}
+      == {}
       and contract.list_violations(floor_recipe_, old_post, facts_(0.0))
-      == {})
+      == {'o': ['fresh_floor']})
 floor_recipe_.kitchen.modifiers.append(Modifier(type='trending'))
 check('fresh_floor: with trending 0.0 is a violation and 0.2 is right',
       contract.list_violations(floor_recipe_, old_post, facts_(0.0))
@@ -770,8 +768,10 @@ _sel_posts += [post('fill%d' % i, 'alpha beta gamma delta', age_min=30)
 _sel_kept, _sel_scores, _sel_meta = kitchenmod.score_statuses(
     _sel_posts, _sel_recipe, now=NOW)
 check('proof: similarity selection ranks by the modified score (the '
-      'fresh post is kept, the faded viral is not)',
-      ids(_sel_kept) == ['fresh'] and _sel_scores['viral'] == 0.0)
+      'viral post, floored to 200, now wins its group over the fresh '
+      'one; the selection reads the cook\'s scores)',
+      'viral' in ids(_sel_kept) and 'fresh' not in ids(_sel_kept)
+      and abs(_sel_scores['viral'] - 200.0) < 1e-9)
 record = recorder.build()
 check('the record holds each post\'s group and medoid, and the loss, '
       'start, seed, weights and strategy of the page',

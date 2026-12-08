@@ -207,6 +207,69 @@ check('heat: through the engine, 10 equal posts at 50 leave 5 (%d)'
       % len(res.items), len(res.items) == 5)
 
 
+# --- 2b. Minimum Buzz: the slider speaks the heat scale ---------------------
+# The stored ``growth_threshold`` is heat units (1.4 to 5.0 on the
+# builder's 10-100 buzz scale, migrated from the old 0.10-1.00 by
+# v x 4 + 1); the slider mapping itself is pinned in the recipe test.
+
+BUZZ_NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
+LOW_BUZZ = 1.8   # what buzz 20 stores (a tag two fresh authors make ≈ 2)
+HIGH_BUZZ = 2.6  # what buzz 40 stores
+
+
+def tag_post(sid, author, minutes, tags=('coffee',), favs=0):
+    return {
+        'id': sid,
+        'created_at': (BUZZ_NOW - timedelta(minutes=minutes)).isoformat(),
+        'content': '<p>x</p>', 'account': {'id': author},
+        'tags': [{'name': tag} for tag in tags],
+        'favourites_count': favs, 'reblogs_count': 0, 'replies_count': 0,
+    }
+
+
+two_authors = [tag_post('1', 'alice', 5, favs=3), tag_post('2', 'bob', 10)]
+lone = [tag_post('3', 'carol', 5)]
+trends = kitchenmod.ServerTrendContext()
+heat_two = kitchenmod.local_tag_heat(two_authors, trends, BUZZ_NOW)
+check('buzz: two fresh authors make heat just under 2, which a low buzz '
+      '(20, stored %.1f) admits and a higher one (40, stored %.1f) does '
+      'not' % (LOW_BUZZ, HIGH_BUZZ),
+      1.9 < heat_two.get('coffee', 0.0) < 2.05
+      and kitchenmod.trending_factor(
+          two_authors[0], heat_two, trends,
+          Modifier(type='trending', growth_threshold=LOW_BUZZ)) is not None
+      and kitchenmod.trending_factor(
+          two_authors[0], heat_two, trends,
+          Modifier(type='trending', growth_threshold=HIGH_BUZZ)) is None)
+check('buzz: a lone author on an ordinary tag is still gated out',
+      kitchenmod.local_tag_heat(lone, trends, BUZZ_NOW) == {})
+server_trends = kitchenmod.ServerTrendContext(
+    trending_hashtags={'coffee': 1.0})
+heat_lone = kitchenmod.local_tag_heat(lone, server_trends, BUZZ_NOW)
+check('buzz: a server-trending hashtag passes the gate with one author, '
+      'and its factor fires at the lowest buzz (stored 1.4)',
+      set(heat_lone) == {'coffee'}
+      and kitchenmod.trending_factor(
+          lone[0], heat_lone, server_trends,
+          Modifier(type='trending', growth_threshold=1.4)) is not None)
+check('buzz: a server-trending status still gets the flat +5 (factor 6.0)',
+      kitchenmod.trending_factor(
+          lone[0], {}, kitchenmod.ServerTrendContext(
+              trending_status_ids={'3'}),
+          Modifier(type='trending', growth_threshold=1.4)) == 6.0)
+buzz_recipe = default_recipe('buzz')
+buzz_recipe.kitchen.modifiers = [
+    Modifier(type='trending', growth_threshold=LOW_BUZZ)]
+_buzz_scores = kitchenmod.score_statuses(
+    two_authors + [tag_post('9', 'alice', 5),
+                   tag_post('10', 'zoe', 5, tags=())],
+    buzz_recipe, now=BUZZ_NOW)[1]
+check('buzz: a fresh zero-engagement post on a hot tag rises above zero, '
+      'below an engaged one; one with no hot tag stays at zero',
+      _buzz_scores['9'] > 0.0 and _buzz_scores['9'] < _buzz_scores['1']
+      and _buzz_scores['10'] == 0.0)
+
+
 # --- shared pager for the source cases -----------------------------------
 
 loop = GLib.MainLoop()

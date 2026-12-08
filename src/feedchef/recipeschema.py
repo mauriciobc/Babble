@@ -93,7 +93,10 @@ _MODIFIER_FIELDS: dict[str, tuple] = {
     # The builder writes 0.1 to 1.0 (its 10 to 100 percent).
     'sentiment_boost': ('number', 0.0, 1.0),
     'time_window_hours': ('number', 0, MAX_HOURS),
-    'growth_threshold': ('number', 0.0, 1.0),
+    # The builder writes 1.4 to 5.0 (heat units; its 10 to 100 buzz
+    # scale); a stored recipe may still hold an old slider value of
+    # 0.1 to 1.0, which loading migrates.
+    'growth_threshold': ('number', 0.0, 5.0),
 }
 
 

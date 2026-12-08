@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
@@ -31,7 +32,7 @@ from feedchefaudit import fuzz
 from feedchefaudit import langbench
 from feedchefaudit import replay as replaymod
 from feedchefaudit.records import expand, load
-from src.feedchef import contract, deps, langguess
+from src.feedchef import auditreport, contract, deps, langguess
 from src.feedchef import decisionlog as logmod
 from src.feedchef import network_reach as reachmod
 from src.feedchef import sentiment
@@ -88,6 +89,37 @@ check('acted(): only en and pt, only at 0.63 or more',
       and langguess.acted(('es', 0.99)) is None
       and langguess.acted(None) is None)
 
+
+# --- the spoiler is visible text, and neutral is not negative ----------------
+
+check('visible_text prepends the cleaned spoiler to the content, the '
+      'text sentiment scores',
+      'terrible' in langguess.visible_text(
+          post('read https://example.com/very/long/link/that/pads', None,
+               spoiler_text='terrible awful hate'))
+      and 'terrible' not in langguess.visible_text(
+          post('read https://example.com/very/long/link/that/pads')))
+
+
+def keeps(judge):
+    """Only Positive Posts' predicate with a stubbed sentiment judge."""
+    only = default_recipe()
+    only.kitchen.modifiers = []
+    only.diet.hard_filters.positive_only = True
+    return contract._positive(only, post('some words here', 'en'),
+                              SimpleNamespace(sentiment=lambda _s: judge))
+
+
+check('only positive keeps a score of -0.04: neutral is not negative; '
+      '-0.06 is removed',
+      keeps(-0.04) is True and keeps(0.0) is True
+      and keeps(-0.06) is False)
+check('the tone labels share the band with the keep line',
+      sentiment.NEUTRAL_BAND == auditreport.NEUTRAL_BAND == 0.05
+      and auditreport._tone(-0.04, auditreport.ENGLISH) == 'Neutral'
+      and auditreport._tone(-0.06, auditreport.ENGLISH) == 'Negative'
+      and auditreport._tone(0.0, auditreport.ENGLISH) == 'Neutral')
+
 # --- the engine worker (first, before anything guesses on the main thread) ----
 
 if HAVE:
@@ -122,6 +154,15 @@ if HAVE:
     check('and Only Positive Posts hid the negative undeclared post',
           box and not isinstance(box[0], BaseException)
           and [i['id'] for i in box[0].items] == ['1'])
+
+    link_only = post('see https://example.com/very/long/link/path/here',
+                     None, spoiler_text=PT)
+    found = langguess.guess(link_only)
+    check('a Portuguese spoiler over a link-only body is guessed pt and '
+          'the post is judged (%r)' % (found,),
+          found is not None and found[0] == 'pt' and found[1] >= 0.63
+          and langguess.acted(found) == 'pt'
+          and sentiment.score_status(link_only) is not None)
 
 # --- unavailable: said, and nothing is judged -------------------------------------
 

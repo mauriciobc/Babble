@@ -18,6 +18,7 @@ from typing import Any, Callable, NamedTuple
 
 from . import heat as heatmod
 from .audit import SHOWN
+from .sentiment import NEUTRAL_BAND  # shared with the keep line
 from .words import ENGLISH, Words, _plural  # noqa: F401 - re-exported
 
 
@@ -30,10 +31,6 @@ class Row(NamedTuple):
 class Section(NamedTuple):
     title: str
     rows: list
-
-
-# A tone is neutral inside this band around zero (the VADER convention).
-NEUTRAL_BAND = 0.05
 
 
 def number(value: Any, digits: int = 1) -> str:
@@ -323,18 +320,11 @@ def _rank_rows(entry: dict, record: dict, snapshot: dict,
              _('Posts on rising topics count for more'))):
         factor = score.get(key)
         if kind in types or (factor is not None and factor != 1.0):
-            if kind == 'freshness' and factor == 0:
-                hint = _('Older than the fade-out time')
-            elif kind == 'freshness' and record.get('fresh_fallback'):
-                # The page's all-zero fallback raised the factor: every
-                # post on it was older than its fade-out. Naming
-                # trending here (the floor's other cause) would be a
-                # false explanation on exactly those pages.
-                hint = _('Kept from scoring zero because every post on '
-                         'this page was older than the fade-out time')
-            elif kind == 'freshness' and score.get('fresh_floor'):
-                hint = _('Kept from scoring zero because the recipe also '
-                         'boosts trending posts')
+            if kind == 'freshness' and score.get('fresh_floor'):
+                # The floor is unconditional: a post past its fade-out
+                # keeps a minimum, so it can still rank by engagement.
+                hint = _('Kept from scoring zero: posts past the '
+                         'fade-out keep a minimum')
             rows.append(Row(title, hint, _factor(factor, words)))
     if record.get('focus_unmatched'):
         rows.append(Row(

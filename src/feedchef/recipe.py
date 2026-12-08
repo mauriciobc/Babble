@@ -70,6 +70,54 @@ def window_hours(value) -> int | None:
     return value if is_whole(value) and 1 <= value <= 12 else None
 
 
+# The "Minimum Buzz" slider stores an absolute heat threshold in
+# ``growth_threshold``. On the builder's 10-100 buzz scale, setting *s*
+# stores ``1 + 0.04 x s`` (1.4 to 5.0): two fresh authors make a tag of
+# heat ≈ 2, a busy one ≥ 4, and the local noise gate admits nothing
+# under 1.0. Recipes saved before that held the old slider value
+# (0.10-1.00), so loading migrates them on the same line (``v x 4 + 1``)
+# and a saved recipe keeps the slider position it was written at.
+BUZZ_LOW = 1.4
+_BUZZ_STEP = 0.04
+
+
+def buzz_threshold(value) -> float | Any:
+    """A stored ``growth_threshold`` as the kitchen reads it: a value of
+    the old slider scale (0 < v <= 1.0) migrates to ``v x 4 + 1``; 0,
+    unset, non-finite and values already on the heat scale are kept as
+    they are (the kitchen reads a value at or under 0 as its own
+    default). Never raises."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return value
+    if not math.isfinite(number) or not 0 < number <= 1.0:
+        return value
+    return round(number * 4.0 + 1.0, 2)
+
+
+def buzz_from_setting(setting) -> float:
+    """A buzz slider setting (10-100) as the ``growth_threshold`` to
+    store: heat units from ``BUZZ_LOW`` to 5.0, on the two-decimal grid
+    the migration lands on."""
+    setting = max(10, min(100, int(round(setting))))
+    return round(BUZZ_LOW + (setting - 10) * _BUZZ_STEP, 2)
+
+
+def buzz_setting(threshold) -> int:
+    """A stored ``growth_threshold`` as the buzz slider setting to show
+    (10-100), the inverse of ``buzz_from_setting``; the kitchen's own
+    default for an unset threshold (0.3, the old slider's 30) shows 30."""
+    try:
+        number = float(threshold)
+    except (TypeError, ValueError, OverflowError):
+        number = 0.3
+    if not math.isfinite(number) or number <= 0:
+        number = 0.3
+    return max(10, min(100, int(round((number - BUZZ_LOW) / _BUZZ_STEP)
+                                + 10)))
+
+
 @dataclass
 class HardFilters:
     must_have_media: bool = False
@@ -198,6 +246,11 @@ def _reach_from(raw: dict | None) -> NetworkReachConfig:
 def _modifier_from(raw: dict) -> Modifier:
     values = {item.name: raw.get(item.name) for item in fields(Modifier)}
     values['type'] = str(values['type'] or '')
+    if values['type'] == 'trending':
+        # The Minimum Buzz slider stores heat units now; a recipe saved
+        # with the old slider scale migrates on load (idempotent).
+        values['growth_threshold'] = buzz_threshold(
+            values['growth_threshold'])
     return Modifier(**values)
 
 
@@ -283,6 +336,13 @@ def recipe_from_dict(data: dict[str, Any] | None) -> FeedRecipe:
 
 def recipe_to_dict(recipe: FeedRecipe) -> dict[str, Any]:
     payload = asdict(recipe)
+    # The stored form is migrated too (idempotent with the load above), so
+    # a recipe and its snapshot always hash the same: the audit records
+    # both, and a replay rebuilds the recipe from the snapshot.
+    for mod in (payload.get('kitchen') or {}).get('modifiers') or ():
+        if mod.get('type') == 'trending':
+            mod['growth_threshold'] = buzz_threshold(
+                mod.get('growth_threshold'))
     # Drop cleared legacy null unless present for round-trip clarity.
     if payload['diet'].get('min_content_length') is None:
         payload['diet'].pop('min_content_length', None)
