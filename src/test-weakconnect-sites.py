@@ -27,9 +27,11 @@ signals (`set_draw_func`, `add_tick_callback`, `GLib.timeout_add`...).
 Short-lived emitters (a Gtk list-item factory's `setup`/`bind`, a dialog
 that dies with its owner, a one-shot Gio.Task) are not exempt by rule: they
 sit in `src/weakconnect-allowlist.json` with a reason, so the decision is
-visible and reviewable. Most entries say "baseline: predates the check"
-because nobody has judged them yet; converting one to `connect_weak` and
-deleting its entry is the normal way to pay the debt down.
+visible and reviewable. Every reason states the emitter's lifetime
+(dialog-lived, transient, page-lived, app-lived, ...); the old
+"baseline: predates the check" placeholder is rejected here (plan D4).
+Converting one to `connect_weak` and deleting its entry is still the
+normal way to pay the debt down.
 
 The allowlist key has no line numbers: (file, scope, emitter, signal,
 handler), where scope is the dotted class / method / nested function path
@@ -354,6 +356,16 @@ def main():
               % (extra, ' | '.join(key)))
     check(not new, 'every plain connect to self is on the allowlist')
     check(not stale, 'the allowlist has no stale entry')
+    # Plan D4: every entry states a lifetime rationale. A "baseline"
+    # reason is the pre-audit placeholder and may not come back.
+    baseline = [e for e in entries
+                if str(e.get('reason', '')).startswith('baseline')]
+    for entry in baseline:
+        print('FAIL - placeholder allowlist reason: %s | %s'
+              % (' | '.join(key_of(entry)), entry.get('reason', '')))
+    check(not baseline,
+          'no allowlist entry carries a baseline reason (%d)'
+          % len(baseline))
     print('info - %d sites allowlisted' % sum(sites.values()))
     return 1 if failures else 0
 

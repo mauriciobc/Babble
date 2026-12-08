@@ -1,7 +1,7 @@
 # 12 — Glossary, index and support
 
-> **Document:** `BABBLE-MAN-001` — chapter 12 — v1.0 — approved
-> **Software described:** Babble 0.4.0 · **Date:** 2026-11-24 · **Parent:** [The Babble User Manual](README.md)
+> **Document:** `BABBLE-MAN-001` — chapter 12 — v1.1 — approved
+> **Software described:** Babble 0.4.0 · **Date:** 2026-12-08 · **Parent:** [The Babble User Manual](README.md)
 
 ## 12.1 Glossary
 
@@ -19,9 +19,9 @@
 
 **Profile field** — a line of custom information on the profile (website, pronouns, whatever the account chose).
 
-**Catch Up** — the separate view that goes back in time on your timeline and ranks what you missed reading. [Chapter 6](06-catch-up.md).
+**Catch Up** — a one-off digest of what you missed since a moment you choose, saved as a snapshot that never changes afterwards. [Chapter 6](06-catch-up.md).
 
-**Feed Chef** — recipe timelines you design yourself: pantry (sources), diet (filters) and kitchen (ranking). [Chapter 13](13-feed-chef.md).
+**Feed Chef** — an ongoing timeline built from recipes you design: pantry (sources), diet (filters) and kitchen (ranking). [Chapter 13](13-feed-chef.md).
 
 **Recipe** — a Feed Chef configuration that builds a continuous timeline. [Chapter 13](13-feed-chef.md).
 

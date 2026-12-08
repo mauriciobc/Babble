@@ -11438,6 +11438,10 @@ msgid "Your password is used once to sign in and is not stored"
 msgstr "Sua senha é usada uma vez para entrar e não é armazenada"
 
 #, python-format
+#: src/catchup/page_controls.py:46
+msgid "Build feeds with Feed Chef"
+msgstr "Crie feeds com o Feed Chef"
+
 #~ msgid "%d"
 #~ msgstr "%d"
 

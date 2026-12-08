@@ -92,8 +92,8 @@ class WindowPlaces:
                 return
             self.navigation.unregister_external('notifications')
         page = NotificationsPage(self.client)
-        self._unread_handler = page.connect(
-            'unread-changed', self.on_unread_changed)
+        self._unread_handler = connect_weak(
+            page, 'unread-changed', self.on_unread_changed)
         self.notifications_bin.set_child(page)
         self.notifications_header_slot.append(page.header_widget)
         self.navigation.register_external(

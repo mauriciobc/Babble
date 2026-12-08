@@ -24,6 +24,11 @@ from src.testkit.feedchefkit import bootstrap, finish
 
 bootstrap('babble-feedchef-quality-ui-')
 
+# The shipped default is off (decision 1); this test drives the
+# Feed-Chef-on screens, so turn it on explicitly.
+from src import appsettings as _appsettings
+_appsettings.settings().set_boolean('feed-chef-enabled', True)
+
 from feedchefaudit.uikit import *
 
 # --- 1. the Kitchen Report's Quality section ---------------------------------

@@ -2,6 +2,7 @@
 
 import collections
 import logging
+import os
 import re
 import sys
 import threading
@@ -135,6 +136,57 @@ def migrate_hide_feed_chef(settings):
     settings.reset('hide-feed-chef')
 
 
+def migrate_hide_catch_up(settings):
+    """Carry the old `hide-catch-up` preference over, as above: a
+    reader who had hidden Catch Up gets it turned off, and the old
+    key is reset so this runs once. Only a value the user set counts
+    (not the default)."""
+    value = settings.get_user_value('hide-catch-up')
+    if value is None:
+        return
+    if value.get_boolean():
+        settings.set_boolean('catch-up-enabled', False)
+    settings.reset('hide-catch-up')
+
+
+def _feedchef_data_present(data_root, state_root):
+    """Whether recipes or history already exist on disk.
+
+    Plain filesystem checks (the roots are the ``babble/feed-chef``
+    data dir and the ``babble/feed_chef_logs`` state dir): asking
+    Feed Chef itself would import it while it is meant to stay
+    unloaded."""
+    for root, suffix in ((data_root, '.json'), (state_root, None)):
+        for _dirpath, _dirs, files in os.walk(root):
+            if any(suffix is None or name.endswith(suffix)
+                   for name in files):
+                return True
+    return False
+
+
+def migrate_feedchef_default(settings, data_root=None, state_root=None):
+    """Keep Feed Chef on for readers who already use it (decision 1).
+
+    `feed-chef-enabled` now defaults to false (Docs/product-decisions.md),
+    which would switch off everyone who never wrote the key. Anyone
+    with recipes, history or a pinned recipe keeps the feature by
+    writing `true` explicitly, once; an explicit choice is never
+    overridden. The roots are injectable for tests."""
+    if settings.get_user_value('feed-chef-enabled') is not None:
+        return
+    if settings.get_strv('favorite-feedchef-ids'):
+        settings.set_boolean('feed-chef-enabled', True)
+        return
+    if data_root is None:
+        data_root = os.path.join(GLib.get_user_data_dir(), 'babble',
+                                 'feed-chef')
+    if state_root is None:
+        state_root = os.path.join(GLib.get_user_state_dir(), 'babble',
+                                  'feed_chef_logs')
+    if _feedchef_data_present(data_root, state_root):
+        settings.set_boolean('feed-chef-enabled', True)
+
+
 def _is_feedchef_link(uri):
     """True for ``babble://feedchef?...``. Plain GLib, so the check
     never imports Feed Chef, which may be turned off."""
@@ -243,6 +295,8 @@ class BabbleApplication(Adw.Application):
         statustext.clock_format()
         from . import appsettings
         migrate_hide_feed_chef(appsettings.settings())
+        migrate_feedchef_default(appsettings.settings())
+        migrate_hide_catch_up(appsettings.settings())
         from . import pluginhost
         pluginhost.start_if_enabled()
 

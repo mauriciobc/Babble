@@ -369,6 +369,16 @@ class TimelinePage(ReadingPosition, HomeFilters, FollowedTags, PagedPosts,
 
     # Data
 
+    def close_requests(self):
+        # PagedPosts.close_requests() closes the paging scope only; the
+        # stream reply-filter lookup runs under _stream_scope, so a page
+        # dropped before dispose (its cycle not yet collected) must have
+        # that scope closed here too, or its answer can still land.
+        scope = getattr(self, '_stream_scope', None)
+        if scope is not None:
+            scope.close()
+        super().close_requests()
+
     def do_dispose(self):
         self._close_paging_scope()
         self._stream_scope.close()

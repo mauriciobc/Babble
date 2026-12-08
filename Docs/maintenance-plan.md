@@ -23,6 +23,135 @@ to where it went.
   is which defaults they have.
 - Nothing in this plan blocks anything else. Each track ships on its own.
 
+## Implementation status (2026-12-08)
+
+Worked against `main` at 09c1995. Every item below was re-checked
+against the tree first; several were already fixed on `main`.
+
+- **0.1 done locally.** `.eval-accounts.md` deleted; trace files
+  archived out of the tree; a worktree inventory (16 worktrees:
+  owners, lock state, dirty files, stash) was taken with a script kept
+  outside the repo, after a `git bundle --all` backup. 45 local
+  branches merged into `main` and checked out nowhere were deleted
+  (3 more were refused by `git branch -d` and kept; other tools'
+  `worktree-agent-*` branches were not touched). The two root-owned
+  build dirs (`build-ci`, `build.root-owned`) were removed by the
+  maintainer with sudo after the inventory.
+- **0.2 done.** CI timings pulled for the last 30 runs (below);
+  `actions/upload-artifact` now keeps `testlog.json` and `ci.log`;
+  flake ledger below.
+- **A1, A3 verified already fixed on `main`** (hold-first-stream plus
+  tests in `home filters`; `except Exception` around `_finish` in
+  `timelinepage`/`notificationctrl`). **A2 fixed**
+  (`TimelinePage.close_requests` now closes `_stream_scope`; new
+  `stream close` test). **A4 fixed** (the cycle was
+  `ProfilePage` <-> `ProfileHeader.page`; the header now holds the
+  page weakly, and `timeline memory` asserts the page frees without
+  cyclic GC). **A5 pinned** (abandoned scheduled replacement already
+  tested; new abandoned-thread-post case in `compose transactions`).
+  **A6 already fixed on `main`** (rechecked 2026-12-08, correcting an
+  earlier ledger wording here): PR #158 takes the pipeline to NULL on
+  the main thread before the last unref (`mediaengine._free_hold`),
+  breaking the GstPlay-thread/gtk4paintablesink join cycle. It was
+  validated by a temporary stress workflow (fixed vs baseline matrix
+  under CPU load, 80 repeats of `media progressive`; the fixed variant
+  passed, the baseline intermittently hung/failed) and is pinned by
+  the `media engine` check that the pipeline is at NULL before the
+  last unref. The avoidance is at Babble's layer; no upstream fix is
+  claimed.
+  **A7 investigated** (16 consecutive passes, solo and under load; no
+  reproduction): the harness `spin()` drain was unbounded -- a source
+  that stays pending (WebKit load churn) held it past its deadline --
+  now bounded in the four plugin tests, and `plugin_web_env` gained
+  the `fakeaudiosink` rank `web_test_env` already sets for the same
+  hang class. **A8 done** (direct
+  `gl=False` unseekable-loop check in `media stream`).
+- **B1 proof done.** `src/testkit/base.py` (`BabbleTestCase`: display
+  guard exiting 77, memory-backend preamble, `check` helper).
+  Display-free proof: the catchup-rank family now sits on it via
+  `testkit.catchuprank.Base`. GTK proof: `test-thread-cw` converted,
+  exit-77 verified without a display. `test harness hygiene` gained a
+  `base-order` rule; `settings isolation` accepts the base import.
+  Remaining files convert when touched; 103 still define a local
+  `check()`.
+- **B2 done.** Both pending splits landed along their seams, sharing
+  the already-extracted harness: `test-paged-list` split at the DEF-11
+  hooks section (`test-paged-list-hooks`, harness in
+  `testkit/pagedlist.py`, which the test previously duplicated), and
+  `test-home-filters` at the fake-server seam
+  (`test-home-filters-refresh`, shared fixtures in the new
+  `testkit/homefilterskit.py`). All original checks preserved
+  (counts verified); `PENDING_TEST_SPLITS` is empty. The pile-up at
+  exactly 800 lines (mostly Feed Chef tests) is untouched: split each
+  when next touched, per the plan.
+- **B3 measured, no lane.** AST classification of 241 scripts/bench
+  files: 105 pure Python, 47 `gi` without GTK, 78 GTK, 6 WebKit, 5
+  Xvfb-spawning. Timings show the suite dominates (~4m10s of a ~5m14s
+  job; dependency install 47s), so no display-free lane is split out.
+- **C1 checklist written** (`Docs/flatpak-checklist.md`, incl. the
+  `finish-args` review). The interactive items themselves are
+  human-only and were not run here.
+- **C2 done.** New `api floor` test: the GIR sweep, repeatable
+  (typed-receiver subset, proved on synthetic GIRs); 0 violations,
+  `Adw.Sidebar:prefix` pinned at exactly 1.10.
+- **C3 done.** New `feedchef deps missing` test knocks out each of
+  numpy/py3langid/kmedoids/segno in turn and asserts the documented
+  degradation.
+- **D1 verified, no change.** Removal clears both exact keyring keys
+  and reports failures (`oauth callback session`); failed logins
+  store nothing (`oauth callback`).
+- **D2 done.** Trust model documented (manual 9.2, both languages;
+  `pluginhost.search_paths`): plugins are local code,
+  `BABBLE_PLUGIN_PATH` is a developer hook, user-dir shadowing is
+  intended, and the variable is now ignored under Flatpak (tested in
+  `plugins`).
+- **D3 done.** Missing rows added to `web column`'s classification
+  table (top-level vs frame `data:`/`blob:`, gesture, uppercase
+  scheme); the rest was already covered.
+- **D4 done.** All 40 allowlist entries rewritten or removed: 5 sites
+  converted to `connect_weak` (`profileheader` moved-row in A4,
+  `window` actions x3, `windowplaces` unread), 35 remain, **0 on the
+  `baseline` reason**, and `weakconnect sites` now rejects new
+  `baseline` reasons.
+- **E1 done.** New gating `locale ptbr` test (worker subprocess sets
+  `LANGUAGE=pt_BR` itself; builds main window, preferences and
+  composer under fatal criticals; asserts Portuguese resolved and
+  non-collapsed sizes, no English pixel widths).
+- **E2 done.** Glued-msgstr scan in `documentation` (synthetic-proved);
+  current catalogue is clean.
+- **F1 done.** `documentation` now checks relative links in all
+  `Docs/*.md` and the root docs (47 files, 0 broken today).
+- **F2 first cluster done.** The four shipped Feed Chef refresh plans
+  (PR #172) moved to `Docs/archive/feed-chef-refresh/` with redirect
+  stubs at their old paths; intra-cluster and escaping links fixed.
+  Further clusters follow one per change. **F3 done**
+  for the main list (`test-file-size.py --write-install-data`,
+  delimited markers in `src/meson.build`, add/remove only).
+  **F4 done** (folded into `agent conventions`).
+- **G decided 2026-12-08** (`Docs/product-decisions.md`, accepted).
+  Decision 1 core done: `feed-chef-enabled` now defaults to `false`
+  (gschema) with a startup migration writing `true` explicitly for
+  accounts with recipes/history/pins (`main.migrate_feedchef_default`,
+  tested in `feedchef optional`); link discovery was already covered
+  by the `babble://feedchef` Turn On toast, and the natural-moment
+  offer now also exists on Catch Up's first-run page ("Build feeds
+  with Feed Chef": turns it on when off, then opens the place --
+  decisions 1+2 in one surface, tested in `catchup runs`). Decision 2
+  settings alignment done: Catch Up moved to `catch-up-enabled`
+  (default true; off means not loaded/fetched/prewarmed -- navigation
+  gate, sidebar gate, lazy store import in `accounts`), with
+  `hide-catch-up` migrating at startup and kept deprecated for one
+  release (`main.migrate_hide_catch_up`, tested in `feedchef optional`
+  and `navigation`). Manual vocabulary aligned (manual-only): the
+  approved one-sentence definitions now open chapters 6 and 13 in
+  both languages, the preferences rows and glossary match, and
+  `documentation` guards the sentences. Decision 5 deletions remain: the `git cherry`
+  pass over the 164 remote branches is done (103 merged, 9
+  cherry-empty, 52 with unique work), and remote deletion awaits the
+  maintainer's go-ahead on that list. Decisions 3 (Bluesky display
+  core, upstream best-effort) and 4 (floor stays GNOME 51) match
+  current behaviour and its tests.
+
 ---
 
 ## Track 0: Safe ground (do first, about a day)
@@ -67,24 +196,45 @@ work.*
 - The AST import classification of the tests moves to Track B, where it
   decides the migration order and any display-free CI lane.
 
+#### CI timing baseline (2026-12-08, last 30 runs)
+
+`Build and test` jobs run ~4-5.5 minutes. Step split on a green run:
+Test ~4m10s, install build dependencies 47s, everything else seconds.
+The suite dominates; container/display setup does not, so B3 splits no
+lane. Per-test durations are available from the uploaded
+`testlog.json` from now on.
+
+#### Flake ledger
+
+Add an entry only when a CI failure passes on rerun.
+
+| Test | Note |
+|---|---|
+| `plugin panel` | Hangs about 1 in 5 runs historically (plan A7). Investigated 2026-12-08: 16 consecutive passes solo and under `-j4` load, no reproduction. Two latent hang mechanisms fixed anyway: unbounded `spin()` pending-drain (now bounded in the four plugin tests) and `plugin_web_env` missing the `fakeaudiosink` rank. |
+| `media progressive` | Intermittent under load. (The A6 teardown deadlock that hung it in CI is fixed — see below.) |
+| `compose transactions` | Runs alone (`is_parallel: false`): a real race under load. |
+| `navigation window` | Known flake from the pre-existing list. |
+| ~~GStreamer teardown (A6)~~ | **Resolved — crossed off**: fixed in PR #158 (`_free_hold` takes the pipeline to NULL on the main thread before the last unref, breaking the GstPlay-thread/gtk4paintablesink join cycle; stress-validated fixed-vs-baseline, regression-checked in `media engine`). Babble-side avoidance; no upstream fix claimed. |
+
 ---
 
 ## Track A: Defect queue
 
 *The bugs and flakes that are already known. Re-check each item against
 `main` before starting; the open-work notes may be stale (the `explore.py`
-freed-page bug, for one, was fixed in #177).*
+freed-page bug, for one, was fixed in #177). Outcomes as implemented are
+in the Notes column; see also Implementation status above.*
 
 | # | Item | Notes |
 |---|------|-------|
-| A1 | DEF-20: a post streamed during Home's first load lands at the bottom and sets `oldest_id` | User-visible |
-| A2 | `PagedPosts.close_requests()` does not close `TimelinePage._stream_scope` | Small fix plus a test |
-| A3 | DEF-11 twin: `timelinepage` / `notificationctrl` catch only `GLib.Error` around `_finish` | Recorded in `Docs/IMPROVEMENTS.md` |
-| A4 | A dropped `ProfilePage` is freed only by cyclic GC (cycle not located) | `timeline memory`-style test |
-| A5 | Abandoned scheduled replacement keeps the original; abandoned thread post drops the saved draft | Compose correctness |
-| A6 | GStreamer teardown deadlock: record it as a known bug, or attempt a fix within a set run budget | Maintainer's call |
-| A7 | `plugin panel` hang (about 1 in 5 runs historically) | Its own investigation |
-| A8 | Inline GIFV (`gl=False`) loop on an unseekable source has no direct test | Test only |
+| A1 | DEF-20: a post streamed during Home's first load lands at the bottom and sets `oldest_id` | **Done (already on `main`)**: streamed posts are held while the first page loads (`homefilters._hold_first_stream`), pinned in `home filters`. |
+| A2 | `PagedPosts.close_requests()` does not close `TimelinePage._stream_scope` | **Done**: `TimelinePage.close_requests()` closes `_stream_scope` too; new `stream close` test. |
+| A3 | DEF-11 twin: `timelinepage` / `notificationctrl` catch only `GLib.Error` around `_finish` | **Done (already on `main`)**: both log and settle on any other exception from `_finish` (DEF-11 residual closed). |
+| A4 | A dropped `ProfilePage` is freed only by cyclic GC (cycle not located) | **Done**: the cycle was `ProfilePage` <-> `ProfileHeader.page`; the header now holds the page weakly, and `timeline memory` asserts freeing without cyclic GC. |
+| A5 | Abandoned scheduled replacement keeps the original; abandoned thread post drops the saved draft | **Done/pinned**: abandoned scheduled replacement keeps the original and abandoned thread-post behaviour pinned in `compose transactions` (refusal keeps the draft, still pointing at the thread's last post). |
+| A6 | GStreamer teardown deadlock: record it as a known bug, or attempt a fix within a set run budget | **Done before this plan**: fixed in PR #158 (NULL on the main thread before the last unref), stress-validated, regression-checked. See ledger. |
+| A7 | `plugin panel` hang (about 1 in 5 runs historically) | **Investigated**: 16 consecutive passes, no reproduction; `spin()` pending-drain bounded in the four plugin tests and `plugin_web_env` gained the `fakeaudiosink` rank. Watch the flake ledger. |
+| A8 | Inline GIFV (`gl=False`) loop on an unseekable source has no direct test | **Done**: direct gl=False unseekable-loop check in `media stream`. |
 
 Rank these by user impact. A1, A4 and A5 come before the flakes.
 
@@ -126,8 +276,9 @@ Steps:
 
 - `PENDING_TEST_SPLITS` (`test-home-filters.py` at 1,016 lines,
   `test-paged-list.py` at 1,067): split them during their conversion.
+  (Done: both split — see Implementation status; the list is empty.)
 - The pile-up at 800 lines: on 2026-12-08 ten files sit at exactly 800
-  lines and seven more at 797–799, mostly Feed Chef tests. Treat this as
+  lines and six more at 797–799, mostly Feed Chef tests. Treat this as
   the signal that lines are being trimmed to fit. When one of these is next
   touched, split it along a real seam (conversion to `unittest` usually
   provides one) or declare an `EXCEPTIONS` entry in
@@ -266,12 +417,18 @@ maintainer, superseding the 2026-10-20 framing in `Docs/ROADMAP.MD`:
 
 No targets and no monthly ritual. Update these when a track finishes:
 
-- CI job time split (setup vs suite) and the slowest 10 tests
-- Flake ledger length
-- Files at 795+ lines and `PENDING_TEST_SPLITS`
-- Allowlist entries still on the `baseline` reason
-- Files still defining a local `check()`
-- Broken doc links
+- CI job time split (setup vs suite) and the slowest 10 tests --
+  setup ~1m of a ~5m14s job (install 47s), suite ~4m10s; slowest 10
+  from uploaded `testlog.json` from the next run on.
+- Flake ledger length -- 4 open entries (plugin panel, media
+  progressive, compose transactions, navigation window); A6 is
+  resolved and crossed off above, retained for history.
+- Files at 795+ lines and `PENDING_TEST_SPLITS` -- none pending (both
+  splits landed); ten files sit at exactly 800 lines (mostly Feed
+  Chef tests) and six at 797-799, to split when next touched.
+- Allowlist entries still on the `baseline` reason -- 0 of 35.
+- Files still defining a local `check()` -- 103.
+- Broken doc links -- 0 (47 files checked by `documentation`).
 
 ## Suggested order
 

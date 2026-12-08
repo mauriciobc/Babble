@@ -67,6 +67,18 @@ def check(name, condition):
         print('FAIL - %s' % name)
 
 
+# Plan D2: BABBLE_PLUGIN_PATH is honoured first outside the sandbox
+# (a user plugin may shadow a shipped one) and ignored inside Flatpak.
+check('the plugin path variable is searched first',
+      pluginhost.search_paths()[0] == plugin_dir)
+os.environ['FLATPAK_ID'] = 'io.github.mauriciobc.Babble'
+try:
+    check('the plugin path variable is ignored under Flatpak',
+          plugin_dir not in pluginhost.search_paths())
+finally:
+    del os.environ['FLATPAK_ID']
+
+
 def freed(ref, attempts=5):
     for _attempt in range(attempts):
         gc.collect()
@@ -81,7 +93,11 @@ def spin(seconds=0.0, until=None):
     context = GLib.MainContext.default()
     deadline = time.monotonic() + seconds
     while True:
-        while context.pending():
+        # Bounded drain: a source that stays pending (WebKit load
+        # churn) must not hold spin past its deadline (plan A7).
+        for _drain in range(200):
+            if not context.pending():
+                break
             context.iteration(False)
         if until is not None and until():
             return True

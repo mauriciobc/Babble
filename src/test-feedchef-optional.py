@@ -87,7 +87,66 @@ check('migration: a stored true turns Feed Chef off and resets the old key',
 babble_main.migrate_hide_feed_chef(settings)
 check('migration: with nothing stored it does nothing',
       not settings.get_boolean('feed-chef-enabled'))
+
+# The default flip (decision 1): no stored choice and no data stays
+# off; existing recipes, history or a pin keep Feed Chef on, written
+# explicitly; an explicit off is never overridden.
+_mig_data = os.path.join(tempfile.mkdtemp(prefix='babble-mig-data-'),
+                         'feed-chef')
+_mig_state = os.path.join(tempfile.mkdtemp(prefix='babble-mig-state-'),
+                          'feed_chef_logs')
+os.makedirs(_mig_data)
+os.makedirs(_mig_state)
+settings.reset('feed-chef-enabled')
+settings.set_strv('favorite-feedchef-ids', [])
+babble_main.migrate_feedchef_default(settings, _mig_data, _mig_state)
+check('default migration: no choice and no data stays off',
+      not settings.get_boolean('feed-chef-enabled')
+      and settings.get_user_value('feed-chef-enabled') is None)
+with open(os.path.join(_mig_data, 'acct.json'), 'w') as handle:
+    handle.write('[{}]\n')
+babble_main.migrate_feedchef_default(settings, _mig_data, _mig_state)
+check('default migration: existing recipes turn it on explicitly',
+      settings.get_boolean('feed-chef-enabled')
+      and settings.get_user_value('feed-chef-enabled') is not None)
+settings.reset('feed-chef-enabled')
+os.remove(os.path.join(_mig_data, 'acct.json'))
+with open(os.path.join(_mig_state, 'audit.jsonl'), 'w') as handle:
+    handle.write('{}\n')
+babble_main.migrate_feedchef_default(settings, _mig_data, _mig_state)
+check('default migration: existing history turns it on explicitly',
+      settings.get_boolean('feed-chef-enabled'))
+settings.reset('feed-chef-enabled')
+os.remove(os.path.join(_mig_state, 'audit.jsonl'))
+settings.set_strv('favorite-feedchef-ids', ['1/some-recipe'])
+babble_main.migrate_feedchef_default(settings, _mig_data, _mig_state)
+check('default migration: a pinned recipe turns it on explicitly',
+      settings.get_boolean('feed-chef-enabled'))
 settings.set_boolean('feed-chef-enabled', False)
+babble_main.migrate_feedchef_default(settings, _mig_data, _mig_state)
+check('default migration: an explicit off is never overridden',
+      not settings.get_boolean('feed-chef-enabled'))
+settings.set_strv('favorite-feedchef-ids', [])
+settings.set_boolean('feed-chef-enabled', False)
+
+# The Catch Up setting alignment (decision 2): the old hide key
+# carries over once, exactly like Feed Chef's predecessor.
+settings.reset('catch-up-enabled')
+settings.set_boolean('hide-catch-up', True)
+babble_main.migrate_hide_catch_up(settings)
+check('catch-up migration: a stored hide turns Catch Up off and resets',
+      not settings.get_boolean('catch-up-enabled')
+      and settings.get_user_value('hide-catch-up') is None)
+settings.set_boolean('catch-up-enabled', True)
+settings.set_boolean('hide-catch-up', False)
+babble_main.migrate_hide_catch_up(settings)
+check('catch-up migration: a stored show changes nothing',
+      settings.get_boolean('catch-up-enabled')
+      and settings.get_user_value('hide-catch-up') is None)
+settings.reset('catch-up-enabled')
+babble_main.migrate_hide_catch_up(settings)
+check('catch-up migration: with nothing stored it does nothing',
+      settings.get_boolean('catch-up-enabled'))
 settings.set_strv('favorite-feedchef-ids', ['1/some-recipe'])
 threads_before = {thread.ident for thread in threading.enumerate()}
 
