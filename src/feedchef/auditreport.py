@@ -16,6 +16,7 @@ import locale
 from datetime import datetime, timezone
 from typing import Any, Callable, NamedTuple
 
+from . import heat as heatmod
 from .audit import SHOWN
 from .words import ENGLISH, Words, _plural  # noqa: F401 - re-exported
 
@@ -624,15 +625,19 @@ def cook_report(records: list[dict], words: Words = ENGLISH,
     stepped = sum(1 for record in usable for row in record.get('heat') or []
                   if row.get('used') != row.get('requested'))
     if stepped:
-        # The heat cut the page used is the first step down that left
-        # five posts; the report says when that happened instead of
-        # leaving the requested level to speak for a page it did not fit.
+        # The heat cut the page used is the first step down that left the
+        # heat minimum (four posts); the report says when that happened
+        # instead of leaving the requested level to speak for a page it
+        # did not fit. The two numbers are named: a translation may order
+        # them either way.
         last_rows.append(Row(
             _('Heat Level Stepped Down'),
             words.ngettext(
-                '%d page hid less than asked, so at least 5 posts '
-                'remained', '%d pages hid less than asked, so at least '
-                '5 posts remained', stepped) % stepped))
+                '%(pages)d page hid less than asked, so at least '
+                '%(min)d posts remained',
+                '%(pages)d pages hid less than asked, so at least '
+                '%(min)d posts remained', stepped)
+            % {'pages': stepped, 'min': heatmod.MIN_LEFT}))
     if any(record.get('connection_fallback') for record in usable):
         last_rows.append(Row(
             _('Connections Bonus Not Applied'),

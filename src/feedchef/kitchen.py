@@ -246,8 +246,7 @@ def apply_heat(statuses: list[dict[str, Any]], scores: dict[str, float],
     On an ordinary page the cut judges every post (n' == n). On a
     recomposition (D6) *protected_ids* are the posts already on screen:
     the cut judges only the new, unprotected posts — a protected post is
-    neither counted in n' nor ever hidden, whatever its score, so the
-    reader's screen is never emptied by the cut."""
+    neither counted in n' nor ever hidden, so the screen is not emptied."""
     protected = protected_ids or frozenset()
     candidates = [item for item in statuses
                   if str(item.get('id') or '') not in protected] \

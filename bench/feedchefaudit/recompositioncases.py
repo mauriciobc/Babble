@@ -527,17 +527,24 @@ def protected_heat_cases(checks, folder):
     # A row of the older shape: the whole page judged, the spared count
     # added to the posts hidden — what the engine wrote before this
     # change. The record's own posts (five heat removals) fix its numbers,
-    # and its floor was 5 posts.
+    # and its floor was 5 posts: used(50, 17) is 50, the cut hides at
+    # most 8 of the page, and the golden row spares 3 of them.
+    old_row = {'requested': 50, 'used': 50, 'before': 17, 'after': 12,
+               'protected_kept': 3}
     old = _copy(loaded, lambda record: record['heat'].__setitem__(
-        0, {'requested': 50, 'used': 50, 'before': 17, 'after': 12,
-            'protected_kept': 3}))
+        0, dict(old_row)))
     tally = evalmod.evaluate_record(old)
     checks('an old-shape row still evaluates under its own rule (%s)'
            % tally.verdict('heat'), tally.verdict('heat') == 'PASS')
     bad = _copy(loaded, lambda record: record['heat'][0].update(
         protected_kept=4))
     tally = evalmod.evaluate_record(bad)
-    checks('a tampered old-shape row fails the heat check',
+    checks('a judged heat row that claims a spared count fails',
+           tally.verdict('heat') == 'FAIL')
+    bad_old = _copy(loaded, lambda record: record['heat'].__setitem__(
+        0, dict(old_row, protected_kept=9)))
+    tally = evalmod.evaluate_record(bad_old)
+    checks('a tampered old-shape protected_kept fails the heat check',
            tally.verdict('heat') == 'FAIL')
 
 
