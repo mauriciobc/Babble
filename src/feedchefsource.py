@@ -184,6 +184,11 @@ class FeedChefSource(SourceRefresh, SourcePeek):
                        for sid, score, relevance in self.scores.entries()],
             'shown': sorted(self.shown),
             'merged_peek_ids': sorted(self.merged_peek_ids),
+            # The time window the session's backfill completed for (E): a
+            # restored list does not fetch past its cutoff again.
+            'window_complete': bool(self._window_complete),
+            'window_complete_key': list(self._window_complete_key)
+            if self._window_complete_key is not None else None,
         }
         state.update(self.snapshot_candidate_state(
             visible_ids, include_hidden=include_hidden))
@@ -235,6 +240,20 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         self.shown = shown
         self.scores = scores
         self.merged_peek_ids = merged
+        # The completed backfill the snapshot carries, if any (E): a key
+        # that is not a (recipe id, hours) pair is ignored, and a
+        # snapshot without the keys restores an unfinished window.
+        self._window_complete = bool(state.get('window_complete'))
+        key = state.get('window_complete_key')
+        if (isinstance(key, (list, tuple)) and len(key) == 2
+                and isinstance(key[0], str)
+                and (key[1] is None
+                     or (isinstance(key[1], (int, float))
+                         and not isinstance(key[1], bool)))):
+            self._window_complete_key = (key[0], key[1])
+        else:
+            self._window_complete = False
+            self._window_complete_key = None
         self._session_recipe = self.recipe
         self.error_kind = None
         self._heat_fallback = None

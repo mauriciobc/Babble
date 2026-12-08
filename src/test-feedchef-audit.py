@@ -11,6 +11,7 @@ verdicts, hashes and dates only; and capture costs at most 5 ms (p95) per
 40-post page.
 """
 
+import copy
 import json
 import os
 import random
@@ -33,7 +34,7 @@ from feedchefaudit import evaluate as evalmod
 from feedchefaudit import fuzz
 from feedchefaudit import replay as replaymod
 from feedchefaudit.collect import collect
-from feedchefaudit.records import expand, load
+from feedchefaudit.records import Loaded, expand, load
 from src.feedchef import audit as auditmod
 from src.feedchef import auditbuild as auditbuildmod
 from src.feedchef import auditreport, words
@@ -442,6 +443,29 @@ check('the record counts the duplicates and the posts with no id '
       and page.record['sources']['scope'][-1] == {'tags': []})
 check('and passes evaluate', evalmod.evaluate_record(page).ok()
       and evalmod.evaluate_cook([page]).overall() == 'PASS')
+
+# 5b. a judged count is anchored to the population the record shows: a
+# cut that hides nothing either way is only told apart by it.
+low_root = fresh_logs('low-heat')
+low_recipe = fuzz.default_recipe('low heat')
+low_recipe.kitchen.modifiers = [
+    Modifier(type='heat', percentile_threshold=2)]
+low_world = fuzz.World(random.Random(77), low_recipe)
+fuzz.cook(low_world, low_recipe, 915, pages=1)
+low = logs_in(low_root)[0]
+low_row = low.record['heat'][0]
+check('a 2 percent cut judges the whole page it recorded (%s)' % low_row,
+      low_row['judged'] == low_row['before']
+      and low_row['used'] == 2 and low_row['after'] == low_row['before'])
+tampered = copy.deepcopy(low.record)
+tampered['heat'][0]['judged'] = low_row['before'] - 10
+low_bad = Loaded(low.path, {**low.payload, 'audit': tampered},
+                 tampered, low.sidecar)
+check('a judged count below the page it recorded fails the heat check',
+      evalmod.evaluate_record(low_bad).verdict('heat') == 'FAIL')
+check('and is a replay difference at the kitchen',
+      replaymod.replay(low_bad).stage == 'kitchen')
+
 
 # 6. a preview leaves no audit record.
 from src import feedchefbridge

@@ -392,13 +392,29 @@ source._maybe_start_window(cook, result)
 check('a refresh after the window was cut off by the time window does not '
       'start it again (%d start(s))' % len(done_engine.start_calls),
       len(done_engine.start_calls) == 1)
-check('an empty page ends the window just as completely',
-      source.window_facts is not None)
-source._window_running = False
-source._last_window_start = time.monotonic() - 10
-source._maybe_start_window(cook, result)
-check('and still no restart (%d start(s))' % len(done_engine.start_calls),
-      len(done_engine.start_calls) == 1)
+
+# An empty page is the other clean end: the scope has nothing older than
+# the cursor, so the reader is at the end and no backfill is owed.
+empty_engine = DoneEngine()
+empty_source, empty_cook, empty_result = cooked_source(
+    empty_engine, done_recipe)
+start_and_finish(empty_source, empty_engine, empty_cook, empty_result,
+                 SimpleNamespace(stopped_reason='empty_page', complete=True,
+                                 cursor='60', has_more=False),
+                 False)
+check('an empty page ends the window as complete (%r, %s, cursor %s)'
+      % (empty_source._window_complete,
+         empty_source.window_facts.stopped_reason, empty_source._cursor),
+      empty_source._window_complete is True
+      and empty_source.window_facts.stopped_reason == 'empty_page'
+      and empty_source._cursor == '60')
+empty_source._window_running = False
+empty_source._last_window_start = time.monotonic() - 10
+before = len(empty_engine.start_calls)
+empty_source._maybe_start_window(empty_cook, empty_result)
+check('a refresh after an empty-page end does not start it again (%d)'
+      % (len(empty_engine.start_calls) - before),
+      len(empty_engine.start_calls) - before == 0)
 
 # A window that was cancelled or failed never completes: the backfill
 # still happens.
@@ -507,6 +523,56 @@ session_source._maybe_start_window(session_cook, session_result)
 check('so the next refresh backfills again (%d)'
       % (len(session_engine.start_calls) - before),
       len(session_engine.start_calls) - before == 1)
+
+# The completion survives a snapshot and a restore: an app restart must
+# not fetch past the cutoff again, and a changed window must.
+restore_engine = DoneEngine()
+live, live_cook, live_result = cooked_source(restore_engine, done_recipe)
+live.candidates.extend([post(2), post(1)], 'scope')
+start_and_finish(live, restore_engine, live_cook, live_result,
+                 SimpleNamespace(stopped_reason='hit_cutoff', complete=True,
+                                 cursor='50', has_more=True),
+                 False)
+snapshot = live.snapshot_state()
+fresh = FeedChefSource(restore_engine, done_recipe)
+fresh.restore_state(snapshot)
+check('a restored list carries the completed window (%r, %r)'
+      % (fresh._window_complete, fresh._window_complete_key),
+      fresh._window_complete is True
+      and fresh._window_complete_key == (done_recipe.id,
+                                         done_recipe.pantry
+                                         .time_window_hours))
+fresh._window_running = False
+fresh._last_window_start = time.monotonic() - 10
+before = len(restore_engine.start_calls)
+fresh._maybe_start_window(
+    SimpleNamespace(recipe=done_recipe, tag=None, cook_id='r',
+                    page_index=0), live_result)
+check('a restored list does not fetch past the cutoff again (%d)'
+      % (len(restore_engine.start_calls) - before),
+      len(restore_engine.start_calls) - before == 0)
+edited = copy.deepcopy(done_recipe)
+edited.pantry.time_window_hours = 12
+restore_engine.start_calls.clear()
+fresh._window_running = False
+fresh._last_window_start = time.monotonic() - 10
+fresh._maybe_start_window(
+    SimpleNamespace(recipe=edited, tag=None, cook_id='r2', page_index=0),
+    live_result)
+check('a restored list whose window changed starts the backfill (%d)'
+      % len(restore_engine.start_calls),
+      len(restore_engine.start_calls) == 1
+      and fresh._window_complete is False)
+bare = FeedChefSource(DoneEngine(), done_recipe)
+bare.restore_state({'cursor': '1', 'cook_id': 'old'})
+check('a snapshot without the keys restores an unfinished window (%r)'
+      % bare._window_complete, bare._window_complete is False)
+malformed = FeedChefSource(DoneEngine(), done_recipe)
+malformed.restore_state({'cursor': '1', 'cook_id': 'old',
+                         'window_complete': True,
+                         'window_complete_key': 'not-a-key'})
+check('a malformed key restores as unfinished, not an error (%r)'
+      % malformed._window_complete, malformed._window_complete is False)
 
 
 # --- WP2 (#170): a held window emission commits no paging until it lands ---

@@ -598,6 +598,18 @@ def heat_violations(recipe: FeedRecipe,
                     or judged < 0 or judged > row['before']:
                 add('heat_count')
                 judged = row['before']
+            elif not len(protected) and judged != row['before']:
+                # An ordinary page protects nobody: the cut judges all of
+                # it, and the row must say so.
+                add('heat_count')
+            elif len(protected) \
+                    and judged < row['before'] - len(protected):
+                # The posts the cut did not judge are the protected posts
+                # still there (D6): never more of them than the
+                # recomposition protects. Some protected posts may be
+                # gone before the cut (hard diet, reach, viewer-hide), so
+                # the bound is one-sided.
+                add('heat_count')
         else:
             judged = row['before']
         if row['requested'] != wanted or row['used'] != heatmod.used(

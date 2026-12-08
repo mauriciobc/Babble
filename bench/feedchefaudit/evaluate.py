@@ -120,7 +120,7 @@ def _heat_step(requested, total, min_left):
     return 0
 
 
-def _heat_expected(recipe, scored, rows=None):
+def _heat_expected(recipe, scored, rows=None, protected=0):
     """(posts the heat cut must hide, why the record's steps are wrong or
     ''): each heat modifier cuts what is left at the step the fallback
     picks. Without the record's own rows (a record from before the
@@ -129,12 +129,19 @@ def _heat_expected(recipe, scored, rows=None):
     A row is keyed by its shape. One with a ``judged`` count (the current
     engine) judged only the unprotected posts of a recomposition: its
     step and its hidden count are of that population, the cut hides
-    exactly what it says of them, and it claims nothing spared. An older
-    row (heat-level ``protected_kept``, no ``judged``) judged the whole
-    page: its ``protected_kept`` is how many of the expected weakest were
-    spared, and the floor it stepped down to was 5 posts — the rule the
-    engine that wrote it used — so stored history keeps its own rule, and
-    the next modifier sees the posts that actually remain."""
+    exactly what it says of them, and it claims nothing spared. That
+    count is anchored to the population the record actually has
+    (*protected* is how many ids the recomposition protects, D6): with
+    none the row must have judged the whole page, and with some the
+    posts it did not judge are protected posts still there — never more
+    of them than the record protects. Some protected posts may be gone
+    before the cut (hard diet, reach, viewer-hide), so the bound is
+    one-sided. An older row (heat-level ``protected_kept``, no
+    ``judged``) judged the whole page: its ``protected_kept`` is how many
+    of the expected weakest were spared, and the floor it stepped down to
+    was 5 posts — the rule the engine that wrote it used — so stored
+    history keeps its own rule, and the next modifier sees the posts
+    that actually remain."""
     total = 0
     left = scored
     mods = _mods(recipe, 'heat')
@@ -166,6 +173,15 @@ def _heat_expected(recipe, scored, rows=None):
                 'a heat row has a judged count that is not a count of the '
                 'page it judged')
             judged = None
+        elif 'judged' in row and not protected and judged != left:
+            wrong = wrong or (
+                'an ordinary page protects nobody, so the row judged %d '
+                'of its %d posts' % (judged, left))
+        elif 'judged' in row and protected \
+                and judged < left - protected:
+            wrong = wrong or (
+                'the row did not judge %d posts, the recomposition '
+                'protects %d' % (left - judged, protected))
         # The current rows judged the unprotected posts and their floor is
         # 4 posts; the rows written before that judged the whole page and
         # its floor was 5.
@@ -545,7 +561,8 @@ def _check_kitchen(tally, rebuilt, selected):
         cut = sum(1 for e in scored if _removed_by(e, 'heat_cut'))
         # The grouping runs before heat: heat judges what is left of it.
         left = sum(1 for e in scored if not _removed_by(e, 'cluster_cap'))
-        want, wrong = _heat_expected(recipe, left, record.get('heat'))
+        want, wrong = _heat_expected(recipe, left, record.get('heat'),
+                                     len(protected_ids(rebuilt)))
         tally.add('heat', 1, cut != want or bool(wrong),
                   wrong or 'heat removed %d, floor(P_used*n/100) is %d'
                   % (cut, want))

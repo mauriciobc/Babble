@@ -704,57 +704,65 @@ check('a page that is all protected hides nothing',
           protected_ids=frozenset(str(i) for i in range(40)))]
       == [str(i) for i in range(40)])
 
+def judged_row(**fields):
+    """A heat row of *fields* over the 40-post page: judged 30, 8 of
+    them left after the cut."""
+    return {'requested': 75, 'used': 75, 'before': 40, 'after': 18,
+            'judged': 30, **fields}
+
+
 judged_recipe = default_recipe('judged')
 judged_recipe.kitchen.modifiers = [Modifier(type='heat',
                                             percentile_threshold=75)]
-new_row = {'requested': 75, 'used': 75, 'before': 40, 'after': 18,
-           'judged': 30}
 check('a judged row is judged on the 30 unprotected posts it names',
-      contractmod.heat_violations(judged_recipe, [dict(new_row)],
+      contractmod.heat_violations(judged_recipe, [judged_row()],
                                   protected=cut_protected) == [])
-check('a judged row claiming the old all-posts count is caught',
+for label, fields, wanted in (
+        ('claiming the old all-posts count', {'after': 10},
+         ['heat_count']),
+        ('hiding another number of the judged posts', {'after': 19},
+         ['heat_count']),
+        ('claiming a spared count', {'protected_kept': 8},
+         ['heat_count']),
+        ('cut at another step', {'used': 50},
+         ['heat_fallback', 'heat_count']),
+        ('naming a count that is not of the page', {'judged': 50},
+         ['heat_count'])):
+    check('a judged row %s is caught' % label,
+          contractmod.heat_violations(judged_recipe, [judged_row(**fields)],
+                                      protected=cut_protected) == wanted)
+check('an ordinary page must have judged the whole page it records',
       contractmod.heat_violations(
-          judged_recipe, [dict(new_row, after=10)],
-          protected=cut_protected) == ['heat_count'])
-check('a judged row that hides another number of the judged posts is '
-      'caught',
+          judged_recipe, [judged_row(judged=30)]) == ['heat_count']
+      and contractmod.heat_violations(
+          judged_recipe, [judged_row(judged=40, after=10)]) == [])
+check('a judged count that implies more protected posts than the '
+      'recomposition protects is caught',
       contractmod.heat_violations(
-          judged_recipe, [dict(new_row, after=19)],
-          protected=cut_protected) == ['heat_count'])
-check('a judged row claims no spared count',
-      contractmod.heat_violations(
-          judged_recipe, [dict(new_row, protected_kept=8)],
-          protected=cut_protected) == ['heat_count'])
-check('a judged row cut at another step is caught',
-      contractmod.heat_violations(
-          judged_recipe, [dict(new_row, used=50)],
-          protected=cut_protected) == ['heat_fallback', 'heat_count'])
-check('a judged count that is not a count of the page is caught',
-      contractmod.heat_violations(
-          judged_recipe, [dict(new_row, judged=50)],
-          protected=cut_protected) == ['heat_count'])
+          judged_recipe, [judged_row(judged=30)],
+          protected=frozenset({'0', '1'})) == ['heat_count']
+      and contractmod.heat_violations(
+          judged_recipe, [judged_row(judged=38, after=12)],
+          protected=frozenset({'0', '1'})) == []
+      and contractmod.heat_violations(
+          judged_recipe, [judged_row(judged=39, after=11)],
+          protected=frozenset({'0', '1'})) == [])
 check('an all-protected page judges nobody and breaks no promise',
       contractmod.heat_violations(
-          judged_recipe,
-          [{'requested': 75, 'used': 0, 'before': 40, 'after': 40,
-            'judged': 0}],
+          judged_recipe, [judged_row(used=0, judged=0, after=40)],
           protected=frozenset(str(i) for i in range(40))) == [])
+old_row = {'requested': 75, 'used': 75, 'before': 40, 'after': 18,
+           'protected_kept': 8}
 check('an old row keeps its own rule: the spared count adds up to the '
       'all-posts cut, and an ordinary page may claim none',
       contractmod.heat_violations(
-          judged_recipe,
-          [{'requested': 75, 'used': 75, 'before': 40, 'after': 18,
-            'protected_kept': 8}],
+          judged_recipe, [dict(old_row)],
           protected=cut_protected) == []
       and contractmod.heat_violations(
-          judged_recipe,
-          [{'requested': 75, 'used': 75, 'before': 40, 'after': 18,
-            'protected_kept': 9}],
+          judged_recipe, [dict(old_row, protected_kept=9)],
           protected=cut_protected) == ['heat_count']
       and contractmod.heat_violations(
-          judged_recipe,
-          [{'requested': 75, 'used': 75, 'before': 40, 'after': 18,
-            'protected_kept': 8}]) == ['heat_count'])
+          judged_recipe, [dict(old_row)]) == ['heat_count'])
 real_fire = kitchenmod._fire
 extra = fire_cook(lambda: setattr(
     kitchenmod, '_fire', lambda ordered, scores: {
