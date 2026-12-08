@@ -210,7 +210,7 @@ Add an entry only when a CI failure passes on rerun.
 
 | Test | Note |
 |---|---|
-| `plugin panel` | Hangs about 1 in 5 runs historically (plan A7). Investigated 2026-12-08: 16 consecutive passes solo and under `-j4` load, no reproduction. Two latent hang mechanisms fixed anyway: unbounded `spin()` pending-drain (now bounded in the four plugin tests) and `plugin_web_env` missing the `fakeaudiosink` rank. |
+| `plugin panel` | Hangs about 1 in 5 runs historically (plan A7). Investigated 2026-12-08: 16 consecutive passes solo and under `-j4` load, no reproduction. Two latent hang mechanisms fixed anyway: unbounded `spin()` pending-drain (now bounded in the four plugin tests) and `plugin_web_env` missing the `fakeaudiosink` rank. A second failure mode, an assertion rather than a hang: `FAIL - the column is freed after the panel closes, though the plugin called toast and open_link` (exit 1 in about 9s). Seen on `main` 2026-12-03 (run 47171261086) and on PR #192 2026-12-08 (run 48114460639 at 06a1915); the next run on the PR (48122611710 at 722716b) passed. If it recurs, suspect the bounded drain first: each `spin()` may now process fewer pending events before the column-freed check. |
 | `media progressive` | Intermittent under load. (The A6 teardown deadlock that hung it in CI is fixed — see below.) |
 | `compose transactions` | Runs alone (`is_parallel: false`): a real race under load. |
 | `navigation window` | Known flake from the pre-existing list. |
