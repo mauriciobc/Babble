@@ -51,6 +51,9 @@ ALLOWED = {
     ('scheduled', 'SchedulePickerDialog'):
         'raises no toasts; errors are reported by the page behind it '
         'after the dialog closes',
+    ('feedchefimport', '_ImportDialog'):
+        'an Adw.AlertDialog question that raises no toasts; the import '
+        'outcome and any save error are shown on the parent window',
 }
 
 # Dialogs that intentionally keep their own scaffold. They own an
@@ -99,6 +102,7 @@ EXPECTED = {
     ('feedchefbuilder', 'FeedChefBuilderDialog'),
     ('feedchefexplain', 'KitchenReportDialog'),
     ('feedchefexplain', 'WhyThisPostDialog'),
+    ('feedchefimport', '_ImportDialog'),
     ('feedchefpreview', 'FeedChefPreviewDialog'),
     ('feedchefnewrecipe', 'NewRecipeDialog'),
     ('feedchefshare', 'FeedChefShareDialog'),

@@ -29,8 +29,8 @@ _TMP = bootstrap('babble-feedchef-experience-')
 
 from gi.repository import Adw, GLib, Gtk
 
-from src import (feedchefbuilder, feedcheflist, feedchefpages,
-                 postcache)
+from src import (feedchefbuilder, feedchefimport, feedcheflist,
+                 feedchefpages, postcache)
 from src.feedchef import stages
 from src.feedchef import storage as storagemod
 from src.feedchef.recipe import Modifier, default_recipe
@@ -284,11 +284,11 @@ class FakePreview:
         pass
 
 
-feedchefpages.FeedChefPreviewDialog = FakePreview
-feedchefpages.pagenav.client_of = lambda _widget: client
+feedchefimport.FeedChefPreviewDialog = FakePreview
+feedchefimport.pagenav.client_of = lambda _widget: client
 real_present = Adw.AlertDialog.present
 Adw.AlertDialog.present = lambda self, parent: ALERTS.append(self)
-alert = feedchefpages.present_import(window, account, incoming)
+alert = feedchefimport.present_import(window, account, incoming)
 check('taste: the import question offers Cancel, Preview and Import',
       [alert.get_response_label(r) for r in ('cancel', 'preview', 'import')]
       == ['_Cancel', '_Preview', '_Import']
@@ -311,7 +311,7 @@ check('taste: and Import then stores it',
 # Closed because Feed Chef went off: the question does not come back.
 before = len(ALERTS)
 other = default_recipe('Other')
-alert = feedchefpages.present_import(window, account, other)
+alert = feedchefimport.present_import(window, account, other)
 alert.emit('response', 'preview')
 feedchefpages.app_settings().set_boolean('feed-chef-enabled', False)
 PREVIEWS[-1].handler(PREVIEWS[-1])
@@ -321,7 +321,7 @@ check('taste: a preview closed because Feed Chef went off does not bring '
 replaced = default_recipe('Replaced')
 replaced.meta.author = '@ana@other.social'
 store.save_recipe(replaced)
-alert = feedchefpages.present_import(window, account, replaced)
+alert = feedchefimport.present_import(window, account, replaced)
 check('taste: the replace question names the chef too',
       alert.get_heading() == 'Replace Recipe?'
       and alert.get_body().endswith('\nChef: @ana@other.social'))

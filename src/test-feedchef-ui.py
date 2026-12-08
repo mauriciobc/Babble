@@ -27,7 +27,8 @@ from types import SimpleNamespace
 
 from gi.repository import Adw, Gio, GLib, Gtk
 
-from src import feedchefbuilder, feedcheflist, feedchefpages, pins
+from src import (feedchefbuilder, feedchefimport, feedcheflist,
+                 feedchefpages, pins)
 from src.feedchefsource import MAX_EMPTY_HOPS
 from src.feedchef import decisionlog as _decisionlog
 from src.feedchef import stages
@@ -709,7 +710,7 @@ settings.set_strv(feedchefpages.PINNED_KEY, [
 incoming = copy.deepcopy(page.recipe)
 incoming.meta.name = 'From a Link'
 incoming.meta.author = 'Ana'
-alert = feedchefpages.present_import(window, account, incoming)
+alert = feedchefimport.present_import(window, account, incoming)
 check('import: a recipe with the same id asks "Replace Recipe?"',
       alert.get_heading() == 'Replace Recipe?'
       and alert.get_body() == 'This replaces your recipe “Cooked Again”.'
@@ -734,7 +735,7 @@ check('import: a built timeline of it cooks the new recipe, its title '
 settings.set_strv(feedchefpages.PINNED_KEY, [])
 newcomer = default_recipe('Shiny')
 newcomer.meta.author = 'Ana'
-alert = feedchefpages.present_import(window, account, newcomer)
+alert = feedchefimport.present_import(window, account, newcomer)
 check('import: a new recipe asks "Import Recipe?" with name and author',
       alert.get_heading() == 'Import Recipe?'
       and alert.get_body()
@@ -746,7 +747,7 @@ check('import: a new recipe asks "Import Recipe?" with name and author',
 alert.emit('response', 'cancel')
 check('import: Cancel stores nothing',
       store.get_recipe_by_id(newcomer.id) is None)
-alert = feedchefpages.present_import(window, account, newcomer)
+alert = feedchefimport.present_import(window, account, newcomer)
 alert.emit('response', 'import')
 check('import: Import stores it',
       store.get_recipe_by_id(newcomer.id) is not None)
