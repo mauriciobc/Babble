@@ -346,11 +346,11 @@ def cooked_source(engine, recipe):
     source._window_running = False
     cook = SimpleNamespace(recipe=recipe, tag=None, cook_id='c',
                            page_index=0)
-    result = window_result()
+    result = cook_result()
     return source, cook, result
 
 
-def window_result():
+def cook_result():
     """The result shape ``_maybe_start_window`` and ``_keep_audit`` read."""
     return SimpleNamespace(has_more=True, scope_items=[], hashtag_posts=[],
                            more_like_this=[], items=[], score_map={},
