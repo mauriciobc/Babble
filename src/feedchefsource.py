@@ -147,6 +147,13 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         self.window_end_listener = None
         self._window_token = None
         self._window_running = False
+        # Whether the last window fetch reached its end (the cutoff or an
+        # empty page) for the recipe identity ``_window_complete_key``
+        # holds: a complete window is never started again for the same
+        # recipe (E). A cancelled, failed or timed-out one is not complete
+        # and still gets its backfill.
+        self._window_complete = False
+        self._window_complete_key = None
         # The final facts of the last window fetch that ran for this
         # session (tests and diagnostics; the Kitchen Report reads the
         # per-record ``window`` field of the audit instead).
@@ -356,8 +363,11 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         error page for something they did."""
         self._peek_token = None
         self._peek_drop()
-        # Whatever cooks next is another cook: not the old one's recipe.
+        # Whatever cooks next is another cook: not the old one's recipe,
+        # and not the window fetch that ended for it (E).
         self._session_recipe = None
+        self._window_complete = False
+        self._window_complete_key = None
         # The window fetch dies with the engine's cancel below; its
         # emissions must not land on a closed page.
         self._window_token = None
@@ -455,6 +465,13 @@ class FeedChefSource(SourceRefresh, SourcePeek):
 
     # The time window
 
+    def _window_key(self, recipe):
+        """The identity a completed backfill is valid for: the recipe's
+        own window. Its time window is what the fetch reads; the recipe
+        id keeps two recipes apart."""
+        return (str(getattr(recipe, 'id', '') or ''),
+                recipe.pantry.time_window_hours)
+
     def _maybe_start_window(self, cook, result):
         """Start the time-window backfill after the session's first page
         (Moshidon ``INITIAL_FAST`` + ``timeWindowHours != null``): the
@@ -465,9 +482,12 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         arms are compared page for page.
 
         A refresh over a restored list calls this too, so a window that
-        never started (or one whose fetch already ended) has a backfill. A
-        running fetch is never replaced, and a burst of refreshes does not
-        restart it again and again (finding F8)."""
+        never started — or one whose fetch was cut short (cancelled,
+        failed, timed out) — has a backfill. A running fetch is never
+        replaced, a burst of refreshes does not restart it again and
+        again (finding F8), and one whose fetch reached its end for this
+        recipe (the cutoff or an empty page) does not start again: the
+        reader already has the whole window."""
         recipe = cook.recipe if cook.recipe is not None else self.recipe
         if (recipe is None or cook.tag is not None
                 or not recipe.pantry.time_window_hours
@@ -480,6 +500,13 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         now = time.monotonic()
         if now - self._last_window_start < WINDOW_RESTART_GUARD_S:
             return
+        key = self._window_key(recipe)
+        if self._window_complete:
+            if self._window_complete_key == key:
+                return
+            # The recipe's window changed since the fetch ended: the
+            # completion does not cover it, and the new window is fetched.
+            self._window_complete = False
         self._last_window_start = now
         has_more = bool(result.has_more and self._cursor)
         # Token before submit: a sync ui_idle (tests) or a fast first
@@ -489,6 +516,10 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         # page on below the window.
         token = self._window_token = object()
         self._window_running = True
+        # A fetch in flight is not the completed one: what it ends as
+        # decides completion (``_on_window_done``).
+        self._window_complete = False
+        self._window_complete_key = key
         generation = self.engine.start_window(
             recipe, cursor=self._cursor, count=COOK_COUNT,
             cook_id=cook.cook_id, page_index=cook.page_index,
@@ -585,6 +616,13 @@ class FeedChefSource(SourceRefresh, SourcePeek):
             return
         self._window_running = False
         self.window_facts = facts
+        # The fetch's own end decides whether the window is complete for
+        # the recipe it ran for: the cutoff or an empty page is the whole
+        # window read (E). A cancelled, failed or timed-out one is not,
+        # and still gets its backfill.
+        self._window_complete = (not _cancelled
+                                 and facts.stopped_reason
+                                 in ('hit_cutoff', 'empty_page'))
         # Apply the fetch's final paging only when every page it fetched
         # has landed in the list: while an emission is held (or one was
         # dropped) the cursor must not run ahead of the rows, or paging on
@@ -621,6 +659,13 @@ class FeedChefSource(SourceRefresh, SourcePeek):
             self._peek_serial = 0
             self.merged_peek_ids.clear()
             self.window_facts = None
+            # A new cook session starts its window over: the backfill the
+            # fetch it replaces completed was for that session (E). A
+            # pull-to-refresh reaches ``_on_recomposed`` instead and
+            # keeps the completion; a recipe edit arrives here as a
+            # first page on a fresh engine.
+            self._window_complete = False
+            self._window_complete_key = None
             # A new cook session starts at the fixed cap: an in-memory
             # overflow from a refresh is never inherited (finding F1).
             self.candidates = candmod.CandidatePool(

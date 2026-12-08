@@ -149,6 +149,15 @@ def _list_difference(ours, theirs):
     return ours[index], 'moved: the lists differ at position %d' % index
 
 
+def _heat_rows(rows):
+    """The heat rows a replay compares. The ``judged`` count of a current
+    row is what the cut of a recomposition is keyed on, not a fact of its
+    own: a record from before it has none, and the cut's own before/after
+    say whatever it changed."""
+    return [{key: value for key, value in row.items() if key != 'judged'}
+            for row in (rows or ())]
+
+
 def first_difference(recorded, replayed, unreliable=()):
     """(stage, post id, what) of the first difference between two records,
     or None when they agree on everything a replay reproduces."""
@@ -182,7 +191,7 @@ def first_difference(recorded, replayed, unreliable=()):
     for key in ('trends', 'local_heat'):
         if recorded['env'][key] != replayed['env'][key]:
             return 'kitchen', '', 'env.%s differs' % key
-    if recorded.get('heat') != replayed.get('heat'):
+    if _heat_rows(recorded.get('heat')) != _heat_rows(replayed.get('heat')):
         return 'kitchen', '', 'heat differs'
     if recorded.get('fresh_fallback') != replayed.get('fresh_fallback'):
         return 'kitchen', '', 'fresh_fallback differs'

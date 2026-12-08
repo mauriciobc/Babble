@@ -20,8 +20,9 @@ import math
 # (name, percent), the hottest first: the order the fallback walks.
 STEPS = (('fire', 90), ('hot', 75), ('warm', 50), ('cool', 0))
 # A page keeps at least this many posts through the heat cut, or the cut
-# steps down.
-MIN_LEFT = 5
+# steps down. Four, not five: Fire (90%) of a 40-post page leaves exactly
+# 4, and "Fire" means the cut runs.
+MIN_LEFT = 4
 # The Hot badge: a score above this percentile of the page's.
 FIRE_PERCENTILE = 90
 

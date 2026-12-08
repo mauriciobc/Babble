@@ -782,7 +782,8 @@ check('window end: the snapshot first says there is more',
 token = page.source._window_token = object()
 page.source._window_running = True
 page.source._on_window_done(
-    token, SimpleNamespace(cursor='00001', has_more=False), False)
+    token, SimpleNamespace(cursor='00001', has_more=False,
+                           stopped_reason='empty_page'), False)
 check('window end: a window that ends asks for a save',
       page.cache._debounce != 0)
 page.cache.flush()

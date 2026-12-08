@@ -23,7 +23,7 @@ import re
 import sys
 import tempfile
 from types import SimpleNamespace
-from datetime import datetime
+from datetime import datetime, timedelta
 
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
@@ -129,12 +129,12 @@ def oracle_violations(recipe, status, follows):
 
 def fallback_step(requested, n):
     """The percent a heat cut of *n* posts is made at: the requested one
-    when it leaves at least 5 posts, else the next lower standard step
+    when it leaves at least 4 posts, else the next lower standard step
     that does, else 0 (Cool)."""
     for percent in [requested] + [s for s in (90, 75, 50) if s < requested]:
         if percent <= 0:
             return 0
-        if n - min(math.floor(percent * n / 100), n - 1) >= 5:
+        if n - min(math.floor(percent * n / 100), n - 1) >= 4:
             return percent
     return 0
 
@@ -456,7 +456,7 @@ for case in range(CASES):
                     sizes[group] = sizes.get(group, 0) + 1
                 n = sum(min(per, size) for size in sizes.values())
             # The fallback: the first step, from the requested one down,
-            # that leaves 5 posts (or Cool); the oracle is written here.
+            # that leaves 4 posts (or Cool); the oracle is written here.
             used = fallback_step(mod.percentile_threshold, n)
             hide = min(math.floor(used * n / 100), n - 1) if used else 0
             info = result.kitchen_meta['heat_steps'][-1]
@@ -632,18 +632,19 @@ def shim(**names):
 
 
 honest = fire_cook()
-check('Fire heat on 40 posts steps down to Hot, leaves 10 and the guard is '
+check('Fire heat on 40 posts runs at Fire, leaves 4 and the guard is '
       'silent (%s)' % honest.kitchen_meta['heat_steps'],
       honest.kitchen_meta['heat_steps'][-1]['requested'] == 90
-      and honest.kitchen_meta['heat_steps'][-1]['used'] == 75
-      and len(honest.items) == 10 and not honest.guard['dropped'])
+      and honest.kitchen_meta['heat_steps'][-1]['used'] == 90
+      and len(honest.items) == 4 and not honest.guard['dropped'])
 check('and the page tells the step it asked for and the step it used',
       honest.kitchen_meta['heat_steps'] == [
-          {'requested': 90, 'used': 75, 'before': 40, 'after': 10}])
+          {'requested': 90, 'used': 90, 'before': 40, 'after': 4,
+           'judged': 40}])
 skipped = fire_cook(lambda: setattr(
-    kitchenmod, 'heatmod', shim(used=lambda requested, n: requested)))
-check('a stage that skips the fallback is caught by the guard (%r)'
-      % skipped.guard['dropped'],
+    kitchenmod, 'heatmod', shim(used=lambda requested, n: 75)))
+check('a stage that steps below the first step that leaves 4 is caught '
+      'by the guard (%r)' % skipped.guard['dropped'],
       skipped.guard['dropped'].get('heat_fallback') == 1)
 needless = fire_cook(lambda: setattr(
     kitchenmod, 'heatmod', shim(used=lambda requested, n: 50)))
@@ -655,7 +656,7 @@ miscount = fire_cook(lambda: setattr(
 check('a cut that hides another number of posts than floor(P x n / 100) is '
       'caught (%r)' % miscount.guard['dropped'],
       miscount.guard['dropped'].get('heat_count') == 1)
-rows = [{'requested': 90, 'used': 75, 'before': 40, 'after': 10}]
+rows = [{'requested': 90, 'used': 90, 'before': 40, 'after': 4}]
 heat_recipe = default_recipe('rows')
 heat_recipe.kitchen.modifiers = [Modifier(type='heat',
                                           percentile_threshold=90)]
@@ -672,8 +673,88 @@ check('a Custom percent steps to the next lower standard step',
       heatmod.candidates(60) == [60, 50, 0]
       and heatmod.candidates(95) == [95, 90, 75, 50, 0]
       and heatmod.candidates(90) == [90, 75, 50, 0]
-      and heatmod.candidates(0) == [0] and heatmod.used(60, 10) == 50
+      and heatmod.candidates(0) == [0] and heatmod.used(60, 10) == 60
       and heatmod.used(60, 11) == 60)
+
+# --- a recomposition's cut judges the unprotected posts only (D6, WP1) ----
+
+cut_page = [{'id': str(i),
+             'created_at': (NOW - timedelta(minutes=i)).isoformat(),
+             'account': {'id': 'a%d' % i}, 'content': '<p>x</p>',
+             'spoiler_text': '', 'tags': [], 'media_attachments': []}
+            for i in range(40)]
+cut_protected = frozenset(str(i) for i in range(10))
+cut_scores = {str(i): 0.0 for i in range(10)}
+cut_scores.update({str(i): 10000.0 for i in range(10, 40)})
+cut_mod = Modifier(type='heat', percentile_threshold=75)
+cut_kept = kitchenmod.apply_heat(cut_page, cut_scores, cut_mod,
+                                 protected_ids=cut_protected)
+cut_ids = {str(item['id']) for item in cut_kept}
+check('a recomposition cut judges the 30 new posts only: 22 of them go, '
+      'the 8 newest new posts and all 10 protected stay',
+      len(cut_kept) == 18 and cut_protected <= cut_ids
+      and cut_ids - cut_protected == {str(i) for i in range(10, 18)})
+check('the same page without protection is cut over all 40 as before',
+      {str(item['id']) for item in kitchenmod.apply_heat(
+          cut_page, cut_scores, cut_mod)}
+      == {str(i) for i in range(10, 20)})
+check('a page that is all protected hides nothing',
+      [str(item['id']) for item in kitchenmod.apply_heat(
+          cut_page, cut_scores, cut_mod,
+          protected_ids=frozenset(str(i) for i in range(40)))]
+      == [str(i) for i in range(40)])
+
+judged_recipe = default_recipe('judged')
+judged_recipe.kitchen.modifiers = [Modifier(type='heat',
+                                            percentile_threshold=75)]
+new_row = {'requested': 75, 'used': 75, 'before': 40, 'after': 18,
+           'judged': 30}
+check('a judged row is judged on the 30 unprotected posts it names',
+      contractmod.heat_violations(judged_recipe, [dict(new_row)],
+                                  protected=cut_protected) == [])
+check('a judged row claiming the old all-posts count is caught',
+      contractmod.heat_violations(
+          judged_recipe, [dict(new_row, after=10)],
+          protected=cut_protected) == ['heat_count'])
+check('a judged row that hides another number of the judged posts is '
+      'caught',
+      contractmod.heat_violations(
+          judged_recipe, [dict(new_row, after=19)],
+          protected=cut_protected) == ['heat_count'])
+check('a judged row claims no spared count',
+      contractmod.heat_violations(
+          judged_recipe, [dict(new_row, protected_kept=8)],
+          protected=cut_protected) == ['heat_count'])
+check('a judged row cut at another step is caught',
+      contractmod.heat_violations(
+          judged_recipe, [dict(new_row, used=50)],
+          protected=cut_protected) == ['heat_fallback', 'heat_count'])
+check('a judged count that is not a count of the page is caught',
+      contractmod.heat_violations(
+          judged_recipe, [dict(new_row, judged=50)],
+          protected=cut_protected) == ['heat_count'])
+check('an all-protected page judges nobody and breaks no promise',
+      contractmod.heat_violations(
+          judged_recipe,
+          [{'requested': 75, 'used': 0, 'before': 40, 'after': 40,
+            'judged': 0}],
+          protected=frozenset(str(i) for i in range(40))) == [])
+check('an old row keeps its own rule: the spared count adds up to the '
+      'all-posts cut, and an ordinary page may claim none',
+      contractmod.heat_violations(
+          judged_recipe,
+          [{'requested': 75, 'used': 75, 'before': 40, 'after': 18,
+            'protected_kept': 8}],
+          protected=cut_protected) == []
+      and contractmod.heat_violations(
+          judged_recipe,
+          [{'requested': 75, 'used': 75, 'before': 40, 'after': 18,
+            'protected_kept': 9}],
+          protected=cut_protected) == ['heat_count']
+      and contractmod.heat_violations(
+          judged_recipe,
+          [{'requested': 75, 'used': 75, 'before': 40, 'after': 18,
+            'protected_kept': 8}]) == ['heat_count'])
 real_fire = kitchenmod._fire
 extra = fire_cook(lambda: setattr(
     kitchenmod, '_fire', lambda ordered, scores: {

@@ -15,6 +15,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 
 # Never the user's real dconf, data or state.
@@ -312,6 +313,200 @@ check('a stale restored list starts the backfill it never had (%d start(s))'
 recompose(window_source, {'2', '1'})
 check('a second refresh does not restart the filling backfill (%d)'
       % len(window_engine.start_calls), len(window_engine.start_calls) == 1)
+
+
+# --- E: a finished time window does not restart on every refresh ----------
+
+class DoneEngine:
+    """An engine that answers a recomposition at once and hands the
+    window's on_done back, so a test drives the real completion path."""
+
+    def __init__(self):
+        self.start_calls = []
+
+    def init_preload(self, max_degrees=1):
+        pass
+
+    def cancel(self):
+        pass
+
+    def shutdown(self):
+        pass
+
+    def start_window(self, recipe, **kwargs):
+        self.start_calls.append(kwargs)
+        return 'generation'
+
+
+def cooked_source(engine, recipe):
+    """A source with a window recipe, a cursor and a result to start from."""
+    source = FeedChefSource(engine, recipe)
+    source._cursor = '100'
+    source._last_window_start = time.monotonic() - 10
+    source._window_running = False
+    cook = SimpleNamespace(recipe=recipe, tag=None, cook_id='c',
+                           page_index=0)
+    result = window_result()
+    return source, cook, result
+
+
+def window_result():
+    """The result shape ``_maybe_start_window`` and ``_keep_audit`` read."""
+    return SimpleNamespace(has_more=True, scope_items=[], hashtag_posts=[],
+                           more_like_this=[], items=[], score_map={},
+                           kitchen_meta={'heat_steps': [],
+                                         'fire': {'ids': []}},
+                           logger=SimpleNamespace(record=None),
+                           author_counts={}, instance_counts={})
+
+
+done_recipe = default_recipe('Done')
+done_recipe.pantry.time_window_hours = 8
+done_engine = DoneEngine()
+source, cook, result = cooked_source(done_engine, done_recipe)
+
+
+def start_and_finish(source, engine, cook, result, facts, cancelled):
+    """One ``_maybe_start_window`` plus the engine's ``on_done`` it armed."""
+    started = len(engine.start_calls)
+    source._maybe_start_window(cook, result)
+    done = None
+    if len(engine.start_calls) > started:
+        kwargs = engine.start_calls[-1]
+        source._window_running = True
+        done = kwargs['on_done'](facts, cancelled)
+    return started, done
+
+
+start_and_finish(source, done_engine, cook, result,
+                 SimpleNamespace(stopped_reason='hit_cutoff', complete=True,
+                                 cursor='50', has_more=True),
+                 False)
+check('the window ended by the cutoff and is complete (%r, cursor %s)'
+      % (source._window_complete, source._cursor),
+      source._window_complete is True and source._cursor == '50'
+      and source.window_facts.stopped_reason == 'hit_cutoff')
+source._window_running = False
+source._last_window_start = time.monotonic() - 10
+source._maybe_start_window(cook, result)
+check('a refresh after the window was cut off by the time window does not '
+      'start it again (%d start(s))' % len(done_engine.start_calls),
+      len(done_engine.start_calls) == 1)
+check('an empty page ends the window just as completely',
+      source.window_facts is not None)
+source._window_running = False
+source._last_window_start = time.monotonic() - 10
+source._maybe_start_window(cook, result)
+check('and still no restart (%d start(s))' % len(done_engine.start_calls),
+      len(done_engine.start_calls) == 1)
+
+# A window that was cancelled or failed never completes: the backfill
+# still happens.
+cancel_engine = DoneEngine()
+cancel_source, cancel_cook, cancel_result = cooked_source(
+    cancel_engine, done_recipe)
+start_and_finish(cancel_source, cancel_engine, cancel_cook, cancel_result,
+                 SimpleNamespace(stopped_reason='cancelled', complete=False,
+                                 cursor='80', has_more=True),
+                 True)
+check('a cancelled window is not complete (%r)'
+      % cancel_source._window_complete, cancel_source._window_complete
+      is False)
+cancel_source._window_running = False
+cancel_source._last_window_start = time.monotonic() - 10
+before = len(cancel_engine.start_calls)
+cancel_source._maybe_start_window(cancel_cook, cancel_result)
+check('a refresh after a cancelled window restarts the backfill (%d)'
+      % (len(cancel_engine.start_calls) - before),
+      len(cancel_engine.start_calls) - before == 1)
+# The 5s burst guard still holds on its own.
+cancel_source._window_running = False
+cancel_source._last_window_start = time.monotonic()
+cancel_source._maybe_start_window(cancel_cook, cancel_result)
+check('a burst of refreshes still does not restart a window (%d)'
+      % len(cancel_engine.start_calls), len(cancel_engine.start_calls) == 2)
+
+error_engine = DoneEngine()
+error_source, error_cook, error_result = cooked_source(
+    error_engine, done_recipe)
+start_and_finish(error_source, error_engine, error_cook, error_result,
+                 SimpleNamespace(stopped_reason='error', complete=False,
+                                 cursor='80', has_more=True),
+                 False)
+check('a failed window is not complete (%r)' % error_source._window_complete,
+      error_source._window_complete is False)
+error_source._window_running = False
+error_source._last_window_start = time.monotonic() - 10
+before = len(error_engine.start_calls)
+error_source._maybe_start_window(error_cook, error_result)
+check('a refresh after a failed window restarts the backfill (%d)'
+      % (len(error_engine.start_calls) - before),
+      len(error_engine.start_calls) - before == 1)
+
+# The recipe's window is what a completion is valid for: an edit of the
+# time window starts the backfill again, a rename does not.
+edit_engine = DoneEngine()
+edit_source, edit_cook, edit_result = cooked_source(edit_engine, done_recipe)
+start_and_finish(edit_source, edit_engine, edit_cook, edit_result,
+                 SimpleNamespace(stopped_reason='hit_cutoff', complete=True,
+                                 cursor='50', has_more=True),
+                 False)
+edited = copy.deepcopy(done_recipe)
+edited.pantry.time_window_hours = 12
+edit_source._window_running = False
+edit_source._last_window_start = time.monotonic() - 10
+before = len(edit_engine.start_calls)
+edit_source._maybe_start_window(
+    SimpleNamespace(recipe=edited, tag=None, cook_id='c2', page_index=0),
+    edit_result)
+check('a recipe whose time window changed starts the backfill again (%d)'
+      % (len(edit_engine.start_calls) - before),
+      len(edit_engine.start_calls) - before == 1
+      and edit_source._window_complete is False)
+edit_source._window_running = False
+edit_source._last_window_start = time.monotonic() - 10
+start_and_finish(edit_source, edit_engine,
+                 SimpleNamespace(recipe=edited, tag=None, cook_id='c2b',
+                                 page_index=0),
+                 edit_result,
+                 SimpleNamespace(stopped_reason='hit_cutoff', complete=True,
+                                 cursor='40', has_more=True),
+                 False)
+renamed = copy.deepcopy(edited)
+renamed.meta.name = 'Renamed'
+edit_source._window_running = False
+edit_source._last_window_start = time.monotonic() - 10
+before = len(edit_engine.start_calls)
+edit_source._maybe_start_window(
+    SimpleNamespace(recipe=renamed, tag=None, cook_id='c3', page_index=0),
+    edit_result)
+check('a rename does not restart a completed window (%d)'
+      % (len(edit_engine.start_calls) - before),
+      len(edit_engine.start_calls) - before == 0)
+
+# A new cook session (a first page, not an older page) starts the window
+# over, and an ordinary recomposition of the same recipe does not.
+session_engine = DoneEngine()
+session_source, session_cook, session_result = cooked_source(
+    session_engine, done_recipe)
+start_and_finish(session_source, session_engine, session_cook, session_result,
+                 SimpleNamespace(stopped_reason='hit_cutoff', complete=True,
+                                 cursor='50', has_more=True),
+                 False)
+session_source._keep_audit(
+    SimpleNamespace(recipe=done_recipe, tag=None, cook_id='new',
+                    page_index=0, mode='first', counts={}, servers={}),
+    session_result)
+check('a new cook session clears the completed window (%r)'
+      % session_source._window_complete, session_source._window_complete
+      is False)
+session_source._window_running = False
+session_source._last_window_start = time.monotonic() - 10
+before = len(session_engine.start_calls)
+session_source._maybe_start_window(session_cook, session_result)
+check('so the next refresh backfills again (%d)'
+      % (len(session_engine.start_calls) - before),
+      len(session_engine.start_calls) - before == 1)
 
 
 # --- WP2 (#170): a held window emission commits no paging until it lands ---

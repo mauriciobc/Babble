@@ -796,4 +796,51 @@ check('proof: a partial trends answer records a trends soft failure '
                    or ()))
 eng_partial.shutdown()
 
+# --- 7. a window the time window cut short is done; a refresh must not
+#        start it again (E), and one that was cut short mid-fetch still
+#        gets its backfill ---------------------------------------------------
+
+complete_scope = SourceScope()
+complete_scope.pages = [[post(minutes=1), post(minutes=2)],
+                        [post(minutes=40), post(minutes=50)],
+                        [post(minutes=70), post(minutes=80)]]
+complete_eng = FeedEngine(
+    account_key='window-complete', self_account_id='me',
+    fetch_scope=complete_scope,
+    fetch_newer_scope=lambda min_id, count: [],
+    ui_idle=lambda cb: GLib.idle_add(cb))
+complete_source = FeedChefSource(complete_eng, windowed(1))
+complete_emissions = []
+complete_source.window_listener = lambda epoch, result, page_index: (
+    complete_emissions.append(list(result.items))
+    or complete_source.commit_window(epoch, result, page_index))
+complete_fetched = {}
+complete_source.fetch({}, lambda _src, result, *_args: (
+    complete_fetched.setdefault('items', complete_source.finish(result)),
+    complete_fetched.setdefault('done', True)))
+pump(lambda: 'done' in complete_fetched)
+pump(lambda: complete_source._window_running is False)
+check('source: the window ended by the cutoff and is complete (%r)'
+      % complete_source._window_complete,
+      complete_source._window_complete is True
+      and complete_source.window_facts.complete is True
+      and len(complete_emissions) >= 1)
+complete_calls = len(complete_scope.calls)
+complete_cursor = complete_source.cursor
+complete_source._last_window_start = time.monotonic() - 10
+complete_done = []
+complete_source.recompose(lambda *_args: complete_done.append(True),
+                          visible_ids=set())
+pump(lambda: len(complete_done) == 1)
+pump(lambda: complete_source._window_running is False)
+check('source: a refresh does not restart the completed window '
+      '(%d scope calls, cursor %r)' % (len(complete_scope.calls),
+                                       complete_source.cursor),
+      len(complete_scope.calls) == complete_calls
+      and complete_source.cursor == complete_cursor
+      and complete_source._window_running is False
+      and complete_source._window_complete is True
+      and not complete_source.busy)
+complete_eng.shutdown()
+
 sys.exit(1 if failures else 0)

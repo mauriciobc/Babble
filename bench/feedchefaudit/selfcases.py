@@ -384,22 +384,23 @@ def variant_cases(checks, folder):
 
 
 def heat_recipe():
-    """Fire heat on a page of 40 posts: it would leave 4, so the page steps
-    down to Hot (75), which leaves 10."""
+    """A Custom 95% heat on a page of 40 posts: it would leave 2, so the
+    page steps down to Fire (90), which leaves 4."""
     recipe = default_recipe('heat')
     recipe.kitchen.modifiers = [Modifier(type='heat',
-                                         percentile_threshold=90)]
+                                         percentile_threshold=95)]
     return recipe
 
 
 def _unjustified_step(record):
-    """Claim a step lower than the first that leaves 5 posts."""
+    """Claim a step lower than the first that leaves 4 posts."""
     row = record['heat'][0]
     row['used'] = 50
 
 
 def _skipped_fallback(record):
-    """Claim the cut was made at Fire and left 4: no fallback."""
+    """Claim the cut was made at the requested 95 and left 2: no
+    fallback."""
     row = record['heat'][0]
     row['used'] = row['requested']
     row['after'] = row['before'] - int(row['requested'] * row['before']
@@ -422,10 +423,10 @@ def heat_cases(checks, folder):
     caught by the check made for it (evaluate, and a replay mismatch)."""
     page = _cook_recipe(heat_recipe(), 45, 914, folder)
     row = (page.record.get('heat') or [{}])[0]
-    checks('a fire-heat page of 40 posts falls back to Hot and records both '
-           'steps (%s)' % row, row.get('requested') == 90
-           and row.get('used') == 75 and row.get('before') == 40
-           and row.get('after') == 10)
+    checks('a custom-95 page of 40 posts falls back to Fire and records '
+           'both steps (%s)' % row, row.get('requested') == 95
+           and row.get('used') == 90 and row.get('before') == 40
+           and row.get('after') == 4 and row.get('judged') == 40)
     tally = evalmod.evaluate_record(page)
     checks('an untouched page passes the heat and the Hot badge checks '
            '(%d, %d checked)' % (tally.checked['heat'], tally.checked['fire']),
