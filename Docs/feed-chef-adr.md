@@ -604,7 +604,7 @@ fuzz runs 240 seeded cases over three pages.
 | Only People I Follow: plus your own posts, boosts judged by the original author | reach (after the wait for the follow list) | `network_reach` (unknown list fails closed) | loading, error, timeout, retry, empty, no-source, stale-disk and include_unknown cases; fuzz: only people I follow |
 | Order: Newest first | kitchen order | (list level) | fuzz: order newest first; tie-by-id case |
 | Order: Most engaging | kitchen order | (list level) | fuzz: order most engaging; order with focus |
-| Hide the Least Engaging: Warm, Hot or Fire (50, 75, 90 percent of each batch; off is the switch; an imported percent is kept and said); engagement is replies, boosts and favorites, weighted, after freshness and trending. A page never keeps fewer than 5 posts: the cut steps down to the first level that leaves them, or to every post, and the page says which | kitchen heat | `heat_count` and `heat_fallback` (page level, guard: recorded, no post to drop) | fuzz: heat (exact count at the level used, fallback, imported percents); `feedchef contract`: a stage that skips or overdoes the fallback, a wrong count; `feedchef steps`; the audit's `heat` rule; `feedchef regressions` |
+| Hide the Least Engaging: Warm, Hot or Fire (50, 75, 90 percent of each batch; off is the switch; an imported percent is kept and said); engagement is replies, boosts and favorites, weighted, after freshness and trending. A page never keeps fewer than 4 posts: the cut steps down to the first level that leaves them, or to every post, and the page says which | kitchen heat | `heat_count` and `heat_fallback` (page level, guard: recorded, no post to drop) | fuzz: heat (exact count at the level used, fallback, imported percents); `feedchef contract`: a stage that skips or overdoes the fallback, a wrong count; `feedchef steps`; the audit's `heat` rule; `feedchef regressions` |
 | Popular badge: a post whose score is above the 90th percentile of the page's scores (none when every score is equal) | kitchen (after the cap) | `fire_badge` (list level, guard, both directions, against the kitchen's own threshold) | fuzz: hot badge; `feedchef contract`: a badge on a post that is not above, none on one that is, a threshold that is not the percentile; the audit's `fire` rule; `feedchef experience` |
 | When freshness gives every post a score of zero (and the recipe has no "Boost Trending Topics", which already has the floor), the page raises its freshness factors to the 0.2 floor, for that page only, and says so | kitchen (scoring) | `fresh_fallback` (page level, guard: recorded, no post to drop; `fresh_floor` expects the floor on that page and only there) | fuzz: freshness fallback (used exactly when the scores say it is due); `feedchef fallback`; the audit's `floor` rule (works out from the record's base scores and dates whether it was due) |
 | Favor Fresh Posts: newer posts rank higher; older than the fade-out score zero | kitchen score | (list level) | 300 equal pairs |
@@ -617,13 +617,20 @@ fuzz runs 240 seeded cases over three pages.
 | Favor Fresh Posts with Boost Trending Topics: a factor under 0.2 is raised to 0.2, and only then | kitchen score | `fresh_floor` (list level, guard) | fuzz: freshness floor, both directions; `feedchef relevance`; the audit's `floor` rule |
 | New posts worth seeing, merged into the top of the list: no post twice, every inserted post from a recorded peek page, only the first 50 posts ordered again and by the recipe's order rule, the rest of the list untouched | page (`smartmerge.merge_violations`, before the model is touched) | `merge_duplicate`, `merge_foreign`, `merge_members`, `merge_window`, `merge_tail`, `merge_order` (merge level: a merge that breaks one is refused, nothing is inserted; the audit's `merge` rule judges the record of a shown peek) | `feedchef peek`; the audit self-test |
 
+2026-12 (PR #193): the heat floor moved from 5 to 4 posts, so Fire (90%) runs
+on a 40-post page and leaves 4; on a recomposition the cut judges only the
+unprotected posts (the row records `judged`) and never hides or counts a
+protected one. Audit rows written before that (heat-level `protected_kept`,
+no `judged`) keep the floor-5/whole-page rule, and the audit's engine
+revision is 11.
+
 The two promises about the heat cut name no post (a cut that hid the wrong
 number of posts cannot be undone): `contract.PAGE_IDS`
 (`heat_count`, `heat_fallback`, `contract.heat_violations`) are recorded by
 the guard in `guard.dropped`, with a `contract:<id>` error in the log, and
 nothing is dropped for them. `heat_fallback` is "the step asked for is the
 recipe's, and the step used is the first, from it down, that leaves at least
-`heat.MIN_LEFT` (5) posts, or Cool"; `heat_count` is "the cut hid exactly
+`heat.MIN_LEFT` (4) posts, or Cool"; `heat_count` is "the cut hid exactly
 floor(P_used x n / 100) of the n posts, never all of them". The audit records
 one row per heat modifier (`heat`: requested, used, before, after).
 `fresh_fallback` (`contract.fresh_fallback_violations`) is also a page promise:
@@ -800,7 +807,7 @@ weights and words, and `score.relevance` must be the cosine), the grouping
 kept what its strategy says from the recorded groups (`cluster`: the selection is checked against the groups the record
 names; it is the replay that runs the clustering again and compares it), the
 freshness factor and its floor are what the recipe says (`floor`, in both directions: raised with trending and only then), heat
-removed exactly floor(P_used x n / 100) of what the grouping left, with P_used the first step from the requested one down that leaves 5 posts (or Cool), the Popular badge is on exactly the posts above the 90th percentile of the page's scores (`fire`, both directions; none when all scores are equal), the cap per
+removed exactly floor(P_used x n / 100) of what the grouping left, with P_used the first step from the requested one down that leaves 4 posts (or Cool), the Popular badge is on exactly the posts above the 90th percentile of the page's scores (`fire`, both directions; none when all scores are equal), the cap per
 person and per server holds across the pages of a cook, the hashtags and the follow setting are respected, no post
 was dropped by the guard (a stage let a violator through), and each removal is
 justified by the recipe. `viewer_hide` is the one reason it cannot judge.
@@ -891,9 +898,9 @@ a slider; the PRD asks for named levels and for a page that does not run dry.
   (`heat.clean`: a number from 0 to 100, 0 when missing); an import with one
   outside 0 to 100 is refused (`validate_for_import`).
 - **Fallback (the maintainer chose to show it).** When the cut would leave a
-  page fewer than 5 posts, it steps down Fire, Hot, Warm, then to every post
-  (an imported percent steps to the next lower level) until at least 5 remain.
-  A page of fewer than 5 posts is therefore never cut. The page says so in a
+  page fewer than 4 posts, it steps down Fire, Hot, Warm, then to every post
+  (an imported percent steps to the next lower level) until at least 4 remain.
+  A page of fewer than 4 posts is therefore never cut. The page says so in a
   toast ("Too few posts for Fire. Showing Hot."), once per cook session. This
   replaces the parity port of `auto_fallback`'s heat rule. The live count of
   the builder falls back the same way.
@@ -1140,7 +1147,7 @@ can be under 100%: it shows what the diet then removed.
 - **Where Babble's own promise wins.** moshidon's `auto_fallback` lowers a
   heat threshold by 15 when fewer than 5 posts are left. Babble has a stricter
   promise already: `heat.used` steps a page down Fire -> Hot -> Warm -> Cool
-  to the first step that leaves 5 posts, recorded and judged by `heat_count`
+  to the first step that leaves 4 posts, recorded and judged by `heat_count`
   and `heat_fallback`. It is reused and not duplicated: advice never suggests a
   step the page would fall back from. Moshidon's third fallback ("raise the
   heat when over 85% of posts are Low") is a suggestion here (`heat_up`), not

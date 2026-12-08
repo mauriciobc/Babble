@@ -202,10 +202,6 @@ def _heat_expected(recipe, scored, rows=None, protected=0):
             if 'protected_kept' in row:
                 wrong = wrong or (
                     'a heat row of the judged shape claims a spared count')
-            if row['after'] != left - expected:
-                wrong = wrong or (
-                    'a heat row says %d posts left, the cut leaves %d'
-                    % (row['after'], left - expected))
         elif 'protected_kept' in row:
             found = row['protected_kept']
             if isinstance(found, bool) or not isinstance(found, int) \

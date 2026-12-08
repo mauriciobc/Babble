@@ -579,9 +579,11 @@ class FeedChefSource(SourceRefresh, SourcePeek):
 
     def drop_window(self):
         """Forget an emission the list will never show. Nothing was
-        committed for it, so the cursor stays where the rows ended."""
+        committed for it, so the cursor stays where the rows ended and
+        the backfill is not complete (E): its pages are fetched again."""
         if self._window_staged is not None:
             self._window_dropped = True
+            self._window_complete = False
         self._window_staged = None
         self._window_held = False
         self._window_late_facts = None
@@ -603,11 +605,14 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         self._page_index = page_index
         self._absorb_result(result)
         # The fetch's final paging outranks an emission that was held past
-        # its end.
+        # its end; with it, the fetch's own end completes the window (E).
         facts, self._window_late_facts = self._window_late_facts, None
-        if facts is not None and facts.cursor:
-            self._cursor = facts.cursor
+        if facts is not None:
+            if facts.cursor:
+                self._cursor = facts.cursor
             self._has_more = bool(facts.has_more and self._cursor)
+            self._window_complete = facts.stopped_reason \
+                in ('hit_cutoff', 'empty_page')
         # The list grows in the kitchen's order: not a pause.
         self.stalled = False
         self._journal_add('window', items=list(result.items),
@@ -638,26 +643,28 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         # The fetch's own end decides whether the window is complete for
         # the recipe it ran for: the cutoff or an empty page is the whole
         # window read (E). A cancelled, failed or timed-out one is not,
-        # and still gets its backfill.
-        self._window_complete = (not _cancelled
-                                 and facts.stopped_reason
-                                 in ('hit_cutoff', 'empty_page'))
-        # Apply the fetch's final paging only when every page it fetched
-        # has landed in the list: while an emission is held (or one was
-        # dropped) the cursor must not run ahead of the rows, or paging on
-        # skips them (finding F4b). A held one applies the facts when it
-        # commits; a dropped one leaves the committed cursor alone and its
-        # pages are fetched again.
+        # and still gets its backfill. Complete means the terminal paging
+        # actually landed in the source: while an emission is held (or
+        # one was dropped) the cursor must not run ahead of the rows, or
+        # paging on skips them (finding F4b) — a held one completes when
+        # it commits (``commit_window``); a dropped one never read as
+        # complete, and its pages are fetched again by the next backfill.
+        clean_stop = (not _cancelled
+                      and facts.stopped_reason
+                      in ('hit_cutoff', 'empty_page'))
         if self._window_staged is not None:
             self._window_late_facts = facts
         elif self._window_dropped:
             _log.debug('feedchef: a window page was dropped; keeping the '
-                       'committed cursor %r', self._cursor)
+                       'committed cursor %r, the backfill is owed again',
+                       self._cursor)
             self._window_dropped = False
+            self._window_complete = False
         else:
             if facts.cursor:
                 self._cursor = facts.cursor
             self._has_more = bool(facts.has_more and self._cursor)
+            self._window_complete = clean_stop
         self._window_ended()
 
     def _keep_audit(self, cook, result):

@@ -266,7 +266,7 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         # Translators: a toast; the first %s is the heat level the recipe
         # asks for, such as "Fire", and the second the cooler one the page
         # used instead, such as "Hot" (or "every post"), because the page
-        # would have kept fewer than five posts.
+        # would have kept fewer than four posts.
         feedback.show_toast(self, _('Too few posts for %(asked)s. Showing '
                                     '%(used)s.') % {
             'asked': heat_label(found[0]), 'used': heat_label(found[1])})
