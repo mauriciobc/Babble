@@ -30,7 +30,9 @@ from .sidebarhost import SidebarHost
 from .sidebarrail import SidebarRail
 
 # Settings the home page reads once when it is built, so a change rebuilds it.
-HOME_FILTER_KEYS = ('hide-boosts-home', 'hide-replies-non-follows')
+HOME_FILTER_KEYS = (
+    'hide-boosts-home', 'hide-replies-non-follows', 'hide-direct-home',
+    'hide-quotes-home', 'hide-all-replies-home')
 
 # The help pages, and where they live when no help viewer answers.
 #

@@ -27,7 +27,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src import appsettings, timelinedata, timelinepage
+from src import appsettings, homefilters, timelinedata, timelinepage
 
 
 failures = []
@@ -62,15 +62,30 @@ check('filter_boosts leaves its input alone', len(mixed) == 3)
 check('filter_boosts of nothing is nothing',
       timelinedata.filter_boosts([]) == [])
 
+direct = dict(status(6), visibility='direct')
+quoted = dict(status(5), quote={'quoted_status_id': '1'})
+reply_post = dict(status(4), in_reply_to_id='2')
+excluded = [status(9), direct, quoted, reply_post, boost(3, 1)]
+check('Home exclusion helper removes only selected status types',
+      [s['id'] for s in homefilters.filter_home_statuses(
+          excluded, hide_boosts=True, hide_direct=True, hide_quotes=True,
+          hide_replies=True)] == ['00009'])
+check('Home exclusion helper preserves input when every filter is off',
+      homefilters.filter_home_statuses(excluded) is excluded)
+
 
 class _Client:
     token = 'token'
     instance_info = None
     instance = 'https://example.org'
 
-    def __init__(self, pages_):
+    def __init__(self, pages_, api_version=0):
         self.pages = list(pages_)
         self.params = []
+        self.api_version = api_version
+
+    def is_supported(self, minimum):
+        return self.api_version >= minimum
 
     def rate_limited(self):
         return False
@@ -89,8 +104,13 @@ class _Client:
         return lambda *_args, **_kwargs: None
 
 
-def home_page(client, hide_boosts):
-    appsettings.settings().set_boolean('hide-boosts-home', hide_boosts)
+def home_page(client, hide_boosts, hide_direct=False, hide_quotes=False,
+              hide_replies=False):
+    settings = appsettings.settings()
+    settings.set_boolean('hide-boosts-home', hide_boosts)
+    settings.set_boolean('hide-direct-home', hide_direct)
+    settings.set_boolean('hide-quotes-home', hide_quotes)
+    settings.set_boolean('hide-all-replies-home', hide_replies)
     page = timelinepage.TimelinePage(client, mode='home', autoload=False)
     page.ensure_loaded()
     return page
@@ -101,6 +121,44 @@ def ids(page):
             for i in range(page.model.get_n_items())
             if hasattr(page.model.get_item(i), 'raw')]
 
+
+# New filters apply locally on older servers, to pages and streamed posts.
+direct = dict(status(8), visibility='direct')
+quoted = dict(status(7), quote={'quoted_status_id': '1'})
+reply_post = dict(status(6), in_reply_to_id='2')
+client = _Client([[status(9), direct, quoted, reply_post]], api_version=11)
+page = home_page(client, False, hide_direct=True, hide_quotes=True,
+                 hide_replies=True)
+check('older servers still get locally filtered Home statuses',
+      ids(page) == ['00009'])
+check('older servers receive no unsupported exclusion parameters',
+      not any(key.startswith('exclude_') for key in client.params[0]))
+page.on_stream_update(direct)
+page.on_stream_update(quoted)
+page.on_stream_update(reply_post)
+check('Home exclusions also filter streamed statuses',
+      ids(page) == ['00009'])
+
+# API 12 applies the same selected filters and keeps cursor params intact.
+settings = appsettings.settings()
+client = _Client([[status(9), direct, quoted, reply_post]], api_version=12)
+page = home_page(client, True, hide_direct=True, hide_quotes=True,
+                 hide_replies=True)
+expected_exclusions = {
+    'exclude_reblogs': 'true', 'exclude_direct': 'true',
+    'exclude_quotes': 'true', 'exclude_replies': 'true'}
+check('API 12 receives selected Home exclusions',
+      all(client.params[0].get(key) == value
+          for key, value in expected_exclusions.items()))
+cursor_params = page._home_params({'max_id': '00051', 'limit': 40})
+check('Home exclusions preserve reading-position cursor',
+      cursor_params.get('max_id') == '00051'
+      and cursor_params.get('limit') == 40
+      and all(cursor_params.get(key) == value
+              for key, value in expected_exclusions.items()))
+for key in ('hide-direct-home', 'hide-quotes-home',
+            'hide-all-replies-home'):
+    settings.reset(key)
 
 # Off: boosts stay.
 page = home_page(_Client([[status(9), boost(8, 1)]]), False)

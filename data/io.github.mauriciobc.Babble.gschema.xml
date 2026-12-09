@@ -237,6 +237,18 @@
       <default>false</default>
       <summary>Hide boosts on the home timeline</summary>
     </key>
+    <key name="hide-direct-home" type="b">
+      <default>false</default>
+      <summary>Hide direct messages on the home timeline</summary>
+    </key>
+    <key name="hide-quotes-home" type="b">
+      <default>false</default>
+      <summary>Hide quote posts on the home timeline</summary>
+    </key>
+    <key name="hide-all-replies-home" type="b">
+      <default>false</default>
+      <summary>Hide all replies on the home timeline</summary>
+    </key>
     <key name="resume-reading-position" type="b">
       <default>true</default>
       <summary>Reopen the home timeline at the post you were reading</summary>

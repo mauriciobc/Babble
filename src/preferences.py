@@ -419,6 +419,15 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self._switch(home, 'hide-boosts-home', _('Hidden Boosts on _Home'),
                      _('On the home timeline, show only posts and replies '
                        'by the people you follow, without their boosts'))
+        self._switch(home, 'hide-direct-home',
+                     _('Hide Direct _Messages on Home'),
+                     _('Do not show direct messages in the home timeline'))
+        self._switch(home, 'hide-quotes-home',
+                     _('Hide _Quote Posts on Home'),
+                     _('Do not show quote posts in the home timeline'))
+        self._switch(home, 'hide-all-replies-home',
+                     _('Hide _All Replies on Home'),
+                     _('Do not show any replies in the home timeline'))
         self._switch(home, 'resume-reading-position',
                      _('Remembered _Reading Position'),
                      _('Reopen the home timeline at the post you were '
