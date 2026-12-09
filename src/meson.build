@@ -275,6 +275,7 @@ install_data(
   'feedchef/pantry.py',
   'feedchef/qrcode.py',
   'feedchef/quality.py',
+  'feedchef/readerrate.py',
   'feedchef/recipe.py',
   'feedchef/recipeschema.py',
   'feedchef/recipeedit.py',
