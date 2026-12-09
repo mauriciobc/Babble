@@ -119,10 +119,11 @@ def get_finish(client, result):
     return core.finish(client, result)
 
 
-def verify_credentials_async(client, callback=None, cancellable=None):
-    return core.send(client, VERIFY_CREDENTIALS, callback=callback,
-                     cancellable=cancellable)
-
+def verify_credentials_async(client, callback=None, cancellable=None,
+                             allow_nonfunctional=False):
+    params = {'allow_nonfunctional': 'true'} if allow_nonfunctional else None
+    return core.send(client, VERIFY_CREDENTIALS, params=params,
+                     callback=callback, cancellable=cancellable)
 
 def verify_credentials_finish(client, result):
     """The account; an answer without an id is an error, not an account."""

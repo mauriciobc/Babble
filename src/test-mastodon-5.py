@@ -38,6 +38,8 @@ from src.capabilities import (ANNOUNCEMENT_REACTIONS_API_VERSION,
                               HOME_EXCLUDE_API_VERSION,
                               SIGNUP_PROMPT_API_VERSION)
 from src.mastodon import MastodonClient
+from src.api import accounts as api_accounts
+from src.api import core as api_core
 from src.palette import matching_actions
 from src.reader import extract_article
 from src.timelinebase import audience_label
@@ -186,6 +188,26 @@ url = client.get_authorize_url(prompt='create')
 check('oauth: prompt=create in authorize URL', 'prompt=create' in url, url)
 check('oauth: no prompt by default',
       'prompt=' not in client.get_authorize_url())
+
+# Signup credentials must be fetchable before account approval/confirmation.
+_verification_calls = []
+_real_api_send = api_core.send
+
+
+def _capture_verification_send(client, endpoint, **kwargs):
+    _verification_calls.append(kwargs)
+
+
+api_core.send = _capture_verification_send
+try:
+    api_accounts.verify_credentials_async(
+        client, allow_nonfunctional=True)
+    api_accounts.verify_credentials_async(client)
+finally:
+    api_core.send = _real_api_send
+check('signup verification requests nonfunctional account state',
+      _verification_calls[0]['params'] == {'allow_nonfunctional': 'true'}
+      and _verification_calls[1]['params'] is None)
 
 # AccountState (official CredentialAccount state shape)
 check('state: absent is ordinary',

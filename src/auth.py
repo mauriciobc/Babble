@@ -598,7 +598,8 @@ class LoginFlow(GObject.Object):
         client.token = token
         api_accounts.verify_credentials_async(
             client, _replying(self._on_credentials_verified, attempt),
-            cancellable=self._cancellable)
+            cancellable=self._cancellable,
+            allow_nonfunctional=self.signup)
 
     def _on_credentials_verified(self, client, result, attempt):
         if attempt != self._attempt:
