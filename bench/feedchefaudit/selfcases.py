@@ -192,10 +192,11 @@ def _wrong_cluster_cut(record):
 
 
 def _drop_floor(record):
-    """Forget that the floor raised a factor."""
-    entry = next(e for e in record['posts']
-                 if (e['score'] or {}).get('fresh_floor'))
-    del entry['score']['fresh_floor']
+    """Forget that one post's freshness factor was lifted to the floor."""
+    for entry in record['posts']:
+        if entry.get('score') and entry['score'].get('fresh_floor'):
+            del entry['score']['fresh_floor']
+            return
 
 
 def guess_recipe():
@@ -303,14 +304,6 @@ def fade_recipe(decay=1):
     recipe.kitchen.modifiers = [Modifier(type='freshness',
                                          decay_minutes=decay)]
     return recipe
-
-
-def _drop_floor(record):
-    """Forget that one post's freshness factor was lifted to the floor."""
-    for entry in record['posts']:
-        if entry.get('score') and entry['score'].get('fresh_floor'):
-            del entry['score']['fresh_floor']
-            return
 
 
 def _claim_floor(record):

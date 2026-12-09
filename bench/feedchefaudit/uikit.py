@@ -108,6 +108,12 @@ def make_record(cook, kind='real', tag=None, minutes=None):
     for entry in record['posts']:
         if kind == 'good':
             entry['facts']['fav'] = 500
+        elif kind == 'zero' and not entry.get('removal'):
+            # Every post of the cook scores zero: the relative
+            # zero_scores/mostly_low health reasons, not the score.
+            entry['facts']['fav'] = 0
+            entry['facts']['reblog'] = 0
+            entry['facts']['reply'] = 0
         elif not entry.get('removal'):
             entry['rules'] = dict(entry.get('rules') or {})
             entry['rules'][RULE] = 'fail'
@@ -230,7 +236,6 @@ def open_page(recipe, brain=None):
 
 def reset():
     feedchefquality.HEALTH.clear()
-    feedchefquality.ALERTED.clear()
     del TOASTS[:]
 
 

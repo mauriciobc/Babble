@@ -281,6 +281,26 @@ check('buzz: an unset, None or 0 threshold cooks at the shared default '
       and kitchenmod.trending_factor(
           two_authors[0], heat_two, trends,
           Modifier(type='trending', growth_threshold=HIGH_BUZZ)) is None)
+_freshness = Modifier(type='freshness', decay_minutes=60)
+_trending = Modifier(type='trending', growth_threshold=LOW_BUZZ)
+_faded_hot = [tag_post('1', 'alice', 5), tag_post('2', 'bob', 10),
+              tag_post('3', 'carol', 500)]  # old zero-engagement post
+_orders = ([_freshness, _trending], [_trending, _freshness])
+_order_scores = []
+for order in _orders:
+    hot_recipe = default_recipe('hot-order')
+    hot_recipe.kitchen.modifiers = list(order)
+    _order_scores.append(kitchenmod.score_statuses(
+        _faded_hot, hot_recipe, now=BUZZ_NOW)[1]['3'])
+_plain_scores = kitchenmod.score_statuses(
+    _faded_hot, recipe(), now=BUZZ_NOW)[1]['3']
+check('buzz: the hot-tag floor is a starting condition, not a step — '
+      'both modifier orders score the old zero-engagement hot-tag post '
+      'identically (%.4f), faded (not floor-immune) and above zero '
+      '(no floor: 0)' % _order_scores[0],
+      _order_scores[0] == _order_scores[1]
+      and 0.0 < _order_scores[0] < 1.0
+      and _plain_scores == 0.0)
 
 
 # --- shared pager for the source cases -----------------------------------

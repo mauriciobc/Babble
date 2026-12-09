@@ -75,18 +75,21 @@ def window_hours(value) -> int | None:
 # stores ``1 + 0.04 x s`` (1.4 to 5.0): two fresh authors make a tag of
 # heat ≈ 2, a busy one ≥ 4, and the local noise gate admits nothing
 # under 1.0. Recipes saved before that held the old slider value
-# (0.10-1.00), so loading migrates them on the same line (``v x 4 + 1``)
-# and a saved recipe keeps the slider position it was written at.
+# (0.10-1.00); the stored number is immutable — the old scale is
+# coerced to heat units by ``buzz_threshold`` only when it is READ
+# (the kitchen's threshold and the builder's row), on the same line
+# (``v x 4 + 1``), so a saved recipe keeps its data, its hash and the
+# slider position it was written at, and a real edit writes new units.
 BUZZ_LOW = 1.4
 _BUZZ_STEP = 0.04
 
 
 def buzz_threshold(value) -> float | Any:
-    """A stored ``growth_threshold`` as the kitchen reads it: a value of
-    the old slider scale (0 < v <= 1.0) migrates to ``v x 4 + 1``; 0,
-    unset, non-finite and values already on the heat scale are kept as
-    they are (the kitchen reads a value at or under 0 as its own
-    default). Never raises."""
+    """A stored ``growth_threshold`` as it cooks: a value of the old
+    slider scale (0 < v <= 1.0) is coerced to ``v x 4 + 1`` heat units;
+    0, unset, non-finite and values already on the heat scale are kept
+    as they are (the kitchen reads a value at or under 0 as its own
+    default). Never raises; the stored value itself is not rewritten."""
     try:
         number = float(value)
     except (TypeError, ValueError, OverflowError):
@@ -253,11 +256,9 @@ def _reach_from(raw: dict | None) -> NetworkReachConfig:
 def _modifier_from(raw: dict) -> Modifier:
     values = {item.name: raw.get(item.name) for item in fields(Modifier)}
     values['type'] = str(values['type'] or '')
-    if values['type'] == 'trending':
-        # The Minimum Buzz slider stores heat units now; a recipe saved
-        # with the old slider scale migrates on load (idempotent).
-        values['growth_threshold'] = buzz_threshold(
-            values['growth_threshold'])
+    # Stored values load as they are: the old slider scale (0.1-1.0) is
+    # coerced to heat units at READ time (kitchen, builder), never on
+    # load or save, so an unchanged recipe keeps its data and its hash.
     return Modifier(**values)
 
 
@@ -343,13 +344,10 @@ def recipe_from_dict(data: dict[str, Any] | None) -> FeedRecipe:
 
 def recipe_to_dict(recipe: FeedRecipe) -> dict[str, Any]:
     payload = asdict(recipe)
-    # The stored form is migrated too (idempotent with the load above), so
-    # a recipe and its snapshot always hash the same: the audit records
-    # both, and a replay rebuilds the recipe from the snapshot.
-    for mod in (payload.get('kitchen') or {}).get('modifiers') or ():
-        if mod.get('type') == 'trending':
-            mod['growth_threshold'] = buzz_threshold(
-                mod.get('growth_threshold'))
+    # Stored values are serialized as they are (no write-path migration:
+    # merely opening and saving an old recipe must not change its data or
+    # its hash); the old slider scale is coerced to heat units at READ
+    # time, in ``kitchen.trending_factor`` and the builder's row.
     # Drop cleared legacy null unless present for round-trip clarity.
     if payload['diet'].get('min_content_length') is None:
         payload['diet'].pop('min_content_length', None)

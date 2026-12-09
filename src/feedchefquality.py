@@ -34,10 +34,10 @@ from .weakconnect import weak_method
 
 log = logging.getLogger('babble.feedchef')
 
-# The health of each recipe the session has computed, by (account, id), and
-# the recipes whose alert was already shown this session.
+# The health of each recipe the session has computed, by (account, id):
+# the list's badge and the report read it. The old score alert's
+# once-per-session bookkeeping is gone with the absolute score line.
 HEALTH = {}
-ALERTED = set()
 
 # How much nicer than the UI thread the worker runs (Linux: per thread).
 NICE = 10
@@ -54,10 +54,9 @@ def feed_chef_on():
 
 
 def forget_session():
-    """Feed Chef was turned off: the cache and the alerts of the session
-    go, so turning it on again starts from what the logs say."""
+    """Feed Chef was turned off: the cache of the session goes, so
+    turning it on again starts from what the logs say."""
     HEALTH.clear()
-    ALERTED.clear()
 
 
 class Job:

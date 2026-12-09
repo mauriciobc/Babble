@@ -83,8 +83,7 @@ def export(report):
                    item['fresh_fallback'], 'heat_stepped':
                    item['heat_stepped']} for item in report['summaries']],
         'health': {'state': state.state, 'reasons': list(state.reasons),
-                   'mean': state.mean, 'cooks': state.cooks,
-                   'alert': state.alert},
+                   'mean': state.mean, 'cooks': state.cooks},
         'advice': [{**rec.to_json(), 'current': _plain(rec.current),
                     'suggested': _plain(rec.suggested)}
                    for rec in report['advice']],
@@ -109,11 +108,10 @@ def lines(report, out=print, prefix='  '):
                 stage.get('median_quality_score', 0.0),
                 ' '.join('%s %d' % (band, bands.get(band, 0))
                          for band in quality.BANDS)))
-    out('%s  health: %s%s over %d cooks%s' % (
+    out('%s  health: %s%s over %d cooks' % (
         prefix, state.state,
         ' (%s)' % ', '.join(state.reasons) if state.reasons else '',
-        state.cooks, ', ALERT: under %.1f for %d cooks' % (
-            health.ALERT_BELOW, health.WINDOW) if state.alert else ''))
+        state.cooks))
     if state.mean is not None:
         out('%s  cook scores: %s' % (prefix, ' '.join(
             '%.2f' % item['score'] for item in report['summaries'][-10:])))

@@ -134,7 +134,9 @@ def analyze(recipe: FeedRecipe, live, others=None, *,
 
 
 def _floored(record: Any) -> bool:
-    """Whether any scored post of *record* had its freshness factor
-    lifted to the 0.2 floor (the per-post flag the record keeps)."""
+    """Whether any shown post of *record* had its freshness factor
+    lifted to the 0.2 floor (the per-post flag the record keeps; a
+    removed post's flag is not the cook's)."""
     return any((entry.get('score') or {}).get('fresh_floor')
-               for entry in record.get('posts') or ())
+               for entry in record.get('posts') or ()
+               if entry.get('removal') is None)
