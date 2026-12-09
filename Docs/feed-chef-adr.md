@@ -1339,12 +1339,13 @@ recipe that never reaches the quality layer never starts it.
   refresh asks `optimizer.next_cook` what to cook and passes the plan's tag as
   `variant` for the first page; after it lands the worker computes
   `optimizer.sample_of` and the page records the result. State lives in the
-  sidecar (written on the worker). A banner "Experiment running (3 of 10)" has
+  sidecar (written on the worker). A banner "Experiment running (3 of 20)" has
   Stop, which turns it off and restores. A kept change is saved with a toast and
   an Undo that restores it exactly; every other end (not better, inconclusive,
   expired, an earlier version's) says so in its own words, held until the page
   has a window; the Kitchen Report shows each arm's reactions and new posts;
-  editing the
+  Clear Audit Logs during an experiment empties the reaction journal, so its
+  verdict is inconclusive and the recipe stays as it was; editing the
   recipe ends the experiment. A peek and a load-more never carry a variant, and
   both cook the recipe the page on screen was cooked from (the experiment's
   arm), so a list never changes recipe in the middle.

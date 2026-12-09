@@ -62,8 +62,9 @@ The full feature inventory. The [README](../README.md) has the short version.
   kept only when the difference is clear, otherwise your recipe stays as it
   was; most experiments end without a clear result unless you react a lot,
   and the Kitchen Report shows each version's reactions. Your reactions stay
-  on this device, and *Clear Audit Logs* removes them.
-  The audit logs stay on your computer, and you can clear them.
+  on this device, and *Clear Audit Logs* removes them; clearing them during
+  an experiment ends it without a clear result, and your recipe stays as it
+  was.
 - *More Like This* on a post focuses the timeline on its hashtags and words.
 - Refreshing a recipe keeps the posts already fetched, fetches what is newer,
   and orders the combined set again. Posts already on screen stay through

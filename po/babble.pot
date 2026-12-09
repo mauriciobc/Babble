@@ -5536,7 +5536,7 @@ msgid "Recipe health: %s"
 msgstr ""
 
 #: src/feedchefqualityview.py:70
-msgid "Change kept: you reacted to more of the posts it showed"
+msgid "Change kept: you reacted clearly more to the posts it showed"
 msgstr ""
 
 #: src/feedchefqualityview.py:72

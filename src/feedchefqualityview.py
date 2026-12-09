@@ -67,8 +67,8 @@ def outcome_message(outcome):
     (the toast when it ends, and the report's row), or None for an outcome
     that has no message of its own."""
     return {
-        'better': _('Change kept: you reacted to more of the posts it '
-                    'showed'),
+        'better': _('Change kept: you reacted clearly more to the posts '
+                    'it showed'),
         'not better': _('Change not kept: you didn’t react to its posts '
                         'more'),
         'inconclusive': _('Change not kept: too few favorites, boosts or '

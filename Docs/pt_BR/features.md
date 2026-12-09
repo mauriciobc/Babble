@@ -69,8 +69,8 @@ O inventário completo de recursos. O [README](../README.md) traz a versão curt
   estava. A maioria dos experimentos termina sem um resultado claro, a menos
   que você reaja muito, e o Relatório da cozinha mostra as reações de cada
   versão. Suas reações ficam neste dispositivo, e *Limpar logs de auditoria*
-  as remove. Os logs de auditoria ficam no seu computador, e você pode
-  limpá-los.
+  as remove; limpá-los durante um experimento o encerra sem um resultado
+  claro, e a sua receita continua como estava.
 - *Mais parecidas com esta*, em uma publicação, foca a timeline nas hashtags e
   palavras dela.
 - Recarregar uma receita mantém as publicações já buscadas, busca o que é mais

@@ -26,7 +26,7 @@ bootstrap('babble-feedchef-outcomes-')
 
 from feedchefaudit.uikit import *
 
-KEPT = 'Change kept: you reacted to more of the posts it showed'
+KEPT = 'Change kept: you reacted clearly more to the posts it showed'
 NOT_BETTER = 'Change not kept: you didn’t react to its posts more'
 INCONCLUSIVE = ('Change not kept: too few favorites, boosts or bookmarks '
                 'to tell')

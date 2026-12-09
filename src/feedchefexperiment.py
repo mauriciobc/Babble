@@ -203,7 +203,10 @@ class ExperimentController(PageController):
 
     def _reportable(self):
         """A copy of the experiment for the report when it has trials to
-        show (running, or ended by its verdict), else None."""
+        show (running, or ended by its verdict), else None. An aborted one
+        (expired, an earlier version's, paused, edited) is left out on
+        purpose: its arms are partial, not a verdict, and its toast already
+        said how it ended."""
         state = self.opt_state
         shown = (optimizer.KEPT, optimizer.REVERTED) \
             if not optimizer.PROPOSALS_ENABLED else (
