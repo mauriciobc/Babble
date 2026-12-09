@@ -385,8 +385,28 @@ class TimelinePage(ReadingPosition, HomeFilters, FollowedTags, PagedPosts,
                 callback=callback, cancellable=cancellable)
         else:
             api_timelines.home_async(
-                self.client, params=params,
+                self.client, params=self._home_params(params),
                 callback=callback, cancellable=cancellable)
+
+    def _home_params(self, params):
+        """Home params: the API 12 ``exclude_reblogs`` optimization for
+        the simple hide-boosts toggle, gated on server support. The
+        client-side filter still runs, so Catch Up / Feed Chef style
+        unfiltered reads and older servers keep the same behaviour."""
+        if not getattr(self, '_hide_boosts', False) \
+                or not isinstance(params, dict):
+            return params
+        supported = getattr(self.client, 'is_supported', None)
+        try:
+            api12 = bool(supported(12)) if callable(supported) else False
+        except Exception:
+            api12 = False
+        if not api12:
+            return params
+        merged = dict(params)
+        merged.update(api_timelines.home_exclude_params(
+            exclude_reblogs=True))
+        return merged
 
     def _finish(self, result):
         if self.source is not None:

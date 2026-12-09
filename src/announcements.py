@@ -120,6 +120,10 @@ class ReactionsBar(Gtk.Box):
         super().__init__(spacing=6)
         self.client = client
         self.announcement_id = announcement['id']
+        # Mastodon 5.0: an admin may disable reactions per announcement
+        # (sending one then answers 400). Only an explicit false hides
+        # the add control; absent means allowed, as on older servers.
+        self.reactions_allowed = announcement.get('reactions_allowed') is not False
         self.buttons = {}
         self.flow = Adw.WrapBox(child_spacing=6, line_spacing=6, hexpand=True)
         self.append(self.flow)
@@ -131,6 +135,7 @@ class ReactionsBar(Gtk.Box):
                                          valign=Gtk.Align.START)
         self.add_button.add_css_class('circular')
         set_accessible_label(self.add_button, _('Add Reaction'))
+        self.add_button.set_visible(self.reactions_allowed)
         self.append(self.add_button)
 
         for reaction in announcement.get('reactions') or []:
@@ -138,12 +143,15 @@ class ReactionsBar(Gtk.Box):
 
     def _add(self, reaction):
         button = ReactionButton(reaction)
+        button.set_sensitive(self.reactions_allowed)
         button.toggled_id = connect_weak(button, 'toggled', self._on_toggled)
         self.buttons[reaction['name']] = button
         self.flow.append(button)
         return button
 
     def _on_emoji_picked(self, _chooser, emoji):
+        if not self.reactions_allowed:
+            return
         button = self.buttons.get(emoji)
         if button is None:
             button = self._add({'name': emoji, 'count': 0, 'me': False})
@@ -155,6 +163,11 @@ class ReactionsBar(Gtk.Box):
         reaction = button.reaction
         mine = button.get_active()
         if bool(reaction.get('me')) == mine:
+            return
+        if mine and not self.reactions_allowed:
+            button.handler_block(button.toggled_id)
+            button.set_active(False)
+            button.handler_unblock(button.toggled_id)
             return
         name = reaction['name']
         button.set_sensitive(False)

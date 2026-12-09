@@ -423,6 +423,12 @@ class PreferencesDialog(Adw.PreferencesDialog):
                      _('Remembered _Reading Position'),
                      _('Reopen the home timeline at the post you were '
                        'reading, with a button for newer posts'))
+        self._switch(home, 'sync-home-reading-position',
+                     _('Sync Reading _Position'),
+                     _('Also store the home position on the server, '
+                       'so another device can resume there. Off by '
+                       'default; a local position is never moved '
+                       'backwards'))
         page.add(home)
 
         page.add(self._links_group())

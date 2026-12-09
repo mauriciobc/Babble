@@ -243,6 +243,7 @@ class BabbleWindow(WindowLogin, WindowSession, WindowPlaces,
             ('close-pane', self.on_close_pane),
             ('back-home', lambda *a: self.go_home()),
             ('search', lambda *a: self.open_search()),
+            ('palette', lambda *a: self.open_palette()),
             ('announcements', lambda *a: self._push_secondary(
                 'announcements', _('Announcements'))),
             ('follow-requests', lambda *a: self._push_secondary(

@@ -48,6 +48,19 @@ class WindowLogin:
         connect_weak(self.auth, 'browser', self._on_auth_browser)
         connect_weak(self.auth, 'changed', self._on_auth_changed)
         connect_weak(self.auth, 'attended', self._on_auth_attended)
+        connect_weak(self.sign_up_link, 'activate-link',
+                     self._on_sign_up_activate)
+
+    def _on_sign_up_activate(self, _link):
+        """Start account creation (OAuth prompt=create) in-app instead
+        of sending the reader to the web sign-up page bare."""
+        if self.auth.waiting:
+            return True
+        domain = self._instance_domain(self.instance_entry.get_text())
+        if not domain:
+            return False
+        self.auth.start_signup(normalize_instance(domain))
+        return True
 
     def _on_auth_succeeded(self, _flow, account):
         """Adopt the account a completed authorization belongs to."""

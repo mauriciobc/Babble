@@ -241,6 +241,11 @@
       <default>true</default>
       <summary>Reopen the home timeline at the post you were reading</summary>
     </key>
+    <key name="sync-home-reading-position" type="b">
+      <default>false</default>
+      <summary>Sync the home reading position with the server (marker)</summary>
+      <description>When on, Babble reads the home marker only to seed a cold cache and writes it, debounced, as you read. Other clients are untouched when off.</description>
+    </key>
     <key name="home-reading-position" type="a{ss}">
       <default>{}</default>
       <summary>The post each account was reading on the home timeline, by account key</summary>

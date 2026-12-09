@@ -9,6 +9,14 @@ call site, not a scattered comparison. Callers still ask
 # Collections (Mastodon 4.6.0, api_versions 10).
 COLLECTIONS_API_VERSION = 10
 
+# Mastodon 5.0 (api_versions 12): Announcement.reactions_allowed,
+# configuration.collections limits, home timeline exclude_* params and
+# OAuth prompt=create sign-up.
+ANNOUNCEMENT_REACTIONS_API_VERSION = 12
+COLLECTIONS_LIMITS_API_VERSION = 12
+HOME_EXCLUDE_API_VERSION = 12
+SIGNUP_PROMPT_API_VERSION = 12
+
 # Trending-link timeline (Mastodon 4.3.0, api_versions 2).
 LINK_TIMELINE_API_VERSION = 2
 

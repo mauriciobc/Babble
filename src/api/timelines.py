@@ -31,8 +31,9 @@ def _declare(name, path, scope, docs, note=None, version=None):
 
 
 HOME = _declare('home', '/timelines/home', 'read:statuses',
-                'timelines/#home', note='exclude_* (API 12) is not sent',
-                version='0.0.0')
+                'timelines/#home', note='exclude_* (API 12) sent only '
+                'by the home page simple toggles; client-side filtering '
+                'stays the fallback', version='0.0.0')
 PUBLIC = _declare('public', '/timelines/public', None, 'timelines/#public',
                   note='public, or `read:statuses`; `local` and `remote` '
                        'narrow it; 4.5 can require a login',
@@ -63,6 +64,19 @@ LISTS = {'home': HOME, 'public': PUBLIC, 'tag': TAG, 'link': LINK,
 # The kinds whose cursor is the Link header and not a status id.
 LINK_PAGED = ('favourites', 'bookmarks')
 
+
+def home_exclude_params(exclude_reblogs=False, exclude_replies=False,
+                        exclude_quotes=False, exclude_direct=False):
+    """The API 12 ``exclude_*`` query params for reads that opt in.
+    Only true flags are sent, as the string ``'true'``."""
+    params = {}
+    for name, wanted in (('exclude_reblogs', exclude_reblogs),
+                         ('exclude_replies', exclude_replies),
+                         ('exclude_quotes', exclude_quotes),
+                         ('exclude_direct', exclude_direct)):
+        if wanted:
+            params[name] = 'true'
+    return params
 
 def list_path(kind, *ids):
     """The path of a timeline read for a source that takes a path rather

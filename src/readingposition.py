@@ -11,10 +11,10 @@ is fetched at once by the ordinary refresh and inserted above, while the
 remembered post is held where it is on screen; the New Posts button goes
 back up to them.
 
-Only the local copy is used. The server's ``home`` marker would give a
-second device the same place, but reading it costs a round trip before the
-first post can be asked for, and writing it moves the place other clients
-resume from.
+Opt-in server sync (``sync-home-reading-position``, default off): the
+``home`` marker is read only to seed a cold local cache, never awaited
+before first paint and never moving a local position backwards; writes
+ride the same debounced save as the local copy.
 """
 
 import gi
@@ -26,6 +26,8 @@ from gi.repository import GLib, Gtk
 from . import appsettings
 from .weakconnect import connect_weak
 from .timelinedata import BoostCarouselItem
+from .api import markers as api_markers
+from .timelinebase import id_key
 
 SAVE_DELAY_MS = 2000
 # Most frames a pinned post is nudged back into place while rows settle.
@@ -34,6 +36,53 @@ PIN_FRAMES = 30
 TOP_WATCH_FRAMES = 2
 SETTING = 'home-reading-position'
 ENABLED = 'resume-reading-position'
+SYNC_ENABLED = 'sync-home-reading-position'
+MARKER_TIMELINE = 'home'
+
+
+def sync_enabled(settings):
+    """Whether opt-in server marker sync is on. Missing keys read off."""
+    try:
+        return bool(settings.get_boolean(SYNC_ENABLED))
+    except Exception:
+        return False
+
+
+def marker_last_read_id(payload):
+    """The ``home`` marker's last-read id in a markers payload, or None."""
+    home = (payload or {}).get(MARKER_TIMELINE) or {}
+    value = home.get('last_read_id') or home.get('last_read_status_id')
+    return str(value) if value else None
+
+
+def merge_positions(local_id, server_id):
+    """The position to resume from: the newer of local and server, so a
+    server marker never moves this device backwards. Either may be None."""
+    candidates = [value for value in (local_id, server_id) if value]
+    if not candidates:
+        return None
+    return max(candidates, key=id_key)
+
+
+def should_seed_from_marker(local_id, server_id):
+    """True only on a cold cache: no local position, a usable server one."""
+    return not local_id and bool(server_id) \
+        and anchor_params(str(server_id)) is not None
+
+
+def _marker_reply(page_ref, client, result):
+    page = page_ref()
+    if page is None:
+        return
+    try:
+        payload = api_markers.get_finish(client, result)
+    except Exception:
+        return
+    page._seed_home_marker(payload)
+
+
+def _discard_marker_reply(_client, _result):
+    return None
 
 
 def get_position(settings, account_key):
@@ -111,12 +160,54 @@ class ReadingPosition:
         self._top_watch = 0
         self._top_frames = 0
         self._top_clock = None
+        self._sync_marker = False
         if home and settings.get_boolean(ENABLED):
             self._resume_key = settings.get_string('active-account')
             anchor = get_position(settings, self._resume_key)
             if anchor and anchor_params(anchor):
                 self._resume_anchor = anchor
+            self._sync_marker = sync_enabled(settings)
+            if self._sync_marker and not self._resume_anchor:
+                self._fetch_home_marker()
         connect_weak(self, 'unmap', self._on_resume_unmap)
+
+    def _fetch_home_marker(self):
+        """Ask for the home marker without blocking first paint. The
+        reply seeds only a still-cold cache (see `_seed_home_marker`);
+        a client without the markers transport is quietly skipped."""
+        client = getattr(self, 'client', None)
+        if client is None:
+            return
+        try:
+            api_markers.get_async(
+                client, [MARKER_TIMELINE],
+                callback=lambda c, r: _marker_reply(self.weak_ref(), c, r))
+        except Exception:
+            return
+
+    def _seed_home_marker(self, payload):
+        """Adopt a server marker only when this device has no local
+        position yet and the first page has not been asked for."""
+        if self._resume_pending or self._resume_anchor:
+            return
+        server_id = marker_last_read_id(payload)
+        local = get_position(appsettings.settings(), self._resume_key)
+        if should_seed_from_marker(local, server_id):
+            self._resume_anchor = str(server_id)
+            set_position(appsettings.settings(), self._resume_key,
+                         str(server_id))
+
+    def _write_home_marker(self, status_id):
+        if not getattr(self, '_sync_marker', False) or not status_id:
+            return
+        client = getattr(self, 'client', None)
+        if client is None:
+            return
+        try:
+            api_markers.save_async(client, MARKER_TIMELINE, str(status_id),
+                                   callback=_discard_marker_reply)
+        except Exception:
+            return
 
     def _first_page_params(self):
         params = super()._first_page_params()
@@ -351,10 +442,13 @@ class ReadingPosition:
             # Reading from the newest post: the next launch starts there
             # too, with nothing to resume.
             set_position(appsettings.settings(), self._resume_key, None)
+            top_id = self.top_visible_status_id() or self._last_top
+            self._write_home_marker(top_id)
             return
         status_id = self.top_visible_status_id() or self._last_top
         if status_id:
             set_position(appsettings.settings(), self._resume_key, status_id)
+            self._write_home_marker(status_id)
 
     def _on_resume_unmap(self, _widget):
         self.save_reading_position()

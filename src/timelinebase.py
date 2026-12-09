@@ -10,7 +10,7 @@ gi.require_version('Soup', '3.0')
 gi.require_version('GdkPixbuf', '2.0')
 gi.require_version('Graphene', '1.0')
 
-from .i18n import gettext as _
+from .i18n import gettext as _, ngettext as _ngettext
 
 from gi.repository import (GLib, Gio,
                            )
@@ -181,6 +181,36 @@ _VISIBILITY_LABELS = {
     'direct': (_('Mentioned People Only'), 'mail-unread-symbolic'),
 }
 VISIBILITY_INFO = {code: _VISIBILITY_LABELS[code] for code in VISIBILITIES}
+
+def audience_label(status):
+    """Who a post is for, as a sentence fragment (Mastodon 5.0 style):
+    ``to Followers``, ``to @alice and 2 others``. Presentation only --
+    the data is ``visibility`` plus ``mentions``, on every server."""
+    visibility = (status or {}).get('visibility')
+    if visibility == 'public':
+        return _('Public')
+    if visibility == 'unlisted':
+        return _('Public, hidden from search')
+    if visibility == 'private':
+        return _('to Followers')
+    if visibility == 'direct':
+        mentions = (status or {}).get('mentions') or []
+        handles = []
+        for mention in mentions:
+            acct = mention.get('acct') or mention.get('username') or ''
+            if acct:
+                handles.append(acct if acct.startswith('@')
+                               else '@' + acct)
+        handles = list(dict.fromkeys(handles))
+        if not handles:
+            return _('to Mentioned People')
+        if len(handles) == 1:
+            return _('to %s') % handles[0]
+        others = len(handles) - 1
+        return _ngettext('to %(first)s and %(count)d other',
+                         'to %(first)s and %(count)d others', others) % {
+            'first': handles[0], 'count': others}
+    return VISIBILITY_INFO.get(visibility, VISIBILITY_INFO['public'])[0]
 
 _QUOTE_LABELS = {
     'public': _('_Anyone'),

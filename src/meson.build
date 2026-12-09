@@ -150,6 +150,8 @@ install_data(
   'notificationrow.py',
   'notifications.py',
   'pagenav.py',
+  'palette.py',
+  'reader.py',
   'pages.py',
   'pins.py',
   'plugin.py',
@@ -686,6 +688,11 @@ test('avatar cache', python,
 )
 test('instance limits', python,
   args: [files('test-instance-limits.py')],
+  env: test_env,
+  timeout: 60,
+)
+test('mastodon 5.0', python,
+  args: [files('test-mastodon-5.py')],
   env: test_env,
   timeout: 60,
 )
