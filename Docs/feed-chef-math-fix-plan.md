@@ -173,7 +173,8 @@ shows one window fetch, not six.
 Small PR, branch `fix/feedchef-experiment-stopgap`. Estimate 2–4 h.
 Lands before WP4 so the feature stops making claims it cannot back.
 
-**Decision needed from the maintainer** (pick one; recommendation first):
+**Decided 2026-12-09: option 1.** The experiment feature stays off
+until WP4 (5b) lands; the nDCG design is rejected (§5.2). Options were:
 1. **Stop proposing experiments** (`feedchefexperiment` never offers a
    new one; running ones end as `aborted` with a toast). Existing
    history is kept. Cheapest and honest.
@@ -328,9 +329,11 @@ check.
 
 ## 5. WP4: optimizer redesign (A1–A4)
 
-Design note first (0.5 d), reviewed by the maintainer; then one PR
-(3–6 d, +2 d if `reader_rate` is wired). Branch
-`feat/feedchef-optimizer-v2`.
+Revised 2026-12-09 after the final review of the whole math work. The
+first design (public-engagement nDCG, option 5a) was built on
+`feat/feedchef-optimizer-v2` (`36c03d7`) and is **rejected**; see 5.2.
+Branch kept for its verdict and sampling code; the measure is replaced.
+Estimate 3–5 d from that branch.
 
 ### 5.1 What is wrong
 
@@ -344,46 +347,88 @@ Design note first (0.5 d), reviewed by the maintainer; then one PR
 - **A4** Arms run on refreshes whose visible set is protected, so both
   arms mostly score the same posts.
 
-### 5.2 Design
+### 5.2 Rejected: public-engagement nDCG (5a)
 
-1. **One yardstick for both arms.** Score posts by raw engagement (fav
-   1, boost 2.5, reply 1.5), with no fade from either recipe, so the
-   measure is the same whatever the arm's own fade is.
-2. **Order-aware.** Reward = discounted engagement of the first k shown
-   posts (k = 10, DCG weights `1/log2(i+1)`), normalised by the page's
-   ideal ordering (nDCG). Range 0–1, independent of the feed's absolute
-   engagement level.
-3. **Relative verdict.** Drop `REWARD_AT`. After `MIN_ARM` cooks each
-   (raise to 4), keep B when its mean reward beats A's by a margin
-   (≥ 0.05) **and** B wins a majority of paired cooks; else revert. Ties
-   revert (status quo).
-4. **Score only what differs.** Compute the reward over the *new*
-   (unprotected) posts of each refresh; skip a cook with fewer than 5
-   new posts instead of counting it.
-5. **Reader signal (optional, decide in the note).** `optimizer.reader_rate`
-   already measures the reader's favourites/bookmarks/boosts per shown
-   post. Wiring it needs: recording which arm showed each post
-   (the variant tag is on the record), and listening to the reader's own
-   actions on those posts (`streamrouter` / status actions). It is the
-   only measure that matches the UI promise; ship it as the primary
-   signal if wired, with nDCG as the fallback when actions are too few.
+The first design scored each arm by the nDCG of its shown posts' raw
+public engagement. The final review showed the measure cannot work:
 
-### 5.3 Changes
+1. **The yardstick is what some arms optimise.** nDCG against raw
+   engagement rewards whichever arm sorts closer to pure engagement. A
+   longer or removed fade, a trending boost, a connection bonus: each
+   proposal's direction decides its verdict before any cook runs ("fade
+   6 h → 12 h" is always kept, "fresher" always reverted). A1 was moved,
+   not fixed. No tuning of k, margin or sample size changes this.
+2. **It ignores which posts were shown.** The ideal ordering was built
+   from the same top-k the arm showed, so an arm that buries the page's
+   best post at rank 15 under ten weak, well-ordered posts scores 1.0.
+3. **Boosts read as new.** The reward matched entries by content id;
+   `recomposition.protected_ids` holds wrapper ids, so protected boosts
+   counted as new posts and both arms again scored the same screen (A4).
+4. **Failed cooks spent trials.** Removing the `score is None` guard
+   made failed, cancelled and empty cooks count as skips, so a few
+   failures pushed an experiment to inconclusive.
 
-`src/feedchef/optimizer.py` (`score_of`, `record_result`, verdict,
-`REWARD_AT` removed), `src/feedchef/quality.py` (a fade-free,
-order-aware `arm_reward`; `cook_summary` stays for the report),
-`src/feedchefexperiment.py` (copy, gate from WP3 flipped back), manual
-both languages, `po/`.
+(3) and (4) are bugs; (1) and (2) are the measure. Any measure computed
+from the posts' own public counts has the same flaw as (1), because the
+kitchen's modifiers are functions of those counts.
 
-### 5.4 Tests
+### 5.3 Design (5b): the reader's own actions
 
-- Same posts, different fade → equal reward (A1 regression).
-- Same set, better order → higher reward (A2).
-- Field-shaped corpus: an arm that is genuinely better by top-10
-  engagement is kept; identical arms revert (A3).
-- A refresh with only protected posts contributes no sample (A4).
-- If wired: reader actions on arm-B posts outweigh nDCG.
+1. **Measure.** `optimizer.reader_rate`: the reader's favourites,
+   bookmarks, boosts and replies on posts an arm showed, per post shown,
+   within a fixed window after the cook (proposal: until the next
+   refresh, capped at 30 min). This is the one signal no modifier
+   optimises, and it is what the UI promises ("keep it only if the
+   posts it shows get more engagement", the experiment page's own
+   promise).
+2. **Attribution.** Each shown post carries the arm's variant tag (the
+   record already has it). A reader action on a post is credited to the
+   arm of the cook that showed it first; a post both arms showed is
+   credited to neither (it cannot discriminate).
+3. **Only new posts.** Population = shown posts whose **wrapper id** is
+   not in `recomposition.protected_ids` (the same id `apply_heat` and
+   `refresh.py` use). Tested with boosts.
+4. **Verdict.** Relative and paired, as decided (§8 of the note): keep B
+   when its rate beats A's by a margin **and** it wins a majority of
+   paired cooks; ties revert. Margin and minimum samples are set from
+   the reader's own base rate, since a reader who favourites once a day
+   gives few samples: proposal MIN_ARM 4 cooks with ≥ 1 action across
+   both arms, trial budget 20, inconclusive → revert.
+5. **No sample vs. nothing to score.** `score_of` returns a distinct
+   "no sample" (too few new posts, no reader action window yet) that
+   counts against the budget, and None (failed, cancelled, empty, not
+   this cook) that does not.
+6. **Privacy.** Reader actions stay in the local audit store, like the
+   rest of the log; nothing leaves the device. The Kitchen Report shows
+   the per-arm rates.
+7. **Plumbing.** Status actions (`favourite`, `bookmark`, `reblog`,
+   reply sent) already pass through the status action path; add a
+   Feed Chef listener that records `(status id, action, time)` for the
+   active Feed Chef place only. No new network calls.
+
+### 5.4 Changes
+
+`src/feedchef/optimizer.py` (`reader_rate` wired, `score_of` sample
+kinds, population by wrapper id, verdict), the status action path (a
+listener, owned by Feed Chef glue, not `statusrow`), `src/feedchefexperiment.py`
+(copy, the WP3 gate flipped back), manual both languages, `po/`.
+Merge the latest `fix/feedchef-modifier-math` first: the branch predates
+`2dbe9da`/`dad487c` and would otherwise bring back the old hot-tag lift
+and the duplicated `_floored`.
+
+### 5.5 Tests
+
+- An arm whose fade is longer, with identical reader actions, does not
+  win (A1 regression: the measure does not read the recipe).
+- A refresh whose new posts are all boosts of protected ones gives no
+  sample (A4, wrapper ids).
+- A failed or empty cook does not spend a trial; a cook with too few new
+  posts does.
+- A post shown by both arms credits neither.
+- Arms with no reader actions after the budget end inconclusive and
+  revert.
+- Real run: a few refreshes with an experiment on the dev build,
+  favourite two posts, read the log for the attribution.
 
 ## 6. Out of scope
 
@@ -395,8 +440,9 @@ both languages, `po/`.
 
 | WP | PR | Status |
 |---|---|---|
-| WP1 B/C/E | #193 | Review fixes pushed (770cdd4), CI green; awaiting merge |
-| WP3 stopgap | — | Decision needed (§3) |
-| WP2 D/S1–S4 | #194 | Ultrareview: 4 real + 4 nits to fix (§4 corrected) |
-| WP4 design note | — | Written (local, `fix/feedchef-refresh-math` worktree `evidence/`); five §8 decisions pending |
-| WP4 implementation | — | Blocked on the §8 decisions and WP2 |
+| WP1 B/C/E | #193 | Merged |
+| WP3 stopgap | — | Option 1 decided; experiments stay off until WP4 |
+| WP2 D/S1–S4 | #194 | Review fixes in (`dad487c`); before merge: CI re-run (`media inline`), PR description, one untranslated string |
+| WP2 follow-ups | — | Not started: refresh step-down toast (MIN_LEFT over protected + kept, `kitchen.py:695`); server-trending tags still need one real author; units marker for `growth_threshold` in (0, 1.0]; delete `carries_hot_tag` and the unused `new_ids` branch |
+| WP4 nDCG (5a) | `feat/feedchef-optimizer-v2` `36c03d7` | Rejected (§5.2); do not land |
+| WP4 reader signal (5b) | — | Not started; after #194 merges |
