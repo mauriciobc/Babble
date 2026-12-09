@@ -518,8 +518,8 @@ def list_violations(recipe: FeedRecipe, ordered: list[dict[str, Any]],
 
 def heat_violations(recipe: FeedRecipe,
                     rows: list[dict[str, Any]] | None,
-                    protected: frozenset[str] | set[str] | None = None
-                    ) -> list[str]:
+                    protected: frozenset[str] | set[str] | None = None,
+                    engine_rev: int | None = None) -> list[str]:
     """The promises about the heat cut that a page breaks, from what each
     "Hide the Least Engaging" modifier asked for and did (``rows``, one per
     modifier, in order; None: nothing to judge):
@@ -531,8 +531,11 @@ def heat_violations(recipe: FeedRecipe,
       page or an older record's row).
     * ``heat_fallback``: the step asked for is the recipe's, and the step
       used is the first one, from it down, that leaves at least
-      ``heat.MIN_LEFT`` posts of the judged ones, or Cool (the fallback was
-      neither skipped nor made without need).
+      ``heat.MIN_LEFT`` posts on the page (the judged posts left by the cut
+      plus the protected posts the cut did not judge), or Cool (the
+      fallback was neither skipped nor made without need). *engine_rev*
+      below 13 (a stored record) keeps the older rule: the judged posts
+      alone; None is the current engine.
 
     A row of the older shape (one with a heat-level ``protected_kept`` and
     no ``judged``) judged the whole page and may spare posts the cut would
@@ -544,6 +547,7 @@ def heat_violations(recipe: FeedRecipe,
     protected post is neither counted nor hidden."""
     if rows is None:
         return []
+    legacy = isinstance(engine_rev, int) and engine_rev < 13
     mods = [mod for mod in recipe.kitchen.modifiers if mod.type == 'heat']
     protected = protected or frozenset()
     found: list[str] = []
@@ -573,8 +577,12 @@ def heat_violations(recipe: FeedRecipe,
                 add('heat_count')
         else:
             judged = row['before']
+        # Revision 13 counts the protected posts the cut did not judge
+        # toward the page minimum; up to 12 the judged posts stood alone.
+        # Pinned to the literal 13, not ENGINE_REV.
+        spared = 0 if legacy else row['before'] - judged
         if row['requested'] != wanted or row['used'] != heatmod.used(
-                row['requested'], judged):
+                row['requested'], judged, spared):
             add('heat_fallback')
         hidden = row['before'] - row['after']
         if 'judged' in row:

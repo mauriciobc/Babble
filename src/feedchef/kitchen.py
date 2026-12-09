@@ -181,13 +181,16 @@ def local_tag_heat(statuses: list[dict[str, Any]],
         # heat >= 1.5 (Java's escape). The unknown author ('') counts
         # for neither: twenty unattributed posts are one identity
         # repeating, not a crowd, and must not clear the bar alone.
-        # A tag on the server's own trending list skips the local author
-        # and noise gate entirely: the server's own trending list is the
-        # crowd evidence, so no local heat or author is required at all.
-        if name not in server.trending_hashtags:
-            real = {a for a in authors.get(name, ()) if a}
-            if len(real) < 2 and (not real or value < 1.5):
+        # A tag on the server's own trending list skips the two-author and
+        # heat gate: the server's list is the crowd evidence. It still
+        # needs one real author, though: posts with no known author are
+        # one identity repeating, and must not carry a tag in alone.
+        real = {a for a in authors.get(name, ()) if a}
+        if name in server.trending_hashtags:
+            if not real:
                 continue
+        elif len(real) < 2 and (not real or value < 1.5):
+            continue
         if name in server.trending_hashtags:
             value *= _SERVER_TAG_BOOST
         cleaned[name] = value
@@ -222,12 +225,6 @@ def _tag_trend(status: dict[str, Any], tag_heat: dict[str, float]) -> float:
         name = str((tag or {}).get('name') or '').lower()
         trend_score = max(trend_score, tag_heat.get(name, 0.0))
     return trend_score
-
-
-def carries_hot_tag(status: dict[str, Any],
-                    tag_heat: dict[str, float]) -> bool:
-    """Whether the post carries a hot tag: the only case the lift applies."""
-    return _tag_trend(status, tag_heat) > 0
 
 
 def trending_factor(status: dict[str, Any], tag_heat: dict[str, float],
@@ -682,17 +679,20 @@ def _heat(working: list[dict[str, Any]], scores: dict[str, float],
     """One modifier's heat cut at the first step leaving enough posts
     (``heat.used``); *meta*/audit say asked vs used. On a recomposition
     (D6) *protected_ids* are the posts already on screen: the cut judges
-    only the unprotected posts — the step the fallback picks (``used``)
-    and the count it hides both read that population, and the row records
-    it as ``judged`` (an ordinary page's row judges the whole page). A
-    protected post is never a candidate, so it is never hidden."""
+    only the unprotected posts — the count it hides reads that population,
+    and the row records it as ``judged`` (an ordinary page's row judges
+    the whole page). The step the fallback picks must leave the page
+    minimum, and the protected posts still on the page count toward it.
+    A protected post is never a candidate, so it is never hidden."""
     before = len(working)
     protected = frozenset(protected_ids or ())
     judged = sum(1 for item in working
                  if str(item.get('id') or '') not in protected) \
         if protected else before
     requested = heatmod.whole(heatmod.clean(mod.percentile_threshold))
-    percent = heatmod.used(requested, judged)
+    # The protected posts stay on the page whatever the cut does, so they
+    # count toward the page minimum; only the new posts are judged.
+    percent = heatmod.used(requested, judged, before - judged)
     stepped = mod if percent == requested else dataclasses.replace(
         mod, percentile_threshold=percent)
     # The ordinary call shape is the one a test may have replaced.

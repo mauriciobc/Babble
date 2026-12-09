@@ -321,9 +321,9 @@ def _scores(ctx: Context) -> list[Recommendation]:
     # WP4(optimizer-v2): the absolute recipe-score suggestion ("The
     # recipe score is low") is gone with the health score alert — the
     # score cannot fall under 0.5, so no threshold can grade it; the
-    # replacement signal is engagement/order-aware (raw public
-    # engagement / nDCG over the posts a cook showed), per
-    # evidence/feedchef-review/wp4-decisions.md 5a.
+    # replacement signal is the reader's own actions on the posts a
+    # cook showed (Docs/feed-chef-math-fix-plan.md §5.3; the raw
+    # engagement / nDCG design was rejected, §5.2).
     return found
 
 

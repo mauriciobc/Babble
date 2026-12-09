@@ -66,8 +66,11 @@ def hidden_count(percent, total: int) -> int:
     return max(0, min(int(math.floor(number * total / 100.0)), total - 1))
 
 
-def left_after(percent, total: int) -> int:
-    return total - hidden_count(percent, total)
+def left_after(percent, total: int, kept: int = 0) -> int:
+    """The posts left on the page by a cut at *percent* of the *total*
+    posts it judges, plus *kept*: posts on the page the cut does not judge
+    (the protected posts of a recomposition, which are never hidden)."""
+    return max(0, kept) + total - hidden_count(percent, total)
 
 
 def candidates(requested) -> list:
@@ -81,12 +84,15 @@ def candidates(requested) -> list:
     return found if found[-1] == 0 else found + [0]
 
 
-def used(requested, total: int):
-    """The percent a page of *total* posts is cut at: the first of
-    ``candidates(requested)`` that leaves ``MIN_LEFT`` posts or more, or 0
-    (Cool, which leaves them all)."""
+def used(requested, total: int, kept: int = 0):
+    """The percent a page is cut at: the first of ``candidates(requested)``
+    that leaves ``MIN_LEFT`` posts or more on the page, or 0 (Cool, which
+    leaves them all). The cut judges *total* posts; *kept* more are on the
+    page and never hidden (protected posts), so they count toward the
+    minimum. With *kept* 0 this is the rule of engine revisions up to 12,
+    which counted the judged posts alone."""
     for percent in candidates(requested):
-        if percent <= 0 or left_after(percent, total) >= MIN_LEFT:
+        if percent <= 0 or left_after(percent, total, kept) >= MIN_LEFT:
             return percent
     return 0
 

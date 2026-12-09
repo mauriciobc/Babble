@@ -536,26 +536,27 @@ result = refresh(engine, heat_recipe, pool, visible_ids=protected_ids,
                  newest_scope_id='10')
 row = result.result.kitchen_meta['heat_steps'][-1]
 check('a recomposition of only protected posts judges nobody (%s)' % row,
-      row == {'requested': 50, 'used': 0, 'before': 10, 'after': 10,
+      row == {'requested': 50, 'used': 50, 'before': 10, 'after': 10,
               'judged': 0}
       and len(result.result.items) == 10
       and result.result.guard['dropped'] == {})
 engine.shutdown()
 
-# Five new posts under Fire: no step leaves 4 of 5, so the fallback reads
-# the judged posts and steps all the way down to Cool, hiding nothing.
-new = [status(number, fav=100) for number in range(1, 6)]
-pool = pool_of(new + [status(number, fav=0) for number in range(6, 11)])
+# Three new posts and two protected under Fire: no step leaves 4 posts on
+# the page until Warm (hides 1 of the 3 judged), so the fallback steps
+# down to it; the protected posts count toward the page, not the cut.
+new = [status(number, fav=100) for number in range(1, 4)]
+pool = pool_of(new + [status(number, fav=0) for number in range(4, 6)])
 engine, _calls = make_engine()
 result = refresh(engine, recipe_of(
     [Modifier(type='heat', percentile_threshold=90)]), pool,
-    visible_ids={str(n) for n in range(6, 11)}, newest_scope_id='10')
+    visible_ids={str(n) for n in range(4, 6)}, newest_scope_id='10')
 row = result.result.kitchen_meta['heat_steps'][-1]
-check('Fire on 5 new posts steps down to Cool over the judged posts (%s)'
+check('Fire on 3 new posts and 2 protected steps down to Warm (%s)'
       % row,
-      row == {'requested': 90, 'used': 0, 'before': 10, 'after': 10,
-              'judged': 5}
-      and len(result.result.items) == 10
+      row == {'requested': 90, 'used': 50, 'before': 5, 'after': 4,
+              'judged': 3}
+      and len(result.result.items) == 4
       and result.result.guard['dropped'] == {})
 engine.shutdown()
 

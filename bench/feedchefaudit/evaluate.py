@@ -106,21 +106,22 @@ def _hidden(percent, total):
     return max(0, min(int(math.floor(percent * total / 100.0)), total - 1))
 
 
-def _heat_step(requested, total, min_left):
-    """The percent a page of *total* posts is cut at: the first of the
-    requested one and then Fire (90), Hot (75) and Warm (50) below it that
-    leaves at least *min_left* posts, else Cool (0). Written out here, not
-    read from the engine."""
+def _heat_step(requested, total, min_left, spared=0):
+    """The percent a page is cut at: the first of the requested one and
+    then Fire (90), Hot (75) and Warm (50) below it that leaves at least
+    *min_left* posts on the page (the *total* posts judged, less those the
+    cut hides, plus *spared* posts on the page it did not judge), else
+    Cool (0). Written out here, not read from the engine."""
     if requested <= 0:
         return 0
     for percent in [requested] + [s for s in (90, 75, 50)
                                   if s < requested]:
-        if total - _hidden(percent, total) >= min_left:
+        if spared + total - _hidden(percent, total) >= min_left:
             return percent
     return 0
 
 
-def _heat_expected(recipe, scored, rows=None, protected=0):
+def _heat_expected(recipe, scored, rows=None, protected=0, engine_rev=None):
     """(posts the heat cut must hide, why the record's steps are wrong or
     ''): each heat modifier cuts what is left at the step the fallback
     picks. Without the record's own rows (a record from before the
@@ -144,6 +145,7 @@ def _heat_expected(recipe, scored, rows=None, protected=0):
     that actually remain."""
     total = 0
     left = scored
+    legacy = isinstance(engine_rev, int) and engine_rev < 13
     mods = _mods(recipe, 'heat')
     wrong = ''
     if rows is not None and len(rows) != len(mods):
@@ -188,7 +190,12 @@ def _heat_expected(recipe, scored, rows=None, protected=0):
         newer = 'judged' in row and judged is not None
         population = judged if newer else left
         min_left = 4 if newer else 5
-        used = _heat_step(requested, population, min_left)
+        # Revision 13 counts the posts the cut did not judge (protected,
+        # still on the page) toward the minimum; up to 12 the judged
+        # posts stood alone. Computed from the row and the page here, and
+        # pinned to the literal 13.
+        spared = left - judged if newer and not legacy else 0
+        used = _heat_step(requested, population, min_left, spared)
         expected = _hidden(used, population)
         if float(row['requested']) != requested \
                 or float(row['used']) != used \
@@ -564,7 +571,8 @@ def _check_kitchen(tally, rebuilt, selected):
         # The grouping runs before heat: heat judges what is left of it.
         left = sum(1 for e in scored if not _removed_by(e, 'cluster_cap'))
         want, wrong = _heat_expected(recipe, left, record.get('heat'),
-                                     len(protected_ids(rebuilt)))
+                                     len(protected_ids(rebuilt)),
+                                     record.get('engine_rev'))
         tally.add('heat', 1, cut != want or bool(wrong),
                   wrong or 'heat removed %d, floor(P_used*n/100) is %d'
                   % (cut, want))

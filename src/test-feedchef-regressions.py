@@ -252,6 +252,15 @@ check('buzz: a server-trending hashtag passes the gate with one author, '
       and kitchenmod.trending_factor(
           lone[0], heat_lone, server_trends,
           Modifier(type='trending', growth_threshold=1.4)) is not None)
+unattributed = [tag_post(str(n), '', 5) for n in range(20)]
+check('buzz: a server-trending tag carried only by unattributed posts '
+      'does not enter the tag heat',
+      kitchenmod.local_tag_heat(unattributed, server_trends, BUZZ_NOW) == {})
+check('buzz: a server-trending tag with one real author among them enters '
+      'it, boosted',
+      kitchenmod.local_tag_heat(unattributed + lone, server_trends,
+                                BUZZ_NOW).get('coffee', 0.0)
+      > kitchenmod._SERVER_TAG_BOOST)
 check('buzz: a server-trending status still gets the flat +5 (factor 6.0)',
       kitchenmod.trending_factor(
           lone[0], {}, kitchenmod.ServerTrendContext(

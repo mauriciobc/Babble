@@ -616,12 +616,12 @@ check('and the page tells the step it asked for and the step it used',
           {'requested': 90, 'used': 90, 'before': 40, 'after': 4,
            'judged': 40}])
 skipped = fire_cook(lambda: setattr(
-    kitchenmod, 'heatmod', shim(used=lambda requested, n: 75)))
+    kitchenmod, 'heatmod', shim(used=lambda requested, n, kept=0: 75)))
 check('a stage that steps below the first step that leaves 4 is caught '
       'by the guard (%r)' % skipped.guard['dropped'],
       skipped.guard['dropped'].get('heat_fallback') == 1)
 needless = fire_cook(lambda: setattr(
-    kitchenmod, 'heatmod', shim(used=lambda requested, n: 50)))
+    kitchenmod, 'heatmod', shim(used=lambda requested, n, kept=0: 50)))
 check('a stage that falls further than it must is caught too (%r)'
       % needless.guard['dropped'],
       needless.guard['dropped'].get('heat_fallback') == 1)
@@ -721,10 +721,20 @@ check('a judged count that implies more protected posts than the '
       and contractmod.heat_violations(
           judged_recipe, [judged_row(judged=39, after=11)],
           protected=frozenset({'0', '1'})) == [])
-check('an all-protected page judges nobody and breaks no promise',
+check('an all-protected page judges nobody and breaks no promise: the '
+      'protected posts fill the page, so the step asked for holds (rev 13); '
+      'a rev-12 row of it said Cool and still passes',
       contractmod.heat_violations(
+          judged_recipe, [judged_row(used=75, judged=0, after=40)],
+          protected=frozenset(str(i) for i in range(40))) == []
+      and contractmod.heat_violations(
           judged_recipe, [judged_row(used=0, judged=0, after=40)],
-          protected=frozenset(str(i) for i in range(40))) == [])
+          protected=frozenset(str(i) for i in range(40)),
+          engine_rev=12) == []
+      and contractmod.heat_violations(
+          judged_recipe, [judged_row(used=0, judged=0, after=40)],
+          protected=frozenset(str(i) for i in range(40)))
+      == ['heat_fallback'])
 old_row = {'requested': 75, 'used': 75, 'before': 40, 'after': 18,
            'protected_kept': 8}
 check('an old row keeps its own rule: the spared count adds up to the '
