@@ -311,6 +311,19 @@ check('two more actions without the 25 percent margin reverts (B 12, A 10 '
       and margin_end['result']['A']['actions'] == 10
       and margin_end['result']['B']['actions'] == 12)
 
+lead, lead_journal = run(
+    recipe, lambda arm, index, posts: posts[:1]
+    if (arm == 'B' and index < 10) or (arm == 'A' and index < 8) else [])
+lead_end, _last = settle_at(lead, lead_journal, WINDOW)
+check('B clears the rate margin (5 of 50 against 4 of 50 is exactly 25 '
+      'percent more) with 9 actions in all but leads by one action only: '
+      'reverted (MIN_LEAD)',
+      lead_end['result']['A']['actions'] == 4
+      and lead_end['result']['B']['actions'] == 5
+      and optimizer.phase(lead_end) == 'reverted'
+      and lead_end['outcome'] == 'not better'
+      and optimizer.MIN_LEAD == 2)
+
 # A1: arms that differ only in the fade must not be kept, whatever the fade.
 a1 = []
 for decay in (120, 300, 600, 1800):
@@ -429,6 +442,74 @@ bad_v2['arms']['A']['wins'] = 9
 check('a tampered v2 state is still invalid',
       optimizer.loads(json.dumps(bad_v2)) is None
       and optimizer.loads(v2('kept', 5)) is None)
+# --- an experiment cannot run for ever -------------------------------------------
+
+DAY = 24 * 3600
+check('the age cap is a named starting value of 7 days',
+      optimizer.MAX_AGE_S == 7 * DAY)
+started = optimizer.accept(propose(recipe), T0)
+check('accepting stamps started_at, and nothing else does',
+      started['started_at'] == T0 and propose(recipe)['started_at'] is None
+      and optimizer.accept(started, T0 + 5)['started_at'] == T0)
+gone = started
+for index in range(25):         # trial cooks that keep failing: no trials
+    gone, plan = optimizer.next_cook(gone, recipe, T0 + index * 8 * DAY / 25)
+    failed_cook = record(plan.arm, 'f%d' % index, [], T0, tag=plan.tag,
+                         status='failed')
+    gone = optimizer.record_result(
+        gone, plan.tag, optimizer.sample_of([failed_cook], plan.tag),
+        now=T0)
+check('25 cooks that are not trials over 8 days spend nothing, and the '
+      'experiment ended aborted, expired, once the cap passed',
+      optimizer.done(gone) == 0 and optimizer.phase(gone) == 'aborted'
+      and gone['outcome'] == 'expired')
+tagged = optimizer.next_cook(started, recipe, T0 + 7 * DAY)[1]
+check('inside the cap it still tags; past it never, and the state ends',
+      tagged.tag is not None
+      and optimizer.next_cook(started, recipe, T0 + 7 * DAY + 1)[1].tag
+      is None
+      and optimizer.next_cook(started, recipe, T0 + 7 * DAY + 1)[0]['phase']
+      == 'aborted'
+      and optimizer.settle(started, [], T0 + 7 * DAY) == started
+      and optimizer.settle(started, [], T0 + 8 * DAY)['outcome']
+      == 'expired'
+      and optimizer.next_cook(optimizer.settle(started, [], T0 + 8 * DAY),
+                              recipe, T0 + 8 * DAY)[1].tag is None)
+spent_late = started
+for index in range(20):
+    spent_late, plan = optimizer.next_cook(spent_late, recipe,
+                                           T0 + index * 600)
+    spent_late = optimizer.record_result(
+        spent_late, plan.tag, optimizer.sample_of(
+            [record(plan.arm, 's%d' % index, fresh('s%d-' % index),
+                    T0 + 6 * DAY + index * 60, tag=plan.tag)], plan.tag),
+        now=T0 + 6 * DAY)
+last = optimizer.last_trial_at(spent_late)
+check('a budget spent on day 6 is decided normally once its window has '
+      'passed, even on day 8; before the window it waits, not expired',
+      optimizer.settle(spent_late, [], last + WINDOW - 1) == spent_late
+      and optimizer.settle(spent_late, [], T0 + 8 * DAY)['outcome']
+      == 'inconclusive'
+      and optimizer.expired(spent_late, T0 + 30 * DAY) is False)
+check('a v3 state round-trips with started_at',
+      optimizer.loads(optimizer.dumps(started)) == started
+      and optimizer.loads(optimizer.dumps(gone)) == gone
+      and optimizer.loads(optimizer.dumps(propose(recipe)))
+      == propose(recipe))
+no_start = json.loads(optimizer.dumps(started))
+del no_start['started_at']
+none_start = {**json.loads(optimizer.dumps(started)), 'started_at': None}
+check('started_at: missing, None while running, a string, a bool or NaN '
+      'is rejected (required in v3 once started); a far-future one loads '
+      'but counts as expired',
+      all(optimizer.loads(json.dumps(item)) is None
+          for item in (no_start, none_start,
+                       {**none_start, 'started_at': 'now'},
+                       {**none_start, 'started_at': True}))
+      and optimizer.loads(optimizer.dumps(started).replace(
+          '"started_at":%s' % repr(T0), '"started_at":NaN')) is None
+      and optimizer.expired(optimizer.accept(propose(recipe), T0 + 365 * DAY),
+                            T0) is True)
 untimed = optimizer.accept(propose(recipe))
 untimed, plan = optimizer.next_cook(untimed, recipe)
 no_time = full._replace(at=None)

@@ -67,6 +67,7 @@ import hashlib
 import json
 import math
 import re
+import time
 from datetime import datetime, timezone
 from fractions import Fraction
 from typing import Any, NamedTuple
@@ -99,6 +100,10 @@ MIN_ACTIONS = 6
 REL_MARGIN = 0.25
 # ... and it has at least this many more credited actions than A.
 MIN_LEAD = 2
+# An experiment whose budget is not spent this long after it started (trial
+# cooks that keep failing, a reader who stopped refreshing) ends, aborted
+# with the outcome 'expired'. Seconds; a starting value to tune.
+MAX_AGE_S = 7 * 24 * 3600
 
 PROPOSED = 'proposed'
 RUNNING = 'running'
@@ -179,7 +184,8 @@ def propose(recipe: FeedRecipe, recommendations, *, seed: int | None = None,
             'identity': identity(recipe),
             'variant_identity': identity(done.recipe),
             'arms': {'A': {'n': 0}, 'B': {'n': 0}},
-            'log': [], 'outcome': None, 'result': None}
+            'log': [], 'outcome': None, 'result': None,
+            'started_at': None}
     return None
 
 
@@ -187,10 +193,31 @@ def phase(state: dict[str, Any] | None) -> str:
     return OFF if not state else state['phase']
 
 
-def accept(state: dict[str, Any]) -> dict[str, Any]:
-    """The reader's permission: a proposal starts running. Any other phase
-    is returned as it is (no permission is ever implied)."""
-    return {**state, 'phase': RUNNING} if state['phase'] == PROPOSED else state
+def accept(state: dict[str, Any], now: float | None = None
+           ) -> dict[str, Any]:
+    """The reader's permission: a proposal starts running, from *now* (epoch
+    seconds; the clock when omitted), which ``expired`` measures from. Any
+    other phase is returned as it is (no permission is ever implied)."""
+    if state['phase'] != PROPOSED:
+        return state
+    return {**state, 'phase': RUNNING,
+            'started_at': float(time.time() if now is None else now)}
+
+
+def expired(state: dict[str, Any] | None, now: float | None = None) -> bool:
+    """Whether a running experiment whose budget is not spent is older than
+    ``MAX_AGE_S`` (a ``started_at`` in the far future is as old: it cannot be
+    true). One with no ``started_at`` does not expire."""
+    if not state or state['phase'] != RUNNING \
+            or done(state) >= state['trials'] \
+            or not _number(state.get('started_at')):
+        return False
+    now = time.time() if now is None else now
+    return not -MAX_AGE_S <= now - state['started_at'] <= MAX_AGE_S
+
+
+def _expire(state: dict[str, Any]) -> dict[str, Any]:
+    return {**state, 'phase': ABORTED, 'outcome': 'expired'}
 
 
 def decline(state: dict[str, Any]) -> dict[str, Any]:
@@ -215,13 +242,17 @@ def variant_of(state: dict[str, Any], recipe: FeedRecipe) -> FeedRecipe:
         recipe, recipeedit.edits_from_json(state['edits'])).recipe
 
 
-def next_cook(state: dict[str, Any] | None, recipe: FeedRecipe
+def next_cook(state: dict[str, Any] | None, recipe: FeedRecipe,
+              now: float | None = None
               ) -> tuple[dict[str, Any] | None, Plan]:
     """The state and the plan for a refresh of *recipe* (the one the reader
     has now). Not running: cook *recipe*, untagged. Running but the recipe
     is not the one the experiment started from (its identity changed: the
     reader edited it) or B cannot be made of it: the experiment ends,
-    aborted, and the recipe is cooked as it is."""
+    aborted, and the recipe is cooked as it is; so is one that ``expired``
+    (*now* is the clock when omitted)."""
+    if expired(state, now):
+        return _expire(state), Plan('A', recipe, None)
     if not state or state['phase'] != RUNNING or done(state) >= state['trials']:
         # Not running, or the budget is spent and the verdict waits for the
         # last actions (``settle``): the reader's own recipe.
@@ -433,11 +464,12 @@ def ready(state: dict[str, Any] | None, now: float) -> bool:
 
 
 def settle(state: dict[str, Any], actions, now: float) -> dict[str, Any]:
-    """The state after the verdict when it can be made (``ready``), else
-    *state* itself. *actions* are the journal entries; those of another
-    recipe are ignored."""
+    """The state after the verdict when it can be made (``ready``), aborted
+    ``expired`` when the budget was not spent in time, else *state* itself.
+    *actions* are the journal entries; those of another recipe are
+    ignored."""
     if not ready(state, now):
-        return state
+        return _expire(state) if expired(state, now) else state
     return verdict(state, [a for a in actions or ()
                            if a.get('recipe_id') in (None, state['recipe_id'])])
 
@@ -639,6 +671,12 @@ def _arms_v3(state: dict[str, Any]) -> bool:
         if not _whole(stats['n']) or stats['n'] != sum(
                 row['arm'] == arm for row in log):
             return False
+    # Required in v3: a number once started (running, kept, reverted), else
+    # a number or None (never accepted).
+    started = state['started_at']
+    if not (_number(started) or (started is None and state['phase']
+                                 not in (RUNNING, KEPT, REVERTED))):
+        return False
     return _result_v3(state.get('result'))
 
 

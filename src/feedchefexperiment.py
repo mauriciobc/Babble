@@ -257,7 +257,7 @@ class ExperimentController(PageController):
         self._fresh_state()
         # Nothing follows the write: when it fails, _set_experiment has
         # already told the reader and put the banner back to what is stored.
-        self._set_experiment(optimizer.accept(state))
+        self._set_experiment(optimizer.accept(state, time.time()))
 
     # The experiment: cooks
 
@@ -311,9 +311,9 @@ class ExperimentController(PageController):
             # A refresh while a trial is unscored cooks the reader's recipe
             # as it is: not a trial, and nothing is reserved for it.
             return None
-        new, plan = optimizer.next_cook(state, page.recipe)
+        new, plan = optimizer.next_cook(state, page.recipe, time.time())
         if new is not state:
-            if self._set_experiment(new):
+            if self._set_experiment(new) and new['outcome'] != 'expired':
                 feedback.show_toast(
                     page, _('The experiment ended because the recipe was '
                             'changed'))
@@ -329,7 +329,13 @@ class ExperimentController(PageController):
         (keeping the change cooks the recipe again)."""
         state = self._fresh_state()
         now = time.time()
-        if not optimizer.PROPOSALS_ENABLED or not optimizer.ready(state, now):
+        if not optimizer.PROPOSALS_ENABLED:
+            return
+        if optimizer.expired(state, now):
+            # Ended quietly (slice 2 words it): the reader's own recipe.
+            self._set_experiment(optimizer.settle(state, (), now))
+            return
+        if not optimizer.ready(state, now):
             return
         actions = decisionlog.read_actions(
             accounts.account_key(self.owner.account))
