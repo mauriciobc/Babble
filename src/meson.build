@@ -1333,6 +1333,14 @@ test('feedchef experiment ui', python,
   env: fatal_test_env,
   timeout: 120,
 )
+# Needs a display (headless mutter at 1280x1024); the same fake engine.
+# Experiments are paused: no offer, a stored running one ends as aborted,
+# a kept one can still be undone, and forcing the gate on brings the offer back.
+test('feedchef experiment paused', python,
+  args: [files('test-feedchef-experiment-paused.py')],
+  env: fatal_test_env,
+  timeout: 120,
+)
 # Needs no display: it reads the sources with ast only.
 test('api boundary', python,
   args: [files('test-api-boundary.py')],

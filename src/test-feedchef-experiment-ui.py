@@ -26,6 +26,9 @@ bootstrap('babble-feedchef-quality-ui-')
 
 from feedchefaudit.uikit import *
 
+# Experiments are paused in the app; these cases run with proposals on.
+optimizer.PROPOSALS_ENABLED = True
+
 # --- 5. the experiment --------------------------------------------------------
 
 EXP = {'A': 'good', 'B': 'good'}

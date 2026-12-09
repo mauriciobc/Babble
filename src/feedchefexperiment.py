@@ -84,7 +84,10 @@ class ExperimentController(PageController):
     def _experiment_text(self):
         """"Experiment running (3 of 10)", or None."""
         state = self.opt_state
-        if optimizer.phase(state) != optimizer.RUNNING:
+        if optimizer.phase(state) != optimizer.RUNNING \
+                or not optimizer.PROPOSALS_ENABLED:
+            # Experiments are paused: a stored running one is ended by the
+            # next cook (_plan_cook) and shows nothing meanwhile.
             return None
         # Translators: the banner of a running experiment; %(done)d of
         # %(total)d is how many of its refreshes have been tried.
@@ -197,7 +200,8 @@ class ExperimentController(PageController):
     def propose_experiment(self, recommendations):
         """Ask the reader to try the first testable change."""
         page = self.owner
-        if optimizer.phase(self.opt_state) == optimizer.RUNNING:
+        if not optimizer.PROPOSALS_ENABLED \
+                or optimizer.phase(self.opt_state) == optimizer.RUNNING:
             return
         mine = optimizer.identity(page.recipe)
         recommendations = [r for r in recommendations
@@ -293,6 +297,10 @@ class ExperimentController(PageController):
         few dictionary lookups, and a hash when an experiment runs)."""
         page = self.owner
         state = self._fresh_state()
+        if optimizer.phase(state) == optimizer.RUNNING \
+                and not optimizer.PROPOSALS_ENABLED:
+            self._pause_running(state)
+            return None
         self._sync_quality_ui()
         if optimizer.phase(state) != optimizer.RUNNING:
             self._outstanding = None
@@ -310,6 +318,19 @@ class ExperimentController(PageController):
         self._outstanding = plan.tag if plan.tag else None
         self._landed = False
         return plan if plan.tag else None
+
+    @guarded
+    def _pause_running(self, state):
+        """Experiments are paused: end a stored running one as aborted, with
+        the recipe left as the reader's own (arm A; the sidecar never
+        touched it) and no variant cooked. Said once, when it is saved."""
+        self._outstanding = None
+        if self._set_experiment({**state, 'phase': optimizer.ABORTED,
+                                 'outcome': 'paused'}):
+            feedback.show_toast(
+                self.owner,
+                _('Experiments are paused while Babble improves how it '
+                  'measures them. Your recipe is unchanged.'))
 
     def _trial_out(self, source):
         """Whether the last trial's cook is still to be scored: its page
@@ -341,7 +362,8 @@ class ExperimentController(PageController):
         if tag == self._outstanding:
             self._outstanding, self._landed = None, False
         state = self._fresh_state()
-        if score is None or optimizer.phase(state) != optimizer.RUNNING:
+        if score is None or optimizer.phase(state) != optimizer.RUNNING \
+                or not optimizer.PROPOSALS_ENABLED:
             return
         new = optimizer.record_result(state, tag, score)
         if new is state:
