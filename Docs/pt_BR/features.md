@@ -52,9 +52,10 @@ O inventário completo de recursos. O [README](../README.md) traz a versão curt
   correspondentes conforme você muda e pode mostrar uma pré-visualização.
 - Um *nível de calor* (Frio, Morno, Quente, Fogo) oculta a metade menos
   engajada, três em cada quatro ou nove em cada dez publicações — descendo
-  um nível em páginas pequenas para sobrarem ao menos quatro publicações na página. As
-  publicações entre as mais engajadas ganham o selo Popular, e as novas que
-  pontuam bem esperam atrás de uma pílula em vez de mover a página.
+  um nível em páginas pequenas para sobrarem ao menos quatro publicações
+  na página. As publicações entre as mais engajadas ganham o selo Popular,
+  e as novas que pontuam bem esperam atrás de uma pílula em vez de mover a
+  página.
 - Cada publicação mostrada pode dizer por que está ali (*Por que esta
   publicação?*), e um Relatório da cozinha resume os últimos preparos,
   incluindo quantas publicações cada regra deixou de fora e qualquer coisa

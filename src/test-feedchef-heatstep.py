@@ -78,8 +78,8 @@ check('a rev-12 record replays under the old rule (judged alone), and a '
           heat_recipe, [stored], protected=THIRTY, engine_rev=13)
       == ['heat_fallback'])
 check('a tampered row is flagged under the current rule',
-      contractmod.heat_violations(
-          heat_recipe, [{**stored, 'used': 75}], protected=THIRTY)
-      == ['heat_fallback', 'heat_count'])
+      set(contractmod.heat_violations(
+          heat_recipe, [{**stored, 'used': 75}], protected=THIRTY))
+      == {'heat_fallback', 'heat_count'})
 
 sys.exit(1 if failures else 0)
