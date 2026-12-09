@@ -26,17 +26,47 @@ bootstrap('babble-feedchef-quality-ui-')
 
 from feedchefaudit.uikit import *
 
-# Experiments are paused in the app; these cases run with proposals on.
+# These cases run with proposals on (the app's default; the kill switch is
+# tested in ``test-feedchef-experiment-paused.py``).
 optimizer.PROPOSALS_ENABLED = True
 
 # --- 5. the experiment --------------------------------------------------------
 
 EXP = {'A': 'good', 'B': 'good'}
+# How many favourites the reader gives the posts each arm's cook showed
+# (journalled as the cook is made), and the experiment's number: the posts
+# of every cook are its own, so one experiment's journal never credits
+# another's.
+REACT = {'A': 0, 'B': 0}
+RUN = [0]
 
 
 def arms_brain(recipe, variant, max_id, peek):
     arm = 'B' if recipeedit.current(recipe, 'freshness') == 600 else 'A'
-    return make_record(len(CALLS), EXP[arm], variant)
+    record = make_record(len(CALLS), EXP[arm], variant)
+    prefix = 'r%d-c%d-' % (RUN[0], len(CALLS))
+    for entry in record['posts']:
+        entry['id'] = entry['cid'] = prefix + entry['id']
+    if variant:
+        at = datetime.fromisoformat(record['clock']['now_utc']).timestamp()
+        shown = [e for e in record['posts']
+                 if e['rank'] >= 0 and not e.get('removal')]
+        for entry in shown[:REACT[arm]]:
+            logmod.journal_action(ACCOUNT_KEY, {
+                'epoch': at + 5, 'post_id': entry['cid'],
+                'action': 'favourite', 'recipe_id': recipe.id})
+    return record
+
+
+def one_more_refresh(page):
+    """A refresh after the budget is spent: it cooks the reader's own recipe,
+    and its page is when the verdict is made."""
+    before = len(CALLS)
+    page.refresh()
+    pump_until(lambda: len(CALLS) > before)
+    pump_until(lambda: optimizer.phase(page.experiment.opt_state)
+               != optimizer.RUNNING)
+    settle()
 
 
 def start_experiment(page):
@@ -69,9 +99,11 @@ def refresh_once(page):
     settle()
 
 
-def new_experiment(arms, name='opt-1'):
+def new_experiment(arms, name='opt-1', react=None):
     reset()
     EXP.update(arms)
+    REACT.update(react or {'A': 0, 'B': 0})
+    RUN[0] += 1
     storage.save_recipe(make_recipe())
     found = storage.get_recipe_by_id(name)
     storage.save_optimizer(name, None)
@@ -82,18 +114,23 @@ def new_experiment(arms, name='opt-1'):
 
 history.analyze = watch('analyze', stub_analyze)
 
-page, original = new_experiment({'A': 'bad', 'B': 'good'})
+page, original = new_experiment({'A': 'good', 'B': 'good'},
+                                react={'A': 0, 'B': 2})
 check('experiment: nothing runs before the reader says yes',
       page.experiment.opt_state is None
       and not page.experiment.experiment_banner.get_revealed()
       and all(c.variant is None for c in CALLS))
 body = start_experiment(page)
 check('experiment: the dialog says what changes, that it alternates over '
-      'the next 20 refreshes, that it is kept only if the posts shown '
-      'get more engagement, and that it can be stopped at any time',
+      'the next 20 refreshes, that it is kept only if the reader '
+      'favorites, boosts or bookmarks clearly more of the new posts it '
+      'shows (and promises no "engagement"), that it stays on the '
+      'device, and that it can be stopped at any time',
       'Favor Fresh Posts: 5 hours → 10 hours' in body
       and 'alternate' in body and 'next 20 refreshes' in body
-      and 'more engagement' in body
+      and 'favorite, boost or bookmark clearly more of the new posts' in body
+      and 'engagement' not in body
+      and 'stays on this device' in body
       and 'stop at any time' in body)
 check('experiment: accepting starts it and saves it in the sidecar, not '
       'in the recipe',
@@ -143,13 +180,18 @@ check('experiment: the arm B pages cooked the change, the A pages the '
       'recipe as it was',
       all((recipeedit.current(c.recipe, 'freshness') == 600)
           == (c.variant['id'] == 'B') for c in CALLS if c.variant))
-check('experiment: scoring ran on the worker, never the main thread',
+check('experiment: sampling ran on the worker, never the main thread',
       THREADS['score'] and all(t is not MAIN for t in THREADS['score']))
-pump_until(lambda: optimizer.phase(page.experiment.opt_state) == optimizer.KEPT)
 settle()
-verdict = [t for t in TOASTS if t.text.startswith('Experiment finished')]
-check('experiment: B did better, so it is kept: saved, with a toast and '
-      'Undo',
+check('experiment: the budget spent, the verdict waits for the page after '
+      'it (still running, nothing kept, the recipe untouched)',
+      optimizer.phase(page.experiment.opt_state) == optimizer.RUNNING
+      and optimizer.done(page.experiment.opt_state) == 20
+      and stored(page.recipe) == original)
+one_more_refresh(page)
+verdict = [t for t in TOASTS if t.text.startswith('Change kept')]
+check('experiment: the reader acted on B\'s posts and not on A\'s, so B is '
+      'kept: saved, with a toast and Undo',
       optimizer.phase(page.experiment.opt_state) == optimizer.KEPT and verdict
       and 'kept' in verdict[-1].text and verdict[-1].undo is not None
       and recipeedit.current(page.recipe, 'freshness') == 600
@@ -167,16 +209,17 @@ check('experiment: Undo restores the recipe exactly, in the page and in '
       and storage.load_optimizer('opt-1')['phase'] == 'off')
 page = None
 
-page, original = new_experiment({'A': 'good', 'B': 'bad'})
+page, original = new_experiment({'A': 'good', 'B': 'good'},
+                                react={'A': 2, 'B': 0})
 start_experiment(page)
 for _n in range(20):
     refresh_once(page)
-settle()
-verdict = [t for t in TOASTS if t.text.startswith('Experiment finished')]
+one_more_refresh(page)
+verdict = [t for t in TOASTS if t.text.startswith('Change not kept')]
 check('experiment: B did worse, so it is reverted: a toast, and the recipe '
       'was never touched',
       optimizer.phase(page.experiment.opt_state) == optimizer.REVERTED and verdict
-      and 'got no more engagement' in verdict[-1].text
+      and 'didn’t react to its posts more' in verdict[-1].text
       and stored(page.recipe) == original
       and stored(storage.get_recipe_by_id('opt-1')) == original)
 page = None
@@ -253,7 +296,8 @@ page, original = new_experiment({'A': 'good', 'B': 'good'})
 start_experiment(page)
 tag = {'id': 'A', 'seed': page.experiment.opt_state['seed'], 'n': 0}
 storage.delete_recipe('opt-1')
-page.experiment._on_scored(tag, 0.9)
+page.experiment._on_scored(tag, optimizer.Sample(
+    optimizer.COUNTED, 'A', 'x', 1.0, ('a', 'b', 'c', 'd', 'e')))
 settle()
 check('stale: a score that lands after the recipe was deleted writes no '
       'sidecar and does not bring the recipe back',
@@ -501,15 +545,15 @@ from src import feedchefexperiment
 # Two refreshes before the first score is in are one trial, not two: the
 # score of the first is held on the worker until the second has cooked.
 gate = threading.Event()
-real_score_of = optimizer.score_of
+real_sample_of = optimizer.sample_of
 
 
-def gated_score_of(records, tag):
+def gated_sample_of(records, tag):
     gate.wait(10)
-    return real_score_of(records, tag)
+    return real_sample_of(records, tag)
 
 
-optimizer.score_of = gated_score_of
+optimizer.sample_of = gated_sample_of
 feedchefexperiment.forget_session()   # an earlier check declined a change
 history.analyze = watch('analyze', stub_analyze)
 page, original = new_experiment({'A': 'good', 'B': 'good'})
@@ -555,7 +599,7 @@ refresh_once(page)
 check('concurrent: a superseded tagged cook does not stall the experiment',
       CALLS[-1].variant is not None and CALLS[-1].variant['n'] == 1
       and optimizer.done(page.experiment.opt_state) == 2)
-optimizer.score_of = real_score_of
+optimizer.sample_of = real_sample_of
 history.analyze = real_analyze
 page = None
 

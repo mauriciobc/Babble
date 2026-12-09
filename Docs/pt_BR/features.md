@@ -60,12 +60,17 @@ O inventário completo de recursos. O [README](../README.md) traz a versão curt
   publicação?*), e um Relatório da cozinha resume os últimos preparos,
   incluindo quantas publicações cada regra deixou de fora e qualquer coisa
   que não pôde ser carregada.
-  Um indicador de saúde e sugestões ajudam a melhorá-la. (O breve
-  experimento que alterna uma mudança com a sua receita está pausado
-  enquanto a sua medida é reformulada; uma mudança mantida por um
-  experimento anterior continua na sua receita, e você pode revertê-la no
-  editor de receitas.) Os logs de auditoria
-  ficam no seu computador, e você pode limpá-los.
+  Um indicador de saúde e sugestões ajudam a melhorá-la. Uma sugestão pode
+  ser testada como um breve experimento: ela alterna com a sua receita nas
+  próximas atualizações e é julgada pelos seus próprios favoritos,
+  impulsos e itens salvos nas publicações novas que cada versão mostrou (uma
+  publicação que as duas versões mostraram não conta). Ela só é mantida
+  quando a diferença é clara; caso contrário, a sua receita continua como
+  estava. A maioria dos experimentos termina sem um resultado claro, a menos
+  que você reaja muito, e o Relatório da cozinha mostra as reações de cada
+  versão. Suas reações ficam neste dispositivo, e *Limpar logs de auditoria*
+  as remove; limpá-los durante um experimento o encerra sem um resultado
+  claro, e a sua receita continua como estava.
 - *Mais parecidas com esta*, em uma publicação, foca a timeline nas hashtags e
   palavras dela.
 - Recarregar uma receita mantém as publicações já buscadas, busca o que é mais

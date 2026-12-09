@@ -275,6 +275,7 @@ install_data(
   'feedchef/pantry.py',
   'feedchef/qrcode.py',
   'feedchef/quality.py',
+  'feedchef/readerrate.py',
   'feedchef/recipe.py',
   'feedchef/recipeschema.py',
   'feedchef/recipeedit.py',
@@ -1260,11 +1261,19 @@ test('feedchef templates', python,
   env: test_env,
   timeout: 60,
 )
-# Needs no display: the A/B optimizer (permission, seeded Thompson sampling,
+# Needs no display: the A/B optimizer (permission, strict alternation,
 # keep or revert, exact restore, the sidecar) and a real experiment through the
 # engine, each cook recording its variant.
 test('feedchef optimizer', python,
   args: [files('test-feedchef-optimizer.py')],
+  env: test_env,
+  timeout: 120,
+)
+# Needs no display: the A/B optimizer judged by the reader's own actions
+# (exposure, first-shown attribution, the action window, the pooled verdict,
+# alternation, the version 3 state and its migration from version 2).
+test('feedchef optimizer reader', python,
+  args: [files('test-feedchef-optimizer-reader.py')],
   env: test_env,
   timeout: 120,
 )
@@ -1338,6 +1347,15 @@ test('feedchef experiment ui', python,
 # a kept one can still be undone, and forcing the gate on brings the offer back.
 test('feedchef experiment paused', python,
   args: [files('test-feedchef-experiment-paused.py')],
+  env: fatal_test_env,
+  timeout: 120,
+)
+# Needs a display (headless mutter at 1280x1024); the same fake engine. What
+# the reader is told when an experiment ends (one message per outcome, held
+# until the page has a window), the finishing banner and the Kitchen Report's
+# per-arm figures.
+test('feedchef experiment outcomes', python,
+  args: [files('test-feedchef-experiment-outcomes.py')],
   env: fatal_test_env,
   timeout: 120,
 )
