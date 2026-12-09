@@ -72,12 +72,30 @@ class ExperimentController(PageController):
                      self._on_stop_experiment)
         column.append(self.experiment_banner)
         self.opt_state = page.storage.load_optimizer(page.recipe.id)
+        self._acknowledge_upgrade()
         page.source.planner = weak_method(self._plan_cook)
         page.source.variant_listener = weak_method(self._variant_landed)
         self._sync_quality_ui()
         self.request_health()
 
     # The banners
+
+    @guarded
+    def _acknowledge_upgrade(self):
+        """A version 2 experiment that was still running ended when the
+        state was read (``optimizer.migrate`` ends it ``aborted``: the
+        measure changed, and it must not be carried into the new verdict).
+        Say so once, and keep the honest outcome only until it has been
+        shown — otherwise every open of the page would announce it again."""
+        state = self.opt_state
+        if not state or state['phase'] != optimizer.ABORTED \
+                or state.get('outcome') != optimizer.UPGRADE_OUTCOME:
+            return
+        feedback.show_toast(
+            self.owner,
+            _('The experiment ended: Babble measures this change '
+              'differently now'))
+        self._set_experiment({**state, 'outcome': 'aborted'})
 
     def _experiment_text(self):
         """"Experiment running (3 of 10)", or None."""
@@ -212,16 +230,20 @@ class ExperimentController(PageController):
         # Translators: the question before an experiment; %s is the change
         # that will be tried, such as "Favor Fresh Posts: 6 hours → 12
         # hours"; %d is how many refreshes it takes.
-        # What "better" means here is engagement of the posts shown,
-        # and the dialog says exactly that (the ADR forbids a bare
-        # "better": the experiment cannot see anything else).
+        # The promise is exactly what the experiment measures: posts with
+        # more public engagement (favourites, boosts and replies others
+        # made) landing nearer the top of what is shown. It never reads
+        # the reader's own actions, so it must not promise anything
+        # personal ("posts you'll like"): no bare "better" either.
         body = ngettext(
             'Babble will alternate “%(change)s” with your recipe on your '
-            'next %(count)d refresh, and keep it only if the posts it '
-            'shows get more engagement. You can stop at any time.',
+            'next %(count)d refresh, and keep it only if posts with more '
+            'public engagement land nearer the top. You can stop at any '
+            'time.',
             'Babble will alternate “%(change)s” with your recipe over your '
-            'next %(count)d refreshes, and keep it only if the posts it '
-            'shows get more engagement. You can stop at any time.',
+            'next %(count)d refreshes, and keep it only if posts with more '
+            'public engagement land nearer the top. You can stop at any '
+            'time.',
             state['trials']) % {
             'change': change, 'count': state['trials']}
         alert = Adw.AlertDialog(heading=_('Try This Change?'), body=body)
@@ -339,8 +361,12 @@ class ExperimentController(PageController):
         if tag == self._outstanding:
             self._outstanding, self._landed = None, False
         state = self._fresh_state()
-        if score is None or optimizer.phase(state) != optimizer.RUNNING:
+        if optimizer.phase(state) != optimizer.RUNNING:
             return
+        # score is the continuous arm reward, or None when the cook is no
+        # sample (a recomposition with fewer than five new posts): the
+        # optimizer logs that as a skip — it costs a trial of the fixed
+        # budget, but feeds neither arm.
         new = optimizer.record_result(state, tag, score)
         if new is state:
             return
@@ -353,9 +379,17 @@ class ExperimentController(PageController):
     def _experiment_finished(self, state):
         page = self.owner
         if state['phase'] == optimizer.REVERTED:
-            feedback.show_toast(
-                page, _('Experiment finished: the change got no more '
-                        'engagement, so your recipe stays as it was'))
+            if state.get('outcome') == 'inconclusive':
+                # Not a verdict about the change: the fixed budget was
+                # spent without enough changed posts to compare.
+                feedback.show_toast(
+                    page, _('Experiment finished: not enough new posts '
+                            'to compare, so your recipe stays as it was'))
+            else:
+                feedback.show_toast(
+                    page, _('Experiment finished: the change did not put '
+                            'posts with more public engagement nearer the '
+                            'top, so your recipe stays as it was'))
             return
         done = optimizer.result_recipe(state, page.recipe)
         if done is None or not page.switch_to(done):

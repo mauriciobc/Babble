@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Feed Chef's A/B optimizer: the state machine (permission, seeded Thompson
-sampling, keep or revert, exact restore of the change that was made, a
-focus that fades during the experiment kept), its sidecar (private, apart
-from the recipes and the share link) and a real experiment through the engine,
-where every cook records the variant it cooked. No display, no network."""
+sampling, the paired majority-and-margin verdict over the continuous,
+fade-free, order-aware arm reward, a fixed trial budget that ends
+inconclusive instead of running forever, exact restore of the change that
+was made, a focus that fades during the experiment kept), its sidecar
+(private, apart from the recipes and the share link; a version 2 state
+migrates: history stays, a running experiment ends aborted) and a real
+experiment through the engine, where every cook records the variant it
+cooked. No display, no network."""
 
 import copy
 import json
@@ -65,8 +69,9 @@ def proposal(seed=5, trials=10, recipe=None):
 
 
 def run_experiment(recipe, state, rewards):
-    """Cook until the experiment ends. *rewards* is the recipe score of the
-    arm: {'A': a, 'B': b}. Returns the final state and the plans."""
+    """Cook until the experiment ends. *rewards* is the arm reward of the
+    arm (0..1, or None for a no-sample skip): {'A': a, 'B': b}. Returns
+    the final state and the plans."""
     plans = []
     guard = 0
     while optimizer.phase(state) == 'running' and guard < 60:
@@ -127,12 +132,20 @@ check('only accept starts the experiment (and accepting twice is the '
       and optimizer.accept(running) == running)
 final, plans = run_experiment(recipe, running, {'A': 0.4, 'B': 0.8})
 tags = [p.tag for p in plans]
-check('10 trials, each arm at least twice, then a verdict: B won every '
-      'cook and is kept',
+check('10 trials, each arm scored at least MIN_ARM times, then a verdict: '
+      'B won every paired cook and is kept, each log entry its arm\'s '
+      'continuous reward',
       len(plans) == 10 and optimizer.phase(final) == 'kept'
-      and final['arms']['A']['n'] >= 2 and final['arms']['B']['n'] >= 2
-      and final['arms']['B']['wins'] == final['arms']['B']['n']
-      and final['arms']['A']['wins'] == 0 and final['outcome'] == 'better')
+      and final['arms']['A']['n'] >= optimizer.MIN_ARM
+      and final['arms']['B']['n'] >= optimizer.MIN_ARM
+      and abs(final['arms']['B']['sum'] - 0.8 * final['arms']['B']['n'])
+          < 1e-9
+      and abs(final['arms']['A']['sum'] - 0.4 * final['arms']['A']['n'])
+          < 1e-9
+      and final['outcome'] == 'better'
+      and [entry['arm'] for entry in final['log']] == [p.arm for p in plans]
+      and all(entry['reward'] == {'A': 0.4, 'B': 0.8}[entry['arm']]
+              for entry in final['log']))
 check('every cook says which recipe it cooks, and it is the original or '
       'the proposed one, by hash, with the seed; B is the recipe with the '
       'edits',
@@ -153,15 +166,19 @@ check('the kept recipe is the current one with the edits (the one to '
 reverted, _p = run_experiment(recipe, running, {'A': 0.8, 'B': 0.4})
 tied, _p = run_experiment(recipe, running, {'A': 0.75, 'B': 0.75})
 never, _p = run_experiment(recipe, running, {'A': 0.1, 'B': 0.1})
-check('B worse, a tie (both at the 0.75 reward) and nobody winning are '
-      'all reverted: the recipe is never changed without evidence; the '
-      'default experiment is 20 cooks at the 0.75 reward',
+check('B worse, a tie (two equally mediocre arms) and nobody better are '
+      'all reverted as "not better": the verdict is relative, never an '
+      'absolute threshold; the default experiment is 20 cooks, a margin '
+      'of 0.05 and MIN_ARM 4 scored cooks per arm',
       optimizer.phase(reverted) == 'reverted'
       and optimizer.phase(tied) == 'reverted'
       and optimizer.phase(never) == 'reverted'
       and optimizer.result_recipe(reverted, recipe) is None
-      and optimizer.TRIALS == 20 and optimizer.REWARD_AT == 0.75
-      and optimizer.reward(0.75) and not optimizer.reward(0.749))
+      and all(s['outcome'] == 'not better'
+              for s in (reverted, tied, never))
+      and optimizer.TRIALS == 20 and optimizer.MARGIN == 0.05
+      and optimizer.MIN_ARM == 4 and optimizer.VERSION == 3
+      and not hasattr(optimizer, 'REWARD_AT'))
 first, plans_a = run_experiment(recipe, running, {'A': 0.5, 'B': 0.65})
 again, plans_b = run_experiment(recipe, running, {'A': 0.5, 'B': 0.65})
 check('the same state and the same results give the same arms, the same '
@@ -171,30 +188,45 @@ check('the same state and the same results give the same arms, the same '
 other = [''.join(p.arm for p in run_experiment(
     recipe, optimizer.accept(proposal(seed=s)[1]), {'A': 0.5, 'B': 0.65}
 )[1]) for s in range(12)]
-check('another seed draws another sequence (%d different of 12)'
-      % len(set(other)), len(set(other)) > 3)
+check('another seed draws another sequence (%d different of 12, both '
+      'first arms drawn): the arm choice is seeded, and Thompson then '
+      'exploits the arm that scores better'
+      % len(set(other)), len(set(other)) >= 2
+      and len({s[0] for s in other}) == 2)
 every = []
-for trials in (4, 5, 7, 10, 50):
+for trials in (8, 10, 50):
     end, made = run_experiment(recipe, optimizer.accept(proposal(
         seed=trials, trials=trials)[1]), {'A': 0.5, 'B': 0.65})
-    every.append(len(made) == trials and end['arms']['A']['n'] >= 2
-                 and end['arms']['B']['n'] >= 2)
-check('every allowed number of trials ends with both arms cooked twice',
-      all(every))
+    every.append(len(made) == trials and end['phase'] == 'kept'
+                 and end['arms']['A']['n'] >= optimizer.MIN_ARM
+                 and end['arms']['B']['n'] >= optimizer.MIN_ARM)
+check('a budget that can feed MIN_ARM scored cooks per arm ends with the '
+      'paired verdict', all(every))
+short = []
+for trials in (4, 5, 7):
+    end, made = run_experiment(recipe, optimizer.accept(proposal(
+        seed=trials, trials=trials)[1]), {'A': 0.5, 'B': 0.65})
+    short.append(len(made) == trials and end['phase'] == 'reverted'
+                 and end['outcome'] == 'inconclusive'
+                 and min(end['arms']['A']['n'], end['arms']['B']['n'])
+                 < optimizer.MIN_ARM)
+check('a budget too short for MIN_ARM per arm can never keep B: it ends '
+      'reverted, honestly inconclusive', all(short))
 lean = {**running, 'trials': 50, 'arms': {
-    'A': {'n': 30, 'wins': 1}, 'B': {'n': 30, 'wins': 29}},
+    'A': {'n': 30, 'sum': 1.0}, 'B': {'n': 30, 'sum': 29.0}},
     'log': [{}] * 60}
-back = {**lean, 'arms': {'A': {'n': 30, 'wins': 29},
-                         'B': {'n': 30, 'wins': 1}}}
+back = {**lean, 'arms': {'A': {'n': 30, 'sum': 29.0},
+                         'B': {'n': 30, 'sum': 1.0}}}
 lean['trials'] = back['trials'] = 1000
 picks = [optimizer.choose({**lean, 'seed': s}) for s in range(100)]
 picks_back = [optimizer.choose({**back, 'seed': s}) for s in range(100)]
-check('Thompson sampling prefers the arm that wins (%d and %d of 100)'
+check('Thompson sampling prefers the arm that scores better (%d and %d '
+      'of 100)'
       % (picks.count('B'), picks_back.count('A')),
       picks.count('B') >= 97 and picks_back.count('A') >= 97
       and len(set(optimizer.choose({
           **running, 'seed': s, 'trials': 1000, 'log': [{}] * 4,
-          'arms': {'A': {'n': 2, 'wins': 1}, 'B': {'n': 2, 'wins': 1}}})
+          'arms': {'A': {'n': 2, 'sum': 0.9}, 'B': {'n': 2, 'sum': 1.4}}})
           for s in range(40))) == 2)
 mid, plan = optimizer.next_cook(running, recipe)
 check('a result with a stale tag, no tag or another seed is ignored; so is '
@@ -208,10 +240,168 @@ check('a result with a stale tag, no tag or another seed is ignored; so is '
 check('a score that is not a finite number is no result (the trial stays '
       'open, nothing is stored)',
       all(optimizer.record_result(running, plan.tag, bad) == running
-          for bad in (float('nan'), float('inf'), -float('inf'), None, 'x',
+          for bad in (float('nan'), float('inf'), -float('inf'), 'x',
                       True, [0.7]))
       and 'NaN' not in optimizer.dumps(optimizer.record_result(
           running, plan.tag, float('nan'))))
+skipped = optimizer.record_result(running, plan.tag, None)
+check('a reward of None is a skipped cook: it costs a trial of the budget '
+      '(a log entry, observable) but feeds no arm and starts no pair',
+      skipped['log'][-1] == {'n': optimizer.done(running),
+                             'arm': plan.tag['id'], 'reward': None}
+      and skipped['arms'] == running['arms']
+      and optimizer.done(skipped) == optimizer.done(running) + 1
+      and optimizer.summary(skipped)['done']
+      == optimizer.summary(running)['done'] + 1)
+starved = skipped
+for _i in range(optimizer.MAX_TRIALS - 1):
+    starved, plan_s = optimizer.next_cook(starved, recipe)
+    if optimizer.phase(starved) != 'running':
+        break
+    starved = optimizer.record_result(starved, plan_s.tag, None)
+check('a run of no-sample cooks still ends within the fixed budget: '
+      'reverted, inconclusive, never running forever',
+      optimizer.phase(starved) == 'reverted'
+      and starved['outcome'] == 'inconclusive'
+      and len(starved['log']) == running['trials']
+      and all(v['n'] == 0 and v['sum'] == 0
+              for v in starved['arms'].values()))
+
+# --- the v2 measure: one fade-free, order-aware yardstick (A1-A4) ---------------
+
+def entry(i, rank, fav, reblog=0, reply=0):
+    """A shown post entry: content id, rank and public engagement."""
+    return {'id': 'p%d' % i, 'cid': 'p%d' % i, 'rank': rank,
+            'removal': None,
+            'facts': {'fav': fav, 'reblog': reblog, 'reply': reply}}
+
+
+def page(entries, recomp=None, arm='B'):
+    """A first-page audit record of a tagged cook: entries in shown order."""
+    return {'page_index': 0, 'hop': 0, 'outcome': {'status': 'ok'},
+            'variant': {'id': arm, 'seed': 1, 'n': 0},
+            'posts': entries, 'recomposition': recomp}
+
+
+page_tag = page([])['variant']
+engagement = [5, 3, 3, 2, 1, 1, 0, 0, 0, 0]
+best_first = [entry(i, rank, value)
+              for i, (rank, value) in enumerate(enumerate(engagement))]
+worst_first = [entry(i, rank, value)
+               for i, (rank, value) in
+               enumerate(enumerate(engagement[::-1]))]
+cooked_recipe = plain(scope='home', mods=[Modifier(
+    type='freshness', decay_minutes=300)])
+cooked = fuzz.cook(fuzz.World(random.Random(7), cooked_recipe),
+                   cooked_recipe, 1, pages=1,
+                   variant=page_tag)[0].logger.record
+fades = []
+for minutes in (360, 1200):
+    faded = copy.deepcopy(cooked)
+    faded['recipe'] = copy.deepcopy(faded['recipe'])
+    faded['recipe']['snapshot']['kitchen']['modifiers'][0][
+        'decay_minutes'] = minutes
+    fades.append(faded)
+check('A1: the same shown posts under a 6-hour and a 20-hour fade score '
+      'the same (one yardstick for both arms; the old recipe-score reward '
+      'paid the longer fade more for identical posts, and the fades do '
+      'still differ in the report\'s score)',
+      optimizer.arm_reward_for_record(fades[0])
+      == optimizer.arm_reward_for_record(fades[1])
+      and optimizer.arm_reward([fades[0]], page_tag)
+      == optimizer.arm_reward([fades[1]], page_tag)
+      and optimizer.arm_reward([fades[0]], page_tag) is not None
+      and quality.cook_summary([fades[0]])['score']
+      != quality.cook_summary([fades[1]])['score'])
+check('A2: the same posts in engagement-descending order reward higher '
+      'than the same posts worst first, and the same order rewards equal',
+      optimizer.arm_reward([page(best_first)], page_tag)
+      > optimizer.arm_reward([page(worst_first)], page_tag)
+      and optimizer.arm_reward([page(best_first)], page_tag)
+      == optimizer.arm_reward([page(copy.deepcopy(best_first))], page_tag)
+      and optimizer.arm_reward([page(best_first)], page_tag) == 1.0)
+field_scores = (quality.cook_summary([page(worst_first)])['score'],
+                quality.cook_summary([page(best_first)])['score'])
+low = optimizer.accept(proposal(seed=11, trials=8)[1])
+low, _low_plans = run_experiment(recipe, low, {'A': 0.47, 'B': 1.0})
+low_tie = optimizer.accept(proposal(seed=11, trials=8)[1])
+low_tie, _tie_plans = run_experiment(recipe, low_tie,
+                                     {'A': 0.47, 'B': 0.47})
+check('A3: on a field-shaped corpus (both arms under the old 0.75 '
+      'recipe-score threshold: %.3f and %.3f) the arm that puts more '
+      'engagement nearer the top is kept, and two equally mediocre arms '
+      'tie and revert: the verdict compares the arms, never an absolute '
+      'threshold' % field_scores,
+      field_scores[0] < 0.75 and field_scores[1] < 0.75
+      and optimizer.phase(low) == 'kept' and low['outcome'] == 'better'
+      and optimizer.phase(low_tie) == 'reverted'
+      and low_tie['outcome'] == 'not better')
+few_new = {'new_ids': ['p0', 'p1', 'p2', 'p3'],
+           'protected_ids': ['p%d' % i for i in range(4, 10)]}
+enough_new = {'new_ids': ['p%d' % i for i in range(5)],
+              'protected_ids': ['p%d' % i for i in range(5, 10)]}
+check('A4: a recomposition with fewer than five new posts is no sample '
+      '(None, the cook is skipped); with five it is scored over the new '
+      'posts only',
+      optimizer.arm_reward([page(best_first, few_new)], page_tag) is None
+      and optimizer.arm_reward([page(best_first, enough_new)], page_tag)
+      == 1.0)
+
+# --- the verdict itself: paired majority, margin, inconclusive ------------------
+
+def scored_log(*rewards):
+    """A log of alternating arms with the rewards given ('-' for a skip)."""
+    log = []
+    for index, reward in enumerate(rewards):
+        log.append({'n': index, 'arm': 'AB'[index % 2],
+                    'reward': None if reward == '-' else reward})
+    return log
+
+
+def v3_with(log):
+    scored = {arm: [e['reward'] for e in log
+                    if e['arm'] == arm and e['reward'] is not None]
+              for arm in 'AB'}
+    return {**running, 'log': log,
+            'arms': {arm: {'n': len(values), 'sum': sum(values)}
+                     for arm, values in scored.items()}}
+
+
+check('the paired verdict: B is kept on a strict majority of the pairs '
+      'and a mean paired difference of at least the margin (a mean at '
+      'the margin exactly is kept)',
+      optimizer.verdict(v3_with(scored_log(0.3, 0.8, 0.3, 0.8, 0.3, 0.8,
+                                           0.3, 0.8)))
+      ['outcome'] == 'better'
+      and optimizer.phase(optimizer.verdict(
+          v3_with(scored_log(0.3, 0.8, 0.3, 0.8, 0.3, 0.8, 0.3, 0.8))))
+      == 'kept'
+      and optimizer.verdict(v3_with(scored_log(0.5, 0.55, 0.5, 0.55, 0.5,
+                                               0.55, 0.5, 0.55)))
+      ['outcome'] == 'better')
+check('a mean difference under the margin reverts, even with every pair '
+      'won',
+      optimizer.verdict(v3_with(scored_log(0.3, 0.34, 0.3, 0.34, 0.3,
+                                           0.34, 0.3, 0.34)))
+      ['outcome'] == 'not better')
+check('a majority not won reverts, even with the mean at the margin; an '
+      'exact tie reverts (status quo)',
+      optimizer.verdict(v3_with(scored_log(0.3, 0.5, 0.3, 0.5, 0.4, 0.3,
+                                           0.4, 0.3)))
+      ['outcome'] == 'not better'
+      and optimizer.verdict(v3_with(scored_log(0.3, 0.3, 0.3, 0.3, 0.3,
+                                               0.3, 0.3, 0.3)))
+      ['outcome'] == 'not better')
+check('fewer than MIN_ARM scored cooks per arm, or no pair at all (the '
+      'skips of a protected feed), end inconclusive - reverted, and '
+      'never kept',
+      optimizer.verdict(v3_with(scored_log(0.3, 0.9, 0.3, 0.9, 0.3, 0.9)))
+      ['outcome'] == 'inconclusive'
+      and optimizer.phase(optimizer.verdict(
+          v3_with(scored_log(0.3, 0.9, 0.3, 0.9, 0.3, 0.9)))) == 'reverted'
+      and optimizer.verdict(v3_with(scored_log(0.3, '-', '-', 0.3, 0.3,
+                                               '-', '-', 0.3)))
+      ['outcome'] == 'inconclusive')
 
 # --- a recipe that changes by itself during the experiment -----------------------
 
@@ -327,8 +517,10 @@ def broken(**changes):
 
 bad_log = json.loads(text)
 bad_log['log'] = bad_log['log'][:3]
-bad_wins = json.loads(text)
-bad_wins['arms']['A']['wins'] = 99
+bad_sum = json.loads(text)
+bad_sum['arms']['A']['sum'] = 99
+bad_count = json.loads(text)
+bad_count['arms']['A']['n'] = 3
 bad_edit = json.loads(text)
 bad_edit['edits'] = [['not_a_field', 1]]
 bad_undo = json.loads(text)
@@ -337,7 +529,8 @@ check('a sidecar that is not an experiment is none: corrupt text, another '
       'version or phase, a seed or trials that are not whole numbers, '
       'trials out of 4 to 50, a change that is not a record with a field, '
       'an outcome that is not text, edits that are not edits, identities '
-      'that are not hashes, a log that does not add up, wins over trials',
+      'that are not hashes, a log that does not add up, an arm whose '
+      'count or reward sum the log does not add up to',
       all(optimizer.loads(t) is None for t in (
           '', 'nope', '[]', '{}', 'null', broken(v=9), broken(phase='x'),
           broken(seed='x'), broken(seed=True), broken(trials=3),
@@ -346,8 +539,8 @@ check('a sidecar that is not an experiment is none: corrupt text, another '
           broken(change={'field': 'nonsense'}), broken(outcome=5),
           broken(outcome=['x']), broken(edits=[]), broken(identity='ab'),
           broken(variant_identity=None), broken(recipe_id=7),
-          json.dumps(bad_log), json.dumps(bad_wins), json.dumps(bad_edit),
-          json.dumps(bad_undo), broken(trials=4)))
+          json.dumps(bad_log), json.dumps(bad_sum), json.dumps(bad_count),
+          json.dumps(bad_edit), json.dumps(bad_undo), broken(trials=4)))
       and optimizer.loads(broken(outcome=None)) is not None
       and optimizer.loads(broken(trials=50)) is not None)
 check('the summary is counts and rates only',
@@ -393,6 +586,89 @@ with open(side, 'w', encoding='utf-8') as handle:
 check('a stored experiment that does not validate is none',
       store.load_optimizer(recipe.id) is None)
 
+# --- a stored experiment of version 2 migrates (history survives) ---------------
+
+def v2_state(**changes):
+    """A version 2 sidecar state as an older Babble wrote it: binary wins
+    from the 0.75 recipe-score threshold."""
+    return {**{
+        'v': 2, 'phase': 'running', 'seed': 7, 'trials': 10,
+        'change': {'id': 'x', 'field': 'freshness', 'current': 300,
+                   'suggested': 600},
+        'edits': [['freshness', 600]], 'undo': [['freshness', 300]],
+        'identity': 'a' * 64, 'variant_identity': 'b' * 64,
+        'recipe_id': 'opt-1',
+        'arms': {'A': {'n': 2, 'wins': 1}, 'B': {'n': 1, 'wins': 0}},
+        'log': [{'n': 0, 'arm': 'A', 'score': 0.6, 'win': False},
+                {'n': 1, 'arm': 'B', 'score': 0.9, 'win': True},
+                {'n': 2, 'arm': 'A', 'score': 0.5, 'win': False}],
+        'outcome': None}, **changes}
+
+
+running_v2 = optimizer.loads(json.dumps(v2_state()))
+check('a stored running experiment of version 2 loads as aborted with the '
+      'honest upgrade outcome: never carried into a v3 verdict, never '
+      'silently reverted or kept, and its numbers are history as they '
+      'were (old binary wins are not recomputed into v3 rewards)',
+      running_v2 is not None
+      and running_v2['v'] == optimizer.VERSION
+      and running_v2['phase'] == optimizer.ABORTED
+      and running_v2['outcome'] == optimizer.UPGRADE_OUTCOME
+      and running_v2['arms'] == {'A': {'n': 2, 'wins': 1},
+                                 'B': {'n': 1, 'wins': 0}}
+      and running_v2['log'][0] == {'n': 0, 'arm': 'A', 'score': 0.6,
+                                   'win': False}
+      and optimizer.loads(optimizer.dumps(running_v2)) == running_v2
+      and optimizer.rate(running_v2, 'A') == 0.5
+      and optimizer.next_cook(running_v2, recipe)[1].tag is None
+      and optimizer.record_result(running_v2, {'id': 'A', 'seed': 7,
+                                               'n': 3}, 0.9) is running_v2)
+empty_v2 = {'log': [], 'arms': {'A': {'n': 0, 'wins': 0},
+                                'B': {'n': 0, 'wins': 0}}}
+check('a stored proposal of version 2 loads as aborted with the honest '
+      'upgrade outcome (nothing ran, nothing to restore but itself)',
+      optimizer.loads(json.dumps(v2_state(phase='proposed', **empty_v2)))
+      == {**v2_state(phase='proposed', **empty_v2), 'v': optimizer.VERSION,
+          'phase': optimizer.ABORTED,
+          'outcome': optimizer.UPGRADE_OUTCOME})
+check('every ended phase of version 2 keeps its phase and outcome as '
+      'history: history is never rewritten by the upgrade',
+      [(optimizer.loads(json.dumps(v2_state(phase=phase,
+                                            outcome=outcome,
+                                            **empty_v2))) or {}).get('phase')
+       for phase, outcome in (
+           (optimizer.DECLINED, None), (optimizer.OFF, 'off'),
+           (optimizer.ABORTED, 'edited'), (optimizer.KEPT, 'better'),
+           (optimizer.REVERTED, 'not better'))]
+      == [optimizer.DECLINED, optimizer.OFF, optimizer.ABORTED,
+          optimizer.KEPT, optimizer.REVERTED]
+      and optimizer.loads(json.dumps(v2_state(phase=optimizer.KEPT,
+                                              outcome='better',
+                                              log=v2_state()['log'],
+                                              arms=v2_state()['arms'])))
+      ['outcome'] == 'better'
+      and optimizer.loads(json.dumps(v2_state(phase=optimizer.REVERTED,
+                                              outcome='not better',
+                                              log=v2_state()['log'],
+                                              arms=v2_state()['arms'])))
+      ['outcome'] == 'not better')
+check('a version 2 state that is not one (tampered) is none, through '
+      'migrate as anywhere else',
+      all(optimizer.loads(json.dumps(v2_state(**changes))) is None
+          for changes in ({'seed': 'x'}, {'phase': 'x'},
+                          {'arms': {'A': {'n': 5, 'wins': 9},
+                                   'B': {'n': 0, 'wins': 0}}},
+                          {'edits': [['not_a_field', 1]]},
+                          {'v': 1})))
+with open(side, 'w', encoding='utf-8') as handle:
+    json.dump({recipe.id: v2_state()}, handle)
+migrated = store.load_optimizer(recipe.id)
+check('the sidecar of a recipe holds a version 2 running experiment: '
+      'loading it migrates, it does not drop the history',
+      migrated is not None and migrated['phase'] == optimizer.ABORTED
+      and migrated['arms']['A']['wins'] == 1)
+store.save_optimizer(recipe.id, None)
+
 # --- through the engine: what counts as a trial ------------------------------------
 
 fresh_logs('variant')
@@ -417,13 +693,15 @@ for index in range(10):
         # A page loaded further down is not a trial.
         and all('variant' not in r for r in records[1:]))
     score = optimizer.score_of(records, plan.tag)
-    scored.append(score == quality.cook_summary(records[:1])['score'])
+    scored.append(score == optimizer.arm_reward(records[:1], plan.tag)
+                  and score is not None and 0.0 <= score <= 1.0)
     state = optimizer.record_result(state, plan.tag, 0.8 if plan.arm == 'B'
                                     else 0.3)
 check('10 real cooks of an experiment: the first page of each carries its '
       'variant, the seed and the recipe the variant names (both arms %s), '
-      'later pages carry none, the reward is the first page\'s score, and '
-      'B, which scored better, is kept' % sorted(seen_arms),
+      'later pages carry none, the reward is the first page\'s arm reward '
+      '(the fade-free nDCG, not the recipe score), and B, which scored '
+      'better, is kept' % sorted(seen_arms),
       variant_ok and all(scored) and seen_arms == {'A', 'B'}
       and optimizer.phase(state) == 'kept')
 tally = evalmod.Tally()

@@ -36,6 +36,9 @@ def arms_brain(recipe, variant, max_id, peek):
     return make_record(len(CALLS), EXP[arm], variant)
 
 
+ROW_SUBTITLES = []
+
+
 def start_experiment(page):
     """The report's Try a Change, the explaining dialog, Start Test."""
     page.report_button.emit('clicked')
@@ -43,6 +46,10 @@ def start_experiment(page):
     dialog = dialogs(feedchefexplain.KitchenReportDialog)[-1]
     pump_until(lambda: find(dialog, Gtk.Button,
                             lambda b: b.get_label() == 'Try…'))
+    rows = find(dialog, Adw.ActionRow,
+                lambda r: r.get_title() == 'Try a Change')
+    if rows:
+        ROW_SUBTITLES.append(rows[0].get_subtitle())
     dialog.activate_action('quality.try', None)
     pump(10)
     alert = page.experiment.proposal_alert
@@ -86,12 +93,23 @@ check('experiment: nothing runs before the reader says yes',
       and all(c.variant is None for c in CALLS))
 body = start_experiment(page)
 check('experiment: the dialog says what changes, that it alternates over '
-      'the next 20 refreshes, that it is kept only if the posts shown '
-      'get more engagement, and that it can be stopped at any time',
+      'the next 20 refreshes, that it is kept only if posts with more '
+      'public engagement land nearer the top, and that it can be stopped '
+      'at any time — it never promises anything about the reader\'s own '
+      'actions',
       'Favor Fresh Posts: 5 hours → 10 hours' in body
       and 'alternate' in body and 'next 20 refreshes' in body
-      and 'more engagement' in body
-      and 'stop at any time' in body)
+      and 'public engagement land nearer the top' in body
+      and 'stop at any time' in body
+      and "you'll" not in body and 'your engagement' not in body
+      and 'posts you' not in body)
+check('experiment: the report\'s Try a Change row promises the same, and '
+      'nothing about the reader\'s own actions',
+      ROW_SUBTITLES
+      and all('public engagement land nearer the top' in s
+              for s in ROW_SUBTITLES)
+      and not any("you'll" in s or 'your engagement' in s
+                  for s in ROW_SUBTITLES))
 check('experiment: accepting starts it and saves it in the sidecar, not '
       'in the recipe',
       optimizer.phase(page.experiment.opt_state) == optimizer.RUNNING
@@ -170,10 +188,11 @@ for _n in range(20):
     refresh_once(page)
 settle()
 verdict = [t for t in TOASTS if t.text.startswith('Experiment finished')]
-check('experiment: B did worse, so it is reverted: a toast, and the recipe '
-      'was never touched',
+check('experiment: B did worse, so it is reverted: a toast that says the '
+      'change did not put posts with more public engagement nearer the '
+      'top, and the recipe was never touched',
       optimizer.phase(page.experiment.opt_state) == optimizer.REVERTED and verdict
-      and 'got no more engagement' in verdict[-1].text
+      and 'nearer the top' in verdict[-1].text
       and stored(page.recipe) == original
       and stored(storage.get_recipe_by_id('opt-1')) == original)
 page = None
@@ -586,6 +605,66 @@ check('write failure: the banner and the state are what is stored (still '
       and page.experiment.opt_state == storage.load_optimizer('opt-1')
       and page.experiment.experiment_banner.get_revealed())
 page.storage.save_optimizer = real_save
+page = None
+
+# A version 2 sidecar that was still running ends with the upgrade: the
+# state loads aborted, the page says so once, and the sidecar keeps the
+# honest record instead of announcing it again on the next open.
+page, original = new_experiment({'A': 'good', 'B': 'good'})
+state_v2 = {**optimizer.propose(page.recipe, advice.recommend(
+    page.recipe, SYN)), 'v': 2, 'phase': 'running', 'outcome': None,
+    'arms': {'A': {'n': 1, 'wins': 1}, 'B': {'n': 1, 'wins': 0}},
+    'log': [{'n': 0, 'arm': 'A', 'score': 0.6, 'win': True},
+            {'n': 1, 'arm': 'B', 'score': 0.5, 'win': False}]}
+storage.save_optimizer('opt-1', state_v2)
+del TOASTS[:]
+other = feedchefpages.FeedChefTimelinePage(
+    Client(), account, storage.get_recipe_by_id('opt-1'))
+pump_until(lambda: other.model.get_n_items() > 0)
+settle()
+check('upgrade: a stored running experiment of the previous version ends '
+      'aborted (never carried into the new verdict), with a toast, the '
+      'indicator hidden, and the sidecar rewritten so it is said once',
+      other.experiment.opt_state is not None
+      and other.experiment.opt_state['phase'] == optimizer.ABORTED
+      and other.experiment.opt_state['v'] == optimizer.VERSION
+      and other.experiment.opt_state['outcome'] == 'aborted'
+      and any('measures this change differently' in t.text
+              for t in TOASTS)
+      and not other.experiment.experiment_banner.get_revealed()
+      and storage.load_optimizer('opt-1')['outcome'] == 'aborted'
+      and storage.load_optimizer('opt-1')['arms']['A']['wins'] == 1
+      and stored(storage.get_recipe_by_id('opt-1')) == original)
+del TOASTS[:]
+again = feedchefpages.FeedChefTimelinePage(
+    Client(), account, storage.get_recipe_by_id('opt-1'))
+pump(10)
+settle()
+check('upgrade: the abort is announced once, not on every open of the '
+      'recipe', not any('measures this change differently' in t.text
+                        for t in TOASTS))
+again = other = None
+pump(10)
+page = None
+
+# A budget spent without enough scored cooks per arm ends inconclusive:
+# reverted, honestly, within the fixed number of refreshes.
+page, original = new_experiment({'A': 'good', 'B': 'good'})
+start_experiment(page)
+storage.save_optimizer('opt-1', {
+    **storage.load_optimizer('opt-1'), 'trials': 4})
+del TOASTS[:]
+for _n in range(4):
+    refresh_once(page)
+settle()
+check('inconclusive: four refreshes cannot feed MIN_ARM scored cooks per '
+      'arm, so the fixed budget ends reverted with an honest toast, and '
+      'the recipe was never touched',
+      optimizer.phase(page.experiment.opt_state) == optimizer.REVERTED
+      and page.experiment.opt_state['outcome'] == 'inconclusive'
+      and any('not enough new posts to compare' in t.text
+              for t in TOASTS)
+      and stored(page.recipe) == original)
 page = None
 history.analyze = real_analyze
 

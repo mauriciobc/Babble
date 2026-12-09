@@ -7,13 +7,17 @@ moshidon's plan (``feed_chef_improvements.md``, 5): "after 10 uses, if the
 quality is under 0.5, suggest an adjustment, apply it with the reader's
 permission and watch; if it improved keep it, else revert". Here:
 
-* **What it measures.** The reward is the recipe score of a cook, which is
-  the engagement of the posts *shown* (`quality.py``): not whether the recipe
-  is better. A change that only hides more of the least engaging posts
-  (a hotter `heat` step) raises that score by construction, so a proposal
-  that is only a heat change is never made (`propose` skips it; the change
-  stays one-click advice). The experiment compares engagement of shown posts
-  between two recipes, and says so.
+* **What it measures.** The reward of a cook is the ``arm_reward`` of its
+  first page (below): the nDCG of raw public engagement (favourites, boosts,
+  replies — never the reader's own actions) over the shown top ten posts,
+  with no freshness fade from either recipe and, on a recomposition refresh,
+  over the new (unprotected) posts only. One fade-free, order-aware
+  yardstick for both arms: a longer fade cannot win on identical posts, a
+  better order scores higher, and a refresh that changed almost nothing is
+  no sample. A change that only hides more of the least engaging posts (a
+  hotter ``heat`` step) cannot be told apart by it either way, so a proposal
+  that is only a heat change is never made (``propose`` skips it; the change
+  stays one-click advice).
 * **Proposal.** ``propose`` turns one advice recommendation (one that has
   edits) into a state in the phase ``proposed``. The state holds the *edits*
   and the *undo* of the change, not whole recipes: variant B is built at cook
@@ -25,22 +29,35 @@ permission and watch; if it improved keep it, else revert". Here:
   weights, hashtags, strength) and without its name. Changing anything else
   aborts it.
 * **Trials.** While ``running``, each refresh asks ``next_cook`` which recipe to
-  cook, A or B, by Thompson sampling (a Beta(1 + wins, 1 + losses) draw per
-  arm, seeded from the recorded seed and the number of cooks so far, so the
-  choice is a pure function of the state and survives a restart). Each arm is
-  guaranteed ``MIN_ARM`` cooks within the ``trials`` (at least 4, at most 50;
-  20 by default). The reward of a cook is its recipe score at least
-  ``REWARD_AT`` (0.75: half the engagement cap, above the score's 0.5
-  validity floor). Only the first page of a refresh cook counts
+  cook, A or B, by Thompson sampling (a Beta(1 + reward sum, 1 + n − reward
+  sum) draw per arm — a reward in 0..1 is a fractional success — seeded from
+  the recorded seed and the number of cooks so far, so the choice is a pure
+  function of the state and survives a restart). Each arm is guaranteed
+  ``MIN_ARM`` scored cooks within the ``trials`` (at least 4, at most 50;
+  20 by default). Only the first page of a refresh cook counts
   (``score_of``): a peek or a load-more never consumes a trial (the engine
-  records no variant for them).
-* **Verdict.** After ``trials`` cooks B is kept when its reward rate is
-  *strictly* higher than A's, else reverted (a tie keeps what the reader
-  had). ``result_recipe`` is the current recipe with the edits applied.
+  records no variant for them). A cook with no sample — a recomposition that
+  left fewer than ``MIN_NEW_POSTS`` new posts — is skipped: it costs one of
+  the fixed budget's trials and is logged, but feeds neither arm.
+* **Verdict.** The budget is fixed: after ``trials`` cooks the experiment
+  ends, whatever the samples say. B is kept only when, over the paired
+  cooks (the i-th scored cook of an arm pairs with the i-th scored cook
+  of the other, in log order), it wins a strict majority and the mean
+  paired reward difference reaches ``MARGIN`` — a relative verdict, so
+  two equally mediocre arms tie and revert. Ties, not-better and margin
+  failures revert (``not better``); a budget spent without enough scored
+  cooks per arm or without a single pair to compare ends
+  ``inconclusive``. Every outcome but ``better`` puts the recipe back as
+  it was. ``result_recipe`` is the current recipe with the edits applied.
 * **Off.** ``turn_off`` ends the experiment in any phase. ``restore`` puts the
   change back (the undo, applied to the current recipe) when the recipe is
   the original or the kept variant, and refuses when the reader has edited
   it since.
+* **Versions.** The state's ``v`` is the version of the measure. A stored
+  version 2 state is read through ``migrate``: history that already ended
+  stays history untouched; an experiment still ``proposed`` or ``running``
+  ends ``aborted`` with the honest outcome ``aborted-upgrade`` (the measure
+  changed), which the page announces once.
 * **Cooks.** The recipe a variant cook cooks is A or B and the audit record
   says which (``cook_tag`` goes to ``process_feed(variant=...)``): the
   ``variant`` rule of the audit's ``evaluate`` checks that the record's recipe
@@ -66,23 +83,25 @@ from . import quality, recipeedit
 from .audit import recipe_hash
 from .recipe import FeedRecipe, recipe_to_dict
 
-VERSION = 2
+VERSION = 3
 # Cooks of an experiment, and the range a stored experiment may have:
-# each arm needs MIN_ARM, and a long one is a state nobody made. 20
-# cooks (moshidon proposed 10): with a binary reward, 10 cooks split
-# across two arms cannot tell a real difference from noise — one cook
-# is 10-20 points of win rate — so the default is the smallest count
-# at which the verdict means anything, and the reader is told the
-# experiment compares engagement of shown posts, not "better".
+# each arm needs MIN_ARM scored cooks, and a long one is a state nobody
+# made. 20 cooks: with a paired verdict that needs MIN_ARM per arm, a
+# majority and a margin, fewer would end inconclusive before it could say
+# anything; the reader is told the experiment compares where posts with
+# public engagement land, not "better".
 TRIALS = 20
 MIN_TRIALS, MAX_TRIALS = 4, 50
-# A cook is a win when its recipe score reaches this. The kitchen-stage
-# score floors at 0.5 (validity enforced, counted twice; see
-# quality.state_of), so 0.6 would reward a page at a fifth of the
-# engagement cap. 0.75 is engagement at half the cap.
-REWARD_AT = 0.75
-# Each arm cooks at least this many times before the verdict.
-MIN_ARM = 2
+# B is kept only when each arm has at least this many scored cooks, it
+# wins a strict majority of the paired cooks, and the mean paired reward
+# difference (B − A) reaches this. Rewards are nDCG in 0..1, so the
+# margin is a fifth of the scale — a relative verdict, never an absolute
+# threshold: two equally mediocre field feeds tie and revert.
+MIN_ARM = 4
+MARGIN = 0.05
+# The outcome an experiment still proposed/running at version 2 gets when
+# the state migrates (the measure changed; see ``migrate``).
+UPGRADE_OUTCOME = 'aborted-upgrade'
 
 PROPOSED = 'proposed'
 RUNNING = 'running'
@@ -162,7 +181,7 @@ def propose(recipe: FeedRecipe, recommendations, *, seed: int | None = None,
             'undo': recipeedit.edits_to_json(done.undo),
             'identity': identity(recipe),
             'variant_identity': identity(done.recipe),
-            'arms': {'A': {'n': 0, 'wins': 0}, 'B': {'n': 0, 'wins': 0}},
+            'arms': {'A': {'n': 0, 'sum': 0.0}, 'B': {'n': 0, 'sum': 0.0}},
             'log': [], 'outcome': None}
     return None
 
@@ -191,17 +210,25 @@ def _deficit(state: dict[str, Any], arm: str) -> int:
     return max(0, MIN_ARM - state['arms'][arm]['n'])
 
 
+def _successes(stats: dict[str, Any]) -> float:
+    """A Beta draw's successes so far: the arm's reward sum (a reward in
+    0..1 is a fractional success); a v2 history counts its wins."""
+    return stats.get('sum', stats.get('wins', 0))
+
+
 def choose(state: dict[str, Any]) -> str:
     """The arm of the next cook: forced when the cooks left are only enough
     to give each arm its ``MIN_ARM``, else a seeded Thompson draw. A pure
-    function of the state."""
+    function of the state. (The draw only picks arms; the verdict itself is
+    the paired majority and margin, never a rate.)"""
     left = state['trials'] - done(state)
     if left <= _deficit(state, 'A') + _deficit(state, 'B'):
         return 'A' if _deficit(state, 'A') >= _deficit(state, 'B') else 'B'
     rng = random.Random('%d:%d' % (state['seed'], done(state)))
     arms = state['arms']
-    draws = {arm: rng.betavariate(1 + arms[arm]['wins'],
-                                  1 + arms[arm]['n'] - arms[arm]['wins'])
+    draws = {arm: rng.betavariate(1 + _successes(arms[arm]),
+                                  1 + arms[arm]['n']
+                                  - _successes(arms[arm]))
              for arm in 'AB'}
     return 'B' if draws['B'] > draws['A'] else 'A'
 
@@ -232,10 +259,6 @@ def next_cook(state: dict[str, Any] | None, recipe: FeedRecipe
     tag = {'id': arm, 'seed': state['seed'], 'n': done(state),
            'original': recipe_hash(recipe), 'proposed': recipe_hash(variant)}
     return state, Plan(arm, recipe if arm == 'A' else variant, tag)
-
-
-def reward(score: float) -> bool:
-    return score >= REWARD_AT
 
 
 # Reader outcomes (the journal in decisionlog): a trial can be rewarded
@@ -296,19 +319,13 @@ def reader_rate(actions, records) -> dict[str, Any] | None:
 
 
 def score_of(records, tag: dict[str, Any] | None) -> float | None:
-    """The reward score of a refresh cook: the recipe score of its first
+    """The reward of a refresh cook: the v2 ``arm_reward`` of its first
     page (page 0, hop 0, shown) when that page carries *tag* as its
     variant; None otherwise (a peek, a load-more, a cancelled or failed
-    page, another cook's page, a page that shows nothing)."""
-    if not tag:
-        return None
-    for record in records:
-        if (record.get('page_index') == 0 and not record.get('hop')
-                and (record.get('outcome') or {}).get('status') == 'ok'
-                and record.get('variant') == tag):
-            found = quality.cook_summary([record])
-            return found['score'] if found['pages'] else None
-    return None
+    page, another cook's page, a page that shows nothing) or when the cook
+    is no sample (a recomposition that left fewer than ``MIN_NEW_POSTS``
+    new posts: it is skipped, never counted for an arm)."""
+    return arm_reward(records, tag)
 
 
 # -- WP4 v2 reward: public engagement + shown order, no reader actions -------
@@ -408,25 +425,35 @@ def arm_reward(records, tag: dict[str, Any] | None, *, k: int = TOP_K,
 
 
 def record_result(state: dict[str, Any], tag: dict[str, Any] | None,
-                  score: float) -> dict[str, Any]:
-    """The cook of *tag* finished with the recipe score *score*. A tag that
-    is not the next cook of a running experiment (stale: the cook was
-    superseded, the experiment ended) and a score that is not a finite
-    number change nothing. After the last trial the verdict is made."""
-    if isinstance(score, bool) or not isinstance(score, (int, float)) \
-            or not math.isfinite(score):
+                  reward: float | None) -> dict[str, Any]:
+    """The cook of *tag* finished with the arm reward *reward* (0..1), or
+    None when it is no sample: a recomposition with fewer than
+    ``MIN_NEW_POSTS`` new posts is skipped — it costs one of the fixed
+    budget's trials (a log entry, so it is observable and the experiment
+    cannot wait for samples forever), but feeds neither arm and never
+    advances a pair. A tag that is not the next cook of a running
+    experiment (stale: the cook was superseded, the experiment ended) and
+    a reward that is neither None nor a finite number change nothing.
+    After the last trial the verdict is made."""
+    if reward is not None and (isinstance(reward, bool)
+                               or not isinstance(reward, (int, float))
+                               or not math.isfinite(reward)):
         return state
     if not tag or state['phase'] != RUNNING or tag.get('n') != done(state) \
             or tag.get('seed') != state['seed'] \
             or tag.get('id') not in ('A', 'B'):
         return state
     arm = tag['id']
-    win = reward(score)
     arms = copy.deepcopy(state['arms'])
-    arms[arm]['n'] += 1
-    arms[arm]['wins'] += int(win)
-    log = [*state['log'], {'n': done(state), 'arm': arm,
-                           'score': round(float(score), 3), 'win': win}]
+    if reward is None:
+        log = [*state['log'], {'n': done(state), 'arm': arm,
+                               'reward': None}]
+    else:
+        value = round(float(reward), 3)
+        arms[arm]['n'] += 1
+        arms[arm]['sum'] += value
+        log = [*state['log'], {'n': done(state), 'arm': arm,
+                               'reward': value}]
     found = {**state, 'arms': arms, 'log': log}
     if len(log) >= state['trials']:
         found = verdict(found)
@@ -434,15 +461,42 @@ def record_result(state: dict[str, Any], tag: dict[str, Any] | None,
 
 
 def rate(state: dict[str, Any], arm: str) -> float:
+    """The mean reward of an arm's scored cooks (a v2 history: its win
+    rate). For the screen's counts, never for the verdict."""
     stats = state['arms'][arm]
-    return stats['wins'] / stats['n'] if stats['n'] else 0.0
+    return _successes(stats) / stats['n'] if stats['n'] else 0.0
+
+
+def _pairs(state: dict[str, Any]) -> list[float]:
+    """The paired reward differences (B − A): the i-th scored cook of one
+    arm pairs with the i-th scored cook of the other, in log order —
+    arms interleave through ``choose``, so the i-th of each arm are
+    temporal neighbours of the same experiment even when Thompson
+    sampling draws runs of one arm (slot-adjacent pairing would starve
+    the verdict of pairs exactly then). A skipped cook has no reward and
+    is in neither list."""
+    scored = {arm: [e['reward'] for e in state['log']
+                    if e.get('arm') == arm and e.get('reward') is not None]
+              for arm in 'AB'}
+    return [b - a for a, b in zip(scored['A'], scored['B'], strict=False)]
 
 
 def verdict(state: dict[str, Any]) -> dict[str, Any]:
-    """Keep B when its reward rate is strictly above A's, else revert."""
-    kept = rate(state, 'B') > rate(state, 'A')
+    """Keep B when, over the paired cooks (``_pairs``), it wins a strict
+    majority and the mean paired reward difference reaches ``MARGIN``;
+    anything else reverts. Not enough scored cooks per arm, or no pair to
+    compare (too many skips), ends the fixed budget ``inconclusive``
+    instead of ``not better`` — both revert, the log tells them apart."""
+    pairs = _pairs(state)
+    if not all(state['arms'][arm]['n'] >= MIN_ARM for arm in 'AB') \
+            or not pairs:
+        kept, outcome = False, 'inconclusive'
+    else:
+        wins = sum(1 for delta in pairs if delta > 0)
+        kept = wins * 2 > len(pairs) and sum(pairs) / len(pairs) >= MARGIN
+        outcome = 'better' if kept else 'not better'
     return {**state, 'phase': KEPT if kept else REVERTED,
-            'outcome': 'better' if kept else 'not better'}
+            'outcome': outcome}
 
 
 def result_recipe(state: dict[str, Any], current: FeedRecipe
@@ -512,13 +566,88 @@ def _hex(value: Any) -> bool:
         re.fullmatch('[0-9a-f]{64}', value))
 
 
+def migrate(state: Any) -> dict[str, Any] | None:
+    """A stored experiment of version 2 as its version 3 self, or None
+    when it is not one. The measure changed (the reward is now the
+    continuous, order-aware arm reward), so an experiment still
+    ``proposed`` or ``running`` ends ``aborted`` with an honest outcome:
+    it is never carried into a v3 verdict and never silently reverted or
+    kept. History that already ended keeps its phase, its outcome and its
+    numbers as they are — old binary wins are history, not v3 rewards."""
+    try:
+        if not isinstance(state, dict) or state.get('v') != 2 \
+                or state.get('phase') not in PHASES:
+            return None
+        kept = dict(state)
+        kept['v'] = VERSION
+        if state['phase'] in (PROPOSED, RUNNING):
+            kept['phase'] = ABORTED
+            kept['outcome'] = UPGRADE_OUTCOME
+        return kept
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return None
+
+
+def _arm_counts(state: dict[str, Any], log: list[Any]
+                ) -> dict[str, tuple[int, int]]:
+    """Per arm: (entries in the log, entries that scored) — the keys a
+    shape's accounting is checked against."""
+    counts = {}
+    for arm in ('A', 'B'):
+        entries = [e for e in log if isinstance(e, dict)
+                   and e.get('arm') == arm]
+        counts[arm] = (len(entries),
+                       sum(1 for e in entries if e.get('reward') is not None))
+    return counts
+
+
+def _legacy_shape(state: dict[str, Any], log: list[Any]) -> bool:
+    """A v2 history, migrated: arms count wins, entries carry the binary
+    win. Its numbers are history: never recomputed, only preserved."""
+    counts = _arm_counts(state, log)
+    total = 0
+    for arm in ('A', 'B'):
+        stats = state['arms'][arm]
+        if not (_whole(stats.get('n')) and _whole(stats.get('wins'))
+                and 0 <= stats['wins'] <= stats['n']):
+            return False
+        if counts[arm][0] != stats['n']:
+            return False
+        total += stats['n']
+    return total == len(log)
+
+
+def _current_shape(state: dict[str, Any], log: list[Any]) -> bool:
+    """A v3 experiment: arms hold the count of scored cooks and their
+    reward sum; log entries carry the reward (None: a skipped cook, which
+    costs a trial but feeds no arm)."""
+    counts = _arm_counts(state, log)
+    for arm in ('A', 'B'):
+        stats = state['arms'][arm]
+        total, scored = counts[arm]
+        value = stats.get('sum')
+        if not (_whole(stats.get('n')) and stats['n'] == scored
+                and isinstance(value, (int, float))
+                and not isinstance(value, bool) and 0 <= value <= total):
+            return False
+        if abs(sum(e['reward'] for e in log
+                   if isinstance(e, dict) and e.get('arm') == arm
+                   and e['reward'] is not None) - value) > 1e-9:
+            return False
+    return True
+
+
 def validate(state: Any) -> dict[str, Any] | None:
     """*state* when it is an experiment, else None: a wrong version, phase,
     seed or number of trials (``MIN_TRIALS`` to ``MAX_TRIALS``), a change with no
     field, an outcome that is not text, edits or an undo that are not edits
     of a recipe, identities that are not hashes, arms and a log that do not
-    add up. An experiment lost is an experiment ended, never an error."""
+    add up. A stored state of version 2 is read through ``migrate`` first:
+    history survives, a running experiment ends aborted. An experiment
+    lost is an experiment ended, never an error."""
     try:
+        if isinstance(state, dict) and state.get('v') == 2:
+            state = migrate(state)
         if not isinstance(state, dict) or state.get('v') != VERSION \
                 or state.get('phase') not in PHASES:
             return None
@@ -538,18 +667,28 @@ def validate(state: Any) -> dict[str, Any] | None:
         if not state['edits'] or not (_hex(state['identity'])
                                       and _hex(state['variant_identity'])):
             return None
-        total = 0
-        for arm in ('A', 'B'):
-            stats = state['arms'][arm]
-            if not (_whole(stats['n']) and _whole(stats['wins'])
-                    and 0 <= stats['wins'] <= stats['n']):
-                return None
-            total += stats['n']
         log = state['log']
-        if not isinstance(log, list) or len(log) != total \
-                or total > state['trials']:
+        if not isinstance(log, list) or len(log) > state['trials']:
             return None
-        return state
+        entries = [e for e in log if not isinstance(e, dict)]
+        if entries:
+            return None
+        if log:
+            legacy = all('win' in e and 'reward' not in e for e in log)
+            current = all('reward' in e and 'win' not in e for e in log)
+            if legacy:
+                ok = _legacy_shape(state, log)
+            elif current:
+                ok = _current_shape(state, log)
+            else:
+                ok = False
+        else:
+            # No cooks yet: either arm shape, but the two arms agree.
+            shapes = {'sum' in state['arms'][arm] for arm in ('A', 'B')}
+            ok = len(shapes) == 1 and (
+                _current_shape(state, log) if shapes.pop()
+                else _legacy_shape(state, log))
+        return state if ok else None
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
 
