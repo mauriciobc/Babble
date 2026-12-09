@@ -198,6 +198,7 @@ _RICH = {
     ('GET', '/api/v1/annual_reports/2025'): lambda q: report_json(),
     ('GET', '/api/v1/annual_reports/2025/state'): lambda q: {
         'state': 'eligible'},
+    ('POST', '/api/v1/annual_reports/2025/read'): lambda q: {},
     ('GET', '/api/v1/timelines/home'): lambda q: [status('100')],
 }
 

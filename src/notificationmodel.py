@@ -129,7 +129,10 @@ def _special_title(item):
     if kind == 'moderation_warning':
         return _('Moderation warning')
     if kind == 'annual_report':
-        year = (payload.get('annual_report') or {}).get('year')
+        try:
+            year = int((payload.get('annual_report') or {}).get('year'))
+        except (TypeError, ValueError):
+            year = None
         if year:
             return _('Your %s #Wrapstodon is here!') % year
         return _('Your #Wrapstodon is here!')

@@ -152,6 +152,7 @@ for the endpoint (blank when they name none).
 | GET | `/annual_reports` | `read:accounts` | 4.3.0 |  | [docs](https://docs.joinmastodon.org/methods/annual_reports/#get) |
 | GET | `/annual_reports/%d` | `read:accounts` | 4.4.0 |  | [docs](https://docs.joinmastodon.org/methods/annual_reports/#get-one) |
 | POST | `/annual_reports/%d/generate` | `write:accounts` | 4.6.0 |  | [docs](https://docs.joinmastodon.org/methods/annual_reports/#generate) |
+| POST | `/annual_reports/%d/read` | `write:accounts` | 4.3.0 |  | [docs](https://docs.joinmastodon.org/methods/annual_reports/#read) |
 | GET | `/annual_reports/%d/state` | `read:accounts` | 4.6.0 |  | [docs](https://docs.joinmastodon.org/methods/annual_reports/#state) |
 | GET | `/api/v2/admin/accounts` | `admin:read:accounts` | 3.5.0 |  | [docs](https://docs.joinmastodon.org/methods/admin/accounts/#v2) |
 | GET | `/api/v2/filters` | `read:filters` | 4.0.0 |  | [docs](https://docs.joinmastodon.org/methods/filters/#get) |

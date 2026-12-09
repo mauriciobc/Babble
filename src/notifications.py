@@ -166,6 +166,13 @@ class NotificationsPage(NotificationController, PagedPosts, Adw.Bin):
         self.banner.set_button_style(Adw.BannerButtonStyle.SUGGESTED)
         connect_weak(self.banner, 'button-clicked', self.on_announcement_view)
 
+        # Wrapstodon: your yearly report is ready, or can be built now.
+        self.wrapstodon_banner = Adw.Banner(use_markup=False)
+        self.wrapstodon_banner.set_button_style(
+            Adw.BannerButtonStyle.SUGGESTED)
+        connect_weak(self.wrapstodon_banner, 'button-clicked',
+                     self.on_wrapstodon_view)
+
         self.filter_group = Adw.ToggleGroup(
             halign=Gtk.Align.CENTER, margin_top=6, margin_bottom=6)
         for name, label in (('all', _('All')), ('mentions', _('Mentions'))):
@@ -177,6 +184,7 @@ class NotificationsPage(NotificationController, PagedPosts, Adw.Bin):
                      self.on_filter_changed)
 
         column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        column.append(self.wrapstodon_banner)
         column.append(self.requests_banner)
         column.append(self.banner)
         column.append(self.filter_group)
@@ -203,6 +211,7 @@ class NotificationsPage(NotificationController, PagedPosts, Adw.Bin):
                 self.fetch_unread()
                 self.load_announcements()
                 self.fetch_policy()
+                self.load_wrapstodon()
             self.load()
 
     def do_dispose(self):
@@ -307,9 +316,9 @@ class NotificationsPage(NotificationController, PagedPosts, Adw.Bin):
             present_admin(self, self.client)
             return
         if kind == 'annual_report':
-            from .wrapped import present_wrapped
-            report = item.payload.get('annual_report') or {}
-            present_wrapped(self, self.client, report.get('year'))
+            from .wrapped import notification_year, present_wrapped
+            present_wrapped(self, self.client,
+                            notification_year(self.client, item.payload))
             return
         if kind in ('severed_relationships', 'moderation_warning'):
             links = notification_links(item, self.client.instance)

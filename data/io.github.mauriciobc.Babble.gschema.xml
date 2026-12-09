@@ -313,7 +313,7 @@
       <summary>Mark new posts sensitive in the composer and on your server</summary>
     </key>
     <key name="desktop-notification-types" type="as">
-      <default>['mention', 'follow', 'follow_request', 'favourite', 'reblog', 'poll', 'status', 'update', 'quote', 'quoted_update', 'admin.sign_up', 'admin.report']</default>
+      <default>['mention', 'follow', 'follow_request', 'favourite', 'reblog', 'poll', 'status', 'update', 'quote', 'quoted_update', 'admin.sign_up', 'admin.report', 'annual_report']</default>
       <summary>Notification types announced on the desktop</summary>
     </key>
     <key name="group-desktop-notifications" type="b">

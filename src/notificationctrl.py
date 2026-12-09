@@ -20,9 +20,11 @@ from gi.repository import Adw, GLib
 from . import feedback, pagenav
 from .api import accounts as api_accounts
 from .api import announcements as api_announcements
+from .api import annual_reports as api_annual_reports
 from .api import markers as api_markers
 from .api import notifications as api_notifications
-from .capabilities import NOTIFICATION_POLICY_API_VERSION
+from .capabilities import (ANNUAL_REPORT_STATE_API_VERSION,
+                           NOTIFICATION_POLICY_API_VERSION)
 from .mastodon import summarize_error_markup
 from .pages import PagedPosts
 from .statustext import parse_content
@@ -505,6 +507,95 @@ class NotificationController:
 
     def _on_announcements_unread(self, _page, _count):
         self.load_announcements()
+
+    # Wrapstodon availability
+
+    def load_wrapstodon(self):
+        """Show the Wrapstodon banner when this account has a report.
+
+        Mastodon advertises the campaign on the Instance object
+        (``wrapstodon``, the campaign year) and the per-user state via
+        ``/annual_reports/:year/state``; that announcement is the
+        message that a report is ready to view or can be built. The
+        check runs once per campaign year for this page, and never
+        again after the banner's action is used. Failures stay quiet:
+        a banner is never worth an error dialog."""
+        if not self.client.token or self.account_id is not None:
+            return
+        if getattr(self, '_wrapstodon_dismissed', None) is not None:
+            return
+        info = getattr(self.client, 'instance_info', None)
+        if info is None:
+            if hasattr(self.client, 'instance_info_async'):
+                self.client.instance_info_async(
+                    callback=self._on_wrapstodon_instance)
+            return
+        self._wrapstodon_from_info()
+
+    def _on_wrapstodon_instance(self, client, result, _data=None):
+        try:
+            client.instance_info_finish(result)
+        except GLib.Error:
+            return
+        self._wrapstodon_from_info()
+
+    def _wrapstodon_from_info(self):
+        from .wrapped import campaign_year
+        banner = getattr(self, 'wrapstodon_banner', None)
+        if banner is None:
+            return
+        year = campaign_year(self.client)
+        if year is None:
+            banner.set_revealed(False)
+            return
+        if getattr(self, '_wrapstodon_checked_year', None) == year:
+            return
+        if not self.client.is_supported(ANNUAL_REPORT_STATE_API_VERSION):
+            return
+        self._wrapstodon_year = year
+        self._wrapstodon_checked_year = year
+        api_annual_reports.state_async(
+            self.client, year, callback=self._on_wrapstodon_loaded)
+
+    def _on_wrapstodon_loaded(self, client, result, _data=None):
+        banner = getattr(self, 'wrapstodon_banner', None)
+        if banner is None:
+            return
+        try:
+            data = api_annual_reports.state_finish(client, result)
+        except GLib.Error:
+            self._wrapstodon_checked_year = None
+            banner.set_revealed(False)
+            return
+        if getattr(self, '_wrapstodon_dismissed', None) is not None:
+            return
+        state = (data or {}).get('state')
+        year = self._wrapstodon_year
+        if state == 'available':
+            banner.set_title(_('Your %d Wrapstodon is ready') % year)
+            banner.set_button_label(_('_View'))
+            banner.set_revealed(True)
+        elif state == 'eligible':
+            banner.set_title(_('Wrapstodon %d has arrived') % year)
+            banner.set_button_label(_('_Build'))
+            banner.set_revealed(True)
+        elif state == 'generating':
+            banner.set_title(
+                _('Your %d Wrapstodon is being built') % year)
+            banner.set_button_label(_('_View'))
+            banner.set_revealed(True)
+        else:
+            banner.set_revealed(False)
+
+    def on_wrapstodon_view(self, _banner):
+        from .wrapped import present_wrapped
+        self._wrapstodon_dismissed = getattr(
+            self, '_wrapstodon_year', None)
+        banner = getattr(self, 'wrapstodon_banner', None)
+        if banner is not None:
+            banner.set_revealed(False)
+        present_wrapped(self, self.client,
+                        getattr(self, '_wrapstodon_year', None))
 
     # Unread badge
 

@@ -131,6 +131,22 @@ wrapped.WrappedDialog(Gtk.Box(), client, 2025)
 check('the report index/read is not gated: GET /annual_reports/2025 sent',
       bool(client.sent('GET', '/annual_reports/2025')), client.requests)
 
+# The year an annual_report notification is about: the v2 grouped
+# payload embeds it as a string, the v1/streaming payload is bare, so
+# the instance campaign year (the `wrapstodon` field) fills in.
+client = RecordingClient(caps.ANNUAL_REPORT_STATE_API_VERSION)
+client.instance_info = {'wrapstodon': 2026}
+check('campaign year comes from the instance wrapstodon field',
+      wrapped.campaign_year(client) == 2026)
+check('an embedded notification year wins and coerces to int',
+      wrapped.notification_year(
+          client, {'annual_report': {'year': '2025'}}) == 2025)
+check('a bare notification falls back to the campaign year',
+      wrapped.notification_year(client, {}) == 2026)
+client.instance_info = {'wrapstodon': '2024'}
+check('a string campaign year coerces to int',
+      wrapped.campaign_year(client) == 2024)
+
 # -- 2. Notifications: policy, requests and unread_count are 4.3.0 -----
 from src import notificationpolicy, notifications
 from src.api import notifications as api_notifications

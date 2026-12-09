@@ -6679,6 +6679,16 @@
     "method": "GET",
     "path": "/api/v1/statuses/321",
     "query": []
+   },
+   {
+    "body": null,
+    "headers": {
+     "Authorization": "Bearer <token>"
+    },
+    "host": "https://golden.example",
+    "method": "POST",
+    "path": "/api/v1/annual_reports/2025/read",
+    "query": []
    }
   ],
   "wrapped without a year loads the index": [

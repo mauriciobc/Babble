@@ -443,9 +443,9 @@ class NotificationRow(ColumnBox):
         linkrouting.launch_external(self, uri)
 
     def _on_view_report_year(self, _button):
-        from .wrapped import present_wrapped
-        report = self.item.payload.get('annual_report') or {}
-        present_wrapped(self, self.client, report.get('year'))
+        from .wrapped import notification_year, present_wrapped
+        present_wrapped(self, self.client,
+                        notification_year(self.client, self.item.payload))
 
     def _add_request_buttons(self, item):
         state = item.request_state

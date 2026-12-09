@@ -83,6 +83,8 @@ def actor_list(names):
 def notification_title(kind, names):
     """Title for a notification about *names*; the plural form is chosen
     with ngettext so languages with more than two forms work."""
+    if kind == 'annual_report':
+        return _('Your Wrapstodon is ready')
     one, many = TITLES.get(kind, DESKTOP_TITLE_DEFAULT)
     template = ngettext(one, many, len(names)) if one != many else one
     return template % actor_list(names)
