@@ -49,7 +49,7 @@ The full feature inventory. The [README](../README.md) has the short version.
   matching posts as you change it and can preview the result.
 - A *heat level* (Cool, Warm, Hot, Fire) hides the less engaging half, three in
   four or nine in ten of the posts — stepping down on small pages so at
-  least four posts remain. Posts among the most engaging carry a
+  least four posts are left on the page. Posts among the most engaging carry a
   Popular badge, and new posts that score well wait behind a pill instead of
   moving the page.
 - Every shown post can say why it is there (*Why This Post?*), and a

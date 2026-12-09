@@ -83,6 +83,13 @@ check('the old slider scale is coerced only at READ: 0.3 cooks and shows '
       == [30, 10, 100]
       and buzz_threshold(buzz_threshold(0.3)) == buzz_threshold(0.3)
       and buzz_setting(2.2) == 30 and buzz_setting(2.6) == 40)
+check('the (0, 1.0] convention: 0.3 reads 2.2, 1.0 reads 5.0, while 1.4 and '
+      '2.2 are heat units as written; recipe_to_dict keeps what was stored',
+      [buzz_threshold(v) for v in (0.3, 1.0, 1.4, 2.2)]
+      == [2.2, 5.0, 1.4, 2.2]
+      and [recipe_to_dict(trending_recipe(v))['kitchen']['modifiers'][0]
+           ['growth_threshold'] for v in (0.3, 1.0, 1.4, 2.2)]
+      == [0.3, 1.0, 1.4, 2.2])
 check('zero, unset and bad growth_threshold values are left alone',
       [trending_recipe(v).kitchen.modifiers[0].growth_threshold
        for v in (0, None)] == [0, None]

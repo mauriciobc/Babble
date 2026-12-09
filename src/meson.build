@@ -1094,6 +1094,13 @@ test('feedchef contract', python,
   env: test_env,
   timeout: 120,
 )
+# Needs no display: the heat step-down counts the protected posts on the
+# page (engine revision 13); a revision 12 record keeps the old rule.
+test('feedchef heat step', python,
+  args: [files('test-feedchef-heatstep.py')],
+  env: test_env,
+  timeout: 60,
+)
 # Needs no display: the audit record the engine writes beside each decision
 # log. The same world with the audit on and off gives the same posts, order
 # and scores; every fuzz record replays identically; retention, the size

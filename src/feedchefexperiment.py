@@ -15,9 +15,10 @@ state transition of a few dictionary entries. Nothing here starts an
 experiment without the reader saying yes to the dialog that explains it.
 """
 
-# WP4(optimizer-v2): the replacement health signal is engagement/order-aware —
-# raw public engagement / nDCG over shown posts, not the validity-inflated
-# recipe_score. Tracked in Docs/feed-chef-math-fix-plan.md §5.
+# WP4(optimizer-v2): the replacement health signal is the reader's own
+# actions on shown posts, not the validity-inflated recipe_score (the
+# raw-engagement / nDCG design was rejected). See
+# Docs/feed-chef-math-fix-plan.md §5.3.
 
 from functools import partial
 

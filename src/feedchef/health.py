@@ -13,9 +13,10 @@ see ``quality.state_of``) and the field mean sits at 0.518, so no threshold
 under the score's real range can tell a good cook from a bad one.
 """
 
-# WP4(optimizer-v2): the replacement signal is engagement/order-aware — raw
-# public engagement and nDCG over the posts a cook showed, not the
-# validity-inflated recipe_score. Tracked in Docs/feed-chef-math-fix-plan.md §5.
+# WP4(optimizer-v2): the replacement signal is the reader's own actions on
+# the posts a cook showed, not the validity-inflated recipe_score (the
+# raw-engagement / nDCG design was rejected). See
+# Docs/feed-chef-math-fix-plan.md §5.3.
 
 from __future__ import annotations
 

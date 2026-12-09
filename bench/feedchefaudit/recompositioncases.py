@@ -546,6 +546,39 @@ def protected_heat_cases(checks, folder):
     tally = evalmod.evaluate_record(bad_old)
     checks('a tampered old-shape protected_kept fails the heat check',
            tally.verdict('heat') == 'FAIL')
+    fire_step_cases(checks, folder)
+
+
+def fire_step_cases(checks, folder):
+    """Revision 13: the protected posts on the page count toward the page
+    minimum, so 6 new posts under Fire over 30 protected stay at Fire. A
+    record of revision 12 judged the new posts alone and stepped to Cool;
+    the evaluator keeps that rule for it, and the same row in a current
+    record fails."""
+    recipe = default_recipe('fire step')
+    recipe.kitchen.modifiers = [
+        Modifier(type='heat', percentile_threshold=90)]
+    posts = [_status(number, fav=0) for number in range(1, 31)]
+    posts += [_status(number, fav=100) for number in range(31, 37)]
+    protected = {str(number) for number in range(1, 31)}
+    _result, loaded = _cook_pool(
+        recipe, posts, folder, 'fire-step', visible=protected)
+    row = loaded.record['heat'][0]
+    checks('30 protected + 6 new under Fire stay at Fire (%s)' % row,
+           row['used'] == 90 and row['judged'] == 6 and row['after'] == 31)
+    tally = evalmod.evaluate_record(loaded)
+    checks('and the current record evaluates PASS (%s)' % tally.overall(),
+           tally.verdict('heat') == 'PASS')
+    cool = dict(row, used=0, after=36)
+    checks('the evaluator reads a rev-12 Cool row under the old rule, and '
+           'faults it in a current record',
+           evalmod._heat_expected(recipe, 36, [cool], 30, 12)[1] == ''
+           and evalmod._heat_expected(recipe, 36, [cool], 30, 13)[1] != '')
+    bad = _copy(loaded, lambda record: record['heat'][0].update(
+        used=0, after=36))
+    tally = evalmod.evaluate_record(bad)
+    checks('the same Cool row in a current record fails the heat check',
+           tally.verdict('heat') == 'FAIL')
 
 
 def d4_grouping_cases(checks, folder):
