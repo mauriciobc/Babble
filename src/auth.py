@@ -652,11 +652,12 @@ class LoginFlow(GObject.Object):
             self._report_keyring_failure(attempt, account, error)
             return
         # Emitted with the client still on the flow: the window needs it
-        # to adopt the session the account just authorized.
-        self.emit('succeeded', account)
+        # to adopt the session the account just authorized. The settle
+        # message carries any pending AccountState note, so it is the
+        # toast the user actually sees (a separate message toast would
+        # be dismissed by this one at once).
         note = account_state_message(account)
-        if note:
-            self.emit('message', note)
+        self.emit('succeeded', account)
         pending, self._admin_callback = self._admin_callback, None
         self._client = None
         self._fallback = False
@@ -664,9 +665,9 @@ class LoginFlow(GObject.Object):
         self.emit('changed')
         if pending is not None:
             pending(False)
-        self.settle(attempt, message=_('Logged in as @%s')
-                    % account.get('acct', ''))
-
+        self.settle(attempt,
+                    message=note or (_('Logged in as @%s')
+                                     % account.get('acct', '')))
     def _report_keyring_failure(self, attempt, account, error=None):
         if keyring_problem(error) == 'missing':
             self.settle(

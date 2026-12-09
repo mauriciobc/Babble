@@ -311,7 +311,8 @@ class CollectionEditDialog(feedback.ToastDialog):
         member = account['id'] in self.members
         invitable = can_invite(account)
         row.add_button.set_sensitive(
-            invitable and not member and len(self.members) < MAX_MEMBERS)
+            invitable and not member
+            and len(self.members) < self._collection_limits['max_items'])
         row.add_button.set_label(_('Added') if member else _('_Add'))
         row.add_button.set_use_underline(not member)
         row.set_sensitive(invitable or member)

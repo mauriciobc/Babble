@@ -20,6 +20,7 @@ _log = logging.getLogger(__name__)
 
 from . import filterrules
 from . import appsettings, feedback, uihelpers
+from .capabilities import HOME_EXCLUDE_API_VERSION
 from .api import timelines as api_timelines
 from .pages import PagedPosts
 from .requestscope import RequestScope
@@ -398,7 +399,8 @@ class TimelinePage(ReadingPosition, HomeFilters, FollowedTags, PagedPosts,
             return params
         supported = getattr(self.client, 'is_supported', None)
         try:
-            api12 = bool(supported(12)) if callable(supported) else False
+            api12 = bool(supported(HOME_EXCLUDE_API_VERSION)) \
+                if callable(supported) else False
         except Exception:
             api12 = False
         if not api12:

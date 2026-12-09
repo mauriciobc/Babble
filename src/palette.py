@@ -186,8 +186,9 @@ class CommandPalette(feedback.ToastDialog):
 def feedback_plain_text(status):
     """Short plain excerpt of a status for a palette row."""
     from .statustext import parse_content
-    text = ''.join(seg[1] if isinstance(seg, tuple) else str(seg)
-                   for seg in parse_content(status.get('content') or ''))
+    text = ' '.join(' '.join(str(seg.get('text', '')).split())
+                    for seg in parse_content(status.get('content') or '')
+                    if isinstance(seg, dict))
     return ' '.join(text.split())[:80]
 
 

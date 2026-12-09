@@ -96,14 +96,58 @@ check('exclude: all four spellings',
 check('marker: payload reads home last_read_id',
       readingposition.marker_last_read_id(
           {'home': {'last_read_id': '42'}}) == '42')
-check('marker: merge never goes backwards',
-      readingposition.merge_positions('50', '40') == '50'
-      and readingposition.merge_positions('40', '50') == '50'
-      and readingposition.merge_positions(None, '9') == '9')
+check('marker: fallback key is read',
+      readingposition.marker_last_read_id(
+          {'home': {'last_read_status_id': '7'}}) == '7')
 check('marker: seed only on cold cache',
       readingposition.should_seed_from_marker(None, '50')
       and not readingposition.should_seed_from_marker('10', '50')
       and not readingposition.should_seed_from_marker(None, 'abc'))
+
+# Marker seed lifecycle against the memory-backed settings
+from src import appsettings
+_settings = appsettings.settings()
+_settings.set_boolean('sync-home-reading-position', True)
+check('marker: sync switch reads on',
+      readingposition.sync_enabled(_settings))
+_settings.set_boolean('sync-home-reading-position', False)
+check('marker: sync switch reads off',
+      not readingposition.sync_enabled(_settings))
+_KEY = 'https://example.test#9'
+readingposition.set_position(_settings, _KEY, None)
+
+
+def _stub_page(asked=False):
+    page = object.__new__(readingposition.ReadingPosition)
+    page._resume_key = _KEY
+    page._resume_anchor = None
+    page._resume_pending = False
+    page._first_page_asked = asked
+    return page
+
+
+_page = _stub_page()
+_page._seed_home_marker({'home': {'last_read_id': '123'}})
+check('marker: cold cache seeds from server',
+      readingposition.get_position(_settings, _KEY) == '123'
+      and _page._resume_anchor == '123')
+readingposition.set_position(_settings, _KEY, None)
+_stub_page(asked=True)._seed_home_marker({'home': {'last_read_id': '9'}})
+check('marker: late reply after first page does not seed',
+      readingposition.get_position(_settings, _KEY) is None)
+readingposition.set_position(_settings, _KEY, '10')
+_stub_page()._seed_home_marker({'home': {'last_read_id': '999'}})
+check('marker: warm cache is never moved by a server reply',
+      readingposition.get_position(_settings, _KEY) == '10')
+readingposition.set_position(_settings, _KEY, None)
+_settings.set_boolean('sync-home-reading-position', False)
+
+# Palette rows show post text, not segment dicts
+from src.palette import feedback_plain_text
+_excerpt = feedback_plain_text(
+    {'content': '<p>Hello <a href="https://x.test/u">world</a> again</p>'})
+check('palette: status excerpt is plain text',
+      _excerpt == 'Hello world again', repr(_excerpt))
 
 # OAuth prompt=create
 client.client_id = 'cid'

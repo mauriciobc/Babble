@@ -138,9 +138,8 @@ def fetch_async(url, callback):
         body = None
         error = None
         try:
-            data = session.send_finish(result)
-            body = data.get_data().decode('utf-8', 'replace') \
-                if data is not None else ''
+            data = session.send_and_read_finish(result)
+            body = data.get_data().decode('utf-8', 'replace')
         except GLib.Error as exc:
             error = exc
         if error is not None:
@@ -149,7 +148,7 @@ def fetch_async(url, callback):
         title, text = extract_article(body or '')
         callback(title, text, None)
 
-    session.send_async(message, GLib.PRIORITY_DEFAULT, None, done)
+    session.send_and_read_async(message, GLib.PRIORITY_DEFAULT, None, done)
     return weak_session
 
 
