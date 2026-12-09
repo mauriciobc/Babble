@@ -63,7 +63,8 @@ O inventário completo de recursos. O [README](../README.md) traz a versão curt
   Um indicador de saúde e sugestões ajudam a melhorá-la. (O breve
   experimento que alterna uma mudança com a sua receita está pausado
   enquanto a sua medida é reformulada; uma mudança mantida por um
-  experimento anterior ainda pode ser desfeita.) Os logs de auditoria
+  experimento anterior continua na sua receita, e você pode revertê-la no
+  editor de receitas.) Os logs de auditoria
   ficam no seu computador, e você pode limpá-los.
 - *Mais parecidas com esta*, em uma publicação, foca a timeline nas hashtags e
   palavras dela.

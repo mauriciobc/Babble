@@ -5587,7 +5587,7 @@ msgid ""
 "recipe is unchanged."
 msgstr ""
 "Experimente sind pausiert, während Babble verbessert, wie sie gemessen "
-"werden. Dein Rezept bleibt unverändert."
+"werden. Ihr Rezept bleibt unverändert."
 
 #: src/feedchefexperiment.py:381
 msgid ""

@@ -57,7 +57,8 @@ The full feature inventory. The [README](../README.md) has the short version.
   rule left out and anything that could not be loaded. A health indicator
   and suggestions help you improve a recipe. (The short experiment that
   alternates a change with your recipe is paused while its measure is
-  reworked; a change an earlier experiment kept can still be undone.)
+  reworked; a change an earlier experiment kept stays in your recipe, and
+  you can change it back in the recipe builder.)
   The audit logs stay on your computer, and you can clear them.
 - *More Like This* on a post focuses the timeline on its hashtags and words.
 - Refreshing a recipe keeps the posts already fetched, fetches what is newer,

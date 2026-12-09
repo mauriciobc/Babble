@@ -4,9 +4,10 @@
 """Experiments are paused (``optimizer.PROPOSALS_ENABLED`` is off): the
 report offers none, ``propose_experiment`` asks nothing, a stored running
 experiment ends as aborted on the next cook with one toast and the reader's
-recipe, and a kept one can still be undone. With the gate forced on the
-offer is back (the existing experiment tests run that way, so WP4 can flip
-it). Exits 77 (skip) without a display."""
+recipe, and a kept one still restores through ``stop_experiment`` (no UI
+reaches it while paused; WP4 brings the control back). With the gate
+forced on the offer is back (the existing experiment tests run that way,
+so WP4 can flip it). Exits 77 (skip) without a display."""
 
 import os
 import sys
