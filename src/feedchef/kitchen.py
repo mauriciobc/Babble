@@ -239,7 +239,7 @@ def trending_factor(status: dict[str, Any], tag_heat: dict[str, float],
     (``TRENDING_FACTOR_CAP``): heat grows with the page."""
     content = content_of(status)
     # A stored slider value is a heat threshold; an old slider number
-    # reads as its migrated unit, so recipe and snapshot cook the same.
+    # is coerced at read time, so a recipe and its raw snapshot agree.
     threshold = buzz_threshold(mod.growth_threshold)
     try:
         threshold = float(threshold or 0)
@@ -564,14 +564,13 @@ def _prepare(page):
 
 
 def _score_posts(page):
-    """The score of each post: its engagement, then every multiplicative
-    modifier (in the recipe's order), then the additive ones — the recipe
-    order cannot change what a flat bonus is worth."""
+    """The score of each post: its engagement, every multiplicative
+    modifier in the recipe's order, then the additive ones — the recipe
+    order cannot change the flat bonus or the hot-tag floor (below)."""
     audit, scores = page.audit, page.scores
     # One multiplicative modifier per type (the first): a duplicated
-    # freshness/trending/sentiment modifier must not square a fade or
-    # stack a boost. The additive connection bonus is exempt (above) and
-    # runs after every multiplier, whatever the recipe's order is.
+    # freshness/trending/sentiment must not square a fade or stack a
+    # boost; the additive connection bonus is exempt and runs last.
     seen_types: set[str] = set()
     multiplicative: list[tuple] = []
     additive: list[tuple] = []
@@ -584,11 +583,16 @@ def _score_posts(page):
             seen_types.add(mod.type)
             multiplicative.append((FACTORS[mod.type], mod))
     steps = multiplicative + additive
+    # The hot-tag floor is a starting condition, not a step: raising it
+    # inside the chain would let earlier modifiers undo it.
+    hot = carries_hot_tag if has_trending(page.recipe) else None
     for status in page.statuses:
         sid = str(status.get('id') or '')
         content_id = str(content_of(status).get('id') or sid)
         score = base_score(status)
         audit.factor(sid, 'base', score)
+        if hot is not None and hot(status, page.tag_heat):
+            score = max(score, 1.0)  # a fresh post on a hot tag can rise
         bonus = 0.0
         for handler, mod in steps:
             kind, factor = handler(page, status, sid, mod)
@@ -601,10 +605,6 @@ def _score_posts(page):
                 score += factor
                 bonus += factor
                 continue
-            if kind == 'trend' and carries_hot_tag(status, page.tag_heat):
-                # A fresh post on a hot tag must be able to rise: the
-                # trending factor multiplies at least 1.0 of its score.
-                score = max(score, 1.0)
             score *= factor
             audit.factor(sid, kind, factor)
         if bonus:

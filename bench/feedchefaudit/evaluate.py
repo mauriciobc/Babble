@@ -526,7 +526,10 @@ def _check_cluster(tally, rebuilt):
 def _check_language(tally, rebuilt):
     """A post with no declared language that was judged was judged on a
     guess of 'en' (VADER) or 'pt' (LeIA) with a probability of at least
-    ``langguess.MIN_P`` and at least ``MIN_CHARS`` characters of text."""
+    ``langguess.MIN_P`` and at least ``MIN_CHARS`` characters of the
+    text the gate reads (content and content warning, cleaned); when the
+    sidecar cannot say that text, the length is unverifiable, not a
+    FAIL."""
     engines = {'en': 'vader', 'pt': 'leia'}
     for entry in rebuilt.entries():
         sent = entry['sent']
@@ -536,12 +539,10 @@ def _check_language(tally, rebuilt):
         found = facts.get('lang_guess')
         bad = found is None or found['p'] < langguess.MIN_P \
             or engines.get(found['lang']) != sent['engine']
-        if not bad:
-            if entry['id'] in rebuilt.unreliable:
-                bad = facts['text_len'] < langguess.MIN_CHARS
-            else:
-                bad = len(langguess.visible_text(
-                    rebuilt.statuses[entry['id']])) < langguess.MIN_CHARS
+        status = rebuilt.statuses.get(entry['id'])
+        if not bad and (entry['id'] not in rebuilt.unreliable
+                        or status is not None):
+            bad = len(langguess.visible_text(status)) < langguess.MIN_CHARS
         tally.add('language', 1, bad, '%s judged on a guess that does not '
                   'pass the gates' % _tail(entry['id']))
 

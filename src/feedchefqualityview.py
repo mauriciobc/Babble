@@ -197,12 +197,6 @@ class QualityReport(PageController):
                        state.cooks) % {
             'mean': '%.2f' % (state.mean or 0.0), 'count': state.cooks} \
             if state.cooks else _('Needs a few more cooks to judge')
-        if metrics is not None and state.mean is not None:
-            latest = metrics['recipe_quality_score']
-            if latest >= healthmod.ALERT_BELOW > state.mean:
-                sub += '\n' + _('One good cook does not change the average')
-            elif latest < healthmod.ALERT_BELOW <= state.mean:
-                sub += '\n' + _('One poor cook does not change the average')
         row = _row(_('Recipe Health'), sub)
         badge = HealthBadge()
         badge.show_health(state, words)

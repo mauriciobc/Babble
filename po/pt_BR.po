@@ -3764,11 +3764,6 @@ msgstr "Apenas as 3 primeiras de %(count)d hashtags são pesquisadas"
 msgid "The federated timeline with no hashtag is very wide"
 msgstr "A linha do tempo federada sem hashtag é muito ampla"
 
-#: src/feedchef/advice.py:634
-#, python-format
-msgid "The recipe score is low (%(score)s)"
-msgstr "A nota da receita é baixa (%(score)s)"
-
 #: src/feedchef/advice.py:635
 #, python-format
 msgid "%(have)d of %(total)d similar recipes hide the least engaging"
@@ -4540,10 +4535,6 @@ msgstr "Precisa de atenção"
 #: src/feedchef/health.py:96 src/feedchefqualityview.py:245
 msgid "Not Enough Cooks Yet"
 msgstr "Poucos preparos ainda"
-
-#: src/feedchef/health.py:102
-msgid "The score has been low over the last cooks"
-msgstr "A nota tem estado baixa nos últimos preparos"
 
 #: src/feedchef/health.py:103
 msgid "The last cook showed very few posts"
@@ -5488,14 +5479,6 @@ msgstr "QR code do link de compartilhamento da receita"
 msgid "Share link copied"
 msgstr "Link de compartilhamento copiado"
 
-#: src/feedchefexperiment.py:68
-msgid "This recipe is getting less engagement"
-msgstr "Esta receita está tendo menos engajamento"
-
-#: src/feedchefexperiment.py:69
-msgid "Improve…"
-msgstr "Melhorar…"
-
 #: src/feedchefexperiment.py:72
 msgid "Stop Experiment"
 msgstr "Parar experimento"
@@ -5506,15 +5489,6 @@ msgstr "Parar experimento"
 #, python-format
 msgid "Experiment running (%(done)d of %(total)d)"
 msgstr "Experimento em andamento (%(done)d de %(total)d)"
-
-#: src/feedchefexperiment.py:137
-#, python-format
-msgid "“%s” needs attention"
-msgstr "“%s” precisa de atenção"
-
-#: src/feedchefexperiment.py:139
-msgid "_See Suggestions"
-msgstr "_Ver sugestões"
 
 #: src/feedchefexperiment.py:185
 msgid "Could not apply this change"
@@ -5895,14 +5869,6 @@ msgstr[1] "Média dos últimos %(count)d preparos: %(mean)s"
 #: src/feedchefqualityview.py:199
 msgid "Needs a few more cooks to judge"
 msgstr "Precisa de mais alguns preparos para avaliar"
-
-#: src/feedchefqualityview.py:203
-msgid "One good cook does not change the average"
-msgstr "Um bom preparo não muda a média"
-
-#: src/feedchefqualityview.py:205
-msgid "One poor cook does not change the average"
-msgstr "Um preparo ruim não muda a média"
 
 #: src/feedchefqualityview.py:206
 msgid "Recipe Health"

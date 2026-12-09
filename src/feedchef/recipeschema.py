@@ -95,7 +95,8 @@ _MODIFIER_FIELDS: dict[str, tuple] = {
     'time_window_hours': ('number', 0, MAX_HOURS),
     # The builder writes 1.4 to 5.0 (heat units; its 10 to 100 buzz
     # scale); a stored recipe may still hold an old slider value of
-    # 0.1 to 1.0, which loading migrates.
+    # 0.1 to 1.0, which the kitchen and the builder coerce at READ
+    # time (never on load or save, so the stored form is stable).
     'growth_threshold': ('number', 0.0, 5.0),
 }
 

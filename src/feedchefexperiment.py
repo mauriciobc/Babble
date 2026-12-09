@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The quality layer on a recipe's timeline: the health banner, the
-suggestions that apply with one click, the proactive alert and the A/B
-experiment (its permission, its cooks, its verdict and its indicator).
+"""The quality layer on a recipe's timeline: the suggestions that apply
+with one click and the A/B experiment (its permission, its cooks, its
+verdict and its indicator). The recipe's health feeds the list's badge
+and the Kitchen Report; the old score alert (banner and toast) is gone
+with the absolute recipe-score line.
+# WP4(optimizer-v2): the replacement signal is engagement/order-aware —
+# raw public engagement / nDCG over the posts a cook showed, not the
+# validity-inflated recipe_score (evidence/feedchef-review/wp4-decisions.md 5a).
 
 A controller of ``FeedChefTimelinePage`` (the page owns it, see
 ``feedchefcontroller``). It reads the page's ``recipe``, ``source``,
@@ -24,12 +29,10 @@ from gi.repository import Adw
 
 from . import accounts, feedback
 from .feedchef import advice, history, optimizer
-from .feedchef import health as healthmod
 from .feedchef.recipe import recipe_to_dict
 from .feedchefcontroller import PageController, guarded
 from .feedchefqualityview import QualityContext
-from .feedchefquality import (ALERTED, HEALTH, feed_chef_on,
-                              health_key, worker)
+from .feedchefquality import HEALTH, feed_chef_on, health_key, worker
 from .i18n import gettext as _, ngettext
 from .weakconnect import connect_weak, weak_method
 
@@ -48,9 +51,9 @@ class ExperimentController(PageController):
     """The quality half of ``FeedChefTimelinePage``."""
 
     def __init__(self, page, column, words):
-        """Build the two banners into *column*, wire the source's hooks and
-        ask for the recipe's health. Everything is quiet until an answer
-        says otherwise."""
+        """Build the experiment banner into *column*, wire the source's
+        hooks and ask for the recipe's health. Everything is quiet until
+        an answer says otherwise."""
         super().__init__(page)
         self.opt_state = None
         # The tag of the experiment's cook that has not been scored yet,
@@ -60,22 +63,15 @@ class ExperimentController(PageController):
         # one.
         self._outstanding = None
         self._landed = False
-        self._health = None
         self._health_job = None
         self.proposal_alert = None
         self._words = words
-        self.health_banner = Adw.Banner(
-            title=_('This recipe is getting less engagement'),
-            button_label=_('Improve…'), use_markup=False)
-        connect_weak(self.health_banner, 'button-clicked', self._on_improve)
         self.experiment_banner = Adw.Banner(
             button_label=_('Stop Experiment'), use_markup=False)
         connect_weak(self.experiment_banner, 'button-clicked',
                      self._on_stop_experiment)
-        column.append(self.health_banner)
         column.append(self.experiment_banner)
         self.opt_state = page.storage.load_optimizer(page.recipe.id)
-        self._health = HEALTH.get(health_key(page.account, page.recipe.id))
         page.source.planner = weak_method(self._plan_cook)
         page.source.variant_listener = weak_method(self._variant_landed)
         self._sync_quality_ui()
@@ -97,8 +93,6 @@ class ExperimentController(PageController):
         text = self._experiment_text()
         self.experiment_banner.set_title(text or '')
         self.experiment_banner.set_revealed(text is not None)
-        alert = self._health is not None and self._health.alert
-        self.health_banner.set_revealed(bool(alert) and text is None)
 
     # The health
 
@@ -122,21 +116,11 @@ class ExperimentController(PageController):
         self._health_job = None
         if found is None or not feed_chef_on():
             return
-        key = health_key(page.account, page.recipe.id)
-        before = HEALTH.get(key)
-        HEALTH[key] = found
-        self._health = found
-        self._sync_quality_ui()
-        # Once per session, when a recipe that was working needs attention.
-        if found.state == healthmod.ATTENTION and before is not None \
-                and before.state == healthmod.WORKING \
-                and key not in ALERTED:
-            ALERTED.add(key)
-            # Translators: a toast; %s is the recipe's name.
-            feedback.show_toast(
-                page, _('“%s” needs attention') % page.recipe.meta.name,
-                undo=weak_method(self._on_improve),
-                undo_label=_('_See Suggestions'))
+        # The cache the list's badge and the report read. The old score
+        # alert (a banner and a once-per-session toast) is gone with the
+        # absolute recipe-score line; the relative post-state reasons
+        # are reported by the badge and the report's issues.
+        HEALTH[health_key(page.account, page.recipe.id)] = found
 
     def after_cook(self):
         """A page of a cook was shown."""
@@ -160,14 +144,6 @@ class ExperimentController(PageController):
             self._experiment_text(),
             [rid for ident, rid in DECLINED if ident == mine],
             account_key=accounts.account_key(page.account))
-
-    @guarded
-    def _on_improve(self, *_args):
-        from . import feedchefexplain
-        page = self.owner
-        feedchefexplain.KitchenReportDialog(
-            page.source.cook_audits(), self.quality_context(),
-            focus_quality=True, quality_only=True).present(page)
 
     # Suggestions
 

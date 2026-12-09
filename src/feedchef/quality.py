@@ -49,7 +49,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from . import contract
-from .audit import SHOWN
+from .audit import ENGINE_REV, SHOWN
 from .words import ENGLISH, Words
 from .textutil import parse_count, parse_created_at
 
@@ -202,10 +202,15 @@ def distribution(scores: list[float]) -> dict[str, int]:
     """How many scores are Low (under 25% of the page's 90th
     percentile), Medium (under 50), High (under 75) and Very High.
     Relative to the percentile, not the maximum: one viral post must not
-    flatten the rest of a page into Low."""
+    flatten the rest of a page into Low. A page whose positives are too
+    sparse to fill the percentile (p90 is 0) judges against its best
+    positive score instead, so the one engaged post is not Low; a page
+    with no positive at all stays all-Low."""
     if not scores:
         return {}
     best = percentiles(scores).get('p90', 0.0)
+    if best <= 0:
+        best = max(scores) if any(score > 0 for score in scores) else 0
     found = dict.fromkeys(BANDS, 0)
     for score in scores:
         share = (score / best) * 100 if best > 0 else 0
@@ -288,9 +293,14 @@ def _assess_stages(record: dict[str, Any]) -> dict[str, list[dict]]:
     decays = fresh_mods(snapshot)
     now = clock_of(record)
     # The kitchen's floor, as this page actually cooked: unconditional
-    # (a floored post's quality is its engagement faded to 0.2, not to
-    # zero, so the report judges the page the kitchen showed).
-    return {name: [assess_entry(entry, decays, now)
+    # from the record's engine revision 12 (or wherever it says a factor
+    # was lifted). An older record was cooked with the old conditional
+    # floor, so it is re-assessed unfloored: the report must not credit a
+    # floor the cook never applied.
+    revision = record.get('engine_rev')
+    floor = (isinstance(revision, int) and revision >= ENGINE_REV) \
+        or _floored(record)
+    return {name: [assess_entry(entry, decays, now, floor)
                    for entry in entries]
             for name, entries in stage_entries(record).items()}
 
@@ -358,10 +368,12 @@ def cook_summary(records: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _floored(record: dict[str, Any]) -> bool:
-    """Whether any scored post of *record* had its freshness factor
-    lifted to the 0.2 floor (the per-post flag the record keeps)."""
+    """Whether any shown post of *record* had its freshness factor
+    lifted to the 0.2 floor (the per-post flag the record keeps; a
+    removed post's flag is not the cook's)."""
     return any((entry.get('score') or {}).get('fresh_floor')
-               for entry in record.get('posts') or ())
+               for entry in record.get('posts') or ()
+               if entry.get('removal') is None)
 
 
 def group_cooks(records: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:

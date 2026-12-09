@@ -410,6 +410,43 @@ if HAVE:
     check('every record with guessed posts replays identically, with no '
           'drift', all(r.status == 'identical' and not r.drift
                        for r in results))
+    # A post whose spoiler is the language evidence: the audit's length
+    # gate reads the same spoiler-aware visible text, so a short body
+    # over a long content warning is judged without a language FAIL,
+    # and a post with genuinely too little visible text still is.
+    from feedchefaudit import evaluate as evalmod
+    spoiler_logs = os.path.join(TMP, 'spoiler-logs')
+    logmod.set_root(spoiler_logs)
+    spoiler_recipe = default_recipe('spoiler-guess')
+    spoiler_recipe.kitchen.modifiers = []
+    spoiler_recipe.diet.hard_filters.positive_only = True
+    world = fuzz.World(random.Random(9), spoiler_recipe)
+    world.pool = [post('see https://example.com/very/long/link/path',
+                       None, sid='9', spoiler_text=PT)]
+    world.tag_pool = {}
+    world.focus_pool = []
+    fuzz.cook(world, spoiler_recipe, 9, pages=1, now=fuzz.NOW)
+    case = load(expand([spoiler_logs])[0])
+    judged = [e for e in case.record['posts']
+              if e.get('sent') and e['sent'].get('score') is not None]
+    tally = evalmod.evaluate_record(case)
+    check('a short body over a long Portuguese spoiler is judged on the '
+          'spoiler it was guessed from, and the audit agrees (%d judged, '
+          '%s)' % (len(judged), tally.verdict('language')),
+          judged and tally.verdict('language') == 'PASS')
+    world2 = fuzz.World(random.Random(9), spoiler_recipe)
+    world2.pool = [post('hi', None, sid='10')]
+    world2.tag_pool = {}
+    world2.focus_pool = []
+    fuzz.cook(world2, spoiler_recipe, 10, pages=1, now=fuzz.NOW)
+    case2 = load(expand([spoiler_logs])[-1])
+    judged2 = [e for e in case2.record['posts']
+               if e.get('sent') and e['sent'].get('score') is not None]
+    tally2 = evalmod.evaluate_record(case2)
+    check('genuinely insufficient visible text is not judged, so no '
+          'language gate is involved (%s)' % tally2.verdict('language'),
+          not judged2)
+    logmod.set_root(os.path.join(TMP, 'logs'))
     # A guesser that now answers otherwise is a drift warning, not a
     # mismatch: the replay feeds the recorded guess back.
     langguess._classify = lambda text: ('en', 0.99)
