@@ -25,6 +25,11 @@ log = logging.getLogger('babble.feedchef')
 from . import langguess
 from .textutil import content_of, strip_html
 
+# A compound in (-band, band) reads as neutral: "Only Positive Posts"
+# keeps it (neutral is not negative) and the reports label it Neutral.
+# One constant for the keep line and the labels, so they cannot drift.
+NEUTRAL_BAND = 0.05
+
 _analyzers: dict[str, Any] = {}
 # When each engine last failed to build: retried after the cooldown
 # (an install fixed by an update must not stay broken for the process).

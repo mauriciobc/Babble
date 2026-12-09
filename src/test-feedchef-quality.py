@@ -121,17 +121,32 @@ check('20 scores: P25 6, P50 11, P75 16, P90 19, P95 20 (index int(p n / '
       quality.percentiles(list(range(1, 21))) == {
           'p25': 6, 'p50': 11, 'p75': 16, 'p90': 19, 'p95': 20}
       and quality.percentiles([]) == {})
-# The bands: under 25, 50 and 75 percent of the best score.
-check('the bands cut at 25, 50 and 75 percent of the best score, each '
-      'boundary in the band above',
+# The bands: under 25, 50 and 75 percent of the page's 90th percentile.
+check('the bands cut at 25, 50 and 75 percent of the 90th percentile '
+      '(the best score on these pages), each boundary in the band above',
       quality.distribution([0, 24.9, 25, 49.9, 50, 74.9, 75, 100])
       == {'low': 2, 'medium': 2, 'high': 2, 'very_high': 2}
       and quality.distribution([100, 25]) == {
           'low': 0, 'medium': 1, 'high': 0, 'very_high': 1})
+check('one viral post does not flatten the rest of the page into Low: '
+      'the bands are relative to the 90th percentile, not the maximum',
+      quality.distribution([250.0] + [50.0] * 39)
+      == {'low': 0, 'medium': 0, 'high': 0, 'very_high': 40}
+      and quality.distribution([10.0] * 19 + [1000.0])
+      == {'low': 0, 'medium': 0, 'high': 0, 'very_high': 20}
+      and quality.shares({'total_toots': 40, 'quality_distribution':
+                          quality.distribution([250.0] + [50.0] * 39)})
+      == (40, 0.0, 100.0))
 check('scores that are all zero are all Low; none is empty',
       quality.distribution([0, 0, 0]) == {
           'low': 3, 'medium': 0, 'high': 0, 'very_high': 0}
       and quality.distribution([]) == {})
+check('sparse positives are not Low: the one engaged post of a page of '
+      'zeros judges against the best positive, not against a p90 of 0',
+      quality.distribution([1.0] + [0.0] * 39)
+      == {'low': 39, 'medium': 0, 'high': 0, 'very_high': 1}
+      and quality.distribution([0.0] * 40)
+      == {'low': 40, 'medium': 0, 'high': 0, 'very_high': 0})
 check('a recipe score is excellent from 0.85, good from 0.7, moderate '
       'from 0.55, else poor (the kitchen-stage floor is 0.5, so a '
       'zero-engagement page is poor, not good)',
@@ -206,12 +221,9 @@ for record in shown:
     # (and its freshness, when no floor changed it).
     mods = [m for m in record['recipe']['snapshot']['kitchen']['modifiers']
             if m['type'] == 'freshness']
-    snapshot_has_trending = any(
-        m['type'] == 'trending'
-        for m in record['recipe']['snapshot']['kitchen']['modifiers'])
     entries = [e for e in record['posts'] if e['score']
                and e['removal'] is None]
-    if not record.get('fresh_fallback') and not snapshot_has_trending:
+    if not any((e['score'] or {}).get('fresh_floor') for e in entries):
         now = datetime.fromisoformat(record['clock']['now_utc'])
         decays = quality.fresh_mods(record['recipe']['snapshot'])
         fades += bool(decays)
@@ -265,35 +277,25 @@ def made(score, posts=20, zero=False, low=40.0):
             'heat_stepped': False}
 
 
-check('no cook yet: unknown, no alert',
-      health.assess([]) == health.Health('unknown', (), None, 0, False))
+check('no cook yet: unknown, no reasons',
+      health.assess([]) == health.Health('unknown', (), None, 0))
 good = [made(0.62) for _i in range(5)]
 check('a recipe that does fine is Working Well, with no reasons',
       health.assess(good).state == 'working_well'
       and health.assess(good).reasons == ()
       and health.state_text('working_well') == 'Working Well')
-check('the score is judged from 3 cooks on: 2 poor cooks are not a trend',
-      health.assess([made(0.2), made(0.2)]).state == 'working_well'
-      and health.assess([made(0.2)] * 3).reasons == ('low_score',)
-      and health.assess([made(0.2)] * 3).state == 'needs_attention')
 check('the latest cook speaks for itself: few posts, zero scores, mostly '
-      'Low',
+      'Low (the absolute score alert is gone: the recipe score cannot '
+      'fall under its 0.5 floor, so no threshold grades it)',
       health.assess(good + [made(0.62, posts=4)]).reasons == ('few_posts',)
       and health.assess(good + [made(0.62, zero=True)]).reasons
       == ('zero_scores',)
       and health.assess(good + [made(0.62, low=86.0)]).reasons
       == ('mostly_low',)
-      and health.assess(good + [made(0.62, low=85.0)]).reasons == ())
-check('the alert: exactly the last 10 cooks, mean under 0.55 (the '
-      'moderate floor; 0.5 was unreachable, the score floors there)',
-      not health.assess([made(0.1)] * 9).alert
-      and health.assess([made(0.1)] * 10).alert
-      and not health.assess([made(0.55)] * 10).alert
-      and health.assess([made(0.54)] * 10).alert
-      and health.assess([made(0.9)] * 5 + [made(0.3)] * 5).alert is False
-      and health.assess([made(0.9)] * 20 + [made(0.1)] * 10).alert is True
-      and health.assess([made(0.1)] * 20 + [made(0.9)] * 10).alert is False
-      and health.assess([made(0.1)] * 3 + [made(0.55)] * 7).alert is True)
+      and health.assess(good + [made(0.62, low=85.0)]).reasons == ()
+      and 'low_score' not in health.REASONS
+      and not hasattr(health, 'ALERT_BELOW')
+      and health.assess([made(0.2)] * 10).reasons == ())
 check('only the last 10 cooks count',
       abs(health.mean_score([made(0.0)] * 5 + [made(0.8)] * 10) - 0.8) < 1e-9
       and health.mean_score([]) is None)
@@ -368,11 +370,6 @@ check('very low scores without a fade-out: a hotter step, hashtags, the '
                 )['fade_add'].suggested == 720
       and 'scope_home' not in by_id(advice.recommend(
           plain(scope='list'), metrics(avg=1, median=1))))
-check('a low recipe score is a thing to review, not a change',
-      by_id(advice.recommend(plain(), metrics(score=0.2)))[
-          'review_criteria'].manual
-      and 'review_criteria' not in by_id(advice.recommend(
-          plain(), metrics(score=0.55))))
 check('a heat that does not pay, and one that shows too few',
       by_id(advice.recommend(plain(mods=[Modifier(
           type='heat', percentile_threshold=50)]), metrics(
@@ -484,9 +481,6 @@ check('similarity is 1 / (1 + the euclidean distance) over moshidon\'s '
       and mine not in [r for r, _s in advice.most_similar(
           mine, [mine, *others])]
       and len(advice.most_similar(mine, others * 3, top=3)) == 3)
-check('a very low score points at similar recipes',
-      by_id(advice.recommend(mine, metrics(score=0.2), others))[
-          'review_similar'].manual)
 
 
 # --- applying a recommendation, and undoing it ---------------------------------------
@@ -649,17 +643,18 @@ check('a post dated after the record\'s clock keeps its engagement (the '
       'kitchen leaves its freshness be)',
       quality.quality_score({'fav': 10, 'created_c': future}, [60.0],
                             datetime(2026, 1, 1, tzinfo=timezone.utc)) == 10)
-check('proof: with the kitchen\'s floor the quality of an old post is '
-      'its engagement at the floor, not zero (the report judged floored '
-      'posts at zero, and the optimizer learned from it)',
+check('proof: the kitchen\'s floor holds in the report too: the quality '
+      'of an old post is its engagement at the floor, not zero (the '
+      'report judged floored posts at zero, and the optimizer learned '
+      'from it)',
       quality.quality_score(
           {'fav': 10, 'created_c': '2026-01-01T00:00:00+00:00'}, [60.0],
-          datetime(2026, 1, 11, tzinfo=timezone.utc)) == 0.0
+          datetime(2026, 1, 11, tzinfo=timezone.utc)) == 2.0
       and quality.quality_score(
           {'fav': 10, 'created_c': '2026-01-01T00:00:00+00:00'}, [60.0],
-          datetime(2026, 1, 11, tzinfo=timezone.utc), floor=True) == 2.0)
+          datetime(2026, 1, 11, tzinfo=timezone.utc), floor=False) == 0.0)
 _floor_record = {
-    'outcome': {'status': 'ok'},
+    'outcome': {'status': 'ok'}, 'engine_rev': 12,
     'clock': {'now_utc': '2026-01-11T00:00:00+00:00'},
     'recipe': {'snapshot': {'kitchen': {'modifiers': [
         {'type': 'freshness', 'decay_minutes': 60},
@@ -670,6 +665,26 @@ check('proof: a trending recipe\'s recorded page is assessed with the '
       'floor the kitchen applied',
       quality.assess_pages([_floor_record])['kitchen']
       ['avg_quality_score'] == 2.0)
+# An old (rev < 12) NON-trending cook without the page-wide fallback or an
+# explicit lift was cooked with the conditional floor OFF: re-score it
+# unfloored, and do not credit the new unconditional floor.
+_old_plain = dict(_floor_record, engine_rev=11, recipe={'snapshot': {
+    'kitchen': {'modifiers': [{'type': 'freshness', 'decay_minutes': 60}]}}})
+check('proof: an old non-trending record re-scores unfloored at rev 11, '
+      'unless it says a factor was lifted',
+      quality.assess_pages([_old_plain])['kitchen']['avg_quality_score'] == 0.0
+      and quality.assess_pages([dict(
+          _old_plain, posts=[{
+              'id': '1', 'rules': {}, 'removal': None,
+              'facts': {'fav': 10,
+                        'created_c': '2026-01-01T00:00:00+00:00'},
+              'score': {'fresh_floor': True}}])])
+      ['kitchen']['avg_quality_score'] == 2.0)
+# Old conditional-floor cooks that DID trend (or trip the page-wide fallback)
+# keep the floor even when the only explicit lift flags sit on removed posts.
+check('proof: an old trending record preserves its conditional floor',
+      quality.assess_pages([dict(_floor_record, engine_rev=11)])
+      ['kitchen']['avg_quality_score'] == 2.0)
 _dup_record = {
     'outcome': {'status': 'ok'},
     'clock': {'now_utc': '2026-01-01T01:00:00+00:00'},

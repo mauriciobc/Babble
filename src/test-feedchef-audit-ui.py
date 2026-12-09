@@ -377,14 +377,13 @@ check('report: guessing that is unavailable is said, for a recipe that '
       'reads sentiment',
       any(row.title == 'Language Guessing'
           for section in unavailable.sections for row in section.rows))
-_fallback_ranked = {row.title: row for section in auditreport.explain_post(
-    new_entry, {**new_record, 'fresh_fallback': True})
+_floored_ranked = {row.title: row for section in auditreport.explain_post(
+    new_entry, new_record)
     if section.title == 'How It Was Ranked' for row in section.rows}
-check('proof: the freshness fallback is explained as the fallback, '
-      'not as trending (which this explanation previously blamed)',
-      'every post on this page was older' in
-      _fallback_ranked['Freshness'].subtitle
-      and 'trending' not in _fallback_ranked['Freshness'].subtitle)
+check('proof: a lifted freshness factor is explained as the minimum kept, '
+      'not as trending (which an older explanation blamed)',
+      'keep a minimum' in _floored_ranked['Freshness'].subtitle
+      and 'trending' not in _floored_ranked['Freshness'].subtitle)
 _down_ranked = {row.title: row for section in auditreport.explain_post(
     new_entry, {**new_record, 'cluster': {'status': 'unavailable'}})
     if section.title == 'How It Was Ranked' for row in section.rows}

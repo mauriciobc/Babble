@@ -29,9 +29,10 @@ from .recipe import FeedRecipe, NetworkReachConfig, max_per
 from .textutil import (account_of, content_of, host_of_account, squash_space,
                        status_created_at, strip_html)
 
-# What a freshness factor is raised to when the recipe also boosts
-# trending posts, so that an old viral post is not scored zero (Java's
-# FRESHNESS_FLOOR_FOR_TRENDING).
+# What a freshness factor is raised to, always (not only with trending):
+# an old engaged post ranks below a fresh one with equal engagement and
+# above a fresh one with none (Java's FRESHNESS_FLOOR_FOR_TRENDING,
+# made unconditional).
 FRESHNESS_FLOOR = 0.2
 
 # status -> compound score in [-1, 1], or None when the post is not judged
@@ -208,7 +209,9 @@ def _positive(recipe, status, facts):
         judge = sentmod.score_status
     score = judge(status)
     # None: a language that is not judged is neither hidden nor boosted.
-    return score is None or score >= 0.0
+    # Neutral (|score| within the shared band) is not negative: kept.
+    from .sentiment import NEUTRAL_BAND
+    return score is None or score > -NEUTRAL_BAND
 
 
 def _excluded(recipe, status, facts):
@@ -324,10 +327,10 @@ def violations(
 
 LIST_IDS = ('relevance_order', 'cluster_cap', 'fresh_floor',
             'instance_cap', 'fire_badge')
-# The promises about the heat cut and the freshness fallback of a page: they
-# name no post (a cut that hid the wrong number of posts cannot be undone), so
-# the guard records them and drops nothing.
-PAGE_IDS = ('heat_count', 'heat_fallback', 'fresh_fallback')
+# The promises about the heat cut of a page: they name no post (a cut that
+# hid the wrong number of posts cannot be undone), so the guard records
+# them and drops nothing.
+PAGE_IDS = ('heat_count', 'heat_fallback')
 
 
 @dataclass(frozen=True)
@@ -354,9 +357,6 @@ class ListFacts:
     # ({'ids': [...]}); None when it did not say.
     scores: dict[str, float] | None = None
     fire: dict[str, Any] | None = None
-    # Whether the kitchen raised the page's freshness factors to the floor
-    # because every score was zero (see ``fresh_fallback_wanted``).
-    fresh_fallback: bool = False
     # The wrapper ids visible when a recomposition began (D6). They count
     # toward every cap below but are never the post a cap drops; None is
     # an ordinary cook, whose guard is unchanged.
@@ -372,18 +372,17 @@ def _grouping(recipe: FeedRecipe):
                  if mod.type == 'similarity_cluster'), None)
 
 
-def floor_holds(trending: bool, factor: float, lifted: bool) -> bool:
-    """"Favor Fresh Posts" raises a factor under 0.2 to 0.2 exactly when
-    the recipe also has "Boost Trending Topics": with it no factor is
-    under the floor, without it the floor never lifted one."""
-    return factor >= FRESHNESS_FLOOR if trending else not lifted
+def floor_holds(factor: float) -> bool:
+    """Whether a freshness factor respects the floor: it is always at
+    least 0.2 (the floor is unconditional)."""
+    return factor >= FRESHNESS_FLOOR
 
 
 def expected_freshness(status: dict[str, Any], decay_minutes: Any,
-                       now, trending: bool) -> float | None:
+                       now) -> float | None:
     """What the freshness factor of a post must be, written out here and
-    not read from the kitchen: 1 - age / fade-out, kept in [0, 1], raised to
-    the floor with trending; None when freshness leaves the post be (no
+    not read from the kitchen: 1 - age / fade-out, kept in [0, 1], raised
+    to the floor (always); None when freshness leaves the post be (no
     date, a date in the future, or no fade-out)."""
     try:
         decay = float(decay_minutes or 360)
@@ -395,12 +394,11 @@ def expected_freshness(status: dict[str, Any], decay_minutes: Any,
     age = (now - created).total_seconds() / 60.0
     if age < 0:
         return None
-    factor = max(0.0, min(1.0, 1.0 - age / decay))
-    return max(factor, FRESHNESS_FLOOR) if trending else factor
+    return max(max(0.0, min(1.0, 1.0 - age / decay)), FRESHNESS_FLOOR)
 
 
 def expected_fresh_factor(status: dict[str, Any], recipe: FeedRecipe,
-                          now, floor: bool) -> float | None:
+                          now) -> float | None:
     """What the freshness factor of a post must be, written out here
     (see ``expected_freshness``): the factor of the **first** "Favor
     Fresh Posts" modifier, because that is the one the kitchen applies
@@ -410,43 +408,8 @@ def expected_fresh_factor(status: dict[str, Any], recipe: FeedRecipe,
     two 0.2s). None when no freshness modifier touches the post."""
     for mod in recipe.kitchen.modifiers:
         if mod.type == 'freshness':
-            return expected_freshness(status, mod.decay_minutes, now, floor)
+            return expected_freshness(status, mod.decay_minutes, now)
     return None
-
-
-def fresh_fallback_wanted(recipe: FeedRecipe,
-                          rows: list[tuple[float, float | None]]) -> bool:
-    """Whether a page must have its freshness factors raised to the floor
-    because freshness zeroed every score (the moshidon ``auto_fallback``
-    rule, freshness half). *rows* holds, for each post the kitchen scored,
-    its base (engagement) score and the product of its freshness factors
-    *without* any floor (None: freshness leaves it be). It is wanted when
-    the recipe has "Favor Fresh Posts" and not "Boost Trending Topics" (which
-    already has the floor), at least one post has engagement, and the
-    final score of every post is zero: the other factors only ever raise a
-    score, so a zero stays zero."""
-    mods = [mod.type for mod in recipe.kitchen.modifiers]
-    if 'freshness' not in mods or 'trending' in mods or not rows:
-        return False
-    # Undated/future posts (fresh is None: the fade leaves them be)
-    # neither need rescuing nor block it, as in kitchen._fallback_needed.
-    dated = [(base, fresh) for base, fresh in rows if fresh is not None]
-    if not dated or not any(base > 0 for base, _fresh in dated):
-        return False
-    return all(base * fresh == 0 for base, fresh in dated)
-
-
-def fresh_fallback_violations(recipe: FeedRecipe, applied: bool) -> list[str]:
-    """``['fresh_fallback']`` when the page says it used the fallback and
-    the recipe cannot have needed it: no "Favor Fresh Posts", or with
-    "Boost Trending Topics" (the floor is already there). Whether it was
-    needed for the posts is what ``fresh_fallback_wanted`` says, which
-    ``evaluate`` asks of the record."""
-    if not applied:
-        return []
-    mods = [mod.type for mod in recipe.kitchen.modifiers]
-    return [] if 'freshness' in mods and 'trending' not in mods \
-        else ['fresh_fallback']
 
 
 def instance_caps(recipe: FeedRecipe) -> list[int]:
@@ -474,7 +437,8 @@ def list_violations(recipe: FeedRecipe, ordered: list[dict[str, Any]],
     * ``cluster_cap``: at most ``max_per_cluster`` posts of each group;
       the ones past the cap break it.
     * ``fresh_floor``: each post's freshness factor is the one the recipe
-      calls for, recomputed here: raised to 0.2 with trending and only then.
+      calls for, recomputed here: raised to 0.2, always (the floor is
+      unconditional).
     * ``instance_cap``: at most ``max_per_cluster`` posts per server over
       the cook session, for each diversity modifier that caps servers; the
       ones past the cap break it.
@@ -531,15 +495,12 @@ def list_violations(recipe: FeedRecipe, ordered: list[dict[str, Any]],
                 add(status, 'cluster_cap')
     if facts.fresh is not None and any(
             mod.type == 'freshness' for mod in recipe.kitchen.modifiers):
-        # The floor is there with trending, and on a page whose scores
-        # freshness zeroed (the fallback).
-        floor = facts.fresh_fallback or any(
-            mod.type == 'trending' for mod in recipe.kitchen.modifiers)
+        # The floor is unconditional: every factor is at least 0.2.
         for status in ordered:
             row = facts.fresh.get(_sid(status))
             if row is None:
                 continue
-            wanted = expected_fresh_factor(status, recipe, facts.now, floor)
+            wanted = expected_fresh_factor(status, recipe, facts.now)
             if wanted is None or not abs(row[0] - wanted) <= 1e-12:
                 add(status, 'fresh_floor')
     for cap in instance_caps(recipe):

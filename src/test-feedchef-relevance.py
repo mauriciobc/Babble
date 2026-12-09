@@ -331,9 +331,11 @@ plain = default_recipe()
 plain.kitchen.modifiers = [fresh]
 ordered, _s, meta = kitchenmod.score_statuses([recent, viral], plain,
                                               now=NOW)
-check('without trending the old post scores zero and the floor is never '
-      'applied', ordered[0]['id'] == 'recent'
-      and meta['fresh']['viral'] == (0.0, False))
+check('without trending the floor holds all the same: the old post keeps '
+      '0.2 x its engagement (45, above the recent one here; equal '
+      'engagement would rank below the fresh one)',
+      ordered[0]['id'] == 'viral'
+      and meta['fresh']['viral'] == (0.2, True))
 check('the floor is Java\'s 0.2',
       kitchenmod.FRESHNESS_FLOOR == 0.2
       and kitchenmod.freshness_factor(viral, fresh, NOW, True) == 0.2

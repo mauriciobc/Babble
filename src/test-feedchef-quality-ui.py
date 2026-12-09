@@ -3,10 +3,10 @@
 # ruff: noqa: F403, F405
 """The quality layer on Feed Chef's screens, part one: the Kitchen Report's
 Quality section (rendered from a real audit record, the numbers matching the
-core's), Apply with its Undo, the health badge of the recipe list and the
-alert's banner and toast, all computed on the quality worker and never the
-main thread. The engine is a fake (see ``feedchefaudit/uikit.py``). Exits 77
-(skip) without a display."""
+core's), Apply with its Undo, the health badge of the recipe list (the
+absolute score alert and its banner and toast are gone), all computed on
+the quality worker and never the main thread. The engine is a fake (see
+``feedchefaudit/uikit.py``). Exits 77 (skip) without a display."""
 
 import os
 import sys
@@ -118,8 +118,23 @@ dialog = None
 rows = None
 buttons = None
 
-fallback = copy.deepcopy(BASE)
-fallback['fresh_fallback'] = True
+def floored_record(record, floored):
+    """The record with the per-post freshness-floor flags set as asked:
+    every shown scored post's flag cleared, then one of them flagged
+    (or not). The removed posts' flags never count (H6)."""
+    record = copy.deepcopy(record)
+    for entry in record['posts']:
+        if entry.get('score') and entry.get('removal') is None:
+            entry['score'].pop('fresh_floor', None)
+    if floored:
+        shown = next(entry for entry in record['posts']
+                     if entry.get('score')
+                     and entry.get('removal') is None)
+        shown['score']['fresh_floor'] = True
+    return record
+
+
+fallback = floored_record(BASE, True)
 page2 = open_page(default_recipe('Faded'), lambda r, v, m, p: fallback)
 page2.report_button.emit('clicked')
 pump_until(lambda: dialogs(feedchefexplain.KitchenReportDialog))
@@ -127,14 +142,18 @@ dialog = dialogs(feedchefexplain.KitchenReportDialog)[-1]
 pump_until(lambda: any(r.get_title() == 'Recipe Health'
                        for r in find(dialog, Adw.ActionRow)))
 notice = 'Freshness Minimum Applied'
-check('report: a cook with a freshness fallback page says so',
+check('report: a cook with a lifted freshness factor says so',
       notice in [r.get_title() for r in find(dialog, Adw.ActionRow)])
+check('report: the lift is read from a shown post, not a removed one',
+      quality._floored(fallback)
+      and not quality._floored(floored_record(BASE, False)))
 dialog.force_close()
 pump()
-check('report: without a fallback there is no such notice',
+check('report: without a lifted factor there is no such notice',
       notice not in [r.get_title() for r in find(
           feedchefexplain.KitchenReportDialog(
-              [BASE], page.report_button and page.experiment.quality_context()),
+              [floored_record(BASE, False)],
+              page.report_button and page.experiment.quality_context()),
           Adw.ActionRow)])
 dialog = None
 page2 = None
@@ -242,7 +261,8 @@ for number, (rid, kind, cooks) in enumerate((
     found.id = rid
     storage.save_recipe(found)
     for cook in range(cooks):
-        write_cook(rid, 200 * (number + 1) + cook, kind)
+        write_cook(rid, 200 * (number + 1) + cook,
+                   kind if kind != 'bad' else 'zero')
 none = default_recipe('hl-none')
 none.id = 'hl-none'
 storage.save_recipe(none)
@@ -366,78 +386,27 @@ check('badge: wide again, the words are back', badge.label.get_visible())
 window.set_child(None)
 listing = badge = None
 
-# --- 4. the banner at the alert's boundary, the toast once -------------------
+# --- 4. the page's health lands in the cache the list's badge reads; the
+# score-alert banner and toast are gone with the absolute score line (H1) ----
 
 reset()
 rid = 'ban-1'
 found = default_recipe('Pets')
 found.id = rid
 storage.save_recipe(found)
-for cook in range(9):
+for cook in range(3):
     write_cook(rid, 300 + cook, 'bad')
 page = open_page(storage.get_recipe_by_id(rid),
                  lambda r, v, m, p: None)
-check('banner: nine bad cooks need attention but are no alert yet',
-      page.experiment._health.state == 'needs_attention'
-      and not page.experiment._health.alert
-      and not page.experiment.health_banner.get_revealed())
-write_cook(rid, 309, 'bad')
+from src.feedchefquality import HEALTH as PAGE_HEALTH
 page.experiment.request_health()
-pump_until(lambda: page.experiment.health_banner.get_revealed())
-check('banner: the tenth turns it on, with the words and the button',
-      page.experiment.health_banner.get_revealed()
-      and page.experiment.health_banner.get_title()
-      == 'This recipe is getting less engagement'
-      and page.experiment.health_banner.get_button_label() == 'Improve…')
-page.experiment.health_banner.emit('button-clicked')
-pump_until(lambda: dialogs(feedchefexplain.KitchenReportDialog))
-dialog = dialogs(feedchefexplain.KitchenReportDialog)[-1]
-pump_until(lambda: any(r.get_title() == 'Recipe Health'
-                       for r in find(dialog, Adw.ActionRow)))
-check('banner: Improve… opens the Quality section, which says the recipe '
-      'needs attention',
-      dialog.get_title() == 'Improve This Recipe'
-      and any(r.get_title() == 'The score has been low over the last cooks'
-              for r in find(dialog.quality.issues_group, Adw.ActionRow)))
-dialog.force_close()
-pump()
-dialog = None
-
-# The proactive toast: a recipe that was working and now needs attention,
-# once per session.
-reset()
-rid = 'ban-2'
-found = default_recipe('Pets')
-found.id = rid
-storage.save_recipe(found)
-for cook in range(4):
-    write_cook(rid, 400 + cook, 'good')
-page_b = open_page(storage.get_recipe_by_id(rid), lambda r, v, m, p: None)
-check('toast: first the recipe is working well, and says nothing',
-      page_b.experiment._health.state == 'working_well' and not TOASTS)
-for cook in range(10):
-    write_cook(rid, 500 + cook, 'bad')
-page_b.experiment.request_health()
-pump_until(lambda: TOASTS)
-check('toast: it names the recipe, with a button to the suggestions',
-      TOASTS and TOASTS[-1].text
-      == '“Pets” needs attention'
-      and TOASTS[-1].undo_label == '_See Suggestions'
-      and TOASTS[-1].undo is not None)
-count = len(TOASTS)
-page_b.experiment.request_health()
-settle()
-check('toast: not again in the same session',
-      len(TOASTS) == count)
-TOASTS[-1].undo()
-pump_until(lambda: dialogs(feedchefexplain.KitchenReportDialog))
-check('toast: the button opens the suggestions',
-      bool(dialogs(feedchefexplain.KitchenReportDialog)))
-for item in dialogs(feedchefexplain.KitchenReportDialog):
-    item.force_close()
-pump()
+pump_until(lambda: any(key[1] == rid for key in PAGE_HEALTH))
+check('health: the page computes its recipe\'s health into the cache the '
+      'list\'s badge reads, and there is no score-alert banner left',
+      any(key[1] == rid for key in PAGE_HEALTH)
+      and not hasattr(page.experiment, 'health_banner')
+      and not hasattr(page.experiment, '_on_improve'))
 page = None
-page_b = None
 
 
 names = [t.name for t in threading.enumerate()]

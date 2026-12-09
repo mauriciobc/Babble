@@ -110,7 +110,8 @@ def oracle_violations(recipe, status, follows):
         broken.append('minimum length')
     if hard.positive_only and judged(content):
         text = '%s %s' % (plain(content), content.get('spoiler_text') or '')
-        if sentmod.compound_score(text, content['language']) < 0:
+        if sentmod.compound_score(text, content['language']) \
+                <= -sentmod.NEUTRAL_BAND:
             broken.append('only positive')
     names = {t['name'] for t in content.get('tags') or []}
     if set(recipe.pantry.hashtags_exclude) & names:
@@ -362,10 +363,8 @@ for case in range(CASES):
             count_seen('per group', len(items))
         if 'freshness' in kinds:
             decay = kinds['freshness'].decay_minutes
-            # The floor is there with trending, and on a page whose scores
-            # freshness zeroed (the fallback), which is worked out below
-            # from the posts and compared with what the kitchen said.
-            floor_on = 'trending' in kinds or bool(meta.get('fresh_fallback'))
+            # The floor is unconditional: an old post keeps 0.2 of its
+            # engagement instead of fading to zero.
             raws = {}
             for sid, (factor, lifted) in meta['fresh'].items():
                 age = (NOW - datetime.fromisoformat(
@@ -376,32 +375,13 @@ for case in range(CASES):
                 if raw is None:
                     continue
                 raws[sid] = raw
-                want = max(raw, 0.2) if floor_on else raw
-                if abs(factor - want) > 1e-12 \
-                        or lifted != (floor_on and raw < 0.2):
+                want = max(raw, 0.2)
+                if abs(factor - want) > 1e-12 or lifted != (raw < 0.2):
                     fail('freshness floor', seed, 'factor %r, expected %r'
                          % (factor, want))
                 count_seen('freshness floor')
-                if 'trending' in kinds and raw < 0.2:
+                if raw < 0.2:
                     count_seen('floor lifted')
-                elif raw < 0.2 and not floor_on:
-                    count_seen('floor not lifted without trending')
-            engagement = {
-                sid: (content_of(by_id[sid]).get('favourites_count', 0)
-                      + 2.5 * content_of(by_id[sid]).get('reblogs_count', 0)
-                      + 1.5 * content_of(by_id[sid]).get('replies_count', 0))
-                for sid in raws}
-            due = ('trending' not in kinds and bool(raws)
-                   and any(engagement.values())
-                   and all(engagement[sid] * raws[sid] == 0 for sid in raws))
-            if due != bool(meta.get('fresh_fallback')):
-                fail('freshness fallback', seed,
-                     'the page %s the fallback, the scores say it %s be'
-                     % ('used' if meta.get('fresh_fallback') else 'did not '
-                        'use', 'must' if due else 'must not'))
-            count_seen('freshness fallback')
-            if due:
-                count_seen('fallback applied')
         # The Hot badge: posts above the page's own 90th percentile, and no
         # others (both directions).
         if items:
@@ -491,22 +471,16 @@ for name in ('blocked words', 'only with media', 'alt text', 'sensitive',
              'exclude hashtags', 'only people I follow', 'per person',
              'order newest first', 'order most engaging', 'order with focus',
              'order by relevance', 'relevance', 'per group', 'per server',
-             'freshness floor', 'freshness fallback', 'heat', 'hot badge'):
+             'freshness floor', 'heat', 'hot badge'):
     bad = problems.get(name, [])
     check('promise: %s (%d posts checked)%s'
           % (name, seen.get(name, 0),
              ' -- ' + '; '.join(bad[:3]) if bad else ''),
           not bad and (seen.get(name, 0) > 50 or (
               name == 'per group' and HAVE_KMEDOIDS_MISSING)))
-check('the freshness floor lifted a factor with trending (%d) and never '
-      'without it (%d posts under 0.2 left alone)'
-      % (seen.get('floor lifted', 0),
-         seen.get('floor not lifted without trending', 0)),
-      seen.get('floor lifted', 0) > 5
-      and seen.get('floor not lifted without trending', 0) > 5)
-check('the freshness fallback was used on pages whose scores freshness '
-      'zeroed (%d), and only on those' % seen.get('fallback applied', 0),
-      seen.get('fallback applied', 0) >= 1)
+check('the freshness floor lifted factors on old posts (%d of them)'
+      % seen.get('floor lifted', 0),
+      seen.get('floor lifted', 0) > 5)
 check('the heat cut fell back to a lower step (%d), held its step (%d) and '
       'met a Custom percent (%d)' % (
           seen.get('heat fell back', 0), seen.get('heat held', 0),
@@ -540,7 +514,7 @@ for with_trending in (False, True):
     page, two_recipe = two_fresh_cook(with_trending)
     rows = page.kitchen_meta['fresh']
     wanted = {str(item['id']): contractmod.expected_fresh_factor(
-        item, two_recipe, NOW, with_trending) for item in page.items}
+        item, two_recipe, NOW) for item in page.items}
     mismatched = [sid for sid, (factor, _l) in rows.items()
                   if wanted.get(sid) is not None
                   and abs(factor - wanted[sid]) > 1e-12]

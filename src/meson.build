@@ -1261,7 +1261,7 @@ test('feedchef optimizer', python,
   env: test_env,
   timeout: 120,
 )
-# Needs no display: the freshness fallback (kitchen, contract, audit, replay,
+# Needs no display: the freshness floor (kitchen, contract, audit, replay,
 # evaluate) and the quality section of the audit CLI with its privacy-checked
 # JSON.
 test('feedchef fallback', python,

@@ -318,13 +318,12 @@ def _scores(ctx: Context) -> list[Recommendation]:
                                   'low_quality_scores', 'high', 'scope',
                                   recipe.pantry.scope, 'home', 'avg_low',
                                   params, 'quality_a'))
-    # Below the moderate band (the score floors at 0.5; see quality).
-    if kitchen.get('total_toots') and ctx.score < 0.55:
-        found.append(_rec('review_criteria', 'quality',
-                          'recipe_quality_score', 'high', 'recipe',
-                          ctx.score, None, 'low_score',
-                          {'score': '%.2f' % ctx.score}, 'score_up',
-                          manual=True))
+    # WP4(optimizer-v2): the absolute recipe-score suggestion ("The
+    # recipe score is low") is gone with the health score alert — the
+    # score cannot fall under 0.5, so no threshold can grade it; the
+    # replacement signal is engagement/order-aware (raw public
+    # engagement / nDCG over the posts a cook showed), per
+    # evidence/feedchef-review/wp4-decisions.md 5a.
     return found
 
 
@@ -491,10 +490,11 @@ def comparison(ctx: Context, others: list[FeedRecipe]
         found += _add_fade(recipe, 360, 'low', 'similar_pattern',
                            'comparison', 'similar_fresh',
                            {'have': fades, 'total': count}, 'fresher')
-    if ctx.score < 0.55 and ctx.kitchen.get('total_toots'):
-        found.append(_rec('review_similar', 'comparison', 'score_comparison',
-                          'low', 'recipe', ctx.score, None, 'review_similar',
-                          {'count': count}, 'learn', manual=True))
+    # The absolute recipe-score comparison suggestion (review_similar /
+    # score_comparison) was removed with the dead score alert: the score
+    # floors at 0.5 and cannot grade a normal 0.518 feed. The replacement
+    # is the WP4 engagement/order-aware signal, tracked in
+    # Docs/feed-chef-math-fix-plan.md.
     return found
 
 
@@ -631,13 +631,10 @@ def describe(rec: Recommendation, words: Words = ENGLISH) -> Text:
                            'searched'),
         'wide_scope': _('The federated timeline with no hashtag is very '
                         'wide'),
-        'low_score': _('The recipe score is low (%(score)s)'),
         'similar_heat': _('%(have)d of %(total)d similar recipes hide the '
                           'least engaging'),
         'similar_fresh': _('%(have)d of %(total)d similar recipes favor '
                            'fresh posts'),
-        'review_similar': _('Similar recipes may have settings that work '
-                            'better'),
         'validity': _('Only %(pct)s of the posts meet the rules'),
     }
     # Impacts are qualitative on purpose: the analyzer does not
@@ -661,7 +658,6 @@ def describe(rec: Recommendation, words: Words = ENGLISH) -> Text:
         'more_posts_keep': _('more posts and the same relevance'),
         'learn': _('learn from similar recipes'),
         'valid': _('more posts that meet your rules'),
-        'score_up': _('a better recipe score'),
     }
     # Translators: the label before an estimate of what a change would do.
     label = _('Estimate: %s')

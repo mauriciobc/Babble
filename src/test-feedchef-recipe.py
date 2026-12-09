@@ -3,6 +3,7 @@
 """Feed Chef recipe model, golden schema, migrate, share codec."""
 
 import json
+import math
 import os
 import sys
 import tempfile
@@ -14,7 +15,9 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(srcdir))
 
 from src.testkit.feedchefkit import check, failures
+from src.feedchef.auditconst import recipe_hash
 from src.feedchef.recipe import (
+    BUZZ_DEFAULT, buzz_from_setting, buzz_setting, buzz_threshold,
     default_recipe, migrate_recipe, recipe_from_dict, recipe_to_dict,
     validate_for_import, validate_for_save,
 )
@@ -48,6 +51,69 @@ check('legacy min_content_length migrates',
       migrated['diet']['hard_filters']['min_content_length'] == 12)
 check('legacy field cleared',
       migrated['diet']['min_content_length'] is None)
+
+
+# --- Minimum Buzz: stored heat units, old slider values read-coerced -------
+# The builder's 10-100 buzz scale stores heat units: setting s stores
+# 1 + 0.04 x s (1.4 to 5.0). A recipe saved before that holds the old
+# slider value 0.10-1.00; the stored number is never rewritten on load
+# or save (the recipe's data and its hash stay stable) — the old scale
+# is coerced to heat units only when READ, by v x 4 + 1 (0.3 -> 2.2,
+# the buzz-30 position). 0, unset and values already on the new scale
+# (above 1.0) are left alone.
+
+def trending_recipe(value):
+    return recipe_from_dict({'kitchen': {'modifiers': [
+        {'type': 'trending', 'growth_threshold': value}]}})
+
+
+check('stored growth_threshold values are immutable: an old 0.3 loads '
+      'as 0.3 and round-trips the snapshot and its hash unchanged',
+      trending_recipe(0.3).kitchen.modifiers[0].growth_threshold == 0.3
+      and recipe_from_dict(recipe_to_dict(trending_recipe(0.3)))
+      .kitchen.modifiers[0].growth_threshold == 0.3
+      and recipe_hash(recipe_from_dict(recipe_to_dict(trending_recipe(0.3))))
+      == recipe_hash(trending_recipe(0.3))
+      and trending_recipe(2.2).kitchen.modifiers[0].growth_threshold == 2.2
+      and trending_recipe(2.5).kitchen.modifiers[0].growth_threshold == 2.5)
+check('the old slider scale is coerced only at READ: 0.3 cooks and shows '
+      'as 2.2 (buzz 30), 0.1 as 1.4 (10), 1.0 as 5.0 (100), in order',
+      [buzz_threshold(v) for v in (0.3, 0.1, 1.0)] == [2.2, 1.4, 5.0]
+      and [buzz_setting(buzz_threshold(v)) for v in (0.3, 0.1, 1.0)]
+      == [30, 10, 100]
+      and buzz_threshold(buzz_threshold(0.3)) == buzz_threshold(0.3)
+      and buzz_setting(2.2) == 30 and buzz_setting(2.6) == 40)
+check('zero, unset and bad growth_threshold values are left alone',
+      [trending_recipe(v).kitchen.modifiers[0].growth_threshold
+       for v in (0, None)] == [0, None]
+      and math.isnan(trending_recipe(float('nan')).kitchen.modifiers[0]
+                     .growth_threshold))
+try:
+    validate_for_import({'meta': {'name': 'Range'}, 'kitchen': {
+        'modifiers': [{'type': 'trending', 'growth_threshold': 5.5}]}})
+    check('a growth_threshold over the heat scale is refused', False)
+except ValueError:
+    check('a growth_threshold over the heat scale is refused', True)
+check('the schema range is the new heat scale: 0 to 5',
+      validate_for_import({'meta': {'name': 'Range'}, 'kitchen': {
+          'modifiers': [{'type': 'trending', 'growth_threshold': 5.0}]}})
+      .kitchen.modifiers[0].growth_threshold == 5.0)
+check('the buzz helpers map the slider both ways, round-trip stable',
+      [buzz_from_setting(v) for v in (10, 20, 30, 40, 100)]
+      == [1.4, 1.8, 2.2, 2.6, 5.0]
+      and [buzz_setting(v) for v in (1.4, 1.8, 2.2, 2.6, 5.0)]
+      == [10, 20, 30, 40, 100]
+      and all(buzz_setting(buzz_from_setting(v)) == v
+              for v in range(10, 101)))
+check('the unset threshold is the slider\'s default position, shared '
+      'with the kitchen (2.2), and a recipe missing the key keeps it '
+      'through a snapshot round-trip (hash equality)',
+      buzz_setting(None) == 30 and buzz_from_setting(30) == 2.2
+      and buzz_threshold(None) is None and BUZZ_DEFAULT == 2.2
+      and recipe_hash(recipe_from_dict(recipe_to_dict(trending_recipe(
+          None)))) == recipe_hash(trending_recipe(None))
+      and trending_recipe(None).kitchen.modifiers[0].growth_threshold
+      is None)
 
 fresh = default_recipe()
 check('default has diversity modifier',
