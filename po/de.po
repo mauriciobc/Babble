@@ -4193,7 +4193,7 @@ msgstr "Beiträge zu aufstrebenden Themen zählen mehr"
 #. keeps a minimum, so it can still rank by engagement.
 #: src/feedchef/auditreport.py:326
 msgid "Kept from scoring zero: posts past the fade-out keep a minimum"
-msgstr ""
+msgstr "Vor der Wertung null bewahrt: Beiträge nach dem Abklingzeitraum behalten ein Minimum"
 "Von null Punktzahl bewahrt: Beiträge nach der Ausblendzeit behalten einen "
 "Mindestwert"
 
@@ -4203,7 +4203,7 @@ msgstr ""
 msgid ""
 "Raised from zero engagement: a hot topic lifts a fresh post to the scoring "
 "floor"
-msgstr ""
+msgstr "Ohne Engagement angehoben: ein Trend-Thema hebt einen frischen Beitrag auf die Mindestbewertung"
 
 #: src/feedchef/auditreport.py:336
 msgid "Focus"

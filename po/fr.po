@@ -4198,7 +4198,7 @@ msgstr "Les messages sur des sujets en hausse comptent davantage"
 #. keeps a minimum, so it can still rank by engagement.
 #: src/feedchef/auditreport.py:326
 msgid "Kept from scoring zero: posts past the fade-out keep a minimum"
-msgstr ""
+msgstr "Évite un score de zéro : les publications passée la période d’atténuation gardent un minimum"
 "Empêché de scorer zéro : les publications passées le délai de fondu gardent "
 "un minimum"
 
@@ -4208,7 +4208,7 @@ msgstr ""
 msgid ""
 "Raised from zero engagement: a hot topic lifts a fresh post to the scoring "
 "floor"
-msgstr ""
+msgstr "Remonté depuis zéro engagement : un sujet tendance élève une publication récente au score plancher"
 
 #: src/feedchef/auditreport.py:336
 msgid "Focus"
