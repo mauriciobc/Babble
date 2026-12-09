@@ -1350,6 +1350,15 @@ test('feedchef experiment paused', python,
   env: fatal_test_env,
   timeout: 120,
 )
+# Needs a display (headless mutter at 1280x1024); the same fake engine. What
+# the reader is told when an experiment ends (one message per outcome, held
+# until the page has a window), the finishing banner and the Kitchen Report's
+# per-arm figures.
+test('feedchef experiment outcomes', python,
+  args: [files('test-feedchef-experiment-outcomes.py')],
+  env: fatal_test_env,
+  timeout: 120,
+)
 # Needs no display: it reads the sources with ast only.
 test('api boundary', python,
   args: [files('test-api-boundary.py')],

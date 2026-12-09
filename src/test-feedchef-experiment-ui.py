@@ -26,7 +26,8 @@ bootstrap('babble-feedchef-quality-ui-')
 
 from feedchefaudit.uikit import *
 
-# Experiments are paused in the app; these cases run with proposals on.
+# These cases run with proposals on (the app's default; the kill switch is
+# tested in ``test-feedchef-experiment-paused.py``).
 optimizer.PROPOSALS_ENABLED = True
 
 # --- 5. the experiment --------------------------------------------------------
@@ -121,11 +122,15 @@ check('experiment: nothing runs before the reader says yes',
       and all(c.variant is None for c in CALLS))
 body = start_experiment(page)
 check('experiment: the dialog says what changes, that it alternates over '
-      'the next 20 refreshes, that it is kept only if the posts shown '
-      'get more engagement, and that it can be stopped at any time',
+      'the next 20 refreshes, that it is kept only if the reader '
+      'favorites, boosts or bookmarks clearly more of the new posts it '
+      'shows (and promises no "engagement"), that it stays on the '
+      'device, and that it can be stopped at any time',
       'Favor Fresh Posts: 5 hours → 10 hours' in body
       and 'alternate' in body and 'next 20 refreshes' in body
-      and 'more engagement' in body
+      and 'favorite, boost or bookmark clearly more of the new posts' in body
+      and 'engagement' not in body
+      and 'stays on this device' in body
       and 'stop at any time' in body)
 check('experiment: accepting starts it and saves it in the sidecar, not '
       'in the recipe',
@@ -184,7 +189,7 @@ check('experiment: the budget spent, the verdict waits for the page after '
       and optimizer.done(page.experiment.opt_state) == 20
       and stored(page.recipe) == original)
 one_more_refresh(page)
-verdict = [t for t in TOASTS if t.text.startswith('Experiment finished')]
+verdict = [t for t in TOASTS if t.text.startswith('Change kept')]
 check('experiment: the reader acted on B\'s posts and not on A\'s, so B is '
       'kept: saved, with a toast and Undo',
       optimizer.phase(page.experiment.opt_state) == optimizer.KEPT and verdict
@@ -210,11 +215,11 @@ start_experiment(page)
 for _n in range(20):
     refresh_once(page)
 one_more_refresh(page)
-verdict = [t for t in TOASTS if t.text.startswith('Experiment finished')]
+verdict = [t for t in TOASTS if t.text.startswith('Change not kept')]
 check('experiment: B did worse, so it is reverted: a toast, and the recipe '
       'was never touched',
       optimizer.phase(page.experiment.opt_state) == optimizer.REVERTED and verdict
-      and 'got no more engagement' in verdict[-1].text
+      and 'didn’t react to its posts more' in verdict[-1].text
       and stored(page.recipe) == original
       and stored(storage.get_recipe_by_id('opt-1')) == original)
 page = None

@@ -12,6 +12,7 @@ arithmetic of its own beyond the share a bar draws.
 """
 
 import copy
+import logging
 from functools import partial
 
 import gi
@@ -21,13 +22,15 @@ gi.require_version('Adw', '1')
 
 from gi.repository import Adw, Gio, GLib, Gtk
 
-from .feedchef import advice, history, optimizer, quality
+from .feedchef import advice, decisionlog, history, optimizer, quality
 from .feedchef import health as healthmod
 from .feedchefcontroller import PageController, guarded
 from .feedchefquality import HealthBadge, worker
 from .i18n import gettext as _, ngettext
 from .uihelpers import set_accessible_label
 from .weakconnect import connect_weak, weak_method
+
+log = logging.getLogger('babble.feedchef')
 
 # The most suggestions the section lists: the rest are less severe.
 MAX_SUGGESTIONS = 6
@@ -41,10 +44,12 @@ class QualityContext:
     undone), ``try_change(rec)`` proposes it as an experiment; ``running``
     is the text of an experiment in progress (or None); ``others()`` the
     reader's other recipes (called on the worker). ``account_key`` names
-    whose audit history the numbers come from."""
+    whose audit history the numbers come from; ``experiment`` is a copy of
+    the experiment's state when it is running or was decided (or None):
+    its arms' figures are computed on the worker."""
 
     def __init__(self, recipe, records, others, apply, try_change,
-                 running=None, declined=(), *, account_key):
+                 running=None, declined=(), *, account_key, experiment=None):
         self.recipe = copy.deepcopy(recipe)
         self.records = list(records)
         self.others = others
@@ -54,6 +59,51 @@ class QualityContext:
         # Ids of suggestions the reader already said no to for this recipe.
         self.declined = set(declined)
         self.account_key = account_key
+        self.experiment = experiment
+
+
+def outcome_message(outcome):
+    """What an experiment's outcome means to the reader, in plain words
+    (the toast when it ends, and the report's row), or None for an outcome
+    that has no message of its own."""
+    return {
+        'better': _('Change kept: you reacted to more of the posts it '
+                    'showed'),
+        'not better': _('Change not kept: you didn’t react to its posts '
+                        'more'),
+        'inconclusive': _('Change not kept: too few favorites, boosts or '
+                          'bookmarks to tell'),
+        'expired': _('Experiment ended: it couldn’t finish within a week. '
+                     'Your recipe is unchanged.'),
+        'upgrade': _('An experiment from an earlier version of Babble was '
+                     'stopped. Your recipe is unchanged.'),
+    }.get(outcome)
+
+
+def arm_text(arm):
+    """"3 reactions on 52 new posts" for an arm's figures."""
+    # Translators: an experiment arm in the Kitchen Report; %(reactions)s is
+    # "3 reactions" and %(posts)s "52 new posts".
+    return _('%(reactions)s on %(posts)s') % {
+        'reactions': ngettext('%d reaction', '%d reactions',
+                              arm['actions']) % arm['actions'],
+        'posts': ngettext('%d new post', '%d new posts', arm['exposed'])
+        % arm['exposed']}
+
+
+def _figures_of(experiment, account_key):
+    """The arms' figures of *experiment* (a state copy, or None), on the
+    worker: the verdict's own when made, else the trials so far with the
+    reader's journal."""
+    if not experiment:
+        return None
+    try:
+        actions = () if experiment.get('result') \
+            else decisionlog.read_actions(account_key)
+        return optimizer.figures(experiment, actions)
+    except Exception:
+        log.exception('feedchef: the experiment figures failed')
+        return None
 
 
 def score_word(state):
@@ -132,12 +182,19 @@ class QualityReport(PageController):
         connect_weak(propose, 'activate', self._on_quality_try)
         actions.add_action(propose)
         self.owner.insert_action_group('quality', actions)
+        self._figures = None
         recipe, records, others = ctx.recipe, ctx.records, ctx.others
-        key = ctx.account_key
+        key, experiment = ctx.account_key, ctx.experiment
+
+        def work():
+            # The analysis and the arms' figures (the journal is read here,
+            # off the main thread); a failure of either is the report's
+            # "could not analyze", never an exception on the main loop.
+            found = history.analyze(recipe, records, others(),
+                                    account_key=key)
+            return found, _figures_of(experiment, key)
         self._quality_job = worker().submit(
-            lambda: history.analyze(recipe, records, others(),
-                                    account_key=key),
-            weak_method(self._quality_fill))
+            work, weak_method(self._quality_arrived))
 
     def _add(self, group, row):
         group.add(row)
@@ -148,6 +205,12 @@ class QualityReport(PageController):
         for group, row in self._quality_rows:
             group.remove(row)
         self._quality_rows = []
+
+    def _quality_arrived(self, answer):
+        """The worker's answer: the analysis and the experiment's figures
+        (None when it raised)."""
+        found, self._figures = answer if answer else (None, None)
+        self._quality_fill(found)
 
     def _quality_fill(self, found):
         """The numbers are here: lay them out."""
@@ -286,13 +349,30 @@ class QualityReport(PageController):
             self._add(group, row)
         self._quality_experiment(found)
 
+    def _quality_arms(self):
+        """The two arms of the experiment, each with what the reader did
+        with the new posts it showed."""
+        if not self._figures:
+            return
+        for title, arm in ((_('Your Recipe'), 'A'),
+                           (_('With the Change'), 'B')):
+            self._add(self.suggestions_group,
+                      _row(title, arm_text(self._figures[arm])))
+
     def _quality_experiment(self, found):
         ctx = self.quality_ctx
         if ctx.running:
             self._add(self.suggestions_group, _row(
                 _('Experiment Running'), ctx.running,
                 'media-playback-start-symbolic'))
+            self._quality_arms()
             return
+        message = outcome_message((ctx.experiment or {}).get('outcome'))
+        if message:
+            self._add(self.suggestions_group, _row(
+                _('Last Experiment'), message,
+                'media-playback-stop-symbolic'))
+            self._quality_arms()
         if not optimizer.PROPOSALS_ENABLED:
             return
         testable = [rec for rec in found.recommendations
@@ -302,8 +382,9 @@ class QualityReport(PageController):
             return
         row = _row(_('Try a Change'),
                    _('Test the most useful suggestion on your next '
-                     'refreshes, and keep it only if the posts it shows '
-                     'get more engagement'),
+                     'refreshes, and keep it only if you favorite, boost '
+                     'or bookmark clearly more of the new posts it '
+                     'shows'),
                    'view-refresh-symbolic')
         button = Gtk.Button(label=_('Try…'), valign=Gtk.Align.CENTER,
                             action_name='quality.try')

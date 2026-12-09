@@ -1244,19 +1244,22 @@ showed, and the UI must say that, not "better".
   `restore` then refuses (nothing of the reader's is overwritten). The audit
   record's own recipe hash is of the whole recipe of that cook, and the tag
   names both A's and B's hash for that cook.
-- **Trials.** Variant B alternates with A on refreshes, chosen by seeded
-  Thompson sampling: a Beta(1 + wins, 1 + losses) draw per arm through
-  `random.Random('seed:n')`, so the choice is a pure function of the state and
-  survives a restart. Each arm is guaranteed 2 cooks within the trials
-  (moshidon's "after 10 uses"). The reward is a cook's recipe score of at
-  least 0.6, and a score that is not a finite number is no result.
+- **Trials.** Variant B alternates with A on refreshes, strictly A, B, A, B
+  (rewards arrive late, so a bandit could not use them, and alternation keeps
+  the arms comparable; moshidon's "after 10 uses"). The measure is the
+  reader's own favourites, boosts and bookmarks on the new posts each arm
+  showed (`readerrate`), never the recipe score, which the recipe's own
+  modifiers inflate.
 - **Only a refresh's first page is a trial.** The engine records no variant
-  for a peek (Smart New Posts) or for a page past the first, and the reward is
-  `optimizer.score_of(records, tag)`: the score of the page-0, hop-0, shown
-  record that carries the tag, never a peek's or a load-more's.
-- **Verdict.** After the trials B is kept only if its reward rate is strictly
-  higher than A's; a tie keeps what the reader had. The stored recipe is never
-  changed while it runs; a kept B is saved by the caller.
+  for a peek (Smart New Posts) or for a page past the first, and the sample is
+  `optimizer.sample_of(records, tag)` (in `readerrate`): the new posts of the
+  page-0, hop-0, shown record that carries the tag, never a peek's or a
+  load-more's. A post both arms showed counts for neither.
+- **Verdict.** After the trials and the action window, B is kept only on a
+  one-sided exact binomial test of the credited actions (alpha 0.10, at least
+  6 actions and 30 new posts shown per arm); otherwise it is reverted, and
+  `inconclusive` when too few. The stored recipe is never changed while it
+  runs; a kept B is saved by the caller.
 - **Off and restore.** `turn_off` ends it in any phase. `restore` applies the
   undo to the current recipe when it is the kept variant, returns the
   current recipe when it is the original, and returns nothing otherwise. With
@@ -1325,14 +1328,19 @@ recipe that never reaches the quality layer never starts it.
   says nothing).
 - **The experiment** is offered in the Quality section as Try a Change (the
   first `optimizer.testable` suggestion). The confirmation dialog says what
-  changes, that it alternates over the next N refreshes, and that it can be
-  stopped any time and restores the recipe. Only then `optimizer.accept`. A
+  changes, that it alternates over the next N refreshes, that it is kept only
+  if the reader favourites, boosts or bookmarks clearly more of the new posts
+  it shows, and that it can be stopped any time and restores the recipe. Only
+  then `optimizer.accept`. A
   refresh asks `optimizer.next_cook` what to cook and passes the plan's tag as
   `variant` for the first page; after it lands the worker computes
-  `optimizer.score_of` and the page records the result. State lives in the
+  `optimizer.sample_of` and the page records the result. State lives in the
   sidecar (written on the worker). A banner "Experiment running (3 of 10)" has
   Stop, which turns it off and restores. A kept change is saved with a toast and
-  an Undo that restores it exactly; a reverted one only says so; editing the
+  an Undo that restores it exactly; every other end (not better, inconclusive,
+  expired, an earlier version's) says so in its own words, held until the page
+  has a window; the Kitchen Report shows each arm's reactions and new posts;
+  editing the
   recipe ends the experiment. A peek and a load-more never carry a variant, and
   both cook the recipe the page on screen was cooked from (the experiment's
   arm), so a list never changes recipe in the middle.

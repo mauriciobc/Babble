@@ -83,7 +83,7 @@ check('constants are named at module top, the old reward and the old '
       'reader minimum are gone',
       optimizer.ACTION_WINDOW_S == 1800 and optimizer.MIN_NEW_POSTS == 5
       and optimizer.MIN_ACTIONS == 6
-      and optimizer.TRIALS == 20 and optimizer.PROPOSALS_ENABLED is False
+      and optimizer.TRIALS == 20 and optimizer.PROPOSALS_ENABLED is True
       and not hasattr(optimizer, 'READER_MIN_COOKS')
       and not hasattr(optimizer, 'REWARD_AT')
       and not hasattr(optimizer, 'reader_rate'))

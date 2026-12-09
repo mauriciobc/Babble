@@ -85,11 +85,13 @@ from .recipe import FeedRecipe, recipe_to_dict
 
 VERSION = 3
 # Whether a reader can START an experiment (the controller and the report
-# check it; ``propose`` itself stays pure). Off until the reader-action
-# measure is wired through the screens: see Docs/feed-chef-math-fix-plan.md
-# §3 and §5.3. Read it as ``optimizer.PROPOSALS_ENABLED`` so a test can set
-# it.
-PROPOSALS_ENABLED = False
+# check it; ``propose`` itself stays pure). On: the measure is the reader's
+# own actions on the posts each arm showed, and the screens say so. Kept as
+# a kill switch: set False and a stored running experiment is ended as
+# paused by the next cook (``feedchefexperiment``). See
+# Docs/feed-chef-math-fix-plan.md §3 and §5.3. Read it as
+# ``optimizer.PROPOSALS_ENABLED`` so a test can set it.
+PROPOSALS_ENABLED = True
 # Cooks of an experiment (10 per arm by default), and the range a stored
 # experiment may have: a long one is a state nobody made.
 TRIALS = 20
@@ -327,8 +329,25 @@ def settle(state: dict[str, Any], actions, now: float) -> dict[str, Any]:
     ignored."""
     if not ready(state, now):
         return _expire(state) if expired(state, now) else state
-    return verdict(state, [a for a in actions or ()
-                           if a.get('recipe_id') in (None, state['recipe_id'])])
+    return verdict(state, _own(state, actions))
+
+
+def _own(state: dict[str, Any], actions) -> list[dict[str, Any]]:
+    """The journal entries that are not of another recipe."""
+    return [a for a in actions or ()
+            if a.get('recipe_id') in (None, state['recipe_id'])]
+
+
+def figures(state: dict[str, Any], actions) -> dict[str, dict[str, Any]]:
+    """Each arm's ``exposed``, ``actions`` and ``rate`` for the screen: the
+    verdict's own inputs once it is made (the journal may be cleared
+    since), else what the trials so far credit with the journal *actions*
+    (the same computation the verdict makes)."""
+    if state.get('result'):
+        return {arm: {key: state['result'][arm][key]
+                      for key in ('exposed', 'actions', 'rate')}
+                for arm in ARMS}
+    return _tally(state, _own(state, actions))
 
 
 def _tally(state: dict[str, Any], actions) -> dict[str, dict[str, Any]]:

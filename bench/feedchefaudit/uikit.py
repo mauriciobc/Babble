@@ -25,7 +25,7 @@ from feedchefaudit import fuzz
 from feedchefaudit.qualitykit import metrics, plain, stored  # noqa: F401
 from src import (accounts, feedback, feedchefbuilder,  # noqa: F401
                  feedchefbuilderlive, feedchefexplain, feedcheflist,
-                 feedchefpages, feedchefquality)
+                 feedchefpages, feedchefquality, pagenav)
 from src.feedchef import advice, contract, health, history
 from src.feedchef import optimizer, quality, recipeedit  # noqa: F401
 from src.feedchef import templates  # noqa: F401
@@ -191,6 +191,10 @@ def fake_toast(_widget, text, undo=None, undo_label=None, dismissed=None):
 
 install_ui_stubs(engine=None, lists=False, toasts=False)
 feedback.show_toast = fake_toast
+# The test window has no navigation_view, so the real window_of is always
+# None here: a page "has a window" when it sits in the test's own.
+pagenav.window_of = lambda widget: window \
+    if widget is not None and widget.get_root() is window else None
 feedchefpages.make_engine = lambda *_args: FakeEngine()
 
 # The analysis and the health run on the worker: note where.
