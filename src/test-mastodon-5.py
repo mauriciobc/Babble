@@ -141,6 +141,37 @@ check('marker: warm cache is never moved by a server reply',
       readingposition.get_position(_settings, _KEY) == '10')
 readingposition.set_position(_settings, _KEY, None)
 _settings.set_boolean('sync-home-reading-position', False)
+class _MarkerPage:
+    save_reading_position = readingposition.ReadingPosition.save_reading_position
+    def top_visible_status_id(self):
+        return None
+
+    _write_home_marker = readingposition.ReadingPosition._write_home_marker
+    def __init__(self):
+        self._resume_key = _KEY
+        self._resume_pending = False
+        self._resumed = False
+        self._save_source = 0
+        self._sync_marker = True
+        self.client = object()
+        self._last_top = '5'
+        self._scrolled = type(
+            'Scroll', (), {'get_vadjustment': lambda _self: type(
+                'Adjustment', (), {'get_value': lambda _self: 0.0})()})()
+
+
+_marker_writes = []
+_save_marker = readingposition.api_markers.save_async
+readingposition.api_markers.save_async = (
+    lambda client, timeline, status_id, **kwargs:
+    _marker_writes.append((timeline, status_id)))
+try:
+    _at_top = _MarkerPage()
+    _at_top.save_reading_position()
+finally:
+    readingposition.api_markers.save_async = _save_marker
+check('marker: at-top save does not write stale last post',
+      _marker_writes == [])
 
 # Palette rows show post text, not segment dicts
 from src.palette import feedback_plain_text
