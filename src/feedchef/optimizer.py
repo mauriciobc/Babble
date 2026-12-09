@@ -311,6 +311,102 @@ def score_of(records, tag: dict[str, Any] | None) -> float | None:
     return None
 
 
+# -- WP4 v2 reward: public engagement + shown order, no reader actions -------
+# Raw public engagement weights (the same fav/boost/reply values the quality
+# score starts from, BEFORE any freshness/trending fade). Both arms are scored
+# with this one yardstick, so a longer fade can no longer win on identical
+# posts (finding A1). 5a: the reader's own favourite/bookmark/boost actions are
+# deliberately not read here; reader_rate stays dormant until a later phase.
+RAW_FAV, RAW_REBLOG, RAW_REPLY = 1.0, 2.5, 1.5
+TOP_K = 10          # discount only the first k shown posts
+MIN_NEW_POSTS = 5   # a refresh with fewer new/unprotected posts is no sample
+
+
+def _raw_engagement(entry: dict[str, Any]) -> float:
+    facts = entry.get('facts') or {}
+    fav = quality.count_of(facts.get('fav'))[0]
+    reblog = quality.count_of(facts.get('reblog'))[0]
+    reply = quality.count_of(facts.get('reply'))[0]
+    return fav * RAW_FAV + reblog * RAW_REBLOG + reply * RAW_REPLY
+
+
+def _shown_topk(record: dict[str, Any], k: int) -> list[dict[str, Any]]:
+    """The shown, non-removed top-k post entries of one page, in rank order."""
+    entries = [e for e in (record.get('posts') or ())
+               if e.get('removal') is None
+               and isinstance(e.get('rank'), int) and 0 <= e['rank'] < k]
+    return sorted(entries, key=lambda e: e['rank'])
+
+
+def _scored_population(record: dict[str, Any], entries: list[dict[str, Any]]
+                       ) -> tuple[list[dict[str, Any]], bool]:
+    """(posts the reward is computed over, is a recomposition).
+
+    A recomposition scores only the new/unprotected posts (the ones both arms
+    did not already hold on screen); an ordinary first page has no protected
+    set and scores everything shown.
+    """
+    meta = record.get('recomposition') or {}
+    new_ids = meta.get('new_ids')
+    protected = {str(x) for x in (meta.get('protected_ids') or ())}
+
+    def cid(e):
+        return str(e.get('cid') or e.get('id') or '')
+
+    if new_ids is not None:
+        wanted = {str(x) for x in new_ids}
+        pop = [e for e in entries if cid(e) in wanted]
+        return pop, True
+    if protected:
+        pop = [e for e in entries if cid(e) not in protected]
+        return pop, True
+    return entries, False
+
+
+def _dcg(values: list[float]) -> float:
+    return sum(v / math.log2(i + 2) for i, v in enumerate(values))
+
+
+def arm_reward_for_record(record: dict[str, Any], *, k: int = TOP_K,
+                          min_new: int = MIN_NEW_POSTS
+                          ) -> dict[str, Any] | None:
+    """The order-aware reward of one shown page: nDCG of raw engagement over
+    the scored (new) posts, 0..1. None when the cook contributes no sample:
+    a recomposition refresh with fewer than ``min_new`` new/unprotected posts
+    (finding A4), or a page with no shown posts. All-zero engagement is a valid
+    sample with reward 0.0 (both arms tie on a dead page)."""
+    entries = _shown_topk(record, k)
+    if not entries:
+        return None
+    pop, is_recomp = _scored_population(record, entries)
+    if is_recomp and len(pop) < min_new:
+        return None
+    values = [_raw_engagement(e) for e in pop]
+    if not values:
+        return None
+    ideal = sorted(values, reverse=True)
+    idcg = _dcg(ideal)
+    reward = (_dcg(values) / idcg) if idcg > 0 else 0.0
+    return {'reward': reward, 'n': len(pop), 'new_only': is_recomp,
+            'dcg': _dcg(values), 'idcg': idcg}
+
+
+def arm_reward(records, tag: dict[str, Any] | None, *, k: int = TOP_K,
+               min_new: int = MIN_NEW_POSTS) -> float | None:
+    """The v2 reward of a tagged first-page cook, or None when it is not a
+    scorable experiment page / has too few new posts. Selects the record the
+    same way ``score_of`` does (page 0, hop 0, shown, matching variant)."""
+    if not tag:
+        return None
+    for record in records:
+        if (record.get('page_index') == 0 and not record.get('hop')
+                and (record.get('outcome') or {}).get('status') in ('ok', 'shown')
+                and record.get('variant') == tag):
+            found = arm_reward_for_record(record, k=k, min_new=min_new)
+            return None if found is None else found['reward']
+    return None
+
+
 def record_result(state: dict[str, Any], tag: dict[str, Any] | None,
                   score: float) -> dict[str, Any]:
     """The cook of *tag* finished with the recipe score *score*. A tag that
