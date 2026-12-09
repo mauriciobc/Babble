@@ -490,10 +490,11 @@ def comparison(ctx: Context, others: list[FeedRecipe]
         found += _add_fade(recipe, 360, 'low', 'similar_pattern',
                            'comparison', 'similar_fresh',
                            {'have': fades, 'total': count}, 'fresher')
-    if ctx.score < 0.55 and ctx.kitchen.get('total_toots'):
-        found.append(_rec('review_similar', 'comparison', 'score_comparison',
-                          'low', 'recipe', ctx.score, None, 'review_similar',
-                          {'count': count}, 'learn', manual=True))
+    # The absolute recipe-score comparison suggestion (review_similar /
+    # score_comparison) was removed with the dead score alert: the score
+    # floors at 0.5 and cannot grade a normal 0.518 feed. The replacement
+    # is the WP4 engagement/order-aware signal, tracked in
+    # Docs/feed-chef-math-fix-plan.md.
     return found
 
 
@@ -634,8 +635,6 @@ def describe(rec: Recommendation, words: Words = ENGLISH) -> Text:
                           'least engaging'),
         'similar_fresh': _('%(have)d of %(total)d similar recipes favor '
                            'fresh posts'),
-        'review_similar': _('Similar recipes may have settings that work '
-                            'better'),
         'validity': _('Only %(pct)s of the posts meet the rules'),
     }
     # Impacts are qualitative on purpose: the analyzer does not

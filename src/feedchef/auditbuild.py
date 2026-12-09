@@ -228,6 +228,8 @@ def _posts(rec, build) -> tuple[list[dict], dict[str, int]]:
                 score['connection'] = row['connection']
             if sid in rec.floored:
                 score['fresh_floor'] = True
+            if sid in rec.trend_lifted:
+                score['trend_lift'] = True
             if rec.relevance_of is not None \
                     and sid in rec.relevance_of:
                 score['relevance'] = rec.relevance_of[sid]

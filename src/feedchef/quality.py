@@ -49,7 +49,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from . import contract
-from .audit import ENGINE_REV, SHOWN
+from .audit import SHOWN
 from .words import ENGLISH, Words
 from .textutil import parse_count, parse_created_at
 
@@ -292,14 +292,25 @@ def _assess_stages(record: dict[str, Any]) -> dict[str, list[dict]]:
     snapshot = (record.get('recipe') or {}).get('snapshot') or {}
     decays = fresh_mods(snapshot)
     now = clock_of(record)
-    # The kitchen's floor, as this page actually cooked: unconditional
-    # from the record's engine revision 12 (or wherever it says a factor
-    # was lifted). An older record was cooked with the old conditional
-    # floor, so it is re-assessed unfloored: the report must not credit a
-    # floor the cook never applied.
     revision = record.get('engine_rev')
-    floor = (isinstance(revision, int) and revision >= ENGINE_REV) \
-        or _floored(record)
+    # Revision 12 is where the kitchen's freshness floor became
+    # unconditional for new cooks. Pin to the literal 12, not ENGINE_REV:
+    # an unrelated audit/optimizer revision bump must not re-gate this
+    # report rule.
+    if isinstance(revision, int) and revision >= 12:
+        floor = True
+    else:
+        # Old conditional-floor cooks (rev < 12): the floor was on when the
+        # recipe trended or the page-wide fallback tripped. Preserve that
+        # even if the only explicit lift flags sit on posts since removed
+        # (the shown-only _floored predicate would miss them).
+        snapshot_mods = (snapshot.get('kitchen') or {}).get('modifiers') or ()
+        trended = any(isinstance(m, dict) and m.get('type') == 'trending'
+                      for m in snapshot_mods)
+        any_lift_flag = any((e.get('score') or {}).get('fresh_floor')
+                            for e in record.get('posts') or ())
+        floor = (_floored(record) or any_lift_flag or trended
+                 or bool(record.get('fresh_fallback')))
     return {name: [assess_entry(entry, decays, now, floor)
                    for entry in entries]
             for name, entries in stage_entries(record).items()}

@@ -268,6 +268,29 @@ check('buzz: a fresh zero-engagement post on a hot tag rises above zero, '
       'below an engaged one; one with no hot tag stays at zero',
       _buzz_scores['9'] > 0.0 and _buzz_scores['9'] < _buzz_scores['1']
       and _buzz_scores['10'] == 0.0)
+# The pre-multiplication floor must follow the Minimum Buzz threshold, not
+# merely "passed the local noise filter": a tag under the slider does not
+# lift a zero-engagement post, and a server-trending status with no local tag
+# heat still does (the D slider / server-status cases).
+_under_recipe = default_recipe('buzz-under')
+_under_recipe.kitchen.modifiers = [
+    Modifier(type='trending', growth_threshold=HIGH_BUZZ)]  # 2.6 > heat ~1.99
+_under_scores = kitchenmod.score_statuses(
+    two_authors + [tag_post('11', 'alice', 5)],
+    _under_recipe, now=BUZZ_NOW)[1]
+check('buzz: a tag under the Minimum Buzz threshold does not lift a '
+      'zero-engagement post (the slider can turn the lift off)',
+      _under_scores['11'] == 0.0)
+_server_status_recipe = default_recipe('buzz-server-status')
+_server_status_recipe.kitchen.modifiers = [
+    Modifier(type='trending', growth_threshold=LOW_BUZZ)]
+_server_status_scores = kitchenmod.score_statuses(
+    [tag_post('12', 'carol', 500, tags=())],
+    _server_status_recipe, now=BUZZ_NOW,
+    server=kitchenmod.ServerTrendContext(trending_status_ids={'12'}))[1]
+check('buzz: a server-trending status with no local tag heat still rises '
+      'a zero-engagement post (flat +5 status bonus fires the factor)',
+      _server_status_scores['12'] > 0.0)
 check('buzz: an unset, None or 0 threshold cooks at the shared default '
       '(the slider\'s buzz-30 position, 2.2): two-author heat 1.99 does '
       'not pass it, a busier tag does, and explicit 2.2 is identical',

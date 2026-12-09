@@ -128,15 +128,6 @@ def analyze(recipe: FeedRecipe, live, others=None, *,
     return Analysis(
         health_of(recipe.id, live, account_key=account_key), found,
         advice.recommend(recipe, found, list(others or ()) or None),
-        any(_floored(record) for record in live
+        any(quality._floored(record) for record in live
             if (record.get('outcome') or {}).get('status')
             in quality.SHOWN))
-
-
-def _floored(record: Any) -> bool:
-    """Whether any shown post of *record* had its freshness factor
-    lifted to the 0.2 floor (the per-post flag the record keeps; a
-    removed post's flag is not the cook's)."""
-    return any((entry.get('score') or {}).get('fresh_floor')
-               for entry in record.get('posts') or ()
-               if entry.get('removal') is None)

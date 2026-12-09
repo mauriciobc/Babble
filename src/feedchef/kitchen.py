@@ -564,13 +564,11 @@ def _prepare(page):
 
 
 def _score_posts(page):
-    """The score of each post: its engagement, every multiplicative
-    modifier in the recipe's order, then the additive ones — the recipe
-    order cannot change the flat bonus or the hot-tag floor (below)."""
+    """Score each post: engagement, multiplicative modifiers in recipe
+    order, then the additive connection bonus (order-independent)."""
     audit, scores = page.audit, page.scores
-    # One multiplicative modifier per type (the first): a duplicated
-    # freshness/trending/sentiment must not square a fade or stack a
-    # boost; the additive connection bonus is exempt and runs last.
+    # One modifier per type (the first): no squared fade / stacked boost;
+    # the additive connection bonus is exempt and runs last.
     seen_types: set[str] = set()
     multiplicative: list[tuple] = []
     additive: list[tuple] = []
@@ -583,33 +581,35 @@ def _score_posts(page):
             seen_types.add(mod.type)
             multiplicative.append((FACTORS[mod.type], mod))
     steps = multiplicative + additive
-    # The hot-tag floor is a starting condition, not a step: raising it
-    # inside the chain would let earlier modifiers undo it.
-    hot = carries_hot_tag if has_trending(page.recipe) else None
+    trend_mod = next((m for _h, m in multiplicative if m.type == 'trending'),
+                     None)
+
+    def hot_lift(status, sid, base):
+        # Floor zero-engagement posts only when trending actually fires.
+        if base >= 1.0 or trend_mod is None or trending_factor(
+                status, page.tag_heat, page.server, trend_mod) is None:
+            return base
+        audit.trend_lift(sid)
+        return 1.0
+
     for status in page.statuses:
         sid = str(status.get('id') or '')
         content_id = str(content_of(status).get('id') or sid)
         score = base_score(status)
         audit.factor(sid, 'base', score)
-        if hot is not None and hot(status, page.tag_heat):
-            score = max(score, 1.0)  # a fresh post on a hot tag can rise
+        score = hot_lift(status, sid, score)
         bonus = 0.0
         for handler, mod in steps:
             kind, factor = handler(page, status, sid, mod)
             if factor is None:
                 continue
-            # Additives come last: a flat bonus scaled by whatever
-            # modifiers happen to be listed before it would depend on
-            # an order the reader cannot see or change.
-            if kind in ADDITIVE:
+            if kind in ADDITIVE:  # flat bonus last, never order-scaled
                 score += factor
                 bonus += factor
                 continue
             score *= factor
             audit.factor(sid, kind, factor)
-        if bonus:
-            # One row for the whole bonus: the audit's factors of a kind
-            # compose, and an additive one must be summed, not multiplied.
+        if bonus:  # one summed row for the additive bonus
             audit.factor(sid, 'connection', bonus)
         scores[sid] = score
         scores[content_id] = score

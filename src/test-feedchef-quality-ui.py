@@ -145,8 +145,8 @@ notice = 'Freshness Minimum Applied'
 check('report: a cook with a lifted freshness factor says so',
       notice in [r.get_title() for r in find(dialog, Adw.ActionRow)])
 check('report: the lift is read from a shown post, not a removed one',
-      history._floored(fallback)
-      and not history._floored(floored_record(BASE, False)))
+      quality._floored(fallback)
+      and not quality._floored(floored_record(BASE, False)))
 dialog.force_close()
 pump()
 check('report: without a lifted factor there is no such notice',

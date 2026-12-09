@@ -384,17 +384,16 @@ def modifier_editors():
             'trending', _('Boost Trending Topics'),
             _('Posts on hashtags many people are using now, and posts '
               'trending on the server, rank higher'),
-            # Not a growth rate and not a percent of anything: the
-            # stored number is an absolute heat threshold (recent
-            # posts by different people about one hashtag, decayed
-            # over 12 hours, from this page and the server's trending
-            # list). The row shows it on a 10-100 buzz scale of heat
-            # units 1.4 to 5.0 (recipe.buzz_*), where 30 ≈ two recent
-            # distinct authors (heat ≈ 2.2) and 100 is a busy tag
-            # (5.0); the gate admits nothing under 1.0, so the scale
-            # now actually discriminates. The row says that, because
-            # "growing, in percent" promised a measurement the
-            # modifier never makes.
+            # Not a growth rate and not a percent of anything: the stored
+            # number is an absolute heat threshold (recent posts by
+            # different people about one hashtag, decayed over 12 hours,
+            # from this page and the server's trending list). The row uses
+            # a 10-100 buzz scale of heat units 1.4 to 5.0 (recipe.buzz_*):
+            # 30 is the default position (heat 2.2), 100 a busy tag (5.0).
+            # Two fresh authors make heat ~1.99, below that 2.2 default; the
+            # noise gate and this threshold decide what trends, so the
+            # slider actually discriminates instead of the old percent
+            # measurement the modifier never made.
             spin_row(_('Minimum Buzz'), _('How much a hashtag must be '
                                          'used by different people '
                                          'lately; 10 is very little, '

@@ -325,6 +325,11 @@ def _rank_rows(entry: dict, record: dict, snapshot: dict,
                 # keeps a minimum, so it can still rank by engagement.
                 hint = _('Kept from scoring zero: posts past the '
                          'fade-out keep a minimum')
+            if kind == 'trending' and score.get('trend_lift'):
+                # The post had no engagement; the hot topic raised its
+                # base to the scoring floor before the trend multiplier.
+                hint = _('Raised from zero engagement: a hot topic '
+                         'lifts a fresh post to the scoring floor')
             rows.append(Row(title, hint, _factor(factor, words)))
     if record.get('focus_unmatched'):
         rows.append(Row(

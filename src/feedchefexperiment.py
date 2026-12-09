@@ -4,9 +4,6 @@ with one click and the A/B experiment (its permission, its cooks, its
 verdict and its indicator). The recipe's health feeds the list's badge
 and the Kitchen Report; the old score alert (banner and toast) is gone
 with the absolute recipe-score line.
-# WP4(optimizer-v2): the replacement signal is engagement/order-aware —
-# raw public engagement / nDCG over the posts a cook showed, not the
-# validity-inflated recipe_score (evidence/feedchef-review/wp4-decisions.md 5a).
 
 A controller of ``FeedChefTimelinePage`` (the page owns it, see
 ``feedchefcontroller``). It reads the page's ``recipe``, ``source``,
@@ -17,6 +14,10 @@ the page only receives the answers; what happens on the main thread is a
 state transition of a few dictionary entries. Nothing here starts an
 experiment without the reader saying yes to the dialog that explains it.
 """
+
+# WP4(optimizer-v2): the replacement health signal is engagement/order-aware —
+# raw public engagement / nDCG over shown posts, not the validity-inflated
+# recipe_score. Tracked in Docs/feed-chef-math-fix-plan.md §5.
 
 from functools import partial
 

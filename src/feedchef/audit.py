@@ -313,6 +313,7 @@ class Recorder:
         # Revision 3: the freshness floor, the relevance to the focus and
         # the similarity grouping of the page (None: it did not run).
         self.floored: set[str] = set()
+        self.trend_lifted: set[str] = set()
         self.relevance_of: dict[str, float] | None = None
         self.grouping = None
         self.word_cache = None
@@ -467,6 +468,11 @@ class Recorder:
         """The freshness factor of this post was raised to the floor."""
         self.floored.add(sid)
 
+    def trend_lift(self, sid: str) -> None:
+        """A zero-engagement post was raised to the scoring floor so a hot
+        tag/server trend could rank it (the pre-multiplication lift)."""
+        self.trend_lifted.add(sid)
+
     def relevance(self, scores, keywords, weights) -> None:
         """The relevance of each post to the focus (the cosine of its
         TF-IDF vector with the reference vector of the recipe's keywords
@@ -576,7 +582,7 @@ for _name in ('clock', 'fetched', 'hashtag_fetched', 'pantry',
               'recomposition_inputs', 'counts',
               'follow_state', 'diet_decisions', 'reach_removed',
               'viewer_checked', 'trends_seen', 'judged_scores', 'heat_map',
-              'factor', 'fresh_floor',
+              'factor', 'fresh_floor', 'trend_lift',
               'connection_fallback', 'relevance',
               'focus_unmatched', 'words', 'cluster', 'heat_steps', 'fire',
               'kitchen_cut',

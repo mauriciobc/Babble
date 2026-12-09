@@ -481,9 +481,6 @@ check('similarity is 1 / (1 + the euclidean distance) over moshidon\'s '
       and mine not in [r for r, _s in advice.most_similar(
           mine, [mine, *others])]
       and len(advice.most_similar(mine, others * 3, top=3)) == 3)
-check('a very low score points at similar recipes',
-      by_id(advice.recommend(mine, metrics(score=0.2), others))[
-          'review_similar'].manual)
 
 
 # --- applying a recommendation, and undoing it ---------------------------------------
@@ -668,17 +665,25 @@ check('proof: a trending recipe\'s recorded page is assessed with the '
       'floor the kitchen applied',
       quality.assess_pages([_floor_record])['kitchen']
       ['avg_quality_score'] == 2.0)
-check('proof: the report does not credit an old record with the new '
-      'floor — engine revision 11 re-scores unfloored, unless the '
-      'record itself says a factor was lifted',
-      quality.assess_pages([dict(_floor_record, engine_rev=11)])
-      ['kitchen']['avg_quality_score'] == 0.0
+# An old (rev < 12) NON-trending cook without the page-wide fallback or an
+# explicit lift was cooked with the conditional floor OFF: re-score it
+# unfloored, and do not credit the new unconditional floor.
+_old_plain = dict(_floor_record, engine_rev=11, recipe={'snapshot': {
+    'kitchen': {'modifiers': [{'type': 'freshness', 'decay_minutes': 60}]}}})
+check('proof: an old non-trending record re-scores unfloored at rev 11, '
+      'unless it says a factor was lifted',
+      quality.assess_pages([_old_plain])['kitchen']['avg_quality_score'] == 0.0
       and quality.assess_pages([dict(
-          _floor_record, engine_rev=11, posts=[{
+          _old_plain, posts=[{
               'id': '1', 'rules': {}, 'removal': None,
               'facts': {'fav': 10,
                         'created_c': '2026-01-01T00:00:00+00:00'},
               'score': {'fresh_floor': True}}])])
+      ['kitchen']['avg_quality_score'] == 2.0)
+# Old conditional-floor cooks that DID trend (or trip the page-wide fallback)
+# keep the floor even when the only explicit lift flags sit on removed posts.
+check('proof: an old trending record preserves its conditional floor',
+      quality.assess_pages([dict(_floor_record, engine_rev=11)])
       ['kitchen']['avg_quality_score'] == 2.0)
 _dup_record = {
     'outcome': {'status': 'ok'},

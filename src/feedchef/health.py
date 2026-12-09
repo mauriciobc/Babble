@@ -11,11 +11,11 @@ absolute score alert (the mean recipe score under a threshold) is gone: the
 recipe score has a hard 0.5 floor (validity is enforced and counted twice;
 see ``quality.state_of``) and the field mean sits at 0.518, so no threshold
 under the score's real range can tell a good cook from a bad one.
-
-# WP4(optimizer-v2): the replacement signal is engagement/order-aware —
-# raw public engagement and nDCG over the posts a cook showed, not the
-# validity-inflated recipe_score (evidence/feedchef-review/wp4-decisions.md 5a).
 """
+
+# WP4(optimizer-v2): the replacement signal is engagement/order-aware — raw
+# public engagement and nDCG over the posts a cook showed, not the
+# validity-inflated recipe_score. Tracked in Docs/feed-chef-math-fix-plan.md §5.
 
 from __future__ import annotations
 

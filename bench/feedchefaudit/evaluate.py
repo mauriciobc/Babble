@@ -540,8 +540,13 @@ def _check_language(tally, rebuilt):
         bad = found is None or found['p'] < langguess.MIN_P \
             or engines.get(found['lang']) != sent['engine']
         status = rebuilt.statuses.get(entry['id'])
-        if not bad and (entry['id'] not in rebuilt.unreliable
-                        or status is not None):
+        # A rebuilt post whose recorded sidecar text is missing/not whole is
+        # in ``unreliable``: its rebuilt text is empty or a guess, so the
+        # length gate is unverifiable and must be skipped, not failed. For a
+        # reliable (whole) post, measure the same spoiler-aware visible text
+        # the language guess read (content + content warning).
+        if not bad and entry['id'] not in rebuilt.unreliable \
+                and status is not None:
             bad = len(langguess.visible_text(status)) < langguess.MIN_CHARS
         tally.add('language', 1, bad, '%s judged on a guess that does not '
                   'pass the gates' % _tail(entry['id']))
