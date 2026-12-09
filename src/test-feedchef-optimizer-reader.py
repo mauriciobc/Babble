@@ -9,6 +9,7 @@ from version 2. No display, no network."""
 import json
 import os
 import sys
+import time
 from datetime import datetime, timezone
 
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
@@ -81,7 +82,7 @@ def rates(actions, records):
 check('constants are named at module top, the old reward and the old '
       'reader minimum are gone',
       optimizer.ACTION_WINDOW_S == 1800 and optimizer.MIN_NEW_POSTS == 5
-      and optimizer.MIN_ACTIONS == 6 and optimizer.REL_MARGIN == 0.25
+      and optimizer.MIN_ACTIONS == 6
       and optimizer.TRIALS == 20 and optimizer.PROPOSALS_ENABLED is False
       and not hasattr(optimizer, 'READER_MIN_COOKS')
       and not hasattr(optimizer, 'REWARD_AT')
@@ -221,15 +222,16 @@ check('arms alternate A, B, A, B over the budget (10 each)',
 
 # --- the verdict ------------------------------------------------------------------
 
-def run(rec_recipe, actions_for, trials=20, shared=False):
-    """A whole experiment: each cook exposes 5 posts (the same posts for
-    the A and B cook of a pair when *shared*). Returns (state, journal)."""
-    state = optimizer.accept(propose(rec_recipe, trials))
+def run(rec_recipe, actions_for, trials=20, shared=False, counts=None):
+    """A whole experiment: each cook exposes 5 posts (*counts*: per arm; the
+    same posts for the A and B cook of a pair when *shared*). Returns
+    (state, journal)."""
+    state = optimizer.accept(propose(rec_recipe, trials), T0)
     journal = []
     for index in range(trials):
-        state, plan = optimizer.next_cook(state, rec_recipe)
+        state, plan = optimizer.next_cook(state, rec_recipe, T0)
         prefix = 'p%d-' % (index // 2) if shared else 'p%d-' % index
-        posts = fresh(prefix)
+        posts = fresh(prefix, (counts or {}).get(plan.arm, 5))
         rec = record(plan.arm, 'c%d' % index, posts, T0 + index * 600,
                      tag=plan.tag)
         state = optimizer.record_result(
@@ -289,40 +291,76 @@ check('three actions in all are inconclusive and revert',
       optimizer.phase(few_end) == 'reverted'
       and few_end['outcome'] == 'inconclusive'
       and few_end['result']['B']['actions'] == 3)
-close, close_journal = run(
-    recipe, lambda arm, index, posts: posts[:1]
-    if (arm == 'B' and index < 10) or (arm == 'A' and index < 9) else [])
-close_end, _last = settle_at(close, close_journal, WINDOW)
-check('B ahead by one action only (5 against 4, a 25 percent margin but '
-      'under two more actions) reverts; 6 against 4 with a 50 percent '
-      'margin is kept',
-      optimizer.phase(close_end) == 'reverted'
-      and optimizer.phase(settle_at(*run(
-          recipe, lambda arm, index, posts: posts[:1]
-          if (arm == 'B' and index < 12) or (arm == 'A' and index < 8)
-          else []), WINDOW)[0]) == 'kept')
-margin, margin_journal = run(
-    recipe, lambda arm, index, posts: posts[:2] if arm == 'B' and index < 12
-    else posts[:1] if arm == 'A' else [])
-margin_end, _last = settle_at(margin, margin_journal, WINDOW)
-check('two more actions without the 25 percent margin reverts (B 12, A 10 '
-      'of 50 is 20 percent more)',
-      optimizer.phase(margin_end) == 'reverted'
-      and margin_end['result']['A']['actions'] == 10
-      and margin_end['result']['B']['actions'] == 12)
 
-lead, lead_journal = run(
-    recipe, lambda arm, index, posts: posts[:1]
-    if (arm == 'B' and index < 10) or (arm == 'A' and index < 8) else [])
-lead_end, _last = settle_at(lead, lead_journal, WINDOW)
-check('B clears the rate margin (5 of 50 against 4 of 50 is exactly 25 '
-      'percent more) with 9 actions in all but leads by one action only: '
-      'reverted (MIN_LEAD)',
-      lead_end['result']['A']['actions'] == 4
-      and lead_end['result']['B']['actions'] == 5
-      and optimizer.phase(lead_end) == 'reverted'
-      and lead_end['outcome'] == 'not better'
-      and optimizer.MIN_LEAD == 2)
+
+def split(b_actions, a_actions, counts=None, trials=20):
+    """An experiment where the reader gave B's cooks *b_actions* favourites
+    and A's *a_actions* (up to two per cook, from the first cook of the arm);
+    *counts* is how many new posts each arm's cook shows. Returns the
+    verdict state."""
+    given = {'A': 0, 'B': 0}
+    limits = {'A': a_actions, 'B': b_actions}
+
+    def acts(arm, index, posts):
+        take = min(2, limits[arm] - given[arm])
+        given[arm] += take
+        return posts[:take]
+    state, journal = run(recipe, acts, trials=trials, counts=counts)
+    return settle_at(state, journal, WINDOW)[0]
+
+
+def outcome_of(state):
+    p = state['result'].get('p_value')
+    return (optimizer.phase(state), state['outcome'],
+            None if p is None else round(p, 4))
+
+
+check('the keep rule is a one-sided exact binomial test weighted by '
+      'exposure: with equal exposure 4 against 2 reverts (p 0.34)',
+      outcome_of(split(4, 2)) == ('reverted', 'not better', 0.3438))
+check('6 against 0 is kept (p 1/64)',
+      outcome_of(split(6, 0)) == ('kept', 'better', 0.0156))
+check('6 against 1 is kept (p 0.0625)',
+      outcome_of(split(6, 1)) == ('kept', 'better', 0.0625))
+check('5 against 1 reverts (p 0.109, above ALPHA 0.10)',
+      outcome_of(split(5, 1)) == ('reverted', 'not better', 0.1094)
+      and optimizer.ALPHA == 0.10)
+check('B with twice the exposure and 4 against 2 reverts: its chance share '
+      'is 2/3 (p 0.68)',
+      outcome_of(split(4, 2, counts={'A': 5, 'B': 10}))
+      == ('reverted', 'not better', 0.6804))
+check('B with twice the exposure needs more: 6 against 0 gives p (2/3)^6 '
+      '= 0.088 and is kept',
+      outcome_of(split(6, 0, counts={'A': 5, 'B': 10}))
+      == ('kept', 'better', 0.0878))
+low_a = split(6, 0, counts={'A': 5, 'B': 10}, trials=10)
+low_b = split(6, 0, counts={'A': 10, 'B': 5}, trials=10)
+enough = split(6, 0, counts={'A': 6, 'B': 6}, trials=10)
+check('an arm exposed to fewer than 30 posts makes the verdict '
+      'inconclusive, whichever arm and however good B looks; 30 is enough',
+      low_a['result']['A']['exposed'] == 25 and low_a['outcome']
+      == 'inconclusive' and optimizer.phase(low_a) == 'reverted'
+      and low_b['result']['B']['exposed'] == 25
+      and low_b['outcome'] == 'inconclusive'
+      and enough['outcome'] == 'better' and optimizer.MIN_EXPOSED == 30)
+check('the removed constants are gone, and the verdict inputs carry the '
+      'p value',
+      not hasattr(optimizer, 'MIN_LEAD')
+      and not hasattr(optimizer, 'REL_MARGIN')
+      and set(split(6, 0)['result']) == {'A', 'B', 'p_value'}
+      and split(3, 0)['result']['p_value'] == 1.0)
+sample_state = split(6, 0)
+bad_p = [json.loads(optimizer.dumps(sample_state)) for _i in range(5)]
+for item, value in zip(bad_p, (float('nan'), -0.1, 1.5, 'low', None),
+                        strict=True):
+    item['result']['p_value'] = value
+no_p = json.loads(optimizer.dumps(sample_state))
+del no_p['result']['p_value']
+check('a v3 result whose p_value is NaN, negative, above 1, text, None or '
+      'missing is rejected; a good one round-trips',
+      all(optimizer.loads(json.dumps(item)) is None
+          for item in (*bad_p, no_p))
+      and optimizer.loads(optimizer.dumps(sample_state)) == sample_state)
 
 # A1: arms that differ only in the fade must not be kept, whatever the fade.
 a1 = []
@@ -403,6 +441,10 @@ check('restore, result_recipe, turn_off and summary keep working on '
       is not None
       and optimizer.phase(optimizer.turn_off(running_v2)) == 'off'
       and optimizer.summary(kept_v2)['A']['rate'] == 1.0
+      and optimizer.rate(kept_v2, 'A') == 1.0
+      and optimizer.rate(kept_v2, 'B') == 0.0
+      and optimizer.rate(optimizer.accept(propose(recipe), T0), 'A') == 0.0
+      and optimizer.rate(done_state, 'B') == 0.12
       and optimizer.restore(done_state, recipe) is not None
       and optimizer.phase(optimizer.turn_off(done_state)) == 'off')
 
@@ -519,4 +561,24 @@ check('a cook with no time of its own is stamped with the time it landed; '
                               now=T0 + 5)['log'][0]['at'] == T0 + 5
       and all(optimizer.record_result(untimed, plan.tag, no_time, now=bad)
               == untimed for bad in (float('nan'), float('inf'), None)))
+# --- the two clocks ---------------------------------------------------------------
+
+now = time.time()
+real_shaped = {
+    'cook_id': 'rs', 'page_index': 0, 'hop': 0,
+    'variant': {'id': 'A', 'seed': 5, 'n': 0}, 'outcome': {'status': 'ok'},
+    # what the engine's clock writes: datetime.now(timezone.utc).isoformat()
+    'clock': {'now_utc': datetime.fromtimestamp(
+        now, timezone.utc).isoformat()},
+    'posts': [{'id': 'r%d' % i, 'cid': 'r%d' % i, 'rank': i, 'removal': None}
+              for i in range(5)]}
+journal_like = [{'epoch': now + 60, 'post_id': 'r0', 'action': 'favourite'},
+                {'epoch': time.time() + WINDOW + 60, 'post_id': 'r1',
+                 'action': 'favourite'}]
+check('a record\'s clock.now_utc and a journal epoch from time.time() are '
+      'on the same base: an action 60 seconds after the record counts, one '
+      'past the window does not',
+      abs(optimizer.record_time(real_shaped) - now) < 1e-3
+      and optimizer.arm_rates(journal_like, [real_shaped])['A']['actions']
+      == 1)
 sys.exit(1 if failures else 0)

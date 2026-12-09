@@ -69,7 +69,7 @@ T0 = 1_700_000_000.0
 WINDOW = optimizer.ACTION_WINDOW_S
 
 
-def cook_record(plan, index, count=5):
+def cook_record(plan, index, count=8):
     """The audit record of a refresh cook of *plan*: *count* new posts, all
     its own (ids made of the cook number)."""
     return {

@@ -167,6 +167,8 @@ def arm_rates(actions, records) -> dict[str, dict[str, Any]]:
     """``{'A': {'exposed', 'actions', 'rate'}, 'B': ...}``: the reader's
     actions (journal entries, ``decisionlog.read_actions``) credited to the
     arm of the first trial cook of *records* (audit records in cook order)
-    that exposed the post. Records that are not trials add nothing."""
+    that exposed the post. Records that are not trials add nothing. The
+    Kitchen Report (slice 2) is its consumer: it shows the same numbers a
+    verdict records, from the audit logs and the journal."""
     return _credit(actions, [sample for sample in map(_sample, records or ())
                              if sample.kind != NOT_TRIAL])

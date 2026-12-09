@@ -40,11 +40,15 @@ permission and watch; if it improved keep it, else revert". Here:
 * **Verdict.** Decided by ``settle`` only when the budget is spent *and*
   ``ACTION_WINDOW_S`` has passed since the last trial cook (until then the
   reader's own recipe cooks). Pooled, not paired (actions are sparse): fewer
-  than ``MIN_ACTIONS`` credited actions is inconclusive and reverts; else B is
-  kept when its rate is at least A's by ``REL_MARGIN`` and it has at least
-  ``MIN_LEAD`` more actions, else reverted (a tie keeps what the reader
-  had). The inputs are stored in the state's ``result``. ``result_recipe``
-  is the current recipe with the edits applied.
+  than ``MIN_ACTIONS`` credited actions, or an arm exposed to fewer than
+  ``MIN_EXPOSED`` posts, is inconclusive and reverts. Else the credited
+  actions are split between the arms: under "no difference" B's share is its
+  share of the exposure, and B is kept only when its share is high enough to
+  be unlikely by chance (a one-sided exact binomial test, p at most
+  ``ALPHA``) and its rate is above A's; else reverted (a tie keeps what the
+  reader had). The inputs and the p value are stored in the state's
+  ``result``. ``result_recipe`` is the current recipe with the edits
+  applied.
 * **Off.** ``turn_off`` ends the experiment in any phase. ``restore`` puts the
   change back (the undo, applied to the current recipe) when the recipe is
   the original or the kept variant, and refuses when the reader has edited
@@ -65,6 +69,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import math
 import re
 import time
 from fractions import Fraction
@@ -94,10 +99,11 @@ MIN_TRIALS, MAX_TRIALS = 4, 50
 # measurements.
 # Credited actions needed across both arms for any verdict.
 MIN_ACTIONS = 6
-# B is kept when its rate is at least A's times (1 + REL_MARGIN) ...
-REL_MARGIN = 0.25
-# ... and it has at least this many more credited actions than A.
-MIN_LEAD = 2
+# Each arm needs this many exposures (new posts shown) for any verdict.
+MIN_EXPOSED = 30
+# B is kept when the chance of its share of the credited actions, if the
+# arms did not differ, is at most this (one-sided).
+ALPHA = 0.10
 # An experiment whose budget is not spent this long after it started (trial
 # cooks that keep failing, a reader who stopped refreshing) ends, aborted
 # with the outcome 'expired'. Seconds; a starting value to tune.
@@ -291,6 +297,8 @@ def record_result(state: dict[str, Any], tag: dict[str, Any] | None,
         return state
     arms = copy.deepcopy(state['arms'])
     arms[sample.arm]['n'] += 1
+    # cook_id is kept for the audit trail (which cook was the trial); no
+    # verdict reads it.
     log = [*state['log'], {
         'n': done(state), 'arm': sample.arm, 'kind': sample.kind,
         'cook_id': sample.cook_id, 'at': float(at),
@@ -334,21 +342,36 @@ def _rate(stats: dict[str, Any]) -> Fraction:
         if stats['exposed'] else Fraction(0)
 
 
+def binomial_tail(n: int, k: int, p: Fraction) -> Fraction:
+    """P(X >= k) for X binomial(n, p), exactly."""
+    return sum((math.comb(n, i) * p ** i * (1 - p) ** (n - i)
+                for i in range(max(k, 0), n + 1)), Fraction(0))
+
+
 def verdict(state: dict[str, Any], actions) -> dict[str, Any]:
     """End the experiment from its trials and the reader's *actions*: fewer
-    than ``MIN_ACTIONS`` credited in all is inconclusive (reverted); else B
-    is kept when its rate is at least A's times ``1 + REL_MARGIN`` and it has
-    ``MIN_LEAD`` more actions, else reverted. The inputs go in ``result``."""
+    than ``MIN_ACTIONS`` credited in all, or an arm with fewer than
+    ``MIN_EXPOSED`` exposures, is inconclusive (reverted, p value 1). Else
+    B is kept when the chance that B gets as many of the credited actions as
+    it did, if the arms did not differ (each action is B's with probability
+    B's share of the exposure), is at most ``ALPHA`` and B's rate is above
+    A's; otherwise reverted. The inputs and the p value go in ``result``."""
     result = _tally(state, actions)
     a, b = result['A'], result['B']
-    if a['actions'] + b['actions'] < MIN_ACTIONS:
-        phase_, outcome = REVERTED, 'inconclusive'
-    elif _rate(b) >= _rate(a) * (1 + Fraction(str(REL_MARGIN))) \
-            and b['actions'] >= a['actions'] + MIN_LEAD:
-        phase_, outcome = KEPT, 'better'
+    total = a['actions'] + b['actions']
+    p_value = Fraction(1)
+    if total >= MIN_ACTIONS and min(a['exposed'], b['exposed']) \
+            >= MIN_EXPOSED:
+        p_value = binomial_tail(
+            total, b['actions'],
+            Fraction(b['exposed'], a['exposed'] + b['exposed']))
+        kept = p_value <= Fraction(str(ALPHA)) and _rate(b) > _rate(a)
+        phase_, outcome = (KEPT, 'better') if kept \
+            else (REVERTED, 'not better')
     else:
-        phase_, outcome = REVERTED, 'not better'
-    return {**state, 'phase': phase_, 'outcome': outcome, 'result': result}
+        phase_, outcome = REVERTED, 'inconclusive'
+    return {**state, 'phase': phase_, 'outcome': outcome,
+            'result': {**result, 'p_value': float(p_value)}}
 
 
 def rate(state: dict[str, Any], arm: str) -> float:
@@ -443,6 +466,8 @@ def validate(state: Any) -> dict[str, Any] | None:
     ``running`` or ``proposed`` cannot go on under the new measure, so it
     loads as ``aborted`` with the outcome ``upgrade``."""
     try:
+        # An unknown version (v4 and later, from a newer Babble) is None by
+        # design: this one cannot judge what it does not know.
         if not isinstance(state, dict) \
                 or state.get('v') not in (2, VERSION) \
                 or state.get('phase') not in PHASES:
@@ -505,7 +530,8 @@ def _result_v3(result: Any) -> bool:
         isinstance(result.get(arm), dict)
         and _whole(result[arm].get('exposed'))
         and _whole(result[arm].get('actions'))
-        and _number(result[arm].get('rate')) for arm in ARMS))
+        and _number(result[arm].get('rate')) for arm in ARMS)
+        and _number(result.get('p_value')) and 0 <= result['p_value'] <= 1)
 
 
 def _arms_v3(state: dict[str, Any]) -> bool:
