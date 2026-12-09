@@ -63,6 +63,7 @@ class ExperimentController(PageController):
         # one.
         self._outstanding = None
         self._landed = False
+        self._upgrade_toast_pending = False
         self._health_job = None
         self.proposal_alert = None
         self._words = words
@@ -85,17 +86,42 @@ class ExperimentController(PageController):
         """A version 2 experiment that was still running ended when the
         state was read (``optimizer.migrate`` ends it ``aborted``: the
         measure changed, and it must not be carried into the new verdict).
-        Say so once, and keep the honest outcome only until it has been
-        shown — otherwise every open of the page would announce it again."""
+        The sidecar keeps the honest record only until it has been shown
+        (otherwise every open of the page would announce it again), but
+        the announcement itself waits for the page's first map: a toast
+        needs a window, and this page is still bare here — it is not in
+        the window yet, so showing it now would drop the message."""
         state = self.opt_state
         if not state or state['phase'] != optimizer.ABORTED \
                 or state.get('outcome') != optimizer.UPGRADE_OUTCOME:
             return
+        self._upgrade_toast_pending = True
+        if not self._set_experiment({**state, 'outcome': 'aborted'}):
+            # Not saved: the honest outcome is still what is stored, so
+            # the next open tries the announcement again.
+            self._upgrade_toast_pending = False
+            return
+        page = self.owner
+        if page.get_root() is None:
+            # The weak map hook dies with the page, and the pending flag
+            # makes it fire at most once per controller.
+            connect_weak(page, 'map', self._show_upgrade_toast)
+        else:
+            self._show_upgrade_toast()
+
+    @guarded
+    def _show_upgrade_toast(self, *_args):
+        """The upgrade abort's announcement, at most once per controller:
+        armed by ``_acknowledge_upgrade``, delivered on the page's first
+        map (a later load reads ``aborted``, not the upgrade outcome, and
+        arms nothing)."""
+        if not self._upgrade_toast_pending:
+            return
+        self._upgrade_toast_pending = False
         feedback.show_toast(
             self.owner,
             _('The experiment ended: Babble measures this change '
               'differently now'))
-        self._set_experiment({**state, 'outcome': 'aborted'})
 
     def _experiment_text(self):
         """"Experiment running (3 of 10)", or None."""

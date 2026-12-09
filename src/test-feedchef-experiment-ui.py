@@ -607,9 +607,10 @@ check('write failure: the banner and the state are what is stored (still '
 page.storage.save_optimizer = real_save
 page = None
 
-# A version 2 sidecar that was still running ends with the upgrade: the
-# state loads aborted, the page says so once, and the sidecar keeps the
-# honest record instead of announcing it again on the next open.
+# A version 2 sidecar that was still running ends with the upgrade. The
+# page is a bare widget when it is constructed (no window to show a toast
+# on), so the announcement is held for the page's first map, said exactly
+# once, and the sidecar records it as said.
 page, original = new_experiment({'A': 'good', 'B': 'good'})
 state_v2 = {**optimizer.propose(page.recipe, advice.recommend(
     page.recipe, SYN)), 'v': 2, 'phase': 'running', 'outcome': None,
@@ -618,32 +619,67 @@ state_v2 = {**optimizer.propose(page.recipe, advice.recommend(
             {'n': 1, 'arm': 'B', 'score': 0.5, 'win': False}]}
 storage.save_optimizer('opt-1', state_v2)
 del TOASTS[:]
-other = feedchefpages.FeedChefTimelinePage(
+upgrading = feedchefpages.FeedChefTimelinePage(
     Client(), account, storage.get_recipe_by_id('opt-1'))
-pump_until(lambda: other.model.get_n_items() > 0)
-settle()
-check('upgrade: a stored running experiment of the previous version ends '
-      'aborted (never carried into the new verdict), with a toast, the '
-      'indicator hidden, and the sidecar rewritten so it is said once',
-      other.experiment.opt_state is not None
-      and other.experiment.opt_state['phase'] == optimizer.ABORTED
-      and other.experiment.opt_state['v'] == optimizer.VERSION
-      and other.experiment.opt_state['outcome'] == 'aborted'
-      and any('measures this change differently' in t.text
-              for t in TOASTS)
-      and not other.experiment.experiment_banner.get_revealed()
+
+
+def upgrade_toasts():
+    return [t for t in TOASTS
+            if 'measures this change differently' in t.text]
+
+
+check('upgrade: a running v2 experiment is acknowledged while the page is '
+      'still bare (not in a window): the state loads aborted, the sidecar '
+      'records the announcement as said, and no toast was dropped into a '
+      'nonexistent window yet',
+      upgrading.experiment.opt_state is not None
+      and upgrading.experiment.opt_state['phase'] == optimizer.ABORTED
+      and upgrading.experiment.opt_state['v'] == optimizer.VERSION
+      and upgrading.experiment.opt_state['outcome'] == 'aborted'
       and storage.load_optimizer('opt-1')['outcome'] == 'aborted'
       and storage.load_optimizer('opt-1')['arms']['A']['wins'] == 1
+      and not upgrade_toasts()
       and stored(storage.get_recipe_by_id('opt-1')) == original)
+window.set_child(Adw.NavigationView())
+navview = window.get_child()
+navview.add(Adw.NavigationPage(title='Upgrade', child=upgrading))
+pump_until(lambda: bool(upgrade_toasts()))
+check('upgrade: the first map delivers the announcement exactly once, '
+      'and the indicator stays hidden (never carried into the verdict)',
+      len(upgrade_toasts()) == 1
+      and not upgrading.experiment.experiment_banner.get_revealed()
+      and upgrade_toasts()[0].widget is upgrading)
+window.set_child(None)
+pump(10)
+window.set_child(navview)
+pump(10)
+check('upgrade: a second map of the same page does not say it again',
+      len(upgrade_toasts()) == 1)
+navview = upgrading = None
+pump(10)
+
+# A fresh load reads the recorded outcome, not the upgrade one.
+ended_v2 = {**optimizer.propose(page.recipe, advice.recommend(
+    page.recipe, SYN)), 'v': 2, 'phase': 'kept', 'outcome': 'better',
+    'arms': {'A': {'n': 1, 'wins': 1}, 'B': {'n': 1, 'wins': 0}},
+    'log': [{'n': 0, 'arm': 'A', 'score': 0.6, 'win': True},
+            {'n': 1, 'arm': 'B', 'score': 0.5, 'win': False}]}
+storage.save_optimizer('opt-1', ended_v2)
 del TOASTS[:]
-again = feedchefpages.FeedChefTimelinePage(
+history_page = feedchefpages.FeedChefTimelinePage(
     Client(), account, storage.get_recipe_by_id('opt-1'))
+window.set_child(Adw.NavigationView())
+history_nav = window.get_child()
+history_nav.add(Adw.NavigationPage(title='History', child=history_page))
 pump(10)
 settle()
-check('upgrade: the abort is announced once, not on every open of the '
-      'recipe', not any('measures this change differently' in t.text
-                        for t in TOASTS))
-again = other = None
+check('upgrade: a fresh load reads the recorded outcome and a v2 '
+      'experiment that already ended is history with no announcement',
+      history_page.experiment.opt_state['phase'] == optimizer.KEPT
+      and history_page.experiment.opt_state['outcome'] == 'better'
+      and storage.load_optimizer('opt-1')['outcome'] == 'better'
+      and not upgrade_toasts())
+history_nav = history_page = None
 pump(10)
 page = None
 

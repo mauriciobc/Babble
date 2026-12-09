@@ -122,8 +122,8 @@ for trials in (0, 3, 51, 10.0, True, None, '10'):
         refused.append(False)
     except ValueError:
         refused.append(True)
-check('fewer than 4 trials (an arm needs 2), more than 50, or not a whole '
-      'number are refused; 4 and 50 are not',
+check('fewer than 4 trials (each arm needs MIN_ARM scored cooks), more '
+      'than 50, or not a whole number are refused; 4 and 50 are not',
       all(refused) and proposal(trials=4)[1]['trials'] == 4
       and proposal(trials=50)[1]['trials'] == 50)
 running = optimizer.accept(state)

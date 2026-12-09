@@ -351,7 +351,9 @@ def _shown_topk(record: dict[str, Any], k: int) -> list[dict[str, Any]]:
     """The shown, non-removed top-k post entries of one page, in rank order."""
     entries = [e for e in (record.get('posts') or ())
                if e.get('removal') is None
-               and isinstance(e.get('rank'), int) and 0 <= e['rank'] < k]
+               and isinstance(e.get('rank'), int)
+               and not isinstance(e['rank'], bool)
+               and 0 <= e['rank'] < k]
     return sorted(entries, key=lambda e: e['rank'])
 
 
