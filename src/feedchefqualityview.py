@@ -293,6 +293,8 @@ class QualityReport(PageController):
                 _('Experiment Running'), ctx.running,
                 'media-playback-start-symbolic'))
             return
+        if not optimizer.PROPOSALS_ENABLED:
+            return
         testable = [rec for rec in found.recommendations
                     if optimizer.testable(rec)
                     and rec.id not in ctx.declined]

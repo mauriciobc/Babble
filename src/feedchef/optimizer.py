@@ -67,6 +67,12 @@ from .audit import recipe_hash
 from .recipe import FeedRecipe, recipe_to_dict
 
 VERSION = 2
+# Whether a reader can START an experiment (the controller and the report
+# check it; ``propose`` itself stays pure). Off while the measure cannot
+# judge "more engagement": see Docs/feed-chef-math-fix-plan.md §3 and §5.3.
+# WP4 flips it back. Read it as ``optimizer.PROPOSALS_ENABLED`` so a test
+# can set it.
+PROPOSALS_ENABLED = False
 # Cooks of an experiment, and the range a stored experiment may have:
 # each arm needs MIN_ARM, and a long one is a state nobody made. 20
 # cooks (moshidon proposed 10): with a binary reward, 10 cooks split

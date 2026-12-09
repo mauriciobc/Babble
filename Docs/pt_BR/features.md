@@ -60,9 +60,12 @@ O inventário completo de recursos. O [README](../README.md) traz a versão curt
   publicação?*), e um Relatório da cozinha resume os últimos preparos,
   incluindo quantas publicações cada regra deixou de fora e qualquer coisa
   que não pôde ser carregada.
-  Um indicador de saúde, sugestões e um breve experimento que alterna uma
-  mudança com a sua receita ajudam a melhorá-la. Os logs de auditoria ficam no
-  seu computador, e você pode limpá-los.
+  Um indicador de saúde e sugestões ajudam a melhorá-la. (O breve
+  experimento que alterna uma mudança com a sua receita está pausado
+  enquanto a sua medida é reformulada; uma mudança mantida por um
+  experimento anterior continua na sua receita, e você pode revertê-la no
+  editor de receitas.) Os logs de auditoria
+  ficam no seu computador, e você pode limpá-los.
 - *Mais parecidas com esta*, em uma publicação, foca a timeline nas hashtags e
   palavras dela.
 - Recarregar uma receita mantém as publicações já buscadas, busca o que é mais
