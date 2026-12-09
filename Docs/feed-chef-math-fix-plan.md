@@ -1,7 +1,8 @@
 # Feed Chef math review: fix plan
 
 Working note (English only, per `Docs/documentation-policy.md` §3.4).
-Written 2026-12-08 from the Feed Chef math report and its verification
+Written 2026-12-08 (corrected the same day after the #193 and #194
+reviews) from the Feed Chef math report and its verification
 pack (`evidence/feedchef-review/`, git-ignored; `proof_checks.py` 24/24).
 Finding ids (A1–A4, B–E, S1–S5) are the report's. Line numbers are as of
 `09c1995` and will drift.
@@ -44,7 +45,18 @@ and WP3 are independent and can run in parallel worktrees.
 - **Gates.** `ruff check src/`, the Feed Chef suites
   (`meson test -C build --list | grep -i feedchef`), `contract`,
   `feedchef audit`, `file size rule`, `ui strings`, `documentation`; then
-  `gh pr checks` before "ready".
+  `gh pr checks` before "ready"; `ruff check bench/` too when the bench
+  changes.
+- **Stored data stays readable** (added after the #193 and #194
+  reviews). A change to what a stage means bumps `ENGINE_REV`
+  (`src/feedchef/auditconst.py`), and every reader of stored records
+  (replay, `quality`, `history`, `health`, the optimizer) keeps the old
+  rule for older revisions. A change to how a value is interpreted
+  never rewrites the stored recipe: recipe hashes and experiment
+  identities must survive an upgrade unchanged.
+- **Tests of a removed field.** When a record field stops being read,
+  grep the suites for fixtures that still set it; a check built on a
+  field nothing reads passes whatever the code does.
 
 ## 2. WP1: refresh and heat correctness (B, C, E)
 
@@ -194,20 +206,32 @@ with no engagement gets nothing.
 **Decision.**
 1. Re-range the slider so it actually discriminates: map `10..100` to
    heat `1.0..5.0` (a tag two fresh authors make ≈ 2; a busy one ≥ 4).
-   Store as today (`growth_threshold`, schema range widened to 0–5 in
-   `recipeschema.py:96`); migrate stored values ≤ 1.0 by
-   `v × 4 + 1` on load, so saved recipes keep their relative position.
+   **Never rewrite the stored value** (corrected after the #194 review):
+   `recipe_to_dict` must emit an unchanged recipe byte for byte, or
+   `recipe_hash` and `optimizer.identity` change on upgrade, which aborts
+   running experiments as "edited" and stops kept ones from being
+   undone. Keep `growth_threshold` as written and convert only where it is
+   read (`buzz_threshold`, used by `kitchen.trending_factor` and the
+   builder): a value ≤ 1.0 reads as `v × 4 + 1`. Widen the schema range
+   to 0–5 in `recipeschema.py:96` so new values validate.
 2. A tag in `server.trending_hashtags` passes the noise filter with one
    real author.
-3. Trending adds a small floor before multiplying (`score = max(score,
-   1.0) × factor` only for posts that carry a hot tag) so a fresh post on
-   a hot tag can rise. Same for `sentiment_boost`? No — leave it; the
+3. A post that carries a hot tag gets its **base** score lifted to at
+   least 1.0 before any multiplier runs, outside the per-modifier loop
+   (corrected after the #194 review: lifting at the trending modifier's
+   place in the list undoes a freshness fade listed before it, which
+   brings back the order dependence S1 removes). Then multipliers apply
+   as usual, so a fresh post on a hot tag can rise and an old one still
+   fades. Same for `sentiment_boost`? No — leave it; the
    report only shows it is inert at zero, which is defensible for tone.
 4. Fix the UI comment "30 ≈ one recent distinct author".
 
 **Tests.** Two-author tag heat ≈ 1.99: passes at slider 20, fails at 40;
 lone author on a server-trending tag passes; a zero-engagement post on a
-hot tag scores > 0; a stored `growth_threshold = 0.3` loads as 2.2.
+hot tag scores > 0; a stored `growth_threshold = 0.3` reads as 2.2 while
+`recipe_to_dict` and `recipe_hash` of that recipe are unchanged; the
+same score for `[freshness, trending]` and `[trending, freshness]` on an
+old post with a hot tag.
 
 ### 4.2 S1 — Connections order
 
@@ -243,6 +267,14 @@ modifiers move; record them.
 removed, reads Negative. A post whose spoiler is Portuguese and body is a
 link guesses `pt`.
 
+**Audit mirror** (added after the #194 review). The language gate now
+reads content plus spoiler, but `auditbuild` records `text_len` from the
+content only, so `bench/feedchefaudit/evaluate.py`'s check for posts
+without a whole sidecar text reports a false violation. Record the length
+of the text the gate reads (`len(langguess.visible_text(status))`) in the
+facts, or treat that case as unverifiable; add a self-test case with a
+short body and a long content warning.
+
 ### 4.4 S3 — Low band and health alert
 
 **Where.** `src/feedchef/quality.py:201–211` `distribution`;
@@ -250,14 +282,22 @@ link guesses `pt`.
 
 **Decision.**
 1. Bands relative to the page's 90th percentile, not its maximum (one
-   viral post no longer flattens the rest).
-2. Recalibrate `ALERT_BELOW` from the field-shaped corpus: set it under
-   the un-heated field mean (0.518), e.g. 0.45, and document the
-   derivation next to the constant. Revisit after WP4 changes the score.
+   viral post no longer flattens the rest). When the 90th percentile is
+   0 but the maximum is above 0 (fewer than ~10% of posts engaged), fall
+   back to the maximum, so an engaged post is never banded Low.
+2. Recalibrate `ALERT_BELOW`, **inside the reachable range** (corrected
+   after the #194 review; the earlier "e.g. 0.45" was wrong). A kitchen
+   page that shows posts scores at least 0.5: validity is 1 by
+   construction and relevance counts it again (`quality.state_of`). So
+   any line ≤ 0.5 can never fire for a cook that shows posts. Put it
+   between 0.5 and the un-heated field mean (0.518), e.g. 0.51, and
+   document that derivation next to the constant; or rescale the score
+   so its floor is 0 and then calibrate. Revisit after WP4.
 
-**Tests.** 39 × 50 + one 250 → not mostly Low, no `mostly_low` alert; a
-genuinely dead feed (all zeros) still alerts `zero_scores`; a 0.518 feed
-does not alert.
+**Tests.** 39 × 50 + one 250 → not mostly Low, no `mostly_low` alert;
+one engaged post among 19 at zero → that post is not Low; a genuinely
+dead feed (all zeros) still alerts `zero_scores`; a 0.518 feed does not
+alert; ten cooks at 0.505 do alert `low_score`.
 
 ### 4.5 S4 — linear fade zero cutoff
 
@@ -275,6 +315,16 @@ the `fresh_fallback` contract rule collapses to "factor ≥ floor".
 `freshness-6h` top-10 engagement sits between chronological (16.49) and
 engagement (35.19). Contract and audit mirror agree (`quality._scored`
 uses the same floor).
+
+**Old records** (added after the #194 review). Bump `ENGINE_REV` to 12.
+`quality._assess_stages` applies the always-on floor only to records of
+revision ≥ 12; older ones keep the old rule (floor when trending is on
+or the record's `fresh_fallback` is set), or their quality is inflated
+over what the kitchen showed. `history.analyze` reads `fresh_fallback`
+on old records and per-post `fresh_floor` on new ones, and
+`src/test-feedchef-quality-ui.py` is rewritten to build its fixture
+with `fresh_floor` flags and to wait (`pump_until`) before its negative
+check.
 
 ## 5. WP4: optimizer redesign (A1–A4)
 
@@ -345,8 +395,8 @@ both languages, `po/`.
 
 | WP | PR | Status |
 |---|---|---|
-| WP1 B/C/E | — | Not started |
+| WP1 B/C/E | #193 | Review fixes pushed (770cdd4), CI green; awaiting merge |
 | WP3 stopgap | — | Decision needed (§3) |
-| WP2 D/S1–S4 | — | Blocked on WP1 |
-| WP4 design note | — | Not started |
-| WP4 implementation | — | Blocked on note |
+| WP2 D/S1–S4 | #194 | Ultrareview: 4 real + 4 nits to fix (§4 corrected) |
+| WP4 design note | — | Written (local, `fix/feedchef-refresh-math` worktree `evidence/`); five §8 decisions pending |
+| WP4 implementation | — | Blocked on the §8 decisions and WP2 |
