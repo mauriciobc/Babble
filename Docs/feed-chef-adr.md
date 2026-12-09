@@ -1216,14 +1216,18 @@ rule (consistently a FAIL, whatever the recipe). `ENGINE_REV` is 5; the audit re
 
 ### The A/B optimizer: permission and restore rules
 
-**What it measures: engagement of the posts shown, not the quality of the
-recipe.** The reward is the recipe score of a cook (`quality.py`), which is
-validity (100% by construction), the engagement of the shown posts and their
-relevance. A change that hides more of the least engaging posts (a hotter
-heat step) raises that by construction, so **a proposal that is only a heat
-change is never made** (`optimizer.testable`): it stays one-click advice. The
-experiment says which of two recipes got more engagement on the posts it
-showed, and the UI must say that, not "better".
+**What it measures: the reader's own reactions to the new posts each recipe
+showed, not the quality of the recipe.** Optimizer v3 (WP4) counts the
+reader's favorites, boosts and bookmarks (the outcome journal) on the posts
+a trial cook showed that were not already on screen, credited to the arm that
+showed each post first; a post both arms showed counts for neither
+(`readerrate`). Public engagement counts are not used: the kitchen's own
+modifiers are functions of them, so any measure built from them is decided
+by the direction of the change (the rejected v1 score and the rejected nDCG
+design both were). The verdict is a one-sided exact binomial test on B's
+share of the reactions, weighted by each arm's exposure. A heat-only change
+is still never proposed (`optimizer.testable`): it stays one-click advice.
+The UI says which recipe the reader reacted to more, never "better".
 
 - **Permission.** `propose` builds a state in the phase `proposed` from a
   recommendation that has edits and is not heat-only; nothing is cooked

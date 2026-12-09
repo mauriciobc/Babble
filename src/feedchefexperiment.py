@@ -34,7 +34,7 @@ from gi.repository import Adw
 from . import accounts, feedback, pagenav
 from .feedchef import advice, decisionlog, history, optimizer
 from .feedchef.recipe import recipe_to_dict
-from .feedchefcontroller import PageController, guarded
+from .feedchefcontroller import Gone, PageController, guarded
 from .feedchefqualityview import QualityContext, outcome_message
 from .feedchefquality import HEALTH, feed_chef_on, health_key, worker
 from .i18n import gettext as _, ngettext
@@ -502,3 +502,11 @@ class ExperimentController(PageController):
         """The page is going: nothing it started may answer it."""
         if self._health_job is not None:
             self._health_job.cancel()
+        # A toast still waiting for the page's first map goes with it.
+        self._pending = []
+        map_id, self._map_id = self._map_id, None
+        if map_id is not None:
+            try:
+                self.owner.disconnect(map_id)
+            except Gone:
+                pass
