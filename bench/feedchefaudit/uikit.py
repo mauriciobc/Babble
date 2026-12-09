@@ -196,7 +196,7 @@ feedchefpages.make_engine = lambda *_args: FakeEngine()
 # The analysis and the health run on the worker: note where.
 THREADS = {'analyze': [], 'health_map': [], 'health_of': [], 'score': []}
 real_analyze, real_map = history.analyze, history.health_map
-real_of, real_score = history.health_of, optimizer.score_of
+real_of, real_score = history.health_of, optimizer.sample_of
 
 
 def watch(name, fn):
@@ -209,7 +209,7 @@ def watch(name, fn):
 history.analyze = watch('analyze', real_analyze)
 history.health_map = watch('health_map', real_map)
 history.health_of = watch('health_of', real_of)
-optimizer.score_of = watch('score', real_score)
+optimizer.sample_of = watch('score', real_score)
 
 account = {'id': '1', 'acct': 'me', 'instance': 'https://example.org'}
 # The account the pages of these tests belong to, and its folder of logs.

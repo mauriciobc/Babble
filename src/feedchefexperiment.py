@@ -20,6 +20,7 @@ experiment without the reader saying yes to the dialog that explains it.
 # raw-engagement / nDCG design was rejected). See
 # Docs/feed-chef-math-fix-plan.md §5.3.
 
+import time
 from functools import partial
 
 import gi
@@ -30,7 +31,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw
 
 from . import accounts, feedback
-from .feedchef import advice, history, optimizer
+from .feedchef import advice, decisionlog, history, optimizer
 from .feedchef.recipe import recipe_to_dict
 from .feedchefcontroller import PageController, guarded
 from .feedchefqualityview import QualityContext
@@ -130,6 +131,7 @@ class ExperimentController(PageController):
     def after_cook(self):
         """A page of a cook was shown."""
         self.request_health()
+        self._settle()
 
     # The report
 
@@ -320,6 +322,22 @@ class ExperimentController(PageController):
         return plan if plan.tag else None
 
     @guarded
+    def _settle(self):
+        """The verdict, once the budget is spent and the last actions had
+        their window (``optimizer.ready``); the journal is only read then.
+        Made after a page is shown, never while a refresh is being planned
+        (keeping the change cooks the recipe again)."""
+        state = self._fresh_state()
+        now = time.time()
+        if not optimizer.PROPOSALS_ENABLED or not optimizer.ready(state, now):
+            return
+        actions = decisionlog.read_actions(
+            accounts.account_key(self.owner.account))
+        new = optimizer.settle(state, actions, now)
+        if new is not state and self._set_experiment(new):
+            self._experiment_finished(new)
+
+    @guarded
     def _pause_running(self, state):
         """Experiments are paused: end a stored running one as aborted, with
         the recipe left as the reader's own (arm A; the sidecar never
@@ -354,24 +372,21 @@ class ExperimentController(PageController):
             return
         if tag == self._outstanding:
             self._landed = True
-        worker().submit(lambda: optimizer.score_of([record], tag),
+        worker().submit(lambda: optimizer.sample_of([record], tag),
                         partial(weak_method(self._on_scored), tag))
 
     @guarded
-    def _on_scored(self, tag, score):
+    def _on_scored(self, tag, sample):
         if tag == self._outstanding:
             self._outstanding, self._landed = None, False
         state = self._fresh_state()
-        if score is None or optimizer.phase(state) != optimizer.RUNNING \
+        if sample.kind == optimizer.NOT_TRIAL \
+                or optimizer.phase(state) != optimizer.RUNNING \
                 or not optimizer.PROPOSALS_ENABLED:
             return
-        new = optimizer.record_result(state, tag, score)
-        if new is state:
-            return
-        if not self._set_experiment(new):
-            return
-        if new['phase'] in (optimizer.KEPT, optimizer.REVERTED):
-            self._experiment_finished(new)
+        new = optimizer.record_result(state, tag, sample, time.time())
+        if new is not state:
+            self._set_experiment(new)
 
     @guarded
     def _experiment_finished(self, state):

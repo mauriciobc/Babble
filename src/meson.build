@@ -1260,11 +1260,19 @@ test('feedchef templates', python,
   env: test_env,
   timeout: 60,
 )
-# Needs no display: the A/B optimizer (permission, seeded Thompson sampling,
+# Needs no display: the A/B optimizer (permission, strict alternation,
 # keep or revert, exact restore, the sidecar) and a real experiment through the
 # engine, each cook recording its variant.
 test('feedchef optimizer', python,
   args: [files('test-feedchef-optimizer.py')],
+  env: test_env,
+  timeout: 120,
+)
+# Needs no display: the A/B optimizer judged by the reader's own actions
+# (exposure, first-shown attribution, the action window, the pooled verdict,
+# alternation, the version 3 state and its migration from version 2).
+test('feedchef optimizer reader', python,
+  args: [files('test-feedchef-optimizer-reader.py')],
   env: test_env,
   timeout: 120,
 )
