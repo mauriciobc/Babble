@@ -10195,6 +10195,8 @@ msgstr "Zitat ausgeblendet: Sie haben den Server gesperrt"
 #: src/statusactions.py:57
 msgid "Quote Hidden: You Muted the Author"
 msgstr "Zitat ausgeblendet: Sie haben den Autor stummgeschaltet"
+msgid "Quoted Post Unavailable"
+msgstr "Zitierter Beitrag nicht verfügbar"
 
 #: src/statusactions.py:79
 msgid "Quoted a Post"

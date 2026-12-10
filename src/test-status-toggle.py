@@ -198,6 +198,51 @@ for kind, (flag, count_key, tail) in FLAGS.items():
     check('%s: the old item still takes the merge' % label,
           item.status[flag] is True)
 
+
+# QuoteCard: a Quote is only ``state`` + ``quoted_status``. With the post
+# the card opens it; an accepted quote whose post the server withheld
+# says so, and cannot be pressed.
+from gi.repository import Gtk
+from src import pagenav
+from src.statusactions import QuoteCard
+
+
+def card_labels(widget):
+    found = []
+    child = widget.get_first_child()
+    while child is not None:
+        if isinstance(child, Gtk.Label):
+            found.append(child.get_label())
+        found.extend(card_labels(child))
+        child = child.get_next_sibling()
+    return found
+
+
+opened = []
+real_open = pagenav.open_status
+pagenav.open_status = lambda *args: opened.append(args)
+try:
+    withheld = QuoteCard({'state': 'accepted'}, Client())
+    check('accepted quote without its post says it is unavailable',
+          'Quoted Post Unavailable' in card_labels(withheld),
+          repr(card_labels(withheld)))
+    check('accepted quote without its post cannot be pressed',
+          not withheld.get_sensitive())
+    withheld.emit('clicked')
+    check('pressing it opens nothing', not opened)
+    ghost = QuoteCard({'state': 'accepted', 'quoted_status_id': '9'},
+                      Client())
+    check('quoted_status_id is not part of Quote and is ignored',
+          'Quoted Post Unavailable' in card_labels(ghost))
+    live = QuoteCard({'state': 'accepted',
+                      'quoted_status': {'id': '55', 'content': '<p>q</p>',
+                                        'account': {'acct': 'ada'}}},
+                     Client())
+    live.emit('clicked')
+    check('accepted quote with its post opens it', len(opened) == 1)
+finally:
+    pagenav.open_status = real_open
+
 if failures:
     print('\n%d FAILED' % len(failures))
     sys.exit(1)

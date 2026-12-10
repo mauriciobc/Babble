@@ -5920,18 +5920,7 @@
     "query": []
    }
   ],
-  "quote card resolves the quoted post": [
-   {
-    "body": null,
-    "headers": {
-     "Authorization": "Bearer <token>"
-    },
-    "host": "https://golden.example",
-    "method": "GET",
-    "path": "/api/v1/statuses/55",
-    "query": []
-   }
-  ],
+  "quote card opens the quoted post": [],
   "relations follow request authorize and reject": [
    {
     "body": null,

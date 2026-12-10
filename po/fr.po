@@ -10204,6 +10204,8 @@ msgstr "Citation masquée : vous avez bloqué le serveur"
 #: src/statusactions.py:57
 msgid "Quote Hidden: You Muted the Author"
 msgstr "Citation masquée : vous avez masqué l’auteur"
+msgid "Quoted Post Unavailable"
+msgstr "Publication citée indisponible"
 
 #: src/statusactions.py:79
 msgid "Quoted a Post"

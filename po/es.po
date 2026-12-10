@@ -10180,6 +10180,8 @@ msgstr "Cita oculta: bloqueaste el servidor"
 #: src/statusactions.py:57
 msgid "Quote Hidden: You Muted the Author"
 msgstr "Cita oculta: silenciaste al autor"
+msgid "Quoted Post Unavailable"
+msgstr "Publicación citada no disponible"
 
 #: src/statusactions.py:79
 msgid "Quoted a Post"

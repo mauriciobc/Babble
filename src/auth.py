@@ -72,10 +72,10 @@ def account_state_message(account):
     ``pending_confirmation``. Absent state reads as an ordinary active
     account, so older servers are untouched."""
     account = account or {}
-    state = account.get('state') or account.get('account_state') or {}
+    state = account.get('state') or {}
     if not isinstance(state, dict):
         return None
-    functional = state.get('functional', state.get('allow_functional'))
+    functional = state.get('functional')
     if functional is not False and state.get('error_code') is None \
             and state.get('confirmed') is not False \
             and state.get('approved') is not False:
