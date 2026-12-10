@@ -53,7 +53,7 @@ _GRAPHEME_RE = re.compile(
 
 VISIBILITIES = [
     ('public', _('Public')),
-    ('unlisted', _('Unlisted')),
+    ('unlisted', _('Public, hidden from search')),
     ('private', _('Followers only')),
     ('direct', _('Direct')),
 ]

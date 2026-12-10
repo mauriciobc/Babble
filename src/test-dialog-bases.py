@@ -46,6 +46,9 @@ Gio.Resource.load(bundle)._register()
 from src import (adminfederation, collectionedit, feedback, lists,
                  profiledialogs,
                  main as babble_main, notificationpolicy, profileedit, wrapped)
+from src.clientinstance import (DEFAULT_COLLECTION_MAX_DESCRIPTION_LENGTH,
+                                DEFAULT_COLLECTION_MAX_ITEMS,
+                                DEFAULT_COLLECTION_MAX_NAME_LENGTH)
 from src.window import BabbleWindow
 
 failures = []
@@ -71,6 +74,12 @@ class _Client:
     token = None
     instance_info = None
     instance = 'https://example.org'
+
+    def collection_limits(self):
+        return {'max_items': DEFAULT_COLLECTION_MAX_ITEMS,
+                'max_name_length': DEFAULT_COLLECTION_MAX_NAME_LENGTH,
+                'max_description_length':
+                    DEFAULT_COLLECTION_MAX_DESCRIPTION_LENGTH}
 
     def request_async(self, *_args, **_kwargs):
         pass

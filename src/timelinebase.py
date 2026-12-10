@@ -176,7 +176,7 @@ def days_since(iso_timestamp):
 # visibility added on the type shows up here or the import fails.
 _VISIBILITY_LABELS = {
     'public': (_('Public'), 'network-workgroup-symbolic'),
-    'unlisted': (_('Unlisted'), 'view-conceal-symbolic'),
+    'unlisted': (_('Public, hidden from search'), 'view-conceal-symbolic'),
     'private': (_('Followers Only'), 'changes-prevent-symbolic'),
     'direct': (_('Mentioned People Only'), 'mail-unread-symbolic'),
 }

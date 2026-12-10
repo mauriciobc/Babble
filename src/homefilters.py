@@ -70,7 +70,17 @@ def ask_relationships(client, ids, on_done, cancellable=None, wanted=None,
 
 def home_status_hidden(status, hide_boosts=False, hide_direct=False,
                        hide_quotes=False, hide_replies=False):
-    """Whether a status matches an explicit Home timeline exclusion."""
+    """Whether a status matches an explicit Home timeline exclusion.
+
+    The reply, quote and direct checks read the outer row only, on
+    purpose: upstream ``Feed#from_redis`` applies ``exclude_replies``,
+    ``exclude_quotes`` and ``exclude_direct`` to the status row it
+    fetched, and a boost wrapper carries neither ``in_reply_to_id`` nor
+    ``quote``, so a server with those parameters keeps boosts of
+    replies and quotes (mastodon/mastodon ``app/models/feed.rb``). The
+    reply check does drop self-replies, as the server's predicate
+    ``in_reply_to_id: nil OR in_reply_to_id: account_id`` does in
+    effect."""
     return bool(
         (hide_boosts and status.get('reblog'))
         or (hide_direct and status.get('visibility') == 'direct')

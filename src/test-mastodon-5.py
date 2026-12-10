@@ -176,8 +176,8 @@ check('marker: at-top save does not write stale last post',
       _marker_writes == [])
 
 # Palette rows show post text, not segment dicts
-from src.palette import feedback_plain_text
-_excerpt = feedback_plain_text(
+from src.palette import status_excerpt
+_excerpt = status_excerpt(
     {'content': '<p>Hello <a href="https://x.test/u">world</a> again</p>'})
 check('palette: status excerpt is plain text',
       _excerpt == 'Hello world again', repr(_excerpt))
@@ -224,6 +224,17 @@ check('state: pending confirmation asks for email',
 check('state: localized error wins',
       account_state_message({'state': {'functional': False,
                                        'error': 'Nope.'}}) == 'Nope.')
+# The server sends state.functional only. ``account_state`` is not an
+# Account key and ``allow_functional`` is the blog's misspelling of the
+# verify_credentials request parameter, so neither may mark an account
+# unusable.
+check('state: an account_state key is not read',
+      account_state_message(
+          {'account_state': {'functional': False, 'error': 'Nope.'}})
+      is None)
+check('state: allow_functional is not a state key',
+      account_state_message(
+          {'state': {'allow_functional': False}}) is None)
 
 # Palette filtering
 check('palette: empty query lists actions', len(matching_actions('')) > 5)

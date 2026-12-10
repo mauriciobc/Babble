@@ -12,7 +12,7 @@ from . import feedback, uihelpers
 from .api import accounts as api_accounts
 from .api import collections_api
 from .collectionactions import can_invite
-from .collectionbase import MAX_MEMBERS, SEARCH_DELAY_MS
+from .collectionbase import SEARCH_DELAY_MS
 from .collectionpage import MemberRow
 from .i18n import gettext as _
 from .weakconnect import connect_weak
@@ -37,16 +37,9 @@ class CollectionEditDialog(feedback.ToastDialog):
         self.members = {}
         self._search_id = 0
         self._search_results = []
-        reader = getattr(client, 'collection_limits', None)
-        try:
-            limits = reader() if callable(reader) else {}
-        except Exception:
-            limits = {}
-        self._collection_limits = {
-            'max_items': limits.get('max_items') or MAX_MEMBERS,
-            'max_name_length': limits.get('max_name_length') or 40,
-            'max_description_length':
-                limits.get('max_description_length') or 100}
+        # A MastodonClient answers every key: `collection_limits` falls
+        # back to the pre-5.0 defaults for a silent or older server.
+        self._collection_limits = client.collection_limits()
 
         cancel = Gtk.Button(label=_('_Cancel'), use_underline=True)
         connect_weak(cancel, 'clicked', self._on_cancel)

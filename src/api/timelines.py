@@ -78,6 +78,7 @@ def home_exclude_params(exclude_reblogs=False, exclude_replies=False,
             params[name] = 'true'
     return params
 
+
 def list_path(kind, *ids):
     """The path of a timeline read for a source that takes a path rather
     than sending a call; *ids* fill the placeholders (a tag name or a list

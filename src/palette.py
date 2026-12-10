@@ -3,8 +3,11 @@
 
 Local actions (window ``win.*`` actions) are filtered as you type, and
 after a short debounce the query also goes to ``GET /api/v2/search``
-with ``resolve=true``, so a pasted remote handle or URL lands in the
-same list. Activating a row runs it and closes the palette.
+without ``resolve``, so local accounts, posts and hashtags land in the
+same list while the reader is still typing. Submitting the entry
+(Enter) searches once more with ``resolve=true``, so a pasted remote
+handle or URL resolves on an explicit ask, not on every typing pause.
+Activating a row runs it and closes the palette.
 """
 
 import gi
@@ -12,12 +15,15 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import GLib, Gtk
+from gi.repository import GLib, Gtk, Pango
 
 from . import feedback, pagenav
 from .api import search as api_search
 from .i18n import gettext as _
+from .requestscope import RequestScope
 from .weakconnect import connect_weak
+from .hashtags import push_hashtag
+from .statustext import parse_content
 
 SEARCH_DELAY_MS = 300
 
@@ -38,7 +44,6 @@ ACTIONS = (
     (_('Compose a Post'), 'win.compose', None, 'compose new post write'),
     (_('Reload'), 'win.reload', None, 'reload refresh'),
     (_('Go Back'), 'win.back', None, 'back previous'),
-    (_('Go Home'), 'win.back-home', None, 'home top'),
     (_('Toggle Sidebar'), 'win.toggle-sidebar', None, 'sidebar hide show'),
     (_('Search'), 'win.search', None, 'search find'),
     (_('Announcements'), 'win.announcements', None, 'announcements instance'),
@@ -70,8 +75,8 @@ class CommandPalette(feedback.ToastDialog):
     def __init__(self, window):
         super().__init__(_('Command Palette'), 520, 480)
         self._window_ref = window.weak_ref()
+        self._scope = RequestScope()
         self._search_source = 0
-        self._search_token = 0
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
                       margin_top=12, margin_bottom=12, margin_start=12,
@@ -79,6 +84,7 @@ class CommandPalette(feedback.ToastDialog):
         self.entry = Gtk.SearchEntry(placeholder_text=_('Type a command '
                                                         'or search…'))
         connect_weak(self.entry, 'search-changed', self._on_query_changed)
+        connect_weak(self.entry, 'activate', self._on_submit)
         box.append(self.entry)
         scrolled = Gtk.ScrolledWindow(vexpand=True)
         self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
@@ -87,11 +93,13 @@ class CommandPalette(feedback.ToastDialog):
         scrolled.set_child(self.list)
         box.append(scrolled)
         self.set_content(box)
-        self._refill([])
+        connect_weak(self, 'closed', self._on_closed)
+        self._refill({})
 
-    def present(self, parent=None):
-        super().present(parent or self._window_ref())
-        self.entry.grab_focus()
+    def do_dispose(self):
+        self._cancel_pending_search()
+        self._scope.close()
+        feedback.ToastDialog.do_dispose(self)
 
     def _window(self):
         return self._window_ref()
@@ -100,42 +108,60 @@ class CommandPalette(feedback.ToastDialog):
         window = self._window()
         return getattr(window, 'client', None) if window is not None else None
 
-    def _on_query_changed(self, _entry):
-        query = self.entry.get_text()
-        self._refill([])
+    def _on_closed(self, *_args):
+        """A closed palette sends no further search and keeps none in
+        flight."""
+        self._cancel_pending_search()
+        self._scope.close()
+
+    def _cancel_pending_search(self):
         if self._search_source:
             GLib.source_remove(self._search_source)
             self._search_source = 0
+
+    def _on_query_changed(self, _entry):
+        self._cancel_pending_search()
+        query = self.entry.get_text()
+        self._refill({})
         if query.strip() and self._client() is not None:
             self._search_source = GLib.timeout_add(
-                SEARCH_DELAY_MS, self._run_server_search, query)
+                SEARCH_DELAY_MS, self._start_search, query, False)
 
-    def _run_server_search(self, query):
+    def _on_submit(self, *_args):
+        """Explicit submission (Enter): one search with ``resolve=true``
+        for a pasted remote handle or URL."""
+        self._cancel_pending_search()
+        query = self.entry.get_text().strip()
+        if query and self._client() is not None:
+            self._start_search(query, True)
+
+    def _start_search(self, query, resolve):
         self._search_source = 0
-        self._search_token += 1
-        token = self._search_token
+        if self._scope.closed:
+            return GLib.SOURCE_REMOVE
         client = self._client()
         if client is None:
             return GLib.SOURCE_REMOVE
-        weak = self.weak_ref()
-
-        def done(_client, result, _data=None):
-            dialog = weak()
-            if dialog is None or token != dialog._search_token:
-                return
-            try:
-                payload = api_search.search_finish(client, result)
-            except GLib.Error as error:
-                dialog.error(_('Search failed'), error)
-                return
-            dialog._refill(payload or {})
-
+        token = self._scope.begin()
+        params = {'limit': 10}
+        if resolve:
+            params['resolve'] = 'true'
         try:
-            api_search.search_async(client, query, callback=done,
-                                    resolve='true', limit=10)
+            api_search.search_async(
+                client, query, **params,
+                callback=token.callback(self._on_search_done),
+                cancellable=token.cancellable)
         except Exception:
             return GLib.SOURCE_REMOVE
         return GLib.SOURCE_REMOVE
+
+    def _on_search_done(self, _client, result):
+        try:
+            payload = api_search.search_finish(_client, result)
+        except GLib.Error as error:
+            self.error(_('Search failed'), error)
+            return
+        self._refill(payload or {})
 
     def _refill(self, payload):
         while (row := self.list.get_first_child()) is not None:
@@ -149,7 +175,7 @@ class CommandPalette(feedback.ToastDialog):
             self._add_row('%s (@%s)' % (name, acct), ('account', account))
         for status in payload.get('statuses') or []:
             author = (status.get('account') or {}).get('acct') or ''
-            text = feedback_plain_text(status)
+            text = status_excerpt(status)
             self._add_row('@%s: %s' % (author, text), ('status', status))
         for tag in payload.get('hashtags') or []:
             self._add_row('#%s' % (tag.get('name') or ''),
@@ -158,8 +184,9 @@ class CommandPalette(feedback.ToastDialog):
     def _add_row(self, label, payload):
         row = Gtk.ListBoxRow()
         row._palette_payload = payload
-        row.set_child(Gtk.Label(label=label, xalign=0.0, wrap=True,
-                                ellipsize=2))
+        row.set_child(Gtk.Label(
+            label=label, xalign=0.0, wrap=True,
+            ellipsize=Pango.EllipsizeMode.END))
         self.list.append(row)
 
     def _on_row_activated(self, _list, row):
@@ -167,25 +194,25 @@ class CommandPalette(feedback.ToastDialog):
         window = self._window()
         if payload is None or window is None:
             return
+        # The window is the navigation widget: the dialog is going away,
+        # so a helper must not resolve the toplevel through it.
+        client = self._client()
         self.close()
         kind = payload[0]
-        client = self._client()
         if kind == 'action':
             _kind, name, param = payload
             variant = GLib.Variant('s', param) if param is not None else None
             window.activate_action(name, variant)
         elif kind == 'account' and client is not None:
-            pagenav.open_profile(self, client, payload[1])
+            pagenav.open_profile(window, client, payload[1])
         elif kind == 'status' and client is not None:
-            pagenav.open_status(self, client, payload[1])
+            pagenav.open_status(window, client, payload[1])
         elif kind == 'hashtag' and payload[1] and client is not None:
-            from .hashtags import push_hashtag
-            push_hashtag(self, client, payload[1])
+            push_hashtag(window, client, payload[1])
 
 
-def feedback_plain_text(status):
+def status_excerpt(status):
     """Short plain excerpt of a status for a palette row."""
-    from .statustext import parse_content
     text = ' '.join(' '.join(str(seg.get('text', '')).split())
                     for seg in parse_content(status.get('content') or '')
                     if isinstance(seg, dict))

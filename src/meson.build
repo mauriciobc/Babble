@@ -459,6 +459,12 @@ test('timeline render', python,
   timeout: 120,
 )
 
+test('palette', python,
+  args: [files('test-palette.py')],
+  env: fatal_test_env,
+  timeout: 60,
+)
+
 # 'timeline memory' and 'compose widgets' wait on GTK frames and the
 # garbage collector. Meson 1.12 has no per-test retries; the waits are
 # conditions (TEST-09).

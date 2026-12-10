@@ -73,6 +73,37 @@ check('Home exclusion helper removes only selected status types',
 check('Home exclusion helper preserves input when every filter is off',
       homefilters.filter_home_statuses(excluded) is excluded)
 
+# The reply, quote and direct exclusions read the outer row only, matching
+# the server: upstream Feed#from_redis applies its exclude_* predicates to
+# the status row it fetched, and a boost wrapper carries neither
+# in_reply_to_id nor quote, so a server with exclude_replies or
+# exclude_quotes keeps boosts of replies and quotes. A self-reply is still
+# a reply: the server's predicate (in_reply_to_id is nil OR equals the
+# reader's account id, marked "TODO: beware" upstream) drops every status
+# carrying in_reply_to_id in effect.
+boosted_reply = boost(30, 40)
+boosted_reply['reblog']['in_reply_to_id'] = '2'
+boosted_quote = boost(32, 42)
+boosted_quote['reblog']['quote'] = {'quoted_status_id': '1'}
+boosted_plain = boost(34, 44)
+check('a boost of a reply is kept when replies are hidden',
+      not homefilters.home_status_hidden(boosted_reply, hide_replies=True))
+check('a boost of a quote is kept when quotes are hidden',
+      not homefilters.home_status_hidden(boosted_quote, hide_quotes=True))
+check('a boost of a plain post stays with the other filters on',
+      not homefilters.home_status_hidden(
+          boosted_plain, hide_direct=True, hide_quotes=True,
+          hide_replies=True))
+check('a plain reply is hidden even when its author replies to themselves',
+      homefilters.home_status_hidden(
+          dict(status(4), in_reply_to_id='4'), hide_replies=True))
+check('nested content does not trigger an unrelated exclusion',
+      not homefilters.home_status_hidden(boosted_reply, hide_quotes=True)
+      and not homefilters.home_status_hidden(boosted_quote, hide_replies=True)
+      and all(not homefilters.home_status_hidden(
+          s, hide_replies=True, hide_quotes=True, hide_direct=True)
+          for s in (boosted_reply, boosted_quote, boosted_plain)))
+
 
 class _Client:
     token = 'token'
