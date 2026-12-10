@@ -20,6 +20,8 @@ experiment without the reader saying yes to the dialog that explains it.
 # raw-engagement / nDCG design was rejected). See
 # Docs/feed-chef-math-fix-plan.md §5.3.
 
+import copy
+import time
 from functools import partial
 
 import gi
@@ -29,11 +31,11 @@ gi.require_version('Adw', '1')
 
 from gi.repository import Adw
 
-from . import accounts, feedback
-from .feedchef import advice, history, optimizer
+from . import accounts, feedback, pagenav
+from .feedchef import advice, decisionlog, history, optimizer
 from .feedchef.recipe import recipe_to_dict
-from .feedchefcontroller import PageController, guarded
-from .feedchefqualityview import QualityContext
+from .feedchefcontroller import Gone, PageController, guarded
+from .feedchefqualityview import QualityContext, outcome_message
 from .feedchefquality import HEALTH, feed_chef_on, health_key, worker
 from .i18n import gettext as _, ngettext
 from .weakconnect import connect_weak, weak_method
@@ -67,6 +69,10 @@ class ExperimentController(PageController):
         self._landed = False
         self._health_job = None
         self.proposal_alert = None
+        # Messages that came before the page had a window, shown on its
+        # first map (``_say``), and the handler that waits for it.
+        self._pending = []
+        self._map_id = None
         self._words = words
         self.experiment_banner = Adw.Banner(
             button_label=_('Stop Experiment'), use_markup=False)
@@ -77,7 +83,45 @@ class ExperimentController(PageController):
         page.source.planner = weak_method(self._plan_cook)
         page.source.variant_listener = weak_method(self._variant_landed)
         self._sync_quality_ui()
+        self._tell_upgrade()
         self.request_health()
+
+    # What the reader is told
+
+    def _say(self, text, undo=None):
+        """Toast *text* (with an Undo that calls *undo*) now when the page
+        has a window, else on the page's first map: ``feedback.show_toast``
+        drops a toast with no window to show it on, and a cook can land
+        before the page is mapped. The handler holds this controller by a
+        GObject weak reference and goes after its first answer."""
+        page = self.owner
+        if pagenav.window_of(page) is not None:
+            feedback.show_toast(page, text, undo=undo)
+            return
+        self._pending.append((text, undo))
+        if self._map_id is None:
+            self._map_id = connect_weak(page, 'map', self._on_page_map)
+
+    @guarded
+    def _on_page_map(self, page):
+        page.disconnect(self._map_id)
+        self._map_id = None
+        pending, self._pending = self._pending, []
+        for text, undo in pending:
+            feedback.show_toast(page, text, undo=undo)
+
+    @guarded
+    def _tell_upgrade(self):
+        """An experiment of the earlier measure was stopped on load
+        (``optimizer.validate``): say so once, and keep that it was said in
+        its sidecar."""
+        state = self.opt_state
+        if optimizer.phase(state) != optimizer.ABORTED \
+                or state['outcome'] != 'upgrade' or state.get('told'):
+            return
+        if self._set_experiment({**state, 'told': True}):
+            self._say(_('An experiment from an earlier version of Babble '
+                        'was stopped. Your recipe is unchanged.'))
 
     # The banners
 
@@ -89,6 +133,11 @@ class ExperimentController(PageController):
             # Experiments are paused: a stored running one is ended by the
             # next cook (_plan_cook) and shows nothing meanwhile.
             return None
+        if optimizer.done(state) >= state['trials']:
+            # The budget is spent; the verdict waits for the reader's last
+            # reactions (``optimizer.ready``).
+            return _('Experiment finishing: waiting for your last '
+                     'reactions')
         # Translators: the banner of a running experiment; %(done)d of
         # %(total)d is how many of its refreshes have been tried.
         return _('Experiment running (%(done)d of %(total)d)') % {
@@ -130,6 +179,7 @@ class ExperimentController(PageController):
     def after_cook(self):
         """A page of a cook was shown."""
         self.request_health()
+        self._settle()
 
     # The report
 
@@ -148,7 +198,23 @@ class ExperimentController(PageController):
             weak_method(self.propose_experiment),
             self._experiment_text(),
             [rid for ident, rid in DECLINED if ident == mine],
-            account_key=accounts.account_key(page.account))
+            account_key=accounts.account_key(page.account),
+            experiment=self._reportable())
+
+    def _reportable(self):
+        """A copy of the experiment for the report when it has trials to
+        show (running, or ended by its verdict), else None. An aborted one
+        (expired, an earlier version's, paused, edited) is left out on
+        purpose: its arms are partial, not a verdict, and its toast already
+        said how it ended."""
+        state = self.opt_state
+        shown = (optimizer.KEPT, optimizer.REVERTED) \
+            if not optimizer.PROPOSALS_ENABLED else (
+                optimizer.RUNNING, optimizer.KEPT, optimizer.REVERTED)
+        if optimizer.phase(state) in shown \
+                and state.get('v') == optimizer.VERSION:
+            return copy.deepcopy(state)
+        return None
 
     # Suggestions
 
@@ -217,17 +283,19 @@ class ExperimentController(PageController):
             else text.title
         # Translators: the question before an experiment; %s is the change
         # that will be tried, such as "Favor Fresh Posts: 6 hours → 12
-        # hours"; %d is how many refreshes it takes.
-        # What "better" means here is engagement of the posts shown,
-        # and the dialog says exactly that (the ADR forbids a bare
-        # "better": the experiment cannot see anything else).
+        # hours"; %(count)d is how many refreshes it takes.
+        # What "better" means here is what the reader does with the new
+        # posts each version shows (favorite, boost, bookmark), and the
+        # dialog says exactly that (the ADR forbids a bare "better").
         body = ngettext(
             'Babble will alternate “%(change)s” with your recipe on your '
-            'next %(count)d refresh, and keep it only if the posts it '
-            'shows get more engagement. You can stop at any time.',
+            'next %(count)d refresh, and keep it only if you favorite, '
+            'boost or bookmark clearly more of the new posts it shows. '
+            'What you do stays on this device. You can stop at any time.',
             'Babble will alternate “%(change)s” with your recipe over your '
-            'next %(count)d refreshes, and keep it only if the posts it '
-            'shows get more engagement. You can stop at any time.',
+            'next %(count)d refreshes, and keep it only if you favorite, '
+            'boost or bookmark clearly more of the new posts it shows. '
+            'What you do stays on this device. You can stop at any time.',
             state['trials']) % {
             'change': change, 'count': state['trials']}
         alert = Adw.AlertDialog(heading=_('Try This Change?'), body=body)
@@ -255,7 +323,7 @@ class ExperimentController(PageController):
         self._fresh_state()
         # Nothing follows the write: when it fails, _set_experiment has
         # already told the reader and put the banner back to what is stored.
-        self._set_experiment(optimizer.accept(state))
+        self._set_experiment(optimizer.accept(state, time.time()))
 
     # The experiment: cooks
 
@@ -309,15 +377,39 @@ class ExperimentController(PageController):
             # A refresh while a trial is unscored cooks the reader's recipe
             # as it is: not a trial, and nothing is reserved for it.
             return None
-        new, plan = optimizer.next_cook(state, page.recipe)
+        new, plan = optimizer.next_cook(state, page.recipe, time.time())
         if new is not state:
             if self._set_experiment(new):
-                feedback.show_toast(
-                    page, _('The experiment ended because the recipe was '
-                            'changed'))
+                self._say(outcome_message(new['outcome'])
+                          or _('The experiment ended because the recipe '
+                               'was changed'))
         self._outstanding = plan.tag if plan.tag else None
         self._landed = False
         return plan if plan.tag else None
+
+    @guarded
+    def _settle(self):
+        """The verdict, once the budget is spent and the last actions had
+        their window (``optimizer.ready``); the journal is only read then.
+        Made after a page is shown, never while a refresh is being planned
+        (keeping the change cooks the recipe again)."""
+        state = self._fresh_state()
+        now = time.time()
+        if not optimizer.PROPOSALS_ENABLED:
+            return
+        if optimizer.expired(state, now):
+            # Too old to finish: the reader's own recipe stays.
+            new = optimizer.settle(state, (), now)
+            if self._set_experiment(new):
+                self._say(outcome_message(new['outcome']))
+            return
+        if not optimizer.ready(state, now):
+            return
+        actions = decisionlog.read_actions(
+            accounts.account_key(self.owner.account))
+        new = optimizer.settle(state, actions, now)
+        if new is not state and self._set_experiment(new):
+            self._experiment_finished(new)
 
     @guarded
     def _pause_running(self, state):
@@ -327,10 +419,8 @@ class ExperimentController(PageController):
         self._outstanding = None
         if self._set_experiment({**state, 'phase': optimizer.ABORTED,
                                  'outcome': 'paused'}):
-            feedback.show_toast(
-                self.owner,
-                _('Experiments are paused while Babble improves how it '
-                  'measures them. Your recipe is unchanged.'))
+            self._say(_('Experiments are paused while Babble improves how '
+                        'it measures them. Your recipe is unchanged.'))
 
     def _trial_out(self, source):
         """Whether the last trial's cook is still to be scored: its page
@@ -354,41 +444,34 @@ class ExperimentController(PageController):
             return
         if tag == self._outstanding:
             self._landed = True
-        worker().submit(lambda: optimizer.score_of([record], tag),
+        worker().submit(lambda: optimizer.sample_of([record], tag),
                         partial(weak_method(self._on_scored), tag))
 
     @guarded
-    def _on_scored(self, tag, score):
+    def _on_scored(self, tag, sample):
         if tag == self._outstanding:
             self._outstanding, self._landed = None, False
         state = self._fresh_state()
-        if score is None or optimizer.phase(state) != optimizer.RUNNING \
+        if sample.kind == optimizer.NOT_TRIAL \
+                or optimizer.phase(state) != optimizer.RUNNING \
                 or not optimizer.PROPOSALS_ENABLED:
             return
-        new = optimizer.record_result(state, tag, score)
-        if new is state:
-            return
-        if not self._set_experiment(new):
-            return
-        if new['phase'] in (optimizer.KEPT, optimizer.REVERTED):
-            self._experiment_finished(new)
+        new = optimizer.record_result(state, tag, sample, time.time())
+        if new is not state:
+            self._set_experiment(new)
 
     @guarded
     def _experiment_finished(self, state):
         page = self.owner
+        message = outcome_message(state['outcome'])
         if state['phase'] == optimizer.REVERTED:
-            feedback.show_toast(
-                page, _('Experiment finished: the change got no more '
-                        'engagement, so your recipe stays as it was'))
+            self._say(message)
             return
         done = optimizer.result_recipe(state, page.recipe)
         if done is None or not page.switch_to(done):
-            feedback.show_toast(
-                page, _('Could not keep the change'))
+            self._say(_('Could not keep the change'))
             return
-        feedback.show_toast(
-            page, _('Experiment finished: change kept'),
-            undo=weak_method(self.stop_experiment))
+        self._say(message, undo=weak_method(self.stop_experiment))
 
     # The experiment: stopping
 
@@ -422,3 +505,11 @@ class ExperimentController(PageController):
         """The page is going: nothing it started may answer it."""
         if self._health_job is not None:
             self._health_job.cancel()
+        # A toast still waiting for the page's first map goes with it.
+        self._pending = []
+        map_id, self._map_id = self._map_id, None
+        if map_id is not None:
+            try:
+                self.owner.disconnect(map_id)
+            except Gone:
+                pass

@@ -315,8 +315,10 @@ for index in range(6):
     exp_state, plan = optimizer.next_cook(exp_state, exp_recipe)
     fuzz.cook(fuzz.World(random.Random(index), plan.recipe), plan.recipe,
               800 + index, pages=1, now=NOW, variant=plan.tag)
-    exp_state = optimizer.record_result(exp_state, plan.tag,
-                                        0.7 if plan.arm == 'B' else 0.3)
+    exp_state = optimizer.record_result(
+        exp_state, plan.tag, optimizer.Sample(
+            optimizer.THIN, plan.arm, 'c%d' % index, NOW.timestamp()),
+        now=NOW.timestamp())
 lines = []
 exp_json = os.path.join(TMP, 'experiment.json')
 code = qualityreport.run([experiment_logs], json_path=exp_json,

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Feed Chef's A/B optimizer: the state machine (permission, seeded Thompson
-sampling, keep or revert, exact restore of the change that was made, a
+"""Feed Chef's A/B optimizer: the state machine (permission, strict
+alternation, keep or revert, exact restore of the change that was made, a
 focus that fades during the experiment kept), its sidecar (private, apart
 from the recipes and the share link) and a real experiment through the engine,
 where every cook records the variant it cooked. No display, no network."""
@@ -14,6 +14,7 @@ import stat
 import sys
 import threading
 import tempfile
+from datetime import datetime, timezone
 
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
@@ -23,7 +24,7 @@ sys.path.insert(0, os.path.dirname(srcdir))
 sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 
 from src.testkit.feedchefkit import check, failures
-from src.feedchef import advice, focus, optimizer, quality
+from src.feedchef import advice, focus, optimizer
 from src.feedchef import audit as auditmod
 from src.feedchef import decisionlog as logmod
 from src.feedchef import network_reach as reachmod
@@ -64,17 +65,47 @@ def proposal(seed=5, trials=10, recipe=None):
                                      trials=trials)
 
 
-def run_experiment(recipe, state, rewards):
-    """Cook until the experiment ends. *rewards* is the recipe score of the
-    arm: {'A': a, 'B': b}. Returns the final state and the plans."""
-    plans = []
-    guard = 0
-    while optimizer.phase(state) == 'running' and guard < 60:
-        guard += 1
+T0 = 1_700_000_000.0
+WINDOW = optimizer.ACTION_WINDOW_S
+
+
+def cook_record(plan, index, count=8):
+    """The audit record of a refresh cook of *plan*: *count* new posts, all
+    its own (ids made of the cook number)."""
+    return {
+        'cook_id': 'c%d' % index, 'page_index': 0, 'hop': 0,
+        'variant': plan.tag, 'outcome': {'status': 'ok'},
+        'clock': {'now_utc': datetime.fromtimestamp(
+            T0 + index * 600, timezone.utc).isoformat()},
+        'posts': [{'id': 'p%d-%d' % (index, i), 'cid': 'p%d-%d' % (index, i),
+                   'rank': i, 'removal': None} for i in range(count)]}
+
+
+def play(state, plan, index):
+    """The cook of *plan* landed: one trial, whose posts are its own."""
+    sample = optimizer.sample_of([cook_record(plan, index)], plan.tag)
+    return optimizer.record_result(state, plan.tag, sample,
+                                   now=T0 + index * 600)
+
+
+def run_experiment(recipe, state, actions):
+    """Cook until the budget is spent, then let the window pass. *actions*
+    is how many favourites the reader gave each cook of the arm:
+    {'A': a, 'B': b}. Returns the final state and the plans."""
+    plans, journal = [], []
+    index = 0
+    while optimizer.phase(state) == 'running' \
+            and optimizer.done(state) < state['trials']:
         state, plan = optimizer.next_cook(state, recipe)
         plans.append(plan)
-        state = optimizer.record_result(state, plan.tag, rewards[plan.arm])
-    return state, plans
+        journal.extend({'epoch': T0 + index * 600 + 5, 'action': 'favourite',
+                        'post_id': 'p%d-%d' % (index, i),
+                        'recipe_id': recipe.id}
+                       for i in range(actions[plan.arm]))
+        state = play(state, plan, index)
+        index += 1
+    return optimizer.settle(state, journal,
+                            now=T0 + index * 600 + WINDOW), plans
 
 
 recipe, state = proposal()
@@ -125,14 +156,15 @@ running = optimizer.accept(state)
 check('only accept starts the experiment (and accepting twice is the '
       'same)', optimizer.phase(running) == 'running'
       and optimizer.accept(running) == running)
-final, plans = run_experiment(recipe, running, {'A': 0.4, 'B': 0.8})
+final, plans = run_experiment(recipe, running, {'A': 0, 'B': 2})
 tags = [p.tag for p in plans]
-check('10 trials, each arm at least twice, then a verdict: B won every '
-      'cook and is kept',
+check('10 trials, five of each arm, then a verdict: the reader acted twice '
+      'on every post B showed and never on A\'s, so B is kept',
       len(plans) == 10 and optimizer.phase(final) == 'kept'
-      and final['arms']['A']['n'] >= 2 and final['arms']['B']['n'] >= 2
-      and final['arms']['B']['wins'] == final['arms']['B']['n']
-      and final['arms']['A']['wins'] == 0 and final['outcome'] == 'better')
+      and final['arms']['A']['n'] == 5 and final['arms']['B']['n'] == 5
+      and final['result']['B']['actions'] == 10
+      and final['result']['A']['actions'] == 0
+      and final['outcome'] == 'better')
 check('every cook says which recipe it cooks, and it is the original or '
       'the proposed one, by hash, with the seed; B is the recipe with the '
       'edits',
@@ -150,68 +182,53 @@ check('the kept recipe is the current one with the edits (the one to '
       kept.kitchen.modifiers[0].decay_minutes == 600
       and stored(optimizer.restore(optimizer.turn_off(final), kept))
       == original and optimizer.result_recipe(running, recipe) is None)
-reverted, _p = run_experiment(recipe, running, {'A': 0.8, 'B': 0.4})
-tied, _p = run_experiment(recipe, running, {'A': 0.75, 'B': 0.75})
-never, _p = run_experiment(recipe, running, {'A': 0.1, 'B': 0.1})
-check('B worse, a tie (both at the 0.75 reward) and nobody winning are '
-      'all reverted: the recipe is never changed without evidence; the '
-      'default experiment is 20 cooks at the 0.75 reward',
+reverted, _p = run_experiment(recipe, running, {'A': 2, 'B': 0})
+tied, _p = run_experiment(recipe, running, {'A': 1, 'B': 1})
+never, _p = run_experiment(recipe, running, {'A': 0, 'B': 0})
+check('B worse, a tie and nobody acting are all reverted: the recipe is '
+      'never changed without evidence; the default experiment is 20 cooks',
       optimizer.phase(reverted) == 'reverted'
       and optimizer.phase(tied) == 'reverted'
       and optimizer.phase(never) == 'reverted'
+      and never['outcome'] == 'inconclusive'
       and optimizer.result_recipe(reverted, recipe) is None
-      and optimizer.TRIALS == 20 and optimizer.REWARD_AT == 0.75
-      and optimizer.reward(0.75) and not optimizer.reward(0.749))
-first, plans_a = run_experiment(recipe, running, {'A': 0.5, 'B': 0.65})
-again, plans_b = run_experiment(recipe, running, {'A': 0.5, 'B': 0.65})
+      and optimizer.TRIALS == 20)
+first, plans_a = run_experiment(recipe, running, {'A': 1, 'B': 2})
+again, plans_b = run_experiment(recipe, running, {'A': 1, 'B': 2})
 check('the same state and the same results give the same arms, the same '
       'log and the same verdict (deterministic, no hidden state)',
       [p.arm for p in plans_a] == [p.arm for p in plans_b]
       and first == again)
-other = [''.join(p.arm for p in run_experiment(
-    recipe, optimizer.accept(proposal(seed=s)[1]), {'A': 0.5, 'B': 0.65}
-)[1]) for s in range(12)]
-check('another seed draws another sequence (%d different of 12)'
-      % len(set(other)), len(set(other)) > 3)
 every = []
 for trials in (4, 5, 7, 10, 50):
     end, made = run_experiment(recipe, optimizer.accept(proposal(
-        seed=trials, trials=trials)[1]), {'A': 0.5, 'B': 0.65})
+        seed=trials, trials=trials)[1]), {'A': 1, 'B': 1})
     every.append(len(made) == trials and end['arms']['A']['n'] >= 2
-                 and end['arms']['B']['n'] >= 2)
-check('every allowed number of trials ends with both arms cooked twice',
-      all(every))
-lean = {**running, 'trials': 50, 'arms': {
-    'A': {'n': 30, 'wins': 1}, 'B': {'n': 30, 'wins': 29}},
-    'log': [{}] * 60}
-back = {**lean, 'arms': {'A': {'n': 30, 'wins': 29},
-                         'B': {'n': 30, 'wins': 1}}}
-lean['trials'] = back['trials'] = 1000
-picks = [optimizer.choose({**lean, 'seed': s}) for s in range(100)]
-picks_back = [optimizer.choose({**back, 'seed': s}) for s in range(100)]
-check('Thompson sampling prefers the arm that wins (%d and %d of 100)'
-      % (picks.count('B'), picks_back.count('A')),
-      picks.count('B') >= 97 and picks_back.count('A') >= 97
-      and len(set(optimizer.choose({
-          **running, 'seed': s, 'trials': 1000, 'log': [{}] * 4,
-          'arms': {'A': {'n': 2, 'wins': 1}, 'B': {'n': 2, 'wins': 1}}})
-          for s in range(40))) == 2)
+                 and end['arms']['B']['n'] >= 2
+                 and ''.join(p.arm for p in made)
+                 == ('AB' * trials)[:trials])
+check('every allowed number of trials ends with both arms cooked twice, '
+      'alternating A, B, A, B...', all(every))
 mid, plan = optimizer.next_cook(running, recipe)
+real = optimizer.sample_of([cook_record(plan, 0)], plan.tag)
 check('a result with a stale tag, no tag or another seed is ignored; so is '
       'one after the experiment ended',
-      optimizer.record_result(running, {**plan.tag, 'n': 3}, 0.9) == running
-      and optimizer.record_result(running, None, 0.9) == running
-      and optimizer.record_result(running, {**plan.tag, 'seed': 99}, 0.9)
+      optimizer.record_result(running, {**plan.tag, 'n': 3}, real, T0)
       == running
-      and optimizer.record_result(final, plans[0].tag, 0.9) == final
-      and optimizer.record_result(running, plan.tag, 0.9)['log'] != [])
-check('a score that is not a finite number is no result (the trial stays '
-      'open, nothing is stored)',
-      all(optimizer.record_result(running, plan.tag, bad) == running
-          for bad in (float('nan'), float('inf'), -float('inf'), None, 'x',
-                      True, [0.7]))
+      and optimizer.record_result(running, None, real, T0) == running
+      and optimizer.record_result(running, {**plan.tag, 'seed': 99}, real,
+                                  T0) == running
+      and optimizer.record_result(final, plans[0].tag, real, T0) == final
+      and optimizer.record_result(running, plan.tag, real, T0)['log'] != [])
+check('a sample that is not a trial (or not a sample) is no result (the '
+      'trial stays open, nothing is stored), nor is a time that is not a '
+      'finite number',
+      all(optimizer.record_result(running, plan.tag, bad, T0) == running
+          for bad in (optimizer.Sample(optimizer.NOT_TRIAL), None, 0.7, 'x'))
+      and optimizer.record_result(running, plan.tag, real._replace(at=None),
+                                  float('nan')) == running
       and 'NaN' not in optimizer.dumps(optimizer.record_result(
-          running, plan.tag, float('nan'))))
+          running, plan.tag, real._replace(at=None), float('nan'))))
 
 # --- a recipe that changes by itself during the experiment -----------------------
 
@@ -227,6 +244,7 @@ current = copy.deepcopy(faded_recipe)
 aborted = False
 focus_kept = True
 cooked = []
+fade_journal = []
 for _i in range(10):
     state_f, plan = optimizer.next_cook(state_f, current)
     if optimizer.phase(state_f) != 'running':
@@ -240,9 +258,13 @@ for _i in range(10):
         == current.kitchen.active_focus_strength
         and plan.recipe.kitchen.active_focus_weights
         == current.kitchen.active_focus_weights)
-    state_f = optimizer.record_result(state_f, plan.tag,
-                                      0.8 if plan.arm == 'B' else 0.3)
+    state_f = play(state_f, plan, _i)
+    if plan.arm == 'B':
+        fade_journal.extend({'epoch': T0 + _i * 600 + 5, 'recipe_id': 'opt-1',
+                             'action': 'favourite', 'post_id': 'p%d-%d'
+                             % (_i, k)} for k in range(2))
     focus.decay_focus(current.kitchen)       # the refresh fades the focus
+state_f = optimizer.settle(state_f, fade_journal, now=T0 + 10 * 600 + WINDOW)
 check('a focus that fades on every refresh does not end the experiment, '
       'and both arms cook the recipe as it is now (the strength went from '
       '1.0 to %.3f)' % current.kitchen.active_focus_strength,
@@ -301,7 +323,7 @@ check('turning it off, in any phase, ends it and restores the original '
 partial = running
 for _i in range(4):
     partial, plan = optimizer.next_cook(partial, recipe)
-    partial = optimizer.record_result(partial, plan.tag, 0.65)
+    partial = play(partial, plan, _i)
 partial = optimizer.turn_off(partial)
 mid, plan = optimizer.next_cook(partial, recipe)
 check('switched off after 4 trials, the next cook is the original recipe, '
@@ -328,7 +350,7 @@ def broken(**changes):
 bad_log = json.loads(text)
 bad_log['log'] = bad_log['log'][:3]
 bad_wins = json.loads(text)
-bad_wins['arms']['A']['wins'] = 99
+bad_wins['arms']['A']['n'] = 99
 bad_edit = json.loads(text)
 bad_edit['edits'] = [['not_a_field', 1]]
 bad_undo = json.loads(text)
@@ -337,7 +359,8 @@ check('a sidecar that is not an experiment is none: corrupt text, another '
       'version or phase, a seed or trials that are not whole numbers, '
       'trials out of 4 to 50, a change that is not a record with a field, '
       'an outcome that is not text, edits that are not edits, identities '
-      'that are not hashes, a log that does not add up, wins over trials',
+      'that are not hashes, a log that does not add up, arms that do not '
+      'match it',
       all(optimizer.loads(t) is None for t in (
           '', 'nope', '[]', '{}', 'null', broken(v=9), broken(phase='x'),
           broken(seed='x'), broken(seed=True), broken(trials=3),
@@ -352,7 +375,8 @@ check('a sidecar that is not an experiment is none: corrupt text, another '
       and optimizer.loads(broken(trials=50)) is not None)
 check('the summary is counts and rates only',
       set(optimizer.summary(final)) == {
-          'phase', 'trials', 'done', 'left', 'A', 'B', 'outcome', 'field'}
+          'phase', 'trials', 'done', 'left', 'A', 'B', 'outcome', 'field',
+          'result'}
       and optimizer.summary(final)['left'] == 0
       and optimizer.summary(running)['left'] == 10)
 storage.set_root(os.path.join(TMP, 'recipes'))
@@ -416,16 +440,21 @@ for index in range(10):
         and records[0]['variant']['seed'] == 3
         # A page loaded further down is not a trial.
         and all('variant' not in r for r in records[1:]))
-    score = optimizer.score_of(records, plan.tag)
-    scored.append(score == quality.cook_summary(records[:1])['score'])
-    state = optimizer.record_result(state, plan.tag, 0.8 if plan.arm == 'B'
-                                    else 0.3)
+    found = optimizer.sample_of(records, plan.tag)
+    scored.append(found.kind in optimizer.KINDS and found.arm == plan.arm
+                  and found.cook_id == records[0]['cook_id']
+                  and found.at is not None)
+    state = optimizer.record_result(state, plan.tag, found, now=NOW.timestamp())
 check('10 real cooks of an experiment: the first page of each carries its '
       'variant, the seed and the recipe the variant names (both arms %s), '
-      'later pages carry none, the reward is the first page\'s score, and '
-      'B, which scored better, is kept' % sorted(seen_arms),
+      'later pages carry none, each is a trial taken from the first page '
+      '(its cook id, arm and time), and the budget is spent with the '
+      'verdict still to come' % sorted(seen_arms),
       variant_ok and all(scored) and seen_arms == {'A', 'B'}
-      and optimizer.phase(state) == 'kept')
+      and optimizer.phase(state) == 'running' and optimizer.done(state) == 10
+      and optimizer.settle(state, [], now=NOW.timestamp()) == state
+      and optimizer.phase(optimizer.settle(
+          state, [], now=NOW.timestamp() + WINDOW + 1)) == 'reverted')
 tally = evalmod.Tally()
 loaded = [load(p) for p in expand([logmod.log_dir()])]
 for pages in evalmod.group_cooks([item for item in loaded
@@ -461,62 +490,24 @@ try:
 finally:
     engine.shutdown()
 check('a peek and a page past the first record no variant; the first page '
-      'of a refresh does; score_of takes the reward from the page that '
+      'of a refresh does; sample_of takes the trial from the page that '
       'does, never from a peek',
       'variant' not in peek.logger.record
       and peek.logger.record['outcome']['status'] == 'peek'
       and shown.logger.record['variant'] == tag
       and 'variant' not in deeper.logger.record
-      and optimizer.score_of([peek.logger.record], tag) is None
-      and optimizer.score_of([deeper.logger.record], tag) is None
-      and optimizer.score_of([shown.logger.record], tag) is not None
-      and optimizer.score_of([shown.logger.record], None) is None
-      and optimizer.score_of([shown.logger.record], {**tag, 'id': 'A'})
-      is None)
+      and optimizer.sample_of([peek.logger.record],
+                              tag).kind == optimizer.NOT_TRIAL
+      and optimizer.sample_of([deeper.logger.record],
+                              tag).kind == optimizer.NOT_TRIAL
+      and optimizer.sample_of([shown.logger.record],
+                              tag).kind in optimizer.KINDS
+      and optimizer.sample_of([shown.logger.record],
+                              None).kind == optimizer.NOT_TRIAL
+      and optimizer.sample_of([shown.logger.record], {**tag, 'id': 'A'}).kind
+      == optimizer.NOT_TRIAL)
 
-# --- reader-outcome rates over the experiment arms ---------------------
-def _arm_records(arm, cooks):
-    records = []
-    for index in range(cooks):
-        cook_id = '%s-cook-%d' % (arm.lower(), index)
-        records.append({
-            'variant': {'id': arm}, 'page_index': 0, 'cook_id': cook_id,
-            'outcome': {'status': 'ok'},
-            'posts': [{'id': '%s-%d-%d' % (arm, index, rank), 'rank': rank,
-                       'removal': None}
-                      for rank in range(10)]})
-    return records
-
-
-_reader_records = _arm_records('A', 20) + _arm_records('B', 20)
-_reader_actions = [
-    {'post_id': 'B-%d-0' % i, 'action': 'favourite',
-     'cook_id': 'b-cook-%d' % i} for i in range(20)]
-check('proof: reader_rate needs 20 cooks per arm, then counts actions '
-      'on the top-10 shown under the cook that showed them',
-      optimizer.reader_rate(_reader_actions,
-                            _arm_records('A', 19)
-                            + _arm_records('B', 20)) is None
-      and optimizer.reader_rate(_reader_actions, _reader_records)
-      == {'A': 0.0, 'B': 0.1, 'cooks': {'A': 20, 'B': 20}})
-# Boosts: the journal records the content id, the record's entry id is
-# the wrapper's; a rank -1 entry is not shown.
-_boost_records = []
-for _arm in ('A', 'B'):
-    for _i in range(20):
-        _boost_records.append({
-            'variant': {'id': _arm}, 'page_index': 0,
-            'cook_id': '%s-boost-%d' % (_arm.lower(), _i),
-            'outcome': {'status': 'ok'},
-            'posts': [{'id': 'w-%s-%d' % (_arm, _i), 'cid': 'c-%s-%d'
-                       % (_arm, _i), 'rank': 0, 'removal': None},
-                      {'id': 'ghost', 'cid': 'ghost', 'rank': -1,
-                       'removal': None}]})
-_boost_actions = [{'post_id': 'c-B-%d' % i, 'action': 'reblog',
-                   'cook_id': 'b-boost-%d' % i} for i in range(20)]
-check('proof: reader_rate matches boosted posts by content id and '
-      'ignores rank -1 entries',
-      optimizer.reader_rate(_boost_actions, _boost_records)
-      == {'A': 0.0, 'B': 1.0, 'cooks': {'A': 20, 'B': 20}})
+# The reader-action rates (exposure, attribution, the window, the verdict)
+# are in test-feedchef-optimizer-reader.py.
 
 sys.exit(1 if failures else 0)

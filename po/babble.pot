@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: babble\n"
 "Report-Msgid-Bugs-To: https://github.com/mauriciobc/Babble/issues\n"
-"POT-Creation-Date: 2026-12-09 23:03-0300\n"
+"POT-Creation-Date: 2026-12-10 09:38-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -41,7 +41,7 @@ msgid "New Post"
 msgstr ""
 
 #: data/io.github.mauriciobc.Babble.desktop.in:22 src/filters.py:30
-#: src/navigation.py:115 src/preferences.py:688 src/sidebarcontrol.py:83
+#: src/navigation.py:115 src/preferences.py:694 src/sidebarcontrol.py:83
 #: src/sidebarcontrol.py:86 src/window.ui:509 src/window.ui:511
 #: src/window.ui:526
 msgid "Notifications"
@@ -159,7 +159,7 @@ msgid ""
 "follows the system. Applied on the next start"
 msgstr ""
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:138 src/preferences.py:338
+#: data/io.github.mauriciobc.Babble.gschema.xml:138 src/preferences.py:339
 msgid "Increase the line height in posts"
 msgstr ""
 
@@ -1103,7 +1103,7 @@ msgstr ""
 #: src/adminfederation.py:124 src/adminfederation.py:341
 #: src/adminreports.py:422 src/catchup/page_controls.py:70
 #: src/composepost.py:459 src/collectionedit.py:44 src/feedback.py:120
-#: src/feedback.py:148 src/feedchefbuilder.py:93 src/feedchefexperiment.py:234
+#: src/feedback.py:148 src/feedchefbuilder.py:93 src/feedchefexperiment.py:302
 #: src/feedchefimport.py:45 src/hashtags.py:452 src/lists.py:169
 #: src/notificationctrl.py:749 src/profiledialogs.py:56
 #: src/profiledialogs.py:84 src/profileedit.py:231 src/remotemedia.py:78
@@ -1882,7 +1882,7 @@ msgid "Preparing your catch-up…"
 msgstr ""
 
 #: src/catchup/page.py:481 src/explore.py:399 src/feedchef/sentence.py:60
-#: src/preferences.py:365 src/profile.py:437 src/search.py:541
+#: src/preferences.py:366 src/profile.py:437 src/search.py:541
 #: src/timelinepage.py:195
 msgid "Posts"
 msgstr ""
@@ -1940,7 +1940,7 @@ msgid ""
 "glance"
 msgstr ""
 
-#: src/catchup/page_controls.py:38 src/preferences.py:550
+#: src/catchup/page_controls.py:38 src/preferences.py:556
 msgid "_Catch Up"
 msgstr ""
 
@@ -2109,7 +2109,7 @@ msgid_plural "the last %d hours"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/catchup/pipeline.py:138 src/feedchefqualityview.py:217
+#: src/catchup/pipeline.py:138 src/feedchefqualityview.py:280
 #: src/filters.py:109 src/hashtags.py:51 src/profile.py:391 src/wrapped.py:553
 #, python-format
 msgid "%d post"
@@ -2138,7 +2138,7 @@ msgid "Replies"
 msgstr ""
 
 #: src/catchup/pipeline.py:354 src/catchup/pipeline.py:372
-#: src/notificationcopy.py:63 src/preferences.py:576 src/statusrow.py:651
+#: src/notificationcopy.py:63 src/preferences.py:582 src/statusrow.py:651
 #: src/statusviews.py:28 src/statusviews.py:115
 msgid "Boosts"
 msgstr ""
@@ -3162,7 +3162,7 @@ msgstr ""
 msgid "Could not dismiss the suggestion"
 msgstr ""
 
-#: src/explore.py:335 src/feedchefqualityview.py:257
+#: src/explore.py:335 src/feedchefqualityview.py:320
 msgid "No Suggestions"
 msgstr ""
 
@@ -3497,7 +3497,7 @@ msgid "Blocked Words"
 msgstr ""
 
 #: src/feedchef/advice.py:577 src/filters.py:393 src/filters.py:485
-#: src/filters.py:489 src/preferences.py:506
+#: src/filters.py:489 src/preferences.py:512
 msgid "Filters"
 msgstr ""
 
@@ -3542,7 +3542,7 @@ msgid "Most engaging"
 msgstr ""
 
 #: src/feedchef/advice.py:602 src/feedchefbuilder.py:36 src/navigation.py:112
-#: src/window.ui:489
+#: src/preferences.py:422 src/window.ui:489
 msgid "Home"
 msgstr ""
 
@@ -4225,7 +4225,7 @@ msgstr ""
 msgid "Posts gathered"
 msgstr ""
 
-#: src/feedchef/auditreport.py:582 src/feedchefqualityview.py:228
+#: src/feedchef/auditreport.py:582 src/feedchefqualityview.py:291
 msgid "Posts shown"
 msgstr ""
 
@@ -4342,7 +4342,7 @@ msgstr ""
 msgid "Needs Attention"
 msgstr ""
 
-#: src/feedchef/health.py:80 src/feedchefqualityview.py:239
+#: src/feedchef/health.py:80 src/feedchefqualityview.py:302
 msgid "Not Enough Cooks Yet"
 msgstr ""
 
@@ -4839,7 +4839,7 @@ msgstr ""
 msgid "Choose Icon"
 msgstr ""
 
-#: src/feedchefbuilder.py:222 src/feedchefqualityview.py:225
+#: src/feedchefbuilder.py:222 src/feedchefqualityview.py:288
 msgid "Pantry"
 msgstr ""
 
@@ -4888,7 +4888,7 @@ msgid ""
 "turns that off"
 msgstr ""
 
-#: src/feedchefbuilder.py:290 src/feedchefqualityview.py:227
+#: src/feedchefbuilder.py:290 src/feedchefqualityview.py:290
 msgid "Diet"
 msgstr ""
 
@@ -4914,7 +4914,7 @@ msgstr ""
 msgid "In characters of text, links counted in full; 0 turns it off"
 msgstr ""
 
-#: src/feedchefbuilder.py:332 src/feedchefqualityview.py:228
+#: src/feedchefbuilder.py:332 src/feedchefqualityview.py:291
 msgid "Kitchen"
 msgstr ""
 
@@ -5263,91 +5263,95 @@ msgstr ""
 msgid "Share link copied"
 msgstr ""
 
-#: src/feedchefexperiment.py:72
+#: src/feedchefexperiment.py:78
 msgid "Stop Experiment"
+msgstr ""
+
+#: src/feedchefexperiment.py:123 src/feedchefqualityview.py:78
+msgid ""
+"An experiment from an earlier version of Babble was stopped. Your recipe is "
+"unchanged."
+msgstr ""
+
+#. The budget is spent; the verdict waits for the reader's last
+#. reactions (``optimizer.ready``).
+#: src/feedchefexperiment.py:139
+msgid "Experiment finishing: waiting for your last reactions"
 msgstr ""
 
 #. Translators: the banner of a running experiment; %(done)d of
 #. %(total)d is how many of its refreshes have been tried.
-#: src/feedchefexperiment.py:94
+#: src/feedchefexperiment.py:143
 #, python-format
 msgid "Experiment running (%(done)d of %(total)d)"
 msgstr ""
 
-#: src/feedchefexperiment.py:166
+#: src/feedchefexperiment.py:232
 msgid "Could not apply this change"
 msgstr ""
 
 #. Translators: a toast after a suggestion was applied; %s is the
 #. setting it changed, such as "Favor Fresh Posts".
-#: src/feedchefexperiment.py:175
+#: src/feedchefexperiment.py:241
 #, python-format
 msgid "Applied “%s”"
 msgstr ""
 
-#: src/feedchefexperiment.py:211
+#: src/feedchefexperiment.py:277
 msgid "There is nothing to try right now"
 msgstr ""
 
-#: src/feedchefexperiment.py:225
+#: src/feedchefexperiment.py:291
 #, python-format
 msgid ""
 "Babble will alternate “%(change)s” with your recipe on your next %(count)d "
-"refresh, and keep it only if the posts it shows get more engagement. You can "
-"stop at any time."
+"refresh, and keep it only if you favorite, boost or bookmark clearly more of "
+"the new posts it shows. What you do stays on this device. You can stop at "
+"any time."
 msgid_plural ""
 "Babble will alternate “%(change)s” with your recipe over your next %(count)d "
-"refreshes, and keep it only if the posts it shows get more engagement. You "
-"can stop at any time."
+"refreshes, and keep it only if you favorite, boost or bookmark clearly more "
+"of the new posts it shows. What you do stays on this device. You can stop at "
+"any time."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/feedchefexperiment.py:233
+#: src/feedchefexperiment.py:301
 msgid "Try This Change?"
 msgstr ""
 
-#: src/feedchefexperiment.py:235
+#: src/feedchefexperiment.py:303
 msgid "_Start Test"
 msgstr ""
 
-#: src/feedchefexperiment.py:287
+#: src/feedchefexperiment.py:355
 msgid "Could not save the experiment"
 msgstr ""
 
-#: src/feedchefexperiment.py:316
+#: src/feedchefexperiment.py:384
 msgid "The experiment ended because the recipe was changed"
 msgstr ""
 
-#: src/feedchefexperiment.py:332
+#: src/feedchefexperiment.py:422
 msgid ""
 "Experiments are paused while Babble improves how it measures them. Your "
 "recipe is unchanged."
 msgstr ""
 
-#: src/feedchefexperiment.py:381
-msgid ""
-"Experiment finished: the change got no more engagement, so your recipe stays "
-"as it was"
-msgstr ""
-
-#: src/feedchefexperiment.py:387
+#: src/feedchefexperiment.py:472
 msgid "Could not keep the change"
 msgstr ""
 
-#: src/feedchefexperiment.py:390
-msgid "Experiment finished: change kept"
-msgstr ""
-
 #. Edited since: nothing of the reader's is overwritten.
-#: src/feedchefexperiment.py:412
+#: src/feedchefexperiment.py:495
 msgid "Experiment stopped; your later edits were kept"
 msgstr ""
 
-#: src/feedchefexperiment.py:414
+#: src/feedchefexperiment.py:497
 msgid "Experiment stopped; change undone"
 msgstr ""
 
-#: src/feedchefexperiment.py:417
+#: src/feedchefexperiment.py:500
 msgid "Experiment stopped; recipe unchanged"
 msgstr ""
 
@@ -5583,161 +5587,214 @@ msgstr ""
 msgid "Recipe health: %s"
 msgstr ""
 
-#: src/feedchefqualityview.py:60
+#: src/feedchefqualityview.py:70
+msgid "Change kept: you reacted clearly more to the posts it showed"
+msgstr ""
+
+#: src/feedchefqualityview.py:72
+msgid "Change not kept: you didn’t react to its posts more"
+msgstr ""
+
+#: src/feedchefqualityview.py:74
+msgid "Change not kept: too few favorites, boosts or bookmarks to tell"
+msgstr ""
+
+#: src/feedchefqualityview.py:76
+msgid ""
+"Experiment ended: it couldn’t finish within a week. Your recipe is unchanged."
+msgstr ""
+
+#. Translators: an experiment arm in the Kitchen Report; %(reactions)s is
+#. "3 reactions" and %(posts)s "52 new posts".
+#: src/feedchefqualityview.py:87
+#, python-format
+msgid "%(reactions)s on %(posts)s"
+msgstr ""
+
+#: src/feedchefqualityview.py:88
+#, python-format
+msgid "%d reaction"
+msgid_plural "%d reactions"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: spoken by screen readers when posts arrive at the
+#. top of a timeline; %d is how many.
+#: src/feedchefqualityview.py:90 src/feedchefrefreshctl.py:257
+#: src/timelinepage.py:368
+#, python-format
+msgid "%d new post"
+msgid_plural "%d new posts"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/feedchefqualityview.py:110
 msgid "Excellent"
 msgstr ""
 
-#: src/feedchefqualityview.py:60
+#: src/feedchefqualityview.py:110
 msgid "Good"
 msgstr ""
 
-#: src/feedchefqualityview.py:61
+#: src/feedchefqualityview.py:111
 msgid "Moderate"
 msgstr ""
 
-#: src/feedchefqualityview.py:61
+#: src/feedchefqualityview.py:111
 msgid "Poor"
 msgstr ""
 
-#: src/feedchefqualityview.py:108
+#: src/feedchefqualityview.py:158
 msgid "Quality"
 msgstr ""
 
-#: src/feedchefqualityview.py:114
+#: src/feedchefqualityview.py:164
 msgid "How People Engaged"
 msgstr ""
 
-#: src/feedchefqualityview.py:115
+#: src/feedchefqualityview.py:165
 msgid "The posts shown, by how much people reacted"
 msgstr ""
 
-#: src/feedchefqualityview.py:116
+#: src/feedchefqualityview.py:166
 msgid "Posts at Each Stage"
 msgstr ""
 
-#: src/feedchefqualityview.py:117
+#: src/feedchefqualityview.py:167
 msgid "From your source, through your diet, to your timeline"
 msgstr ""
 
-#: src/feedchefqualityview.py:119
+#: src/feedchefqualityview.py:169
 msgid "Issues"
 msgstr ""
 
-#: src/feedchefqualityview.py:119
+#: src/feedchefqualityview.py:169
 msgid "Suggestions"
 msgstr ""
 
-#: src/feedchefqualityview.py:120
+#: src/feedchefqualityview.py:170
 msgid "Analyzing…"
 msgstr ""
 
-#: src/feedchefqualityview.py:158
+#: src/feedchefqualityview.py:221
 msgid "Could Not Analyze This Recipe"
 msgstr ""
 
-#: src/feedchefqualityview.py:159
+#: src/feedchefqualityview.py:222
 msgid "The rest of the report is not affected"
 msgstr ""
 
-#: src/feedchefqualityview.py:174
+#: src/feedchefqualityview.py:237
 msgid "Freshness Minimum Applied"
 msgstr ""
 
-#: src/feedchefqualityview.py:175
+#: src/feedchefqualityview.py:238
 msgid "Some posts were older than the freshness window; a minimum was applied"
 msgstr ""
 
-#: src/feedchefqualityview.py:180
+#: src/feedchefqualityview.py:243
 msgid "No Score Yet"
 msgstr ""
 
-#: src/feedchefqualityview.py:181
+#: src/feedchefqualityview.py:244
 msgid "The score comes from the posts the last cook showed"
 msgstr ""
 
-#: src/feedchefqualityview.py:184
+#: src/feedchefqualityview.py:247
 msgid "Latest Cook"
 msgstr ""
 
 #. Translators: under the recipe's health; %(count)d is how many
 #. cooks the average is over and %(mean)s the average score.
-#: src/feedchefqualityview.py:195
+#: src/feedchefqualityview.py:258
 #, python-format
 msgid "Average over the last cook: %(mean)s"
 msgid_plural "Average over the last %(count)d cooks: %(mean)s"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/feedchefqualityview.py:199
+#: src/feedchefqualityview.py:262
 msgid "Needs a few more cooks to judge"
 msgstr ""
 
-#: src/feedchefqualityview.py:200
+#: src/feedchefqualityview.py:263
 msgid "Recipe Health"
 msgstr ""
 
-#: src/feedchefqualityview.py:226
+#: src/feedchefqualityview.py:289
 msgid "Posts from your source and hashtags"
 msgstr ""
 
-#: src/feedchefqualityview.py:227
+#: src/feedchefqualityview.py:290
 msgid "Posts that passed your diet"
 msgstr ""
 
-#: src/feedchefqualityview.py:240
+#: src/feedchefqualityview.py:303
 msgid "Issues show once this recipe has been cooked a few times"
 msgstr ""
 
-#: src/feedchefqualityview.py:248
+#: src/feedchefqualityview.py:311
 msgid "No Issues Found"
 msgstr ""
 
-#: src/feedchefqualityview.py:258
+#: src/feedchefqualityview.py:321
 msgid "This recipe looks fine"
 msgstr ""
 
 #. Translators: the title of an important suggestion; %s is
 #. what it changes. The icon alone would not say it.
-#: src/feedchefqualityview.py:267
+#: src/feedchefqualityview.py:330
 #, python-format
 msgid "Important: %s"
 msgstr ""
 
-#: src/feedchefqualityview.py:270
+#: src/feedchefqualityview.py:333
 msgid "Choose this yourself in the recipe builder"
 msgstr ""
 
-#: src/feedchefqualityview.py:277 src/feedchefqualityview.py:333
+#: src/feedchefqualityview.py:340 src/feedchefqualityview.py:414
 msgid "Apply"
 msgstr ""
 
 #. Translators: the accessible name of a suggestion's Apply
 #. button; %s is what it changes, such as "Favor Fresh
 #. Posts: 6 hours → 12 hours".
-#: src/feedchefqualityview.py:283
+#: src/feedchefqualityview.py:346
 #, python-format
 msgid "Apply: %s"
 msgstr ""
 
-#: src/feedchefqualityview.py:293
+#: src/feedchefqualityview.py:357
+msgid "Your Recipe"
+msgstr ""
+
+#: src/feedchefqualityview.py:358
+msgid "With the Change"
+msgstr ""
+
+#: src/feedchefqualityview.py:366
 msgid "Experiment Running"
 msgstr ""
 
-#: src/feedchefqualityview.py:303 src/feedchefqualityview.py:310
+#: src/feedchefqualityview.py:373
+msgid "Last Experiment"
+msgstr ""
+
+#: src/feedchefqualityview.py:383 src/feedchefqualityview.py:391
 msgid "Try a Change"
 msgstr ""
 
-#: src/feedchefqualityview.py:304
+#: src/feedchefqualityview.py:384
 msgid ""
 "Test the most useful suggestion on your next refreshes, and keep it only if "
-"the posts it shows get more engagement"
+"you favorite, boost or bookmark clearly more of the new posts it shows"
 msgstr ""
 
-#: src/feedchefqualityview.py:308
+#: src/feedchefqualityview.py:389
 msgid "Try…"
 msgstr ""
 
-#: src/feedchefqualityview.py:333
+#: src/feedchefqualityview.py:414
 msgid "Applied"
 msgstr ""
 
@@ -5851,15 +5908,6 @@ msgstr ""
 #: src/feedchefrefreshctl.py:255
 msgid "No new posts"
 msgstr ""
-
-#. Translators: spoken by screen readers when posts arrive at the
-#. top of a timeline; %d is how many.
-#: src/feedchefrefreshctl.py:257 src/timelinepage.py:368
-#, python-format
-msgid "%d new post"
-msgid_plural "%d new posts"
-msgstr[0] ""
-msgstr[1] ""
 
 #: src/feedchefsource.py:759
 msgid "The posts of this recipe did not load in time. Try again."
@@ -6692,7 +6740,7 @@ msgstr ""
 msgid "Fullscreen"
 msgstr ""
 
-#: src/mediaviewerchrome.py:57 src/preferences.py:383 src/profile.py:441
+#: src/mediaviewerchrome.py:57 src/preferences.py:384 src/profile.py:441
 #: src/searchadvanced.py:51
 msgid "Media"
 msgstr ""
@@ -6769,7 +6817,7 @@ msgstr ""
 #. No mnemonic: `_F` would clash with Federated Timeline on this page.
 #. Translators: the subtitle of the Feed Chef switch; "restart" is
 #. the app, not the computer
-#: src/navigation.py:114 src/navigation.py:365 src/preferences.py:556
+#: src/navigation.py:114 src/navigation.py:365 src/preferences.py:562
 msgid "Feed Chef"
 msgstr ""
 
@@ -7869,491 +7917,491 @@ msgstr ""
 msgid "Could not update the server preferences"
 msgstr ""
 
-#. Five pages of settings: searchable, so a row can be found by its
+#. Six pages of settings: searchable, so a row can be found by its
 #. name instead of hunted for down the list.
 #: src/preferences.py:209 src/shortcuts-dialog.ui:12
 msgid "Preferences"
 msgstr ""
 
-#: src/preferences.py:321
+#: src/preferences.py:322
 msgid "Appearance"
 msgstr ""
 
-#: src/preferences.py:327
+#: src/preferences.py:328
 msgid "_Language"
 msgstr ""
 
-#: src/preferences.py:328 src/preferences.py:668
+#: src/preferences.py:329 src/preferences.py:674
 msgid "System language"
 msgstr ""
 
-#: src/preferences.py:329
+#: src/preferences.py:330
 msgid "Takes effect the next time Babble starts"
 msgstr ""
 
-#: src/preferences.py:332
+#: src/preferences.py:333
 msgid "_Color Scheme"
 msgstr ""
 
-#: src/preferences.py:335
+#: src/preferences.py:336
 msgid "_Text Size"
 msgstr ""
 
-#: src/preferences.py:336
+#: src/preferences.py:337
 msgid "Set the text size used in the interface"
 msgstr ""
 
-#: src/preferences.py:337
+#: src/preferences.py:338
 msgid "Large Line _Height"
 msgstr ""
 
-#: src/preferences.py:340
+#: src/preferences.py:341
 msgid "Dimmed Trivial _Notifications"
 msgstr ""
 
-#: src/preferences.py:341
+#: src/preferences.py:342
 msgid "Notifications like favorites and boosts will be less visible"
 msgstr ""
 
-#: src/preferences.py:343
+#: src/preferences.py:344
 msgid "T_ranslucent Sidebar"
 msgstr ""
 
-#: src/preferences.py:344
+#: src/preferences.py:345
 msgid ""
 "Blur the desktop behind the sidebar. Needs a compositor that supports "
 "background blur"
 msgstr ""
 
-#: src/preferences.py:348
+#: src/preferences.py:349
 msgid "Images and Emojis"
 msgstr ""
 
-#: src/preferences.py:350
+#: src/preferences.py:351
 msgid "Darkened _Images in Dark Mode"
 msgstr ""
 
-#: src/preferences.py:352
+#: src/preferences.py:353
 msgid "Large Custom _Emojis"
 msgstr ""
 
-#: src/preferences.py:354
+#: src/preferences.py:355
 msgid "Custom Emoji _Zoom on Hover"
 msgstr ""
 
-#: src/preferences.py:355
+#: src/preferences.py:356
 msgid "Slightly increases the size of custom emojis when you hover over them"
 msgstr ""
 
-#: src/preferences.py:362
+#: src/preferences.py:363
 msgid "Reading"
 msgstr ""
 
-#: src/preferences.py:367
+#: src/preferences.py:368
 msgid "Collapsed _Long Posts"
 msgstr ""
 
-#: src/preferences.py:368
+#: src/preferences.py:369
 msgid "S_poilers"
 msgstr ""
 
-#: src/preferences.py:369
+#: src/preferences.py:370
 msgid "Reveal posts with a content warning"
 msgstr ""
 
-#: src/preferences.py:371
+#: src/preferences.py:372
 msgid "Link Preview _Cards"
 msgstr ""
 
-#: src/preferences.py:372
+#: src/preferences.py:373
 msgid "Blues_ky Posts"
 msgstr ""
 
-#: src/preferences.py:373
+#: src/preferences.py:374
 msgid "Bluesky links open in Babble, which contacts Bluesky’s servers"
 msgstr ""
 
-#: src/preferences.py:376
+#: src/preferences.py:377
 msgid "_Interaction Counters"
 msgstr ""
 
-#: src/preferences.py:377
+#: src/preferences.py:378
 msgid "Reply, boost and favorite counts on post actions"
 msgstr ""
 
-#: src/preferences.py:379
+#: src/preferences.py:380
 msgid "Post _Actions on Timelines"
 msgstr ""
 
-#: src/preferences.py:380
+#: src/preferences.py:381
 msgid "Actions stay available in each post’s menu"
 msgstr ""
 
-#: src/preferences.py:384
+#: src/preferences.py:385
 msgid "Letterboxed _Media"
 msgstr ""
 
-#: src/preferences.py:385
+#: src/preferences.py:386
 msgid ""
 "Scale down and letterbox media to fill the image containers instead of "
 "cropping them"
 msgstr ""
 
-#: src/preferences.py:388
+#: src/preferences.py:389
 msgid "Photo _Viewer"
 msgstr ""
 
-#: src/preferences.py:390
+#: src/preferences.py:391
 msgid ""
 "How a photo opens in the viewer: as a box over the window, or filling it"
 msgstr ""
 
-#: src/preferences.py:393
+#: src/preferences.py:394
 msgid "Media From _Other Servers"
 msgstr ""
 
-#: src/preferences.py:395
+#: src/preferences.py:396
 msgid ""
 "Loading media your server has no copy of lets the author’s server see your "
 "IP address"
 msgstr ""
 
-#: src/preferences.py:397
+#: src/preferences.py:398
 msgid "_Sensitive Media"
 msgstr ""
 
-#: src/preferences.py:398
+#: src/preferences.py:399
 msgid "Reveal sensitive media instead of hiding it behind a warning"
 msgstr ""
 
-#: src/preferences.py:401
+#: src/preferences.py:402
 msgid "Autoplay Animated Me_dia"
 msgstr ""
 
-#: src/preferences.py:402
+#: src/preferences.py:403
 msgid ""
 "Play animated GIFs by themselves. Reduced motion and power saving always "
 "stop them"
 msgstr ""
 
-#: src/preferences.py:405
+#: src/preferences.py:406
 msgid "Play A_nimated GIFs in Timelines"
 msgstr ""
 
-#: src/preferences.py:406
+#: src/preferences.py:407
 msgid "Plays one at a time. Uses more memory"
 msgstr ""
 
-#: src/preferences.py:408
+#: src/preferences.py:409
 msgid "Load Media Automaticall_y"
 msgstr ""
 
-#: src/preferences.py:410
+#: src/preferences.py:411
 msgid "For video, audio and animated GIFs. Images always load"
 msgstr ""
 
-#: src/preferences.py:414
+#: src/preferences.py:424
 msgid "Home Timeline"
 msgstr ""
 
-#: src/preferences.py:416
+#: src/preferences.py:426
 msgid "Hidden Replies From Non-_Follows"
 msgstr ""
 
-#: src/preferences.py:417
+#: src/preferences.py:427
 msgid ""
 "On the home timeline, hide posts that are replies from accounts you do not "
 "follow"
 msgstr ""
 
-#: src/preferences.py:419
+#: src/preferences.py:429
 msgid "Hidden Boosts on _Home"
 msgstr ""
 
-#: src/preferences.py:420
+#: src/preferences.py:430
 msgid ""
 "On the home timeline, show only posts and replies by the people you follow, "
 "without their boosts"
 msgstr ""
 
-#: src/preferences.py:423
+#: src/preferences.py:433
 msgid "Hide Direct _Messages on Home"
 msgstr ""
 
-#: src/preferences.py:424
+#: src/preferences.py:434
 msgid "Do not show direct messages in the home timeline"
 msgstr ""
 
-#: src/preferences.py:426
+#: src/preferences.py:436
 msgid "Hide _Quote Posts on Home"
 msgstr ""
 
-#: src/preferences.py:427
+#: src/preferences.py:437
 msgid "Do not show quote posts in the home timeline"
 msgstr ""
 
-#: src/preferences.py:429
+#: src/preferences.py:439
 msgid "Hide _All Replies on Home"
 msgstr ""
 
-#: src/preferences.py:430
+#: src/preferences.py:440
 msgid "Do not show any replies in the home timeline"
 msgstr ""
 
-#: src/preferences.py:432
+#: src/preferences.py:442
 msgid "Remembered _Reading Position"
 msgstr ""
 
-#: src/preferences.py:433
+#: src/preferences.py:443
 msgid ""
 "Reopen the home timeline at the post you were reading, with a button for "
 "newer posts"
 msgstr ""
 
-#: src/preferences.py:436
+#: src/preferences.py:446
 msgid "Sync Reading _Position"
 msgstr ""
 
-#: src/preferences.py:437
+#: src/preferences.py:447
 msgid ""
 "Also store the home position on the server, so another device can resume "
 "there. Off by default; a local position is never moved backwards"
 msgstr ""
 
-#: src/preferences.py:449
+#: src/preferences.py:455
 msgid "Links"
 msgstr ""
 
-#: src/preferences.py:451
+#: src/preferences.py:457
 msgid "_Tracking Parameter Removal"
 msgstr ""
 
-#: src/preferences.py:452
+#: src/preferences.py:458
 msgid "This option can lead to broken links when enabled"
 msgstr ""
 
-#: src/preferences.py:454
+#: src/preferences.py:460
 msgid "R_emote Links in Babble"
 msgstr ""
 
-#: src/preferences.py:455
+#: src/preferences.py:461
 msgid "Open links to posts and profiles on other servers inside the app"
 msgstr ""
 
-#: src/preferences.py:459
+#: src/preferences.py:465
 msgid "_Web Links Beside the Timeline"
 msgstr ""
 
-#: src/preferences.py:460
+#: src/preferences.py:466
 msgid ""
 "Show other links in a column instead of the browser. Pages keep no cookies "
 "once Babble closes"
 msgstr ""
 
-#: src/preferences.py:464
+#: src/preferences.py:470
 msgid "_JavaScript on Web Pages"
 msgstr ""
 
-#: src/preferences.py:465
+#: src/preferences.py:471
 msgid "Many sites do not work without it"
 msgstr ""
 
-#: src/preferences.py:469
+#: src/preferences.py:475
 msgid "Copied Link S_uggestions"
 msgstr ""
 
-#: src/preferences.py:470
+#: src/preferences.py:476
 msgid "Check the clipboard for post and profile links when Babble is focused"
 msgstr ""
 
-#: src/preferences.py:475
+#: src/preferences.py:481
 msgid "Boosts and Reminders"
 msgstr ""
 
-#: src/preferences.py:477
+#: src/preferences.py:483
 msgid "Advanced Boost _Dialog"
 msgstr ""
 
-#: src/preferences.py:478
+#: src/preferences.py:484
 msgid "Change boost visibility, quote and confirm boosting"
 msgstr ""
 
-#: src/preferences.py:480
+#: src/preferences.py:486
 msgid "Old Post Reply _Warning"
 msgstr ""
 
-#: src/preferences.py:482
+#: src/preferences.py:488
 msgid "Private Post Lin_k Warning"
 msgstr ""
 
-#: src/preferences.py:484
+#: src/preferences.py:490
 msgid "Missing Alt Text _Boost Warning"
 msgstr ""
 
-#: src/preferences.py:488
+#: src/preferences.py:494
 msgid "Background"
 msgstr ""
 
-#: src/preferences.py:490
+#: src/preferences.py:496
 msgid "Background _Mode"
 msgstr ""
 
-#: src/preferences.py:491
+#: src/preferences.py:497
 msgid "Keep running after the window is closed to deliver notifications"
 msgstr ""
 
-#: src/preferences.py:495
+#: src/preferences.py:501
 msgid "_Quick Post Shortcut"
 msgstr ""
 
-#: src/preferences.py:496
+#: src/preferences.py:502
 msgid ""
 "Open the composer from anywhere with a system-wide shortcut, which can be "
 "changed in the system settings"
 msgstr ""
 
-#: src/preferences.py:507
+#: src/preferences.py:513
 msgid "Hide or warn about posts that match keywords, on every device you use"
 msgstr ""
 
-#: src/preferences.py:509
+#: src/preferences.py:515
 msgid "Mana_ge Filters"
 msgstr ""
 
-#: src/preferences.py:510
+#: src/preferences.py:516
 msgid "Create, edit and delete filters"
 msgstr ""
 
-#: src/preferences.py:521
+#: src/preferences.py:527
 msgid "Restart Babble to use the new language"
 msgstr ""
 
-#: src/preferences.py:531 src/searchadvanced.py:58 src/shortcuts-dialog.ui:50
+#: src/preferences.py:537 src/searchadvanced.py:58 src/shortcuts-dialog.ui:50
 msgid "Timelines"
 msgstr ""
 
-#: src/preferences.py:534
+#: src/preferences.py:540
 msgid "Live Updates"
 msgstr ""
 
-#: src/preferences.py:535
+#: src/preferences.py:541
 msgid "Li_ve Timelines"
 msgstr ""
 
-#: src/preferences.py:536
+#: src/preferences.py:542
 msgid "Receive new posts and notifications in real time"
 msgstr ""
 
-#: src/preferences.py:538
+#: src/preferences.py:544
 msgid "Live _Public Timelines"
 msgstr ""
 
-#: src/preferences.py:539
+#: src/preferences.py:545
 msgid "This will increase memory usage when browsing high traffic timelines"
 msgstr ""
 
-#: src/preferences.py:543
+#: src/preferences.py:549
 msgid "Refresh"
 msgstr ""
 
-#: src/preferences.py:544
+#: src/preferences.py:550
 msgid "Used while live updates are off or unavailable"
 msgstr ""
 
-#: src/preferences.py:545
+#: src/preferences.py:551
 msgid "_Automatic Refresh"
 msgstr ""
 
-#: src/preferences.py:548 src/sidebarcontrol.py:50 src/sidebarcontrol.py:54
+#: src/preferences.py:554 src/sidebarcontrol.py:50 src/sidebarcontrol.py:54
 #: src/sidebarrail.py:80 src/window.ui:473 src/window.ui:479
 msgid "Sidebar"
 msgstr ""
 
-#: src/preferences.py:549
+#: src/preferences.py:555
 msgid "Choose which timelines the sidebar offers"
 msgstr ""
 
-#: src/preferences.py:551
+#: src/preferences.py:557
 msgid "Summarize what you missed in your home timeline"
 msgstr ""
 
-#: src/preferences.py:557
+#: src/preferences.py:563
 msgid ""
 "Recipe timelines; uses more memory and network. Turning it off closes its "
 "pages now and frees the rest after a restart"
 msgstr ""
 
-#: src/preferences.py:560
+#: src/preferences.py:566
 msgid "_Explore"
 msgstr ""
 
-#: src/preferences.py:561
+#: src/preferences.py:567
 msgid "Show posts trending on your server"
 msgstr ""
 
-#: src/preferences.py:562
+#: src/preferences.py:568
 msgid "_Local Timeline"
 msgstr ""
 
-#: src/preferences.py:563
+#: src/preferences.py:569
 msgid "Show posts from your server"
 msgstr ""
 
-#: src/preferences.py:564
+#: src/preferences.py:570
 msgid "_Federated Timeline"
 msgstr ""
 
-#: src/preferences.py:565
+#: src/preferences.py:571
 msgid "Show posts from all known servers"
 msgstr ""
 
-#: src/preferences.py:568
+#: src/preferences.py:574
 msgid "Disabled _Timelines"
 msgstr ""
 
-#: src/preferences.py:569
+#: src/preferences.py:575
 msgid ""
 "Your server has turned these timelines off, but this account may still read "
 "them"
 msgstr ""
 
-#: src/preferences.py:577
+#: src/preferences.py:583
 msgid "_Boosts Carousel"
 msgstr ""
 
-#: src/preferences.py:578
+#: src/preferences.py:584
 msgid ""
 "When a page of posts is mostly boosts, fold them into a horizontal carousel "
 "instead of one row each. Applies to timelines opened afterwards"
 msgstr ""
 
-#: src/preferences.py:581
+#: src/preferences.py:587
 msgid "Si_ngle Boost per Post"
 msgstr ""
 
-#: src/preferences.py:582
+#: src/preferences.py:588
 msgid ""
 "Show only the first boost of a post that several people boosted. Applies to "
 "timelines opened afterwards"
 msgstr ""
 
-#: src/preferences.py:599
+#: src/preferences.py:605
 msgid "Posting"
 msgstr ""
 
-#: src/preferences.py:603
+#: src/preferences.py:609
 msgid "Defaults for New Posts"
 msgstr ""
 
-#: src/preferences.py:604
+#: src/preferences.py:610
 msgid "Changes are also saved to your server preferences"
 msgstr ""
 
-#: src/preferences.py:606
+#: src/preferences.py:612
 msgid "Default _Visibility"
 msgstr ""
 
-#: src/preferences.py:616
+#: src/preferences.py:622
 msgid "Default _Quote Policy"
 msgstr ""
 
@@ -8362,55 +8410,55 @@ msgstr ""
 #. source preferences, which is where this is
 #. sent. Say so, rather than letting the row
 #. read as a Babble-side switch.
-#: src/preferences.py:622
+#: src/preferences.py:628
 msgid "Saved to your server preferences, so it applies to every new post"
 msgstr ""
 
-#: src/preferences.py:627
+#: src/preferences.py:633
 msgid "Media Marked _Sensitive"
 msgstr ""
 
-#: src/preferences.py:633
+#: src/preferences.py:639
 msgid "Server _Preferences"
 msgstr ""
 
 #. Without a callback the refusal is silent, and the row
 #. looks like it did nothing. The wording is the one
 #. window.open_url already uses, so it is one string.
-#: src/preferences.py:660 src/windowlogin.py:248 src/windowlogin.py:253
+#: src/preferences.py:666 src/windowlogin.py:248 src/windowlogin.py:253
 msgid "Could not open the web browser"
 msgstr ""
 
-#: src/preferences.py:669
+#: src/preferences.py:675
 msgid "Default _Language"
 msgstr ""
 
-#: src/preferences.py:692
+#: src/preferences.py:698
 msgid "Desktop Notifications"
 msgstr ""
 
-#: src/preferences.py:693
+#: src/preferences.py:699
 msgid "Announced while the window is not focused"
 msgstr ""
 
-#: src/preferences.py:702
+#: src/preferences.py:708
 msgid "Grouped _Notifications"
 msgstr ""
 
-#: src/preferences.py:703
+#: src/preferences.py:709
 msgid "Combine notifications of the same type and post into one"
 msgstr ""
 
-#: src/preferences.py:713 plugins/hashpanel/babble_hashpanel.py:278
+#: src/preferences.py:719 plugins/hashpanel/babble_hashpanel.py:278
 #: plugins/wallabag/babble_wallabag.py:391
 msgid "Server"
 msgstr ""
 
-#: src/preferences.py:715
+#: src/preferences.py:721
 msgid "Notification _Filtering"
 msgstr ""
 
-#: src/preferences.py:716
+#: src/preferences.py:722
 msgid "Choose whose notifications reach you"
 msgstr ""
 

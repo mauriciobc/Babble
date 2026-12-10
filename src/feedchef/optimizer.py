@@ -7,13 +7,18 @@ moshidon's plan (``feed_chef_improvements.md``, 5): "after 10 uses, if the
 quality is under 0.5, suggest an adjustment, apply it with the reader's
 permission and watch; if it improved keep it, else revert". Here:
 
-* **What it measures.** The reward is the recipe score of a cook, which is
-  the engagement of the posts *shown* (`quality.py``): not whether the recipe
-  is better. A change that only hides more of the least engaging posts
-  (a hotter `heat` step) raises that score by construction, so a proposal
-  that is only a heat change is never made (`propose` skips it; the change
-  stays one-click advice). The experiment compares engagement of shown posts
-  between two recipes, and says so.
+* **What it measures.** The reader's own actions (favourite, bookmark,
+  boost) on the posts each arm *showed*, never the public counts of those
+  posts: the recipe's modifiers are functions of those counts, so any measure
+  built from them is decided by the direction of the change. A post is
+  credited to the arm of the first trial cook that showed it (a post both
+  arms showed counts for neither), when it was new to the reader (not a
+  protected post of the refresh), and an action counts only within
+  ``ACTION_WINDOW_S`` of that cook, once per post and kind (``arm_rates``).
+  The journal's own ``cook_id``/``variant`` name the cook that had landed
+  when the reader acted, not the one that showed the post, so they are never
+  used. A proposal that is only a heat change is still never made
+  (``propose`` skips it; the change stays one-click advice).
 * **Proposal.** ``propose`` turns one advice recommendation (one that has
   edits) into a state in the phase ``proposed``. The state holds the *edits*
   and the *undo* of the change, not whole recipes: variant B is built at cook
@@ -25,18 +30,25 @@ permission and watch; if it improved keep it, else revert". Here:
   weights, hashtags, strength) and without its name. Changing anything else
   aborts it.
 * **Trials.** While ``running``, each refresh asks ``next_cook`` which recipe to
-  cook, A or B, by Thompson sampling (a Beta(1 + wins, 1 + losses) draw per
-  arm, seeded from the recorded seed and the number of cooks so far, so the
-  choice is a pure function of the state and survives a restart). Each arm is
-  guaranteed ``MIN_ARM`` cooks within the ``trials`` (at least 4, at most 50;
-  20 by default). The reward of a cook is its recipe score at least
-  ``REWARD_AT`` (0.75: half the engagement cap, above the score's 0.5
-  validity floor). Only the first page of a refresh cook counts
-  (``score_of``): a peek or a load-more never consumes a trial (the engine
-  records no variant for them).
-* **Verdict.** After ``trials`` cooks B is kept when its reward rate is
-  *strictly* higher than A's, else reverted (a tie keeps what the reader
-  had). ``result_recipe`` is the current recipe with the edits applied.
+  cook: strictly A, B, A, B... (rewards arrive late, so a bandit could not use
+  them, and alternation keeps the arms comparable). ``trials`` is 4 to 50, 20
+  by default. Only the first page of a refresh cook is a trial
+  (``sample_of``): a peek, a load-more, a failed or cancelled page, another
+  cook's page or a page that shows nothing is ``NOT_TRIAL`` and spends
+  nothing; a cook with fewer than ``MIN_NEW_POSTS`` new posts is ``THIN``: it
+  spends a trial and adds no exposure.
+* **Verdict.** Decided by ``settle`` only when the budget is spent *and*
+  ``ACTION_WINDOW_S`` has passed since the last trial cook (until then the
+  reader's own recipe cooks). Pooled, not paired (actions are sparse): fewer
+  than ``MIN_ACTIONS`` credited actions, or an arm exposed to fewer than
+  ``MIN_EXPOSED`` posts, is inconclusive and reverts. Else the credited
+  actions are split between the arms: under "no difference" B's share is its
+  share of the exposure, and B is kept only when its share is high enough to
+  be unlikely by chance (a one-sided exact binomial test, p at most
+  ``ALPHA``) and its rate is above A's; else reverted (a tie keeps what the
+  reader had). The inputs and the p value are stored in the state's
+  ``result``. ``result_recipe`` is the current recipe with the edits
+  applied.
 * **Off.** ``turn_off`` ends the experiment in any phase. ``restore`` puts the
   change back (the undo, applied to the current recipe) when the recipe is
   the original or the kept variant, and refuses when the reader has edited
@@ -58,37 +70,46 @@ import copy
 import hashlib
 import json
 import math
-import random
 import re
+import time
+from fractions import Fraction
 from typing import Any, NamedTuple
 
-from . import quality, recipeedit
+from . import recipeedit
 from .audit import recipe_hash
+from .readerrate import (  # noqa: F401  (re-exported)
+    ACTION_WINDOW_S, ARMS, COUNTED, KINDS, MIN_NEW_POSTS, NOT_TRIAL,
+    READER_ACTIONS, THIN, Sample, _credit, _number, arm_rates,
+    record_time, sample_of)
 from .recipe import FeedRecipe, recipe_to_dict
 
-VERSION = 2
+VERSION = 3
 # Whether a reader can START an experiment (the controller and the report
-# check it; ``propose`` itself stays pure). Off while the measure cannot
-# judge "more engagement": see Docs/feed-chef-math-fix-plan.md §3 and §5.3.
-# WP4 flips it back. Read it as ``optimizer.PROPOSALS_ENABLED`` so a test
-# can set it.
-PROPOSALS_ENABLED = False
-# Cooks of an experiment, and the range a stored experiment may have:
-# each arm needs MIN_ARM, and a long one is a state nobody made. 20
-# cooks (moshidon proposed 10): with a binary reward, 10 cooks split
-# across two arms cannot tell a real difference from noise — one cook
-# is 10-20 points of win rate — so the default is the smallest count
-# at which the verdict means anything, and the reader is told the
-# experiment compares engagement of shown posts, not "better".
+# check it; ``propose`` itself stays pure). On: the measure is the reader's
+# own actions on the posts each arm showed, and the screens say so. Kept as
+# a kill switch: set False and a stored running experiment is ended as
+# paused by the next cook (``feedchefexperiment``). See
+# Docs/feed-chef-math-fix-plan.md §3 and §5.3. Read it as
+# ``optimizer.PROPOSALS_ENABLED`` so a test can set it.
+PROPOSALS_ENABLED = True
+# Cooks of an experiment (10 per arm by default), and the range a stored
+# experiment may have: a long one is a state nobody made.
 TRIALS = 20
 MIN_TRIALS, MAX_TRIALS = 4, 50
-# A cook is a win when its recipe score reaches this. The kitchen-stage
-# score floors at 0.5 (validity enforced, counted twice; see
-# quality.state_of), so 0.6 would reward a page at a fifth of the
-# engagement cap. 0.75 is engagement at half the cap.
-REWARD_AT = 0.75
-# Each arm cooks at least this many times before the verdict.
-MIN_ARM = 2
+# The numbers below (and ``ACTION_WINDOW_S`` and ``MIN_NEW_POSTS`` in
+# ``readerrate``) are starting values to tune with real data, not
+# measurements.
+# Credited actions needed across both arms for any verdict.
+MIN_ACTIONS = 6
+# Each arm needs this many exposures (new posts shown) for any verdict.
+MIN_EXPOSED = 30
+# B is kept when the chance of its share of the credited actions, if the
+# arms did not differ, is at most this (one-sided).
+ALPHA = 0.10
+# An experiment whose budget is not spent this long after it started (trial
+# cooks that keep failing, a reader who stopped refreshing) ends, aborted
+# with the outcome 'expired'. Seconds; a starting value to tune.
+MAX_AGE_S = 7 * 24 * 3600
 
 PROPOSED = 'proposed'
 RUNNING = 'running'
@@ -168,8 +189,9 @@ def propose(recipe: FeedRecipe, recommendations, *, seed: int | None = None,
             'undo': recipeedit.edits_to_json(done.undo),
             'identity': identity(recipe),
             'variant_identity': identity(done.recipe),
-            'arms': {'A': {'n': 0, 'wins': 0}, 'B': {'n': 0, 'wins': 0}},
-            'log': [], 'outcome': None}
+            'arms': {'A': {'n': 0}, 'B': {'n': 0}},
+            'log': [], 'outcome': None, 'result': None,
+            'started_at': None}
     return None
 
 
@@ -177,10 +199,31 @@ def phase(state: dict[str, Any] | None) -> str:
     return OFF if not state else state['phase']
 
 
-def accept(state: dict[str, Any]) -> dict[str, Any]:
-    """The reader's permission: a proposal starts running. Any other phase
-    is returned as it is (no permission is ever implied)."""
-    return {**state, 'phase': RUNNING} if state['phase'] == PROPOSED else state
+def accept(state: dict[str, Any], now: float | None = None
+           ) -> dict[str, Any]:
+    """The reader's permission: a proposal starts running, from *now* (epoch
+    seconds; the clock when omitted), which ``expired`` measures from. Any
+    other phase is returned as it is (no permission is ever implied)."""
+    if state['phase'] != PROPOSED:
+        return state
+    return {**state, 'phase': RUNNING,
+            'started_at': float(time.time() if now is None else now)}
+
+
+def expired(state: dict[str, Any] | None, now: float | None = None) -> bool:
+    """Whether a running experiment whose budget is not spent is older than
+    ``MAX_AGE_S`` (a ``started_at`` in the far future is as old: it cannot be
+    true). One with no ``started_at`` does not expire."""
+    if not state or state['phase'] != RUNNING \
+            or done(state) >= state['trials'] \
+            or not _number(state.get('started_at')):
+        return False
+    now = time.time() if now is None else now
+    return not -MAX_AGE_S <= now - state['started_at'] <= MAX_AGE_S
+
+
+def _expire(state: dict[str, Any]) -> dict[str, Any]:
+    return {**state, 'phase': ABORTED, 'outcome': 'expired'}
 
 
 def decline(state: dict[str, Any]) -> dict[str, Any]:
@@ -193,23 +236,10 @@ def done(state: dict[str, Any]) -> int:
     return len(state['log'])
 
 
-def _deficit(state: dict[str, Any], arm: str) -> int:
-    return max(0, MIN_ARM - state['arms'][arm]['n'])
-
-
 def choose(state: dict[str, Any]) -> str:
-    """The arm of the next cook: forced when the cooks left are only enough
-    to give each arm its ``MIN_ARM``, else a seeded Thompson draw. A pure
-    function of the state."""
-    left = state['trials'] - done(state)
-    if left <= _deficit(state, 'A') + _deficit(state, 'B'):
-        return 'A' if _deficit(state, 'A') >= _deficit(state, 'B') else 'B'
-    rng = random.Random('%d:%d' % (state['seed'], done(state)))
-    arms = state['arms']
-    draws = {arm: rng.betavariate(1 + arms[arm]['wins'],
-                                  1 + arms[arm]['n'] - arms[arm]['wins'])
-             for arm in 'AB'}
-    return 'B' if draws['B'] > draws['A'] else 'A'
+    """The arm of the next cook: strictly A, B, A, B... by the trials spent.
+    A pure function of the state."""
+    return 'AB'[done(state) % 2]
 
 
 def variant_of(state: dict[str, Any], recipe: FeedRecipe) -> FeedRecipe:
@@ -218,14 +248,20 @@ def variant_of(state: dict[str, Any], recipe: FeedRecipe) -> FeedRecipe:
         recipe, recipeedit.edits_from_json(state['edits'])).recipe
 
 
-def next_cook(state: dict[str, Any] | None, recipe: FeedRecipe
+def next_cook(state: dict[str, Any] | None, recipe: FeedRecipe,
+              now: float | None = None
               ) -> tuple[dict[str, Any] | None, Plan]:
     """The state and the plan for a refresh of *recipe* (the one the reader
     has now). Not running: cook *recipe*, untagged. Running but the recipe
     is not the one the experiment started from (its identity changed: the
     reader edited it) or B cannot be made of it: the experiment ends,
-    aborted, and the recipe is cooked as it is."""
-    if not state or state['phase'] != RUNNING:
+    aborted, and the recipe is cooked as it is; so is one that ``expired``
+    (*now* is the clock when omitted)."""
+    if expired(state, now):
+        return _expire(state), Plan('A', recipe, None)
+    if not state or state['phase'] != RUNNING or done(state) >= state['trials']:
+        # Not running, or the budget is spent and the verdict waits for the
+        # last actions (``settle``): the reader's own recipe.
         return state, Plan('A', recipe, None)
     try:
         if identity(recipe) != state['identity']:
@@ -240,119 +276,131 @@ def next_cook(state: dict[str, Any] | None, recipe: FeedRecipe
     return state, Plan(arm, recipe if arm == 'A' else variant, tag)
 
 
-def reward(score: float) -> bool:
-    return score >= REWARD_AT
-
-
-# Reader outcomes (the journal in decisionlog): a trial can be rewarded
-# by what the reader then did with the top of the page instead of by
-# engagement counts. READER_MIN_COOKS cooks per arm are required before
-# the rates mean anything; below that the quality proxy stands.
-READER_MIN_COOKS = 20
-READER_ACTIONS = ('favourite', 'bookmark', 'reblog')
-
-
-def reader_rate(actions, records) -> dict[str, Any] | None:
-    """Per-arm reader-action rate over the top 10 shown posts, or None.
-
-    *actions* are journal entries (decisionlog.read_actions); *records*
-    are audit records carrying a variant tag. An action counts for the
-    cook it was journalled under (its cook_id) when that cook showed
-    the post among its first ten (page 0, rank < 10). Returns
-    ``{'A': rate, 'B': rate, 'cooks': {'A': n, 'B': n}}`` only when each
-    arm has at least ``READER_MIN_COOKS`` cooks in *records*; else None
-    (the caller falls back to the engagement-based quality score, and
-    says so). Rates are per cook-instance: the same post shown by two
-    cooks counts for each cook that showed it.
-    """
-    acted = {(str(a.get('cook_id') or ''), str(a.get('post_id') or ''))
-             for a in actions or ()
-             if a.get('action') in READER_ACTIONS}
-    per_arm: dict[str, dict[str, Any]] = {}
-    for record in records or ():
-        tag = record.get('variant') or {}
-        arm = tag.get('id') if isinstance(tag, dict) else None
-        if arm not in ('A', 'B') or record.get('page_index') != 0:
-            continue
-        if (record.get('outcome') or {}).get('status') not in ('ok', 'shown'):
-            continue
-        cook_id = str(record.get('cook_id') or '')
-        slot = per_arm.setdefault(arm, {'cooks': set(), 'shown': 0,
-                                        'acted': 0})
-        slot['cooks'].add(cook_id)
-        for entry in record.get('posts') or ():
-            rank = entry.get('rank')
-            if rank is None or rank < 0 or rank >= 10 \
-                    or entry.get('removal') is not None:
-                continue
-            slot['shown'] += 1
-            # Journalled post ids are content ids (the boosted post's),
-            # so match on cid first, entry id as fallback.
-            if (cook_id, str(entry.get('cid') or entry.get('id') or '')) \
-                    in acted:
-                slot['acted'] += 1
-    if any(len(per_arm.get(arm, {}).get('cooks', ())) < READER_MIN_COOKS
-           or not per_arm.get(arm, {}).get('shown') for arm in ('A', 'B')):
-        return None
-    return {
-        **{a: per_arm[a]['acted'] / per_arm[a]['shown']
-           for a in ('A', 'B')},
-        'cooks': {a: len(per_arm[a]['cooks']) for a in ('A', 'B')},
-    }
-
-
-def score_of(records, tag: dict[str, Any] | None) -> float | None:
-    """The reward score of a refresh cook: the recipe score of its first
-    page (page 0, hop 0, shown) when that page carries *tag* as its
-    variant; None otherwise (a peek, a load-more, a cancelled or failed
-    page, another cook's page, a page that shows nothing)."""
-    if not tag:
-        return None
-    for record in records:
-        if (record.get('page_index') == 0 and not record.get('hop')
-                and (record.get('outcome') or {}).get('status') == 'ok'
-                and record.get('variant') == tag):
-            found = quality.cook_summary([record])
-            return found['score'] if found['pages'] else None
-    return None
-
+# The reader-action math (exposures, first-shown credit, the window) is in
+# ``readerrate``; its names are re-exported here for the callers and tests
+# that read them as ``optimizer.<name>``.
 
 def record_result(state: dict[str, Any], tag: dict[str, Any] | None,
-                  score: float) -> dict[str, Any]:
-    """The cook of *tag* finished with the recipe score *score*. A tag that
-    is not the next cook of a running experiment (stale: the cook was
-    superseded, the experiment ended) and a score that is not a finite
-    number change nothing. After the last trial the verdict is made."""
-    if isinstance(score, bool) or not isinstance(score, (int, float)) \
-            or not math.isfinite(score):
+                  sample: Sample | None, now: float) -> dict[str, Any]:
+    """The cook of *tag* finished and gave *sample* (``sample_of``). A tag
+    that is not the next cook of a running experiment (stale: the cook was
+    superseded, the experiment ended), a sample that is not a trial or is of
+    another arm, and a time that is not a finite number change nothing. A
+    cook with no time of its own is stamped *now*. No verdict is made here:
+    it waits for the last actions (``settle``)."""
+    if not isinstance(sample, Sample) or sample.kind not in KINDS:
         return state
     if not tag or state['phase'] != RUNNING or tag.get('n') != done(state) \
             or tag.get('seed') != state['seed'] \
-            or tag.get('id') not in ('A', 'B'):
+            or tag.get('id') != sample.arm or done(state) >= state['trials']:
         return state
-    arm = tag['id']
-    win = reward(score)
+    at = sample.at if sample.at is not None else now
+    if not _number(at):
+        return state
     arms = copy.deepcopy(state['arms'])
-    arms[arm]['n'] += 1
-    arms[arm]['wins'] += int(win)
-    log = [*state['log'], {'n': done(state), 'arm': arm,
-                           'score': round(float(score), 3), 'win': win}]
-    found = {**state, 'arms': arms, 'log': log}
-    if len(log) >= state['trials']:
-        found = verdict(found)
-    return found
+    arms[sample.arm]['n'] += 1
+    # cook_id is kept for the audit trail (which cook was the trial); no
+    # verdict reads it.
+    log = [*state['log'], {
+        'n': done(state), 'arm': sample.arm, 'kind': sample.kind,
+        'cook_id': sample.cook_id, 'at': float(at),
+        'exposed': list(sample.exposed)}]
+    return {**state, 'arms': arms, 'log': log}
+
+
+def last_trial_at(state: dict[str, Any]) -> float | None:
+    """When the last trial cook ran, or None before any."""
+    return max((row['at'] for row in state['log']), default=None)
+
+
+def ready(state: dict[str, Any] | None, now: float) -> bool:
+    """Whether the verdict can be made: running, the budget spent and
+    ``ACTION_WINDOW_S`` passed since the last trial cook."""
+    if not state or state['phase'] != RUNNING \
+            or done(state) < state['trials']:
+        return False
+    return now >= last_trial_at(state) + ACTION_WINDOW_S
+
+
+def settle(state: dict[str, Any], actions, now: float) -> dict[str, Any]:
+    """The state after the verdict when it can be made (``ready``), aborted
+    ``expired`` when the budget was not spent in time, else *state* itself.
+    *actions* are the journal entries; those of another recipe are
+    ignored."""
+    if not ready(state, now):
+        return _expire(state) if expired(state, now) else state
+    return verdict(state, _own(state, actions))
+
+
+def _own(state: dict[str, Any], actions) -> list[dict[str, Any]]:
+    """The journal entries that are not of another recipe."""
+    return [a for a in actions or ()
+            if a.get('recipe_id') in (None, state['recipe_id'])]
+
+
+def figures(state: dict[str, Any], actions) -> dict[str, dict[str, Any]]:
+    """Each arm's ``exposed``, ``actions`` and ``rate`` for the screen: the
+    verdict's own inputs once it is made (the journal may be cleared
+    since), else what the trials so far credit with the journal *actions*
+    (the same computation the verdict makes)."""
+    if state.get('result'):
+        return {arm: {key: state['result'][arm][key]
+                      for key in ('exposed', 'actions', 'rate')}
+                for arm in ARMS}
+    return _tally(state, _own(state, actions))
+
+
+def _tally(state: dict[str, Any], actions) -> dict[str, dict[str, Any]]:
+    return _credit(actions, [
+        Sample(row['kind'], row['arm'], row['cook_id'], row['at'],
+               tuple(row['exposed'])) for row in state['log']])
+
+
+def _rate(stats: dict[str, Any]) -> Fraction:
+    return Fraction(stats['actions'], stats['exposed']) \
+        if stats['exposed'] else Fraction(0)
+
+
+def binomial_tail(n: int, k: int, p: Fraction) -> Fraction:
+    """P(X >= k) for X binomial(n, p), exactly."""
+    return sum((math.comb(n, i) * p ** i * (1 - p) ** (n - i)
+                for i in range(max(k, 0), n + 1)), Fraction(0))
+
+
+def verdict(state: dict[str, Any], actions) -> dict[str, Any]:
+    """End the experiment from its trials and the reader's *actions*: fewer
+    than ``MIN_ACTIONS`` credited in all, or an arm with fewer than
+    ``MIN_EXPOSED`` exposures, is inconclusive (reverted, p value 1). Else
+    B is kept when the chance that B gets as many of the credited actions as
+    it did, if the arms did not differ (each action is B's with probability
+    B's share of the exposure), is at most ``ALPHA`` and B's rate is above
+    A's; otherwise reverted. The inputs and the p value go in ``result``."""
+    result = _tally(state, actions)
+    a, b = result['A'], result['B']
+    total = a['actions'] + b['actions']
+    p_value = Fraction(1)
+    if total >= MIN_ACTIONS and min(a['exposed'], b['exposed']) \
+            >= MIN_EXPOSED:
+        p_value = binomial_tail(
+            total, b['actions'],
+            Fraction(b['exposed'], a['exposed'] + b['exposed']))
+        kept = p_value <= Fraction(str(ALPHA)) and _rate(b) > _rate(a)
+        phase_, outcome = (KEPT, 'better') if kept \
+            else (REVERTED, 'not better')
+    else:
+        phase_, outcome = REVERTED, 'inconclusive'
+    return {**state, 'phase': phase_, 'outcome': outcome,
+            'result': {**result, 'p_value': float(p_value)}}
 
 
 def rate(state: dict[str, Any], arm: str) -> float:
+    """An arm's reader-action rate: from the verdict's inputs, or (a v2 state)
+    its win rate; 0 before any."""
+    if state.get('result'):
+        return state['result'][arm]['rate']
     stats = state['arms'][arm]
-    return stats['wins'] / stats['n'] if stats['n'] else 0.0
-
-
-def verdict(state: dict[str, Any]) -> dict[str, Any]:
-    """Keep B when its reward rate is strictly above A's, else revert."""
-    kept = rate(state, 'B') > rate(state, 'A')
-    return {**state, 'phase': KEPT if kept else REVERTED,
-            'outcome': 'better' if kept else 'not better'}
+    return stats['wins'] / stats['n'] if stats.get('wins') and stats['n'] \
+        else 0.0
 
 
 def result_recipe(state: dict[str, Any], current: FeedRecipe
@@ -399,12 +447,14 @@ def restore(state: dict[str, Any] | None, current: FeedRecipe
 # -- numbers for the screen ---------------------------------------------------
 
 def summary(state: dict[str, Any]) -> dict[str, Any]:
-    """Counts and rates only."""
+    """Counts and rates only. *result* is the verdict's inputs (both arms'
+    exposed, actions and rate), None before the verdict and for a v2 state."""
     return {'phase': state['phase'], 'trials': state['trials'],
             'done': done(state), 'left': max(0, state['trials'] - done(state)),
             'A': {**state['arms']['A'], 'rate': rate(state, 'A')},
             'B': {**state['arms']['B'], 'rate': rate(state, 'B')},
-            'outcome': state['outcome'], 'field': state['change']['field']}
+            'outcome': state['outcome'], 'field': state['change']['field'],
+            'result': state.get('result')}
 
 
 # -- the sidecar ---------------------------------------------------------------
@@ -427,9 +477,18 @@ def validate(state: Any) -> dict[str, Any] | None:
     seed or number of trials (``MIN_TRIALS`` to ``MAX_TRIALS``), a change with no
     field, an outcome that is not text, edits or an undo that are not edits
     of a recipe, identities that are not hashes, arms and a log that do not
-    add up. An experiment lost is an experiment ended, never an error."""
+    add up. An experiment lost is an experiment ended, never an error.
+
+    A stored v2 state (rewarded by recipe score) is accepted as history
+    (``kept``, ``reverted``, ``declined``, ``off``, ``aborted``, whatever its
+    outcome, ``paused`` included) and left as it is; a v2 one that is
+    ``running`` or ``proposed`` cannot go on under the new measure, so it
+    loads as ``aborted`` with the outcome ``upgrade``."""
     try:
-        if not isinstance(state, dict) or state.get('v') != VERSION \
+        # An unknown version (v4 and later, from a newer Babble) is None by
+        # design: this one cannot judge what it does not know.
+        if not isinstance(state, dict) \
+                or state.get('v') not in (2, VERSION) \
                 or state.get('phase') not in PHASES:
             return None
         if not (_whole(state['seed']) and _whole(state['trials'])
@@ -448,20 +507,71 @@ def validate(state: Any) -> dict[str, Any] | None:
         if not state['edits'] or not (_hex(state['identity'])
                                       and _hex(state['variant_identity'])):
             return None
-        total = 0
-        for arm in ('A', 'B'):
-            stats = state['arms'][arm]
-            if not (_whole(stats['n']) and _whole(stats['wins'])
-                    and 0 <= stats['wins'] <= stats['n']):
+        if state['v'] == 2:
+            if not _arms_v2(state):
                 return None
-            total += stats['n']
-        log = state['log']
-        if not isinstance(log, list) or len(log) != total \
-                or total > state['trials']:
-            return None
-        return state
+            if state['phase'] in (PROPOSED, RUNNING):
+                return {**state, 'phase': ABORTED, 'outcome': 'upgrade'}
+            return state
+        return state if _arms_v3(state) else None
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
+
+
+def _log_fits(state: dict[str, Any], total: int) -> bool:
+    return isinstance(state['log'], list) and len(state['log']) == total \
+        and total <= state['trials']
+
+
+def _arms_v2(state: dict[str, Any]) -> bool:
+    total = 0
+    for arm in ARMS:
+        stats = state['arms'][arm]
+        if not (_whole(stats['n']) and _whole(stats['wins'])
+                and 0 <= stats['wins'] <= stats['n']):
+            return False
+        total += stats['n']
+    return _log_fits(state, total)
+
+
+def _row_v3(row: Any, index: int) -> bool:
+    return (isinstance(row, dict) and row.get('n') == index
+            and row.get('arm') in ARMS and row.get('kind') in KINDS
+            and isinstance(row.get('cook_id'), str)
+            and _number(row.get('at'))
+            and isinstance(row.get('exposed'), list)
+            and all(isinstance(post, str) for post in row['exposed'])
+            and (row['kind'] == COUNTED or not row['exposed']))
+
+
+def _result_v3(result: Any) -> bool:
+    return result is None or (isinstance(result, dict) and all(
+        isinstance(result.get(arm), dict)
+        and _whole(result[arm].get('exposed'))
+        and _whole(result[arm].get('actions'))
+        and _number(result[arm].get('rate')) for arm in ARMS)
+        and _number(result.get('p_value')) and 0 <= result['p_value'] <= 1)
+
+
+def _arms_v3(state: dict[str, Any]) -> bool:
+    """The arms, the per-trial log and the verdict's inputs add up."""
+    log = state['log']
+    if not _log_fits(state, len(log) if isinstance(log, list) else -1):
+        return False
+    if not all(_row_v3(row, index) for index, row in enumerate(log)):
+        return False
+    for arm in ARMS:
+        stats = state['arms'][arm]
+        if not _whole(stats['n']) or stats['n'] != sum(
+                row['arm'] == arm for row in log):
+            return False
+    # Required in v3: a number once started (running, kept, reverted), else
+    # a number or None (never accepted).
+    started = state['started_at']
+    if not (_number(started) or (started is None and state['phase']
+                                 not in (RUNNING, KEPT, REVERTED))):
+        return False
+    return _result_v3(state.get('result'))
 
 
 def loads(text: str) -> dict[str, Any] | None:

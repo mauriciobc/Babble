@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # ruff: noqa: F403, F405
-"""Experiments are paused (``optimizer.PROPOSALS_ENABLED`` is off): the
-report offers none, ``propose_experiment`` asks nothing, a stored running
-experiment ends as aborted on the next cook with one toast and the reader's
-recipe, and a kept one still restores through ``stop_experiment`` (no UI
-reaches it while paused; WP4 brings the control back). With the gate
-forced on the offer is back (the existing experiment tests run that way,
-so WP4 can flip it). Exits 77 (skip) without a display."""
+"""The kill switch: the gate ``optimizer.PROPOSALS_ENABLED`` is on in the
+app, and these cases force it off. Then the report offers no experiment,
+``propose_experiment`` asks nothing, a stored running experiment ends as
+aborted on the next cook with one toast and the reader's recipe, and a
+kept one still restores through ``stop_experiment``. With the gate forced
+on again the offer is back. Exits 77 (skip) without a display."""
 
 import os
 import sys
@@ -64,7 +63,9 @@ def alerts():
             for a in descendants(top) if isinstance(a, Adw.AlertDialog)]
 
 
-check('the gate is off by default', optimizer.PROPOSALS_ENABLED is False)
+check('the gate is on by default; these cases switch it off',
+      optimizer.PROPOSALS_ENABLED is True)
+optimizer.PROPOSALS_ENABLED = False
 
 # --- 1. no offer, no dialog ---------------------------------------------------
 

@@ -55,11 +55,16 @@ The full feature inventory. The [README](../README.md) has the short version.
 - Every shown post can say why it is there (*Why This Post?*), and a
   Kitchen Report summarises the last cooks, including how many posts each
   rule left out and anything that could not be loaded. A health indicator
-  and suggestions help you improve a recipe. (The short experiment that
-  alternates a change with your recipe is paused while its measure is
-  reworked; a change an earlier experiment kept stays in your recipe, and
-  you can change it back in the recipe builder.)
-  The audit logs stay on your computer, and you can clear them.
+  and suggestions help you improve a recipe. A suggestion can be tried as a
+  short experiment: it alternates with your recipe over your next refreshes
+  and is judged by your own favorites, boosts and bookmarks on the new posts
+  each version showed (a post both versions showed does not count). It is
+  kept only when the difference is clear, otherwise your recipe stays as it
+  was; most experiments end without a clear result unless you react a lot,
+  and the Kitchen Report shows each version's reactions. Your reactions stay
+  on this device, and *Clear Audit Logs* removes them; clearing them during
+  an experiment ends it without a clear result, and your recipe stays as it
+  was.
 - *More Like This* on a post focuses the timeline on its hashtags and words.
 - Refreshing a recipe keeps the posts already fetched, fetches what is newer,
   and orders the combined set again. Posts already on screen stay through
