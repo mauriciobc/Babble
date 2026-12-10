@@ -2,16 +2,53 @@
 
 *Onde o Babble se condiciona às capacidades do servidor, e por quê.*
 
-Verificado contra o Mastodon **4.7.3** (estável) e `mastodon/mastodon@main`
-(4.8.0-alpha.3, `api_versions.mastodon` **12**). A documentação publicada em
-docs.joinmastodon.org cobre até a versão 11 da API; páginas individuais anotam
-a versão em que um recurso foi acrescentado.
+Verificado contra o Mastodon **5.0.0** (lançado em 2026-12) e todas as versões
+de 4.3.0 até ele. A documentação publicada em docs.joinmastodon.org anota a
+versão em que um recurso foi acrescentado, e os números de `api_versions`
+abaixo foram lidos de `lib/mastodon/version.rb` na tag de cada lançamento
+(2 em v4.3.x, 6 em v4.4.0, 7 em v4.5.0, 10 em v4.6.0, 11 em v4.6.1 e v4.7.x,
+**12** em v5.0.0).
 
 As regras de `docs.joinmastodon.org/api/guidelines/`: prefira
 `api_versions.mastodon` de `GET /api/v2/instance` em vez de analisar strings de
 versão, trate ids como strings opacas, siga o cabeçalho `Link` para paginar e
 respeite o cabeçalho `Deprecation` (RFC 9745, enviado desde o Mastodon 4.4.0).
 O Babble faz as quatro.
+
+## A superfície do Mastodon 5.0
+
+O Mastodon 5.0 eleva `api_versions.mastodon` para **12** e muda a superfície
+REST em cinco pontos. O Babble implementa os cinco.
+
+| Mudança | Onde o Babble a usa |
+|---|---|
+| `GET /timelines/home` ganhou `exclude_direct`, `exclude_reblogs`, `exclude_quotes` e `exclude_replies` | `api.timelines.home_exclude_params`, enviado pela página Início só quando `is_supported(HOME_EXCLUDE_API_VERSION)`; o filtro no cliente, em `homefilters.py`, continua como reserva para servidores antigos e para o fluxo |
+| `Announcement#reactions_allowed` | `announcements.ReactionsBar`: só um `false` explícito esconde o controle de adicionar, então um servidor antigo (sem a chave) mantém as reações |
+| `configuration.collections` (`max_items`, `max_name_length`, `max_description_length`) | `clientinstance.collection_limits()`, lido pelo editor de coleções, com os padrões de antes do 5.0 (25/40/100) quando o servidor não diz nada |
+| `GET /oauth/authorize` ganhou `prompt=create` (e `invite_code`) | `auth.LoginFlow.start_signup` envia `prompt=create`; `clientoauth.get_authorize_url` o transporta |
+| `CredentialAccount#state` (`AccountState`: `functional`, `confirmed`, `approved`, `error`, `error_code`) | `auth.account_state_message`: uma conta que ainda não está utilizável é informada em vez de ser tomada por comum. `GET /accounts/verify_credentials` ganhou `allow_nonfunctional`, enviado só durante o fluxo de cadastro (`api.accounts.verify_credentials_async(allow_nonfunctional=True)`) |
+
+O Mastodon 5.0 também removeu `vapid_key` da entidade `Application` (a chave
+está em `configuration.vapid.public_key` desde 4.3), removeu as rotas de
+coleções `/api/v1_alpha`, descontinuou `POST /api/v1/accounts` em favor do
+fluxo de cadastro via OAuth e removeu as rotas antigas de atualização de
+perfil. O Babble não usa nada disso.
+
+`configuration.registrations[oauth]` (5.0) diz se o servidor oferece o fluxo
+`prompt=create`. O Babble não o lê: o link de cadastro abre o fluxo OAuth de
+qualquer forma, e um servidor sem esse fluxo responde com a página de cadastro
+comum, que o navegador mostra como está.
+
+Dois pontos em que a documentação e o blog do 5.0 erram, e o servidor é a autoridade:
+
+- `DELETE /admin/ip_blocks/:id` está documentado com o escopo
+  `admin:write:domain_blocks`. O controller exige `admin:write:ip_blocks`
+  (`authorize_if_got_token! :'admin:write', :'admin:write:ip_blocks'`), que é
+  o que o Babble declara.
+- O parâmetro `allow_nonfunctional` de `verify_credentials` é chamado de
+  `allow_functional` no post do blog do 5.0. A documentação e o controller
+  dizem `allow_nonfunctional`, que é o que o Babble envia.
+
 
 ## Condições de capacidade
 
@@ -298,6 +335,25 @@ integração do guia do cliente:
   de aviso nas linhas de conta e um selo "Identificador não verificado" no
   perfil.
 
+## Citações (4.4+, API v7)
+
+O `Status#quote` de uma publicação é um `Quote`, que carrega dois atributos e
+nada mais: `state` e `quoted_status`. Não existe `quoted_status_id` nele — esse
+nome pertence à citação *aninhada* de uma publicação citada
+(`REST::ShallowQuoteSerializer`, usada quando a publicação citada também
+carrega uma citação), que o servidor envia como o próprio objeto `quote` da
+publicação citada.
+
+O cartão em `statusactions.QuoteCard` abre então a publicação que o servidor
+enviou (`quoted_status`), e uma citação cuja publicação o servidor ocultou
+(estado `accepted`, `quoted_status` nulo) mostra o aviso "Publicação citada
+indisponível" em vez de um link morto.
+
+Os estados que o servidor envia são `pending`, `accepted`, `rejected`,
+`revoked`, `deleted`, `unauthorized`, `blocked_account`, `blocked_domain` e
+`muted_account`; a página da entidade diz que um estado desconhecido deve ser
+lido como `unauthorized`, que é o que o aviso de reserva do cartão faz.
+
 ## Deliberadamente não descontinuadas
 
 - **Envio de mídia** usa `POST /api/v2/media` (a v1 foi descontinuada em
@@ -347,6 +403,28 @@ Dispensar uma notificação é `POST /api/v1/notifications/:id/dismiss` (Mastodo
 `POST /notifications/dismiss` mais antigo, com um parâmetro `id`, foi removido
 em 3.0, e a documentação não lista nenhuma forma `DELETE`. Uma linha agrupada
 manda uma requisição por notificação que ela contém.
+
+As chaves do payload dos tipos que carregam um objeto extra são as do
+serializer, e a entidade Notification as nomeia do mesmo jeito:
+
+| Tipo | Chave no payload | Objeto |
+|---|---|---|
+| `admin.report` | `report` | Report |
+| `severed_relationships` | `event` | RelationshipSeveranceEvent |
+| `moderation_warning` | `moderation_warning` | AccountWarning |
+| `added_to_collection`, `collection_update` | `collection` | Collection |
+| `annual_report` | `annual_report` | AnnualReport (só em notificações agrupadas) |
+
+`severed_relationships` é o que é preciso acertar: o atributo se chama
+`event`, e não `relationship_severance_event` (a âncora da página da entidade
+para ele é a segunda, e é isso que torna o erro fácil). O evento carrega
+`followers_count` e `following_count`; o número de relações rompidas é a soma
+dos dois. `notificationmodel._severance_event` lê `event` e recorre à grafia
+mais longa, então um payload de qualquer uma das formas é renderizado.
+
+`annual_report` é um tipo real que o servidor envia (`Notification::PROPERTIES`
+o lista), embora a enumeração da entidade Notification não o nomeie. O Babble
+o renderiza.
 
 ## Paginação por um id próximo do que você tem
 

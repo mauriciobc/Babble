@@ -150,6 +150,8 @@ install_data(
   'notificationrow.py',
   'notifications.py',
   'pagenav.py',
+  'palette.py',
+  'reader.py',
   'pages.py',
   'pins.py',
   'plugin.py',
@@ -458,6 +460,12 @@ test('timeline render', python,
   timeout: 120,
 )
 
+test('palette', python,
+  args: [files('test-palette.py')],
+  env: fatal_test_env,
+  timeout: 60,
+)
+
 # 'timeline memory' and 'compose widgets' wait on GTK frames and the
 # garbage collector. Meson 1.12 has no per-test retries; the waits are
 # conditions (TEST-09).
@@ -687,6 +695,11 @@ test('avatar cache', python,
 )
 test('instance limits', python,
   args: [files('test-instance-limits.py')],
+  env: test_env,
+  timeout: 60,
+)
+test('mastodon 5.0', python,
+  args: [files('test-mastodon-5.py')],
   env: test_env,
   timeout: 60,
 )

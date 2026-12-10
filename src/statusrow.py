@@ -31,7 +31,8 @@ from .mediabox import BoostCarousel, MediaBox, _rewatch
 from .pollbox import PollBox
 from .timelinedata import BoostCarouselItem
 from .timelinebase import (VISIBILITY_INFO, _collapse_view, _flag,
-                           absolute_time, status_filter, ui_language)
+                           absolute_time, audience_label, status_filter,
+                           ui_language)
 
 
 class StatusRow(StatusFold, Gtk.Overlay):
@@ -543,7 +544,8 @@ class StatusRow(StatusFold, Gtk.Overlay):
         self.visibility_icon.set_visible(show_visibility)
         if show_visibility:
             self.visibility_icon.set_from_icon_name(info[1])
-            uihelpers.set_accessible_label(self.visibility_icon, info[0])
+            uihelpers.set_accessible_label(self.visibility_icon,
+                                           audience_label(status))
         language = status.get('language')
         show_language = bool(language) \
             and language.lower().split('-')[0] != ui_language()
@@ -636,8 +638,7 @@ class StatusRow(StatusFold, Gtk.Overlay):
         relative time; the absolute date stays in the tooltip."""
         self.post_meta.set_visible(True)
         status = item.status
-        visibility = VISIBILITY_INFO.get(status.get('visibility'),
-                                       VISIBILITY_INFO['public'])[0]
+        visibility = audience_label(status)
         absolute = absolute_time(status.get('created_at'))
         self.post_meta.set_label('%s · %s' % (visibility, item.timestamp)
                                  if item.timestamp else visibility)

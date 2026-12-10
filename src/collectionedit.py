@@ -12,7 +12,7 @@ from . import feedback, uihelpers
 from .api import accounts as api_accounts
 from .api import collections_api
 from .collectionactions import can_invite
-from .collectionbase import MAX_MEMBERS, SEARCH_DELAY_MS
+from .collectionbase import SEARCH_DELAY_MS
 from .collectionpage import MemberRow
 from .i18n import gettext as _
 from .weakconnect import connect_weak
@@ -37,6 +37,9 @@ class CollectionEditDialog(feedback.ToastDialog):
         self.members = {}
         self._search_id = 0
         self._search_results = []
+        # A MastodonClient answers every key: `collection_limits` falls
+        # back to the pre-5.0 defaults for a silent or older server.
+        self._collection_limits = client.collection_limits()
 
         cancel = Gtk.Button(label=_('_Cancel'), use_underline=True)
         connect_weak(cancel, 'clicked', self._on_cancel)
@@ -50,10 +53,13 @@ class CollectionEditDialog(feedback.ToastDialog):
 
         details = Adw.PreferencesGroup()
         self.name_row = Adw.EntryRow(title=_('Name'))
-        self._limit_length(self.name_row, 40)
+        self._limit_length(self.name_row,
+                           self._collection_limits['max_name_length'])
         connect_weak(self.name_row, 'changed', self._update_save)
         self.description_row = Adw.EntryRow(title=_('Description'))
-        self._limit_length(self.description_row, 100)
+        self._limit_length(self.description_row,
+                           self._collection_limits[
+                               'max_description_length'])
         self.topic_row = Adw.EntryRow(title=_('Topic (Hashtag)'))
         self._limit_length(self.topic_row, 100)
         languages = language_options()
@@ -144,7 +150,8 @@ class CollectionEditDialog(feedback.ToastDialog):
     def _update_members_title(self):
         self.members_group.set_title(
             _('Members (%(count)d/%(max)d)') % {
-                'count': len(self.members), 'max': MAX_MEMBERS})
+                'count': len(self.members),
+                'max': self._collection_limits['max_items']})
         self.members_group.set_visible(bool(self.members) or self.edit_mode)
 
     # Members
@@ -173,7 +180,8 @@ class CollectionEditDialog(feedback.ToastDialog):
                             self.members_group.set_sensitive(True)))
 
     def _add_member(self, account, item=None):
-        if account['id'] in self.members or len(self.members) >= MAX_MEMBERS:
+        if account['id'] in self.members \
+                or len(self.members) >= self._collection_limits['max_items']:
             return
         row = MemberRow(account)
         if item and item.get('state') == 'pending':
@@ -296,7 +304,8 @@ class CollectionEditDialog(feedback.ToastDialog):
         member = account['id'] in self.members
         invitable = can_invite(account)
         row.add_button.set_sensitive(
-            invitable and not member and len(self.members) < MAX_MEMBERS)
+            invitable and not member
+            and len(self.members) < self._collection_limits['max_items'])
         row.add_button.set_label(_('Added') if member else _('_Add'))
         row.add_button.set_use_underline(not member)
         row.set_sensitive(invitable or member)

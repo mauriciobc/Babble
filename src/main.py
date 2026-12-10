@@ -220,8 +220,8 @@ class BabbleApplication(Adw.Application):
         # documented as Alt+Left and stays that way.
         self.set_accels_for_action('win.back', ['<alt>Left'])
         self.set_accels_for_action('win.back-home', ['<alt>Home'])
-        self.set_accels_for_action('win.search',
-                                   ['<primary>f', '<primary>k'])
+        self.set_accels_for_action('win.search', ['<primary>f'])
+        self.set_accels_for_action('win.palette', ['<primary>k'])
         self.set_accels_for_action('win.show-notifications',
                                    ['<primary><shift>n'])
         for number, tag in enumerate(

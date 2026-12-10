@@ -63,7 +63,7 @@ That suite is the regression net for timelines, the composer, notifications, log
 | Unreachable server | Enter `localhost`, `server.invalid`, `a`, and `bad_host` | Each shows a toast naming the address and why it failed (“Connection refused” or “Name or service not known”). Continue is usable again afterwards. |
 | Signed out | Try New Post, Notifications, Reload, Search | All four stay disabled. |
 | Shortcuts | Open Keyboard Shortcuts | The dialog opens, grouped into General, Timelines, Catch Up, Web Column, and Composer. |
-| Preferences | Open Preferences | Dialog opens on Appearance, Reading, Timelines, and Notifications. |
+| Preferences | Open Preferences | Dialog opens on Appearance, Reading, Home, Timelines, and Notifications. |
 | About | Open About Babble | Name Babble, version 0.2.0, developer Mauricio Castro, website `https://github.com/mauriciobc/babble`, plus What’s New, Troubleshooting, Credits, and the GPL notice. |
 | Larger text | Set text size to Large on the welcome screen | The example hint grew (14 px tall to 16 px). |
 | Help | Press the Help action (F1) | The help viewer (Yelp) starts. |

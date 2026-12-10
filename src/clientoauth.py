@@ -162,7 +162,7 @@ class OAuthMixin:
         return self._finish(result)
 
     def get_authorize_url(self, redirect_uri=OAUTH_REDIRECT,
-                          scopes=OAUTH_SCOPES):
+                          scopes=OAUTH_SCOPES, prompt=None):
         """The browser URL that starts one authorization.
 
         A fresh PKCE verifier and ``state`` are minted per call and kept
@@ -186,6 +186,8 @@ class OAuthMixin:
             'code_challenge': code_challenge(self._code_verifier),
             'code_challenge_method': 'S256',
         })
+        if prompt:
+            query += '&' + urllib.parse.urlencode({'prompt': prompt})
         return self.instance + '/oauth/authorize?' + query
 
     def parse_callback_uri(self, uri):

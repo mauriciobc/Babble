@@ -370,7 +370,7 @@ A aba `For You` tem um botão `_Follow` por conta e um botão de dispensar. A pr
 
 **Pré-condições:** você está em qualquer página.
 
-1. Clique em `Search` na barra lateral, ou pressione **Ctrl+F** (**Ctrl+K** funciona também).
+1. Clique em `Search` na barra lateral, ou pressione **Ctrl+F**. **Ctrl+K** abre a `Paleta de Comandos`, que também chega a `Search`.
 2. Digite na caixa de busca.
 3. Os resultados aparecem agrupados em `Accounts`, `Hashtags` e `Posts`. Cada grupo tem um botão `See All …`.
 

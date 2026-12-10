@@ -17,8 +17,9 @@
     <link xref="desktop">Ctrl+,</link> opens Preferences, <link xref="settings">Ctrl+1</link>
     through <link xref="settings">Ctrl+9</link> jump between places,
     <link xref="settings">Alt+Left</link> goes back and <link xref="settings">Ctrl+R</link>
-    reloads. Press <key>F1</key> for this help, or <key>Ctrl+?</key> to list
-    every shortcut.
+    reloads. <link xref="desktop">Ctrl+K</link> opens the Command Palette, which
+    can jump to places and run actions. Press <key>F1</key> for this help, or
+    <key>Ctrl+?</key> to list every shortcut.
   </p>
   <p>
     While a page in the web column has the focus, <key>Ctrl+R</key> and
@@ -36,6 +37,7 @@
     <list>
       <item><key>Ctrl+N</key> opens the composer</item>
       <item><key>Ctrl+F</key> searches</item>
+      <item><key>Ctrl+K</key> opens the Command Palette</item>
       <item><key>Ctrl+R</key> reloads the timeline</item>
       <item><key>Ctrl+1</key>–<key>Ctrl+9</key> jump between sidebar places</item>
       <item><key>Alt+Left</key> goes back, <key>Alt+Right</key> forward</item>

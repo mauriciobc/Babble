@@ -146,7 +146,7 @@
 | Descrição de mídia | [5.2](05-midia.md#52-a-descrição-da-mídia) |
 | Emoji | [4.7](04-escrita.md#47-emoji) |
 | Enquete | [4.9](04-escrita.md#49-enquetes) |
-| Esconder um lugar da barra lateral | [8.4](08-configuracoes.md#84-página-timelines) |
+| Esconder um lugar da barra lateral | [8.5](08-configuracoes.md#85-página-timelines) |
 | Explorar | [2.12](02-leitura.md#212-explorar) |
 | Filtros do servidor | [2.7](02-leitura.md#27-filtros-do-servidor), [8.3](08-configuracoes.md#83-página-reading) |
 | Fio | [2.3](02-leitura.md#23-abrir-um-fio) |
@@ -158,7 +158,7 @@
 | Idioma da interface | [8.2](08-configuracoes.md#82-página-appearance) |
 | Instalar o aplicativo | `Docs/pt_BR/building.md` |
 | Listas | [2.10](02-leitura.md#210-listas) |
-| Live updates | [2.2](02-leitura.md#22-a-timeline-home), [8.4](08-configuracoes.md#84-página-timelines) |
+| Live updates | [2.2](02-leitura.md#22-a-timeline-home), [8.5](08-configuracoes.md#85-página-timelines) |
 | Local e Federated | [2.14](02-leitura.md#214-favoritos-itens-salvos-local-e-federated) |
 | Login | [1.2](01-primeiros-passos.md#12-entrar-pela-primeira-vez) |
 | Menções | [4.5](04-escrita.md#45-menções) |

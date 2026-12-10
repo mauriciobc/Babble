@@ -370,7 +370,7 @@ The `For You` tab has an `_Follow` button for each account and a dismiss button.
 
 **Pre-conditions:** you are on any page.
 
-1. Click `Search` in the sidebar, or press **Ctrl+F** (**Ctrl+K** works too).
+1. Click `Search` in the sidebar, or press **Ctrl+F**. **Ctrl+K** opens the `Command Palette`, which can jump to `Search` as well.
 2. Type in the search box.
 3. Results appear grouped under `Accounts`, `Hashtags` and `Posts`. Each group has a `See All …` button.
 

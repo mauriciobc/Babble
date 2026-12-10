@@ -27,7 +27,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src import appsettings, timelinedata, timelinepage
+from src import appsettings, homefilters, timelinedata, timelinepage
 
 
 failures = []
@@ -62,15 +62,61 @@ check('filter_boosts leaves its input alone', len(mixed) == 3)
 check('filter_boosts of nothing is nothing',
       timelinedata.filter_boosts([]) == [])
 
+direct = dict(status(6), visibility='direct')
+quoted = dict(status(5), quote={'quoted_status_id': '1'})
+reply_post = dict(status(4), in_reply_to_id='2')
+excluded = [status(9), direct, quoted, reply_post, boost(3, 1)]
+check('Home exclusion helper removes only selected status types',
+      [s['id'] for s in homefilters.filter_home_statuses(
+          excluded, hide_boosts=True, hide_direct=True, hide_quotes=True,
+          hide_replies=True)] == ['00009'])
+check('Home exclusion helper preserves input when every filter is off',
+      homefilters.filter_home_statuses(excluded) is excluded)
+
+# The reply, quote and direct exclusions read the outer row only, matching
+# the server: upstream Feed#from_redis applies its exclude_* predicates to
+# the status row it fetched, and a boost wrapper carries neither
+# in_reply_to_id nor quote, so a server with exclude_replies or
+# exclude_quotes keeps boosts of replies and quotes. A self-reply is still
+# a reply: the server's predicate (in_reply_to_id is nil OR equals the
+# reader's account id, marked "TODO: beware" upstream) drops every status
+# carrying in_reply_to_id in effect.
+boosted_reply = boost(30, 40)
+boosted_reply['reblog']['in_reply_to_id'] = '2'
+boosted_quote = boost(32, 42)
+boosted_quote['reblog']['quote'] = {'quoted_status_id': '1'}
+boosted_plain = boost(34, 44)
+check('a boost of a reply is kept when replies are hidden',
+      not homefilters.home_status_hidden(boosted_reply, hide_replies=True))
+check('a boost of a quote is kept when quotes are hidden',
+      not homefilters.home_status_hidden(boosted_quote, hide_quotes=True))
+check('a boost of a plain post stays with the other filters on',
+      not homefilters.home_status_hidden(
+          boosted_plain, hide_direct=True, hide_quotes=True,
+          hide_replies=True))
+check('a plain reply is hidden even when its author replies to themselves',
+      homefilters.home_status_hidden(
+          dict(status(4), in_reply_to_id='4'), hide_replies=True))
+check('nested content does not trigger an unrelated exclusion',
+      not homefilters.home_status_hidden(boosted_reply, hide_quotes=True)
+      and not homefilters.home_status_hidden(boosted_quote, hide_replies=True)
+      and all(not homefilters.home_status_hidden(
+          s, hide_replies=True, hide_quotes=True, hide_direct=True)
+          for s in (boosted_reply, boosted_quote, boosted_plain)))
+
 
 class _Client:
     token = 'token'
     instance_info = None
     instance = 'https://example.org'
 
-    def __init__(self, pages_):
+    def __init__(self, pages_, api_version=0):
         self.pages = list(pages_)
         self.params = []
+        self.api_version = api_version
+
+    def is_supported(self, minimum):
+        return self.api_version >= minimum
 
     def rate_limited(self):
         return False
@@ -89,8 +135,13 @@ class _Client:
         return lambda *_args, **_kwargs: None
 
 
-def home_page(client, hide_boosts):
-    appsettings.settings().set_boolean('hide-boosts-home', hide_boosts)
+def home_page(client, hide_boosts, hide_direct=False, hide_quotes=False,
+              hide_replies=False):
+    settings = appsettings.settings()
+    settings.set_boolean('hide-boosts-home', hide_boosts)
+    settings.set_boolean('hide-direct-home', hide_direct)
+    settings.set_boolean('hide-quotes-home', hide_quotes)
+    settings.set_boolean('hide-all-replies-home', hide_replies)
     page = timelinepage.TimelinePage(client, mode='home', autoload=False)
     page.ensure_loaded()
     return page
@@ -101,6 +152,44 @@ def ids(page):
             for i in range(page.model.get_n_items())
             if hasattr(page.model.get_item(i), 'raw')]
 
+
+# New filters apply locally on older servers, to pages and streamed posts.
+direct = dict(status(8), visibility='direct')
+quoted = dict(status(7), quote={'quoted_status_id': '1'})
+reply_post = dict(status(6), in_reply_to_id='2')
+client = _Client([[status(9), direct, quoted, reply_post]], api_version=11)
+page = home_page(client, False, hide_direct=True, hide_quotes=True,
+                 hide_replies=True)
+check('older servers still get locally filtered Home statuses',
+      ids(page) == ['00009'])
+check('older servers receive no unsupported exclusion parameters',
+      not any(key.startswith('exclude_') for key in client.params[0]))
+page.on_stream_update(direct)
+page.on_stream_update(quoted)
+page.on_stream_update(reply_post)
+check('Home exclusions also filter streamed statuses',
+      ids(page) == ['00009'])
+
+# API 12 applies the same selected filters and keeps cursor params intact.
+settings = appsettings.settings()
+client = _Client([[status(9), direct, quoted, reply_post]], api_version=12)
+page = home_page(client, True, hide_direct=True, hide_quotes=True,
+                 hide_replies=True)
+expected_exclusions = {
+    'exclude_reblogs': 'true', 'exclude_direct': 'true',
+    'exclude_quotes': 'true', 'exclude_replies': 'true'}
+check('API 12 receives selected Home exclusions',
+      all(client.params[0].get(key) == value
+          for key, value in expected_exclusions.items()))
+cursor_params = page._home_params({'max_id': '00051', 'limit': 40})
+check('Home exclusions preserve reading-position cursor',
+      cursor_params.get('max_id') == '00051'
+      and cursor_params.get('limit') == 40
+      and all(cursor_params.get(key) == value
+              for key, value in expected_exclusions.items()))
+for key in ('hide-direct-home', 'hide-quotes-home',
+            'hide-all-replies-home'):
+    settings.reset(key)
 
 # Off: boosts stay.
 page = home_page(_Client([[status(9), boost(8, 1)]]), False)

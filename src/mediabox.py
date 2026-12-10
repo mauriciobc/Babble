@@ -152,6 +152,9 @@ class CardPreview(Gtk.Button):
         self._peertube = is_peertube_card(card)
         if self._href:
             connect_weak(self, 'clicked', self._on_clicked)
+            gesture = Gtk.GestureClick(button=3)
+            connect_weak(gesture, 'pressed', self._on_secondary_pressed)
+            self.add_controller(gesture)
         else:
             self.set_sensitive(False)
 
@@ -165,6 +168,13 @@ class CardPreview(Gtk.Button):
             # stripped, posts and profiles opened in the app, and the
             # web column when it is on.
             linkrouting.open_link(self, self._href)
+
+    def _on_secondary_pressed(self, _gesture, _n_press, _x, _y):
+        """Right-click a link card: read the article, don't open it."""
+        if self._peertube:
+            return
+        from . import reader
+        reader.open_reader(self, self._href)
 
 
 class _SlotPicture(Gtk.Picture):

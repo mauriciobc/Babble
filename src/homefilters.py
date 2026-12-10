@@ -14,8 +14,7 @@ from gi.repository import GLib
 
 from .api import accounts as api_accounts
 from .timelinebase import FOLLOW_CACHE_LIMIT, _own_account_id
-from .timelinedata import (
-    filter_boosts, filter_replies_from_non_follows)
+from .timelinedata import filter_replies_from_non_follows
 from .weakconnect import weak_method
 
 
@@ -69,21 +68,49 @@ def ask_relationships(client, ids, on_done, cancellable=None, wanted=None,
     send()
 
 
+def home_status_hidden(status, hide_boosts=False, hide_direct=False,
+                       hide_quotes=False, hide_replies=False):
+    """Whether a status matches an explicit Home timeline exclusion.
+
+    The reply, quote and direct checks read the outer row only, on
+    purpose: upstream ``Feed#from_redis`` applies ``exclude_replies``,
+    ``exclude_quotes`` and ``exclude_direct`` to the status row it
+    fetched, and a boost wrapper carries neither ``in_reply_to_id`` nor
+    ``quote``, so a server with those parameters keeps boosts of
+    replies and quotes (mastodon/mastodon ``app/models/feed.rb``). The
+    reply check does drop self-replies, as the server's predicate
+    ``in_reply_to_id: nil OR in_reply_to_id: account_id`` does in
+    effect."""
+    return bool(
+        (hide_boosts and status.get('reblog'))
+        or (hide_direct and status.get('visibility') == 'direct')
+        or (hide_quotes and status.get('quote'))
+        or (hide_replies and status.get('in_reply_to_id')))
+
+
+def filter_home_statuses(statuses, hide_boosts=False, hide_direct=False,
+                         hide_quotes=False, hide_replies=False):
+    """Apply the Home exclusions locally for streams and older servers."""
+    if not any((hide_boosts, hide_direct, hide_quotes, hide_replies)):
+        return statuses
+    return [status for status in statuses
+            if not home_status_hidden(
+                status, hide_boosts, hide_direct, hide_quotes, hide_replies)]
+
+
 class HomeFilters:
     """Needs ``client``, ``model``, ``_hide_boosts``,
-    ``_hide_replies_non_follows``, ``_following_ids``, ``_stream_scope``
-    (a RequestScope), ``_stream_pending``, ``_stream_inflight`` and
-    ``_first_stream`` (lists), ``_stream_asked`` (a set),
-    ``_insert_streamed`` and ``refresh`` from the page it is mixed into.
+    ``_hide_replies_non_follows`` and optional ``_hide_direct_home``,
+    ``_hide_quotes_home``, ``_hide_all_replies_home``; the follow table,
+    stream queues/scope and methods documented below.
 
     The paged path's relationship lookup has no stale-answer guard of its
-    own: its requests carry the page ticket's cancellable, and when it
-    answers, ``on_done`` runs the page's ``_finish_*`` method, which asks
-    the ticket (a refresh re-checks its refresh ticket there, because a
-    newer refresh may have started while the lookup was pending). The
-    follow table is keyed by author, so recording a late relationship
-    answer remains safe even when its page is discarded. The stream path's
-    lookup belongs to ``_stream_scope`` and drops its answer itself."""
+    own: its requests carry the page ticket's cancellable. When the answer
+    arrives, ``on_done`` runs the page's ``_finish_*`` method, which checks
+    the request ticket before changing page state. The follow table is
+    keyed by author, so recording a late relationship answer remains safe
+    even when its page is discarded. The stream path's lookup belongs to
+    ``_stream_scope`` and drops its answer itself."""
 
     # How many streamed posts may wait for a lookup before the page gives
     # up holding them and refreshes instead (see _queue_streamed).
@@ -112,10 +139,23 @@ class HomeFilters:
                 del follows[next(iter(follows))]
         follows[author_id] = following
 
+    def _home_status_hidden(self, status):
+        return home_status_hidden(
+            status, hide_boosts=self._hide_boosts,
+            hide_direct=getattr(self, '_hide_direct_home', False),
+            hide_quotes=getattr(self, '_hide_quotes_home', False),
+            hide_replies=getattr(self, '_hide_all_replies_home', False))
+
+    def _filter_home_statuses(self, statuses):
+        return filter_home_statuses(
+            statuses, hide_boosts=self._hide_boosts,
+            hide_direct=getattr(self, '_hide_direct_home', False),
+            hide_quotes=getattr(self, '_hide_quotes_home', False),
+            hide_replies=getattr(self, '_hide_all_replies_home', False))
+
     def _with_home_reply_filter(self, statuses, on_done, ticket=None):
-        """Apply the Home filters: boosts, then replies from non-follows."""
-        if self._hide_boosts:
-            statuses = filter_boosts(statuses)
+        """Apply explicit Home exclusions, then the follow-aware reply rule."""
+        statuses = self._filter_home_statuses(statuses)
         if not self._hide_replies_non_follows:
             on_done(statuses)
             return
@@ -216,9 +256,7 @@ class HomeFilters:
         if needs_refresh:
             self.refresh()
             return
-        for status in held:
-            if self._hide_boosts and status.get('reblog'):
-                continue
+        for status in self._filter_home_statuses(held):
             if self._queue_streamed(status):
                 continue
             self._insert_streamed([status])
@@ -352,9 +390,7 @@ class HomeFilters:
         on the paged path."""
         if self._resume_pending or self._resumed or self._catching:
             return
-        kept = queue
-        if self._hide_boosts:
-            kept = filter_boosts(kept)
+        kept = self._filter_home_statuses(queue)
         if self._hide_replies_non_follows:
             kept = filter_replies_from_non_follows(
                 kept, _own_account_id(self), self._following_ids)
@@ -372,7 +408,10 @@ class HomeFilters:
         layout keeps this independent of row heights, which the list has
         not settled when a page lands. Only a filtering page does this: an
         unfiltered page is already full."""
-        if not (self._hide_boosts or self._hide_replies_non_follows):
+        if not (self._hide_boosts or self._hide_replies_non_follows
+                or getattr(self, '_hide_direct_home', False)
+                or getattr(self, '_hide_quotes_home', False)
+                or getattr(self, '_hide_all_replies_home', False)):
             return
         if self._catching:
             # The newer-posts request and this one would supersede each
