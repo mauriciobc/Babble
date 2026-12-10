@@ -11,7 +11,7 @@ Open it with **Ctrl+,** or from the `Preferences` item of the main menu.
 
 The Preferences window has a **search box**: type and the pages filter themselves. That is the fastest way to find a preference whose name you do not remember.
 
-The pages are `Appearance`, `Reading`, `Timelines`, `Posting` and `Notifications`. The `Posting` page only exists when an account is connected.
+The pages are `Appearance`, `Reading`, `Home`, `Timelines`, `Posting` and `Notifications`. The `Posting` page only exists when an account is connected.
 
 ## 8.2 The `Appearance` page
 
@@ -59,14 +59,6 @@ The pages are `Appearance`, `Reading`, `Timelines`, `Posting` and `Notifications
 | `Play Animated GIFs in Timelines` | Plays one at a time. Uses more memory | Switch (off) | The most visible GIF in the timeline plays, one at a time. |
 | `Load Media Automatically` | For video, audio and animated GIFs. Images always load | List: `Always`, `Not on Metered Connections`, `Never` | When heavy media is downloaded. |
 
-### `Home Timeline` group
-
-| Preference | Subtitle | Control | Effect |
-|---|---|---|---|
-| `Hidden Replies From Non-Follows` | On the home timeline, hide posts that are replies from accounts you do not follow | Switch | Hides replies from accounts you do not follow, on the `Home`. |
-| `Hidden Boosts on Home` | On the home timeline, show only posts and replies by the people you follow, without their boosts | Switch | Hides boosts, on the `Home`. |
-| `Remembered Reading Position` | Reopen the home timeline at the post you were reading, with a button for newer posts | Switch (on) | The `Home` reopens where you stopped. |
-
 ### `Links` group
 
 | Preference | Subtitle | Control | Effect |
@@ -85,7 +77,23 @@ It appears when an account is connected, with the description *"Hide or warn abo
 |---|---|
 | `Manage Filters` | Opens the `Filters` dialog, where you create, edit and delete filters. See [2.7](02-reading.md#27-server-filters). |
 
-## 8.4 The `Timelines` page
+## 8.4 The `Home` page
+
+What the `Home` timeline shows, and where it reopens.
+
+### `Home Timeline` group
+
+| Preference | Subtitle | Control | Effect |
+|---|---|---|---|
+| `Hidden Replies From Non-Follows` | On the home timeline, hide posts that are replies from accounts you do not follow | Switch | Hides replies from accounts you do not follow, on the `Home`. |
+| `Hidden Boosts on Home` | On the home timeline, show only posts and replies by the people you follow, without their boosts | Switch | Hides boosts, on the `Home`. |
+| `Hide Direct Messages on Home` | Do not show direct messages in the home timeline | Switch | Direct messages stay in `Conversations` only. |
+| `Hide Quote Posts on Home` | Do not show quote posts in the home timeline | Switch | Quote posts leave the `Home`. |
+| `Hide All Replies on Home` | Do not show any replies in the home timeline | Switch | Every reply leaves the `Home`, not only replies from accounts you do not follow. |
+| `Remembered Reading Position` | Reopen the home timeline at the post you were reading, with a button for newer posts | Switch (on) | The `Home` reopens where you stopped. |
+| `Sync Reading Position` | Also store the home position on the server, so another device can resume there. Off by default; a local position is never moved backwards | Switch (off) | The position travels with the account, through the server. |
+
+## 8.5 The `Timelines` page
 
 ### `Live Updates` group
 
@@ -122,7 +130,7 @@ The group description is *"Choose which timelines the sidebar offers"*.
 | `Boosts Carousel` | When a page of posts is mostly boosts, fold them into a horizontal carousel instead of one row each. Applies to timelines opened afterwards | Switch (on) | Groups the boosts into a horizontal carousel. |
 | `Single Boost per Post` | Show only the first boost of a post that several people boosted. Applies to timelines opened afterwards | Switch (on) | Shows only the first boost of each post. |
 
-## 8.5 The `Posting` page
+## 8.6 The `Posting` page
 
 It only exists with a connected account. The `Defaults for New Posts` group has the description *"Changes are also saved to your server preferences"*.
 
@@ -148,7 +156,7 @@ It only exists with a connected account. The `Defaults for New Posts` group has 
 
 The `Server Preferences` item, at the end of the page, opens `https://{your-server}/settings/preferences` in the browser. That is where the server keeps its own posting preferences — the same ones Babble writes when you change the default visibility, language or quote policy.
 
-## 8.6 The `Notifications` page
+## 8.7 The `Notifications` page
 
 ### `Desktop Notifications` group
 
@@ -185,7 +193,7 @@ It only appears on Mastodon 4.3 or later.
 | `Background Mode` | Keep running after the window is closed to deliver notifications | The application keeps running with the window closed. |
 | `Quick Post Shortcut` | Open the composer from anywhere with a system-wide shortcut, which can be changed in the system settings | Registers a system-wide shortcut that opens the composer. The row only appears if the global shortcuts portal exists. |
 
-## 8.7 Preferences with no button
+## 8.8 Preferences with no button
 
 Some options of the application have no switch in the Preferences window, because they are adjusted somewhere else:
 

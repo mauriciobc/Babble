@@ -204,13 +204,14 @@ class PreferencesDialog(Adw.PreferencesDialog):
     __gtype_name__ = 'BabblePreferencesDialog'
 
     def __init__(self, window):
-        # Five pages of settings: searchable, so a row can be found by its
+        # Six pages of settings: searchable, so a row can be found by its
         # name instead of hunted for down the list.
         super().__init__(title=_('Preferences'), search_enabled=True)
         self.window = window
         self.settings = window.settings
         self.add(self._appearance_page())
         self.add(self._reading_page())
+        self.add(self._home_page())
         self.add(self._timelines_page())
         if window.client is not None:
             self.add(self._posting_page())
@@ -411,6 +412,15 @@ class PreferencesDialog(Adw.PreferencesDialog):
                        'load'))
         page.add(media)
 
+        page.add(self._links_group())
+        if self.window.client is not None:
+            page.add(self._filters_group())
+        return page
+
+    def _home_page(self):
+        page = Adw.PreferencesPage(
+            title=_('Home'), icon_name='go-home-symbolic', name='home')
+
         home = Adw.PreferencesGroup(title=_('Home Timeline'))
         self._switch(home, 'hide-replies-non-follows',
                      _('Hidden Replies From Non-_Follows'),
@@ -439,10 +449,6 @@ class PreferencesDialog(Adw.PreferencesDialog):
                        'default; a local position is never moved '
                        'backwards'))
         page.add(home)
-
-        page.add(self._links_group())
-        if self.window.client is not None:
-            page.add(self._filters_group())
         return page
 
     def _links_group(self):

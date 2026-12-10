@@ -11464,6 +11464,31 @@ msgid "Your password is used once to sign in and is not stored"
 msgstr ""
 "Votre mot de passe sert une fois à vous connecter et n’est pas enregistré"
 
+#: src/composeoptions.py:56 src/profileedit.py:44 src/timelinebase.py:179
+#: src/timelinebase.py:193
+msgid "Public, hidden from search"
+msgstr "Public, masqué de la recherche"
+
+#: src/palette.py:42
+msgid "Go to Local Timeline"
+msgstr "Aller à la chronologie locale"
+
+#: src/palette.py:44
+msgid "Compose a Post"
+msgstr "Rédiger une publication"
+
+#: src/palette.py:54
+msgid "Mutes and Blocks"
+msgstr "Masqués et bloqués"
+
+#: src/palette.py:76
+msgid "Command Palette"
+msgstr "Palette de commandes"
+
+#: src/palette.py:84
+msgid "Type a command or search…"
+msgstr "Tapez une commande ou recherchez…"
+
 #~ msgid "Similar recipes may have settings that work better"
 #~ msgstr ""
 #~ "Des recettes similaires ont peut-être des réglages qui fonctionnent mieux"
