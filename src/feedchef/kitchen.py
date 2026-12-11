@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Kitchen scoring — mashdon ``applyKitchen`` order (not Elk rank).
 
-Math notes (inherited heuristics; see the ADR): base fav·1 +
-reblog·2.5 + reply·1.5 via ``parse_count`` (the quality report's reading
-too). Multiplicative modifiers apply once per type; ``connection`` is
-additive and is applied after every multiplier, whatever its place in
-the recipe. Every factor is finite and bounded because a stored recipe
-is imported text. Scores are page-relative, which is why the audit
-records every factor, not the total.
+Engine revision 14: base fav·1 + reblog·2.5 + reply·1.5. Engagement is
+``ln(1 + base + connection) + 0.5``; freshness, trending and sentiment
+multiply it. The linear score stays above 0 and the page is ordered by
+its logarithm. Scores are page-relative, so the audit records factors.
 """
 
 from __future__ import annotations
@@ -22,9 +19,8 @@ from . import cluster as clustermod
 from . import heat as heatmod
 from . import relevance as relevancemod
 from .audit import NULL
-from .contract import FRESHNESS_FLOOR
 from .recipe import (BUZZ_DEFAULT, FeedRecipe, Modifier, buzz_threshold,
-                     uses_connection)
+                     connection_points, uses_connection)
 from .recipe import max_per as max_per_value
 from .textutil import (account_of, content_of, host_of_account, parse_count,
                        status_created_at)
@@ -32,12 +28,14 @@ from .textutil import (account_of, content_of, host_of_account, parse_count,
 _HALF_LIFE_HOURS = 12.0
 _DECAY = math.log(2) / _HALF_LIFE_HOURS
 _SERVER_TAG_BOOST = 1.5
-_STATUS_TREND_BONUS = 5.0
-# The largest trending multiplier: heat grows with the page, so an
-# uncapped factor would let one hot post bury every other term. 10x is
-# above the server-trending floor (1 + 5) with headroom.
-TRENDING_FACTOR_CAP = 10.0
-_MAX_CONNECTION_BONUS = 1_000_000.0
+_MAX_CONNECTION_BONUS = 1_000_000.0  # stored points, before /25
+EPSILON = 0.5
+FRESH_GAMMA = 1.5
+# τ/h so F(h) = 0.5: 1 / (2^(1/γ) - 1).
+FRESH_TAU_PER_H = 1.0 / (2.0 ** (1.0 / FRESH_GAMMA) - 1.0)
+TREND_CAP = 2.0
+TREND_HEAT_SLOPE = 0.5
+SERVER_TREND = 1.35
 
 # D4: the most candidates a recomposition's similarity grouping runs on.
 # Above it the grouping sees a deterministic subset (protected first, then
@@ -96,13 +94,11 @@ def _age_minutes(status: dict[str, Any],
 
 
 def freshness_factor(status: dict[str, Any], mod: Modifier,
-                     now: datetime | None = None,
-                     floor: bool = True) -> float | None:
-    """What freshness multiplies the score by; None: it leaves it be.
-    A factor under `FRESHNESS_FLOOR` is raised to it (always: an old
-    engaged post ranks below a fresh one with equal engagement, above a
-    fresh one with none); pass *floor* False for the raw fade. A
-    non-finite decay leaves the score be (never raise)."""
+                     now: datetime | None = None) -> float | None:
+    """Hyperbolic fade ``(1 + age/τ)^(-γ)``; None when decay is not a
+    positive finite number. Age is minutes since the content's date
+    (a boost keeps the boosted post's); a future or missing date is 0.
+    No floor: the factor shrinks toward 0 and stays above it."""
     try:
         decay = float(mod.decay_minutes or 360)
     except (TypeError, ValueError, OverflowError):
@@ -110,19 +106,17 @@ def freshness_factor(status: dict[str, Any], mod: Modifier,
     if not math.isfinite(decay) or decay <= 0:
         return None
     age = _age_minutes(status, now)
-    if age < 0:
-        return None
-    factor = max(0.0, min(1.0, 1.0 - age / decay))
-    if floor and factor < FRESHNESS_FLOOR:
-        return FRESHNESS_FLOOR
+    if not math.isfinite(age) or age < 0:
+        age = 0.0
+    # h = decay/2 is the half-life: F(h) = 0.5.
+    tau = FRESH_TAU_PER_H * (decay / 2.0)
+    ratio = age / tau
+    if not math.isfinite(ratio) or ratio < 0:
+        ratio = math.inf
+    factor = math.exp(-FRESH_GAMMA * math.log1p(min(ratio, 1e300)))
+    if not factor > 0.0 or not math.isfinite(factor):
+        return math.ldexp(1.0, -1022)
     return factor
-
-
-def floor_applied(status: dict[str, Any], mod: Modifier,
-                  now: datetime | None = None) -> bool:
-    """Whether the floor raised this post's freshness factor."""
-    raw = freshness_factor(status, mod, now, floor=False)
-    return raw is not None and raw < FRESHNESS_FLOOR
 
 
 def has_trending(recipe: FeedRecipe) -> bool:
@@ -200,20 +194,15 @@ def local_tag_heat(statuses: list[dict[str, Any]],
 def connection_bonus(status: dict[str, Any],
                      following_ids: frozenset[str] | set[str] | None,
                      mod: Modifier) -> float | None:
-    """The ``connection`` modifier's flat bonus for a degree-one follow's
-    post (the boosted post's author; the viewer's own get none), or None.
-    Added, not multiplied."""
+    """Extra reactions for a degree-one follow (50 stored → 2), or
+    None. Added inside the log, so the bonus fades with the post."""
     if not following_ids:
         return None
-    try:
-        bonus = float(mod.bonus_score if mod.bonus_score is not None else 0.0)
-    except (TypeError, ValueError, OverflowError):
+    points = connection_points(mod.bonus_score, _MAX_CONNECTION_BONUS)
+    if points is None:
         return None
-    if not math.isfinite(bonus) or bonus <= 0:
-        return None
-    bonus = min(bonus, _MAX_CONNECTION_BONUS)  # the import bound, here too
     author = str(account_of(status).get('id') or '')
-    return bonus if author and author in following_ids else None
+    return points if author and author in following_ids else None
 
 
 def _tag_trend(status: dict[str, Any], tag_heat: dict[str, float]) -> float:
@@ -230,10 +219,9 @@ def _tag_trend(status: dict[str, Any], tag_heat: dict[str, float]) -> float:
 def trending_factor(status: dict[str, Any], tag_heat: dict[str, float],
                     server: ServerTrendContext,
                     mod: Modifier) -> float | None:
-    """What trending multiplies the score by; None: not hot. The
-    threshold is absolute heat units, not a percent/growth rate; a
-    non-finite threshold never triggers, and the factor is capped
-    (``TRENDING_FACTOR_CAP``): heat grows with the page."""
+    """``min(2, A·B)``; None when both are 1. ``A`` grows with heat
+    once it reaches the threshold; ``B`` is 1.35 for a server trend.
+    A non-finite threshold never fires; non-finite heat is very high."""
     content = content_of(status)
     # A stored slider value is a heat threshold; an old slider number
     # is coerced at read time, so a recipe and its raw snapshot agree.
@@ -246,19 +234,34 @@ def trending_factor(status: dict[str, Any], tag_heat: dict[str, float],
         return None
     if threshold <= 0:  # unset, None or 0: the shared buzz-30 default
         threshold = BUZZ_DEFAULT
-    trend_score = _tag_trend(status, tag_heat)
-    if not math.isfinite(trend_score):
-        trend_score = TRENDING_FACTOR_CAP
+    heat = _tag_trend(status, tag_heat)
+    if not math.isfinite(heat):
+        heat = math.inf
+    amplitude = (1.0 + TREND_HEAT_SLOPE * math.log1p(heat)
+                 if heat >= threshold else 1.0)
     content_id = str(content.get('id') or '')
-    if content_id and content_id in server.trending_status_ids:
-        trend_score += _STATUS_TREND_BONUS
-    if trend_score >= threshold:
-        return min(1.0 + trend_score, TRENDING_FACTOR_CAP)
-    return None
+    server_boost = (SERVER_TREND if content_id
+                    and content_id in server.trending_status_ids else 1.0)
+    if amplitude == 1.0 and server_boost == 1.0:
+        return None
+    return min(TREND_CAP, amplitude * server_boost)
+
+
+def _rank_key(item: dict[str, Any], scores: dict[str, float],
+              log_scores: dict[str, float] | None):
+    """(score, date, id). *log_scores* wins when the cook has one."""
+    sid = str(item.get('id') or '')
+    if log_scores is None:
+        rank = scores.get(sid, 0.0)
+    else:
+        rank = log_scores.get(sid, float('-inf'))
+    created = status_created_at(item, content=True) or _NO_DATE
+    return (rank, created, _id_key(item))
 
 
 def apply_heat(statuses: list[dict[str, Any]], scores: dict[str, float],
-               mod: Modifier, protected_ids: frozenset[str] | set[str] | None = None
+               mod: Modifier, protected_ids: frozenset[str] | set[str] | None = None,
+               log_scores: dict[str, float] | None = None
                ) -> list[dict[str, Any]]:
     """Hide exactly floor(P x n' / 100) of the n' posts the cut judges:
     the ones with the lowest score, the older first among equals, and
@@ -278,8 +281,7 @@ def apply_heat(statuses: list[dict[str, Any]], scores: dict[str, float],
         return statuses
 
     def weakest(item):
-        created = status_created_at(item, content=True) or _NO_DATE
-        return (scores.get(str(item.get('id')), 0.0), created, _id_key(item))
+        return _rank_key(item, scores, log_scores)
 
     hidden = {id(item) for item in sorted(candidates, key=weakest)[:hide]}
     return [item for item in statuses if id(item) not in hidden]
@@ -379,11 +381,13 @@ _NO_DATE = datetime.min.replace(tzinfo=timezone.utc)
 
 
 def order_statuses(statuses: list[dict[str, Any]], scores: dict[str, float],
-                   base_sort: str) -> list[dict[str, Any]]:
+                   base_sort: str,
+                   log_scores: dict[str, float] | None = None
+                   ) -> list[dict[str, Any]]:
     """'chronological': newest first by the created_at of the post the
     reader sees (posts without a date last, in arrival order), ties by id,
-    newest id first. Otherwise: highest final score first, ties newest
-    first, then by id."""
+    newest id first. Otherwise: highest score first, ties newest first,
+    then by id. *log_scores*, when given, is that key."""
     if base_sort == 'chronological':
         with_date = []
         without = []
@@ -396,11 +400,8 @@ def order_statuses(statuses: list[dict[str, Any]], scores: dict[str, float],
         with_date.sort(key=lambda row: (row[0], row[1]), reverse=True)
         return [row[2] for row in with_date] + without
 
-    def key(item):
-        created = status_created_at(item, content=True) or _NO_DATE
-        return (scores.get(str(item.get('id')), 0.0), created, _id_key(item))
-
-    return sorted(statuses, key=key, reverse=True)
+    return sorted(statuses, key=lambda item: _rank_key(item, scores, log_scores),
+                  reverse=True)
 
 
 def _tie_key(status: dict[str, Any]) -> tuple:
@@ -430,15 +431,14 @@ class _Page:
         self.audit = audit
         self.protection = protection
         self.scores: dict[str, float] = {}
+        self.log_scores: dict[str, float] = {}
+        self.quality: dict[str, float] = {}
+        self.created: dict[str, float | None] = {}
         self.meta: dict[str, Any] = {
             'heat_steps': [], 'fire': None, 'cluster': None,
-            # What the final guard checks the page against
-            # (contract.ListFacts): each post's freshness
-            # factor and whether the floor raised it, the
-            # relevance the order used, the group of each
-            # post.
-            'fresh': {}, 'relevance_scores': None,
-            'groups': None}
+            'fresh': {}, 'relevance_scores': None, 'groups': None,
+            'quality': self.quality, 'created': self.created,
+            'log_scores': self.log_scores}
         self.tag_heat: dict[str, float] = {}
         self.words = None
         self.working: list[dict[str, Any]] = []
@@ -448,14 +448,8 @@ class _Page:
 # Scoring handlers: each gives one post's (kind, factor); None leaves it be.
 def _freshness(page, status, sid, mod):
     factor = freshness_factor(status, mod, page.now)
-    lifted = floor_applied(status, mod, page.now)
-    if lifted:
-        page.audit.fresh_floor(sid)
     if factor is not None:
-        # The (single, first) freshness factor and whether it was lifted.
-        before, was_lifted = page.meta['fresh'].get(sid, (1.0, False))
-        page.meta['fresh'][sid] = (before * factor,
-                                   was_lifted or bool(lifted))
+        page.meta['fresh'][sid] = factor
     return 'fresh', factor
 
 
@@ -474,12 +468,11 @@ def _connection(page, status, sid, mod):
     return 'connection', connection_bonus(status, page.following_ids, mod)
 
 
-# The scoring modifiers: multiplicative factors, but for 'connection',
-# whose value is added (see ``_score_posts``).
+# The scoring modifiers. 'connection' is extra reactions inside the
+# log (several of them sum); the others multiply, one per type.
 FACTORS = {'freshness': _freshness, 'sentiment_boost': _sentiment_boost,
            'trending': _trending, 'connection': _connection}
-# The scoring modifiers whose value is added to the score, not multiplied.
-ADDITIVE = frozenset(('connection',))
+ENGAGEMENT_TERMS = frozenset(('connection',))
 
 
 # The modifiers that act on the page as a whole, and the order the stages
@@ -498,7 +491,8 @@ def _similarity_cluster(page, mods):
 def _heat_stage(page, mods):
     for mod in mods:
         page.working = _heat(page.working, page.scores, mod, page.meta,
-                             page.audit, page.protection.ids)
+                             page.audit, page.protection.ids,
+                             page.log_scores)
 
 
 def _order(page, _mods):
@@ -524,7 +518,7 @@ def _order(page, _mods):
             audit.focus_unmatched()
     if ordered is None:
         ordered = order_statuses(working, page.scores,
-                                 recipe.kitchen.base_sort)
+                                 recipe.kitchen.base_sort, page.log_scores)
     page.ordered = ordered
 
 
@@ -561,55 +555,56 @@ def _prepare(page):
 
 
 def _score_posts(page):
-    """Score each post: engagement, multiplicative modifiers in recipe
-    order, then the additive connection bonus (order-independent)."""
+    """Score each post: ln(E)+ln(F)+ln(T)+ln(sent)."""
     audit, scores = page.audit, page.scores
-    # One modifier per type (the first): no squared fade / stacked boost;
-    # the additive connection bonus is exempt and runs last.
+    # One multiplier per type. Connection terms sum inside the log.
     seen_types: set[str] = set()
-    multiplicative: list[tuple] = []
-    additive: list[tuple] = []
+    steps: list[tuple] = []
     for mod in page.recipe.kitchen.modifiers:
-        if mod.type not in FACTORS or mod.type in seen_types:
+        if mod.type not in FACTORS:
             continue
-        if mod.type in ADDITIVE:
-            additive.append((FACTORS[mod.type], mod))
-        else:
+        if mod.type not in ENGAGEMENT_TERMS:
+            if mod.type in seen_types:
+                continue
             seen_types.add(mod.type)
-            multiplicative.append((FACTORS[mod.type], mod))
-    steps = multiplicative + additive
-    trend_mod = next((m for _h, m in multiplicative if m.type == 'trending'),
-                     None)
-
-    def hot_lift(status, sid, base):
-        # Floor zero-engagement posts only when trending actually fires.
-        if base >= 1.0 or trend_mod is None or trending_factor(
-                status, page.tag_heat, page.server, trend_mod) is None:
-            return base
-        audit.trend_lift(sid)
-        return 1.0
-
+        steps.append((FACTORS[mod.type], mod))
     for status in page.statuses:
         sid = str(status.get('id') or '')
         content_id = str(content_of(status).get('id') or sid)
-        score = base_score(status)
-        audit.factor(sid, 'base', score)
-        score = hot_lift(status, sid, score)
+        base = base_score(status)
+        audit.factor(sid, 'base', base)
         bonus = 0.0
+        fresh = trend = sent = 1.0
         for handler, mod in steps:
             kind, factor = handler(page, status, sid, mod)
             if factor is None:
                 continue
-            if kind in ADDITIVE:  # flat bonus last, never order-scaled
-                score += factor
+            if kind in ENGAGEMENT_TERMS:
                 bonus += factor
                 continue
-            score *= factor
+            if kind == 'fresh':
+                fresh = factor
+            elif kind == 'trend':
+                trend = factor
+            else:
+                sent = factor
             audit.factor(sid, kind, factor)
-        if bonus:  # one summed row for the additive bonus
+        if bonus:
             audit.factor(sid, 'connection', bonus)
-        scores[sid] = score
-        scores[content_id] = score
+        engagement = math.log1p(base + bonus) + EPSILON
+        audit.factor(sid, 'engagement', engagement)
+        log_score = (math.log(engagement) + math.log(fresh)
+                     + math.log(trend) + math.log(sent))
+        linear = math.exp(log_score)
+        if not linear > 0.0 or not math.isfinite(linear):
+            linear = math.ldexp(1.0, -1022)
+            if not math.isfinite(log_score):
+                log_score = math.log(linear)
+        scores[sid] = scores[content_id] = linear
+        page.log_scores[sid] = log_score
+        page.quality[sid] = engagement * trend * sent
+        created = status_created_at(status, content=True)
+        page.created[sid] = None if created is None else created.timestamp()
 
 
 def _close(page):
@@ -649,8 +644,8 @@ def score_statuses(
     *protection* is what a recomposition must keep through heat, the
     similarity grouping and diversity, and the D4 grouping bound; None is
     an ordinary cook, unchanged. *following_ids* is the viewer's first-degree
-    follow list, for the flat ``connection`` bonus (None: unknown, no
-    bonus)."""
+    follow list, for the ``connection`` reactions inside the log
+    (None: unknown, no bonus)."""
     page = _Page(statuses, recipe, server or EMPTY_TRENDS,
                  sentiment_by_id or {}, author_counts, instance_counts,
                  now or datetime.now(timezone.utc),
@@ -661,8 +656,8 @@ def score_statuses(
         # could not be applied (no silent no-op).
         page.audit.connection_fallback()
     _prepare(page)
-    # One pass: the freshness floor holds on it already (it is
-    # unconditional), so there is no second pass to compose with.
+    # One pass: freshness is a factor of the post (no floor, no
+    # second pass to compose with).
     _score_posts(page)
     page.working = list(statuses)
     for name in ORDER:
@@ -674,7 +669,8 @@ def score_statuses(
 
 def _heat(working: list[dict[str, Any]], scores: dict[str, float],
           mod: Modifier, meta: dict[str, Any], audit,
-          protected_ids: frozenset[str] | None = None
+          protected_ids: frozenset[str] | None = None,
+          log_scores: dict[str, float] | None = None
           ) -> list[dict[str, Any]]:
     """One modifier's heat cut at the first step leaving enough posts
     (``heat.used``); *meta*/audit say asked vs used. On a recomposition
@@ -696,8 +692,9 @@ def _heat(working: list[dict[str, Any]], scores: dict[str, float],
     stepped = mod if percent == requested else dataclasses.replace(
         mod, percentile_threshold=percent)
     # The ordinary call shape is the one a test may have replaced.
-    kept = (apply_heat(working, scores, stepped, protected_ids)
-            if protected_ids else apply_heat(working, scores, stepped))
+    kept = (apply_heat(working, scores, stepped, protected_ids, log_scores)
+            if protected_ids else apply_heat(
+                working, scores, stepped, log_scores=log_scores))
     if audit.enabled:
         audit.kitchen_cut('heat_cut', working, kept)
     row = {'requested': requested, 'used': percent, 'before': before,

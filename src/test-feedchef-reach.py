@@ -9,6 +9,7 @@ walk, that the graph is persisted, and that a failed account page only
 truncates it.
 """
 
+import math
 import os
 import random
 import sys
@@ -240,12 +241,12 @@ fallback_engine = FeedEngine(
 first = fallback_engine.process_feed_sync(connections, count=10)
 check('Connections without the follow list records the fallback and adds '
       'nothing', first.logger.record.get('connection_fallback') is True
-      and first.score_map['1'] == 1.0)
+      and abs(first.score_map['1'] - (math.log(2) + 0.5)) < 1e-9)
 fallback_engine.reach.set_following({'a'})
 second = fallback_engine.process_feed_sync(connections, count=10)
 check('with the follow list the bonus applies and no fallback is recorded',
       not second.logger.record.get('connection_fallback')
-      and second.score_map['1'] == 11.0)
+      and abs(second.score_map['1'] - (math.log(2.4) + 0.5)) < 1e-9)
 fallback_engine.shutdown()
 
 # The depth a recipe walks: the reach filter's, or one for Connections.

@@ -1242,11 +1242,19 @@ test('feedchef window ui', python,
   env: fatal_test_env,
   timeout: 60,
 )
-# Needs no display: "Connections" adds its flat bonus for first-degree follows
-# in the recipe's modifier order, reads the follow list from the reach cache,
-# gives none while it is unknown, and records the bonus in the audit.
+# Needs no display: "Connections" adds its reactions inside the engagement
+# log, reads the follow list from the reach cache, gives none while it is
+# unknown, and records the summed bonus in the audit.
 test('feedchef connection', python,
   args: [files('test-feedchef-connection.py')],
+  env: test_env,
+  timeout: 60,
+)
+# Needs no display: the revision-14 score (log engagement, hyperbolic
+# freshness, trending cap) against golden values, monotonicity and the
+# contract's own copy of the fade.
+test('feedchef scoremodel', python,
+  args: [files('test-feedchef-scoremodel.py')],
   env: test_env,
   timeout: 60,
 )

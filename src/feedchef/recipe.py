@@ -99,6 +99,30 @@ def buzz_threshold(value) -> float | Any:
     return round(number * 4.0 + 1.0, 2)
 
 
+# The Connections slider stores 0–100 (schema allows ±1e6). Read as
+# extra reactions inside the engagement log: 25 stored points are one
+# reaction, so the default 50 is 2. The stored field is not rewritten.
+CONNECTION_SCALE = 25.0
+
+
+def connection_points(stored, cap: float = 1_000_000.0):
+    """Stored ``bonus_score`` as extra reactions, or None when it does
+    not count (missing, not a number, not finite, zero or negative).
+    A bool is not a number here. The value is capped, then divided by
+    ``CONNECTION_SCALE`` (50 → 2)."""
+    if isinstance(stored, bool):
+        return None
+    try:
+        number = float(stored)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(number) or number <= 0:
+        return None
+    if not math.isfinite(cap) or cap <= 0:
+        cap = 1_000_000.0
+    return min(number, cap) / CONNECTION_SCALE
+
+
 def buzz_from_setting(setting) -> float:
     """A buzz slider setting (10-100) as the ``growth_threshold`` to
     store: heat units from ``BUZZ_LOW`` to 5.0, on the two-decimal grid

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Feed Chef: the relevance sort, the freshness floor and the fading focus.
+"""Feed Chef: the relevance sort, the freshness fade and the fading focus.
 
 Display-free. The cases are Java's own tests (`TFIDFCalculatorTest`,
 `RelevanceComparatorTest`, `FeedEngineTest`), ported, and the formulas written
 out again from Java's source: the smoothed IDF, the augmented TF, the
-cosine, the reference vector, and the floor of 0.2 that "Boost Trending
-Topics" puts under "Favor Fresh Posts". The relevance runs on the engine
+cosine and the reference vector. Freshness is the hyperbolic fade (an old
+viral post still outranks a recent reply). The relevance runs on the engine
 worker, in plain Python (no numpy is imported by it).
 """
 
@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.dirname(srcdir))
 from src.testkit.feedchefkit import check, failures
 from src.feedchef import decisionlog as logmod
 from src.feedchef import focus as focusmod
+from src.feedchef import contract
 from src.feedchef import kitchen as kitchenmod
 from src.feedchef import network_reach as reachmod
 from src.feedchef import relevance as relevancemod
@@ -312,7 +313,7 @@ ordered, _scores, meta = kitchenmod.score_statuses(mock, recipe, now=NOW)
 check('without a focus the engagement orders the page again',
       ordered[0]['id'] == '1' and meta['relevance_scores'] is None)
 
-# --- the freshness floor (FeedEngineTest) ----------------------------------
+# --- freshness (hyperbolic; an old viral post still wins) -----------------
 
 viral = post('viral', 'Trending topic.', fav=100, reblog=50, age_min=240)
 recent = post('recent', 'Just posted.', reblog=0, reply=1, age_min=60)
@@ -322,29 +323,26 @@ floored = default_recipe()
 floored.kitchen.modifiers = [fresh, trend]
 ordered, _s, meta = kitchenmod.score_statuses([recent, viral], floored,
                                               now=NOW)
-check('trending: an old viral post outranks a recent low one (Java '
-      'FeedEngineTest, the floor of 0.2)', ordered[0]['id'] == 'viral')
-check('the factor of the old post is the floor, flagged',
-      meta['fresh']['viral'] == (0.2, True)
-      and meta['fresh']['recent'][1] is False)
+check('an old viral post still outranks a recent reply of 1',
+      ordered[0]['id'] == 'viral')
+check('the factor is the hyperbolic fade, a plain number',
+      abs(meta['fresh']['viral'] - contract.expected_freshness(
+          viral, 120, NOW)) < 1e-9
+      and abs(meta['fresh']['recent'] - 0.5) < 1e-9)
 plain = default_recipe()
 plain.kitchen.modifiers = [fresh]
 ordered, _s, meta = kitchenmod.score_statuses([recent, viral], plain,
                                               now=NOW)
-check('without trending the floor holds all the same: the old post keeps '
-      '0.2 x its engagement (45, above the recent one here; equal '
-      'engagement would rank below the fresh one)',
+check('without trending the same fade holds, and the viral post still '
+      'wins',
       ordered[0]['id'] == 'viral'
-      and meta['fresh']['viral'] == (0.2, True))
-check('the floor is Java\'s 0.2',
-      kitchenmod.FRESHNESS_FLOOR == 0.2
-      and kitchenmod.freshness_factor(viral, fresh, NOW, True) == 0.2
-      and kitchenmod.freshness_factor(viral, fresh, NOW, False) == 0.0
+      and abs(meta['fresh']['viral'] - contract.expected_freshness(
+          viral, 120, NOW)) < 1e-9)
+check('half the fade-out is a factor of one half, and a future date is 1',
+      abs(kitchenmod.freshness_factor(
+          post('n', 'now', age_min=60), fresh, NOW) - 0.5) < 1e-9
       and kitchenmod.freshness_factor(
-          post('n', 'now', age_min=12), fresh, NOW, True) == 0.9)
-check('a post newer than the fade-out is not floored',
-      not kitchenmod.floor_applied(post('n', 'now', age_min=12), fresh, NOW)
-      and kitchenmod.floor_applied(viral, fresh, NOW))
+          post('n', 'now', age_min=-5), fresh, NOW) == 1.0)
 
 # --- focus_decay (Babble's definition: Java never applied it) -------------
 

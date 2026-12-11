@@ -61,8 +61,7 @@ def grouped_recipe():
 
 
 def floor_recipe():
-    """Freshness with trending: the factor of an old post has a floor
-    (as every freshness page does now)."""
+    """Freshness with trending, so the floor check has factors to judge."""
     recipe = default_recipe('floor')
     recipe.kitchen.modifiers = [
         Modifier(type='freshness', decay_minutes=120),
@@ -191,11 +190,12 @@ def _wrong_cluster_cut(record):
     _rereason(record, entry, 'cluster_cap')
 
 
-def _drop_floor(record):
-    """Forget that one post's freshness factor was lifted to the floor."""
+def _nudge_fresh(record):
+    """Move one recorded freshness factor off the formula."""
     for entry in record['posts']:
-        if entry.get('score') and entry['score'].get('fresh_floor'):
-            del entry['score']['fresh_floor']
+        score = entry.get('score')
+        if score and isinstance(score.get('fresh'), (int, float)):
+            score['fresh'] = score['fresh'] + 0.1
             return
 
 
@@ -286,20 +286,19 @@ def _floor_cases(checks, folder):
     checks('a trending freshness page passes the floor check (%d posts)'
            % tally.checked['floor'],
            tally.verdict('floor') == 'PASS'
-           and any((e['score'] or {}).get('fresh_floor')
-                   for e in floored.record['posts']))
-    missing = _copy(floored, _drop_floor)
-    checks('a lift that is not recorded fails the floor check',
-           evalmod.evaluate_record(missing).verdict('floor') == 'FAIL')
+           and not any((e['score'] or {}).get('fresh_floor')
+                       for e in floored.record['posts']))
+    nudged = _copy(floored, _nudge_fresh)
+    checks('a freshness factor off the formula fails the floor check',
+           evalmod.evaluate_record(nudged).verdict('floor') == 'FAIL')
     checks('and is a replay mismatch at the kitchen',
-           replaymod.replay(missing).stage == 'kitchen')
+           replaymod.replay(nudged).stage == 'kitchen')
     fresh_cases(checks, folder)
     variant_cases(checks, folder)
 
 
 def fade_recipe(decay=1):
-    """A fade-out of one minute: freshness floors every factor of the
-    page, whatever the scores."""
+    """A fade-out of *decay* minutes: every scored post has a factor."""
     recipe = default_recipe('fade')
     recipe.kitchen.modifiers = [Modifier(type='freshness',
                                          decay_minutes=decay)]
@@ -315,30 +314,30 @@ def _claim_floor(record):
 
 
 def fresh_cases(checks, folder):
-    """The freshness floor: every factor is at least 0.2 and the record
-    says which were lifted; a hidden or claimed lift is caught."""
+    """The hyperbolic fade: factors match the formula and stay above 0.
+    A nudged factor or a claimed floor flag is caught."""
     faded = _cook_recipe(fade_recipe(), 45, 914, folder)
-    checks('a one-minute fade-out page floors every factor (%d posts)'
+    checks('a one-minute fade-out page matches the formula (%d posts)'
            % faded.record['summary']['selected'],
            faded.record['summary']['selected'] > 0
            and evalmod.evaluate_record(faded).ok()
-           and all((e['score'] or {}).get('fresh_floor')
+           and all(e['score']['fresh'] > 0
+                   and not e['score'].get('fresh_floor')
                    for e in faded.record['posts'] if e['score']))
     checks('and replays identically',
            replaymod.replay(faded).status == 'identical')
-    missing = _copy(faded, _drop_floor)
-    checks('a lift that is not recorded fails the floor check',
-           evalmod.evaluate_record(missing).verdict('floor') == 'FAIL')
+    nudged = _copy(faded, _nudge_fresh)
+    checks('a freshness factor off the formula fails the floor check',
+           evalmod.evaluate_record(nudged).verdict('floor') == 'FAIL')
     checks('and is a replay mismatch at the kitchen',
-           replaymod.replay(missing).stage == 'kitchen')
+           replaymod.replay(nudged).stage == 'kitchen')
     calm = _cook_recipe(fade_recipe(100000), 45, 915, folder)
-    checks('a page whose factors are all above the floor lifts none, and '
-           'passes',
+    checks('a long fade-out claims no floor flag, and passes',
            not any((e['score'] or {}).get('fresh_floor')
                    for e in calm.record['posts'] if e['score'])
            and evalmod.evaluate_record(calm).verdict('floor') == 'PASS')
     claimed = _copy(calm, _claim_floor)
-    checks('a lift claimed for such a page fails the floor check',
+    checks('a floor flag on a current record fails the floor check',
            evalmod.evaluate_record(claimed).verdict('floor') == 'FAIL')
     checks('and is a replay mismatch at the kitchen',
            replaymod.replay(claimed).stage == 'kitchen')

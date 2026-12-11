@@ -475,27 +475,16 @@ floor_recipe.kitchen.modifiers = [Modifier(type='freshness',
                                            decay_minutes=600),
                                   Modifier(type='trending')]
 good = cook(floor_recipe)
-check('fresh floor: an honest page with trending drops nothing',
-      not good.guard['dropped'] and any(
-          lifted for _f, lifted in good.kitchen_meta['fresh'].values()))
+check('freshness: an honest page drops nothing',
+      not good.guard['dropped'] and all(
+          factor > 0 for factor in good.kitchen_meta['fresh'].values()))
 bad = broken(floor_recipe, 'freshness_factor',
-             lambda real: lambda s, m, now=None, floor=False: real(
-                 s, m, now, False), kitchenmod)
-check('fresh floor: a stage that forgets the floor is caught (%s)'
+             lambda real: lambda s, m, now=None: 0.01, kitchenmod)
+check('freshness: a stage that records the wrong factor is caught (%s)'
       % bad.guard['dropped'], bad.guard['dropped'].get('fresh_floor', 0) > 0)
 check('the guard\'s reasons are in the closed set of removal reasons',
       all(is_reason('guard:' + promise) for promise in contract.LIST_IDS)
       and not is_reason('guard:made_up'))
-# The floor lifts old posts without trending too (and is caught).
-plain_floor = default_recipe()
-plain_floor.kitchen.modifiers = [Modifier(type='freshness',
-    decay_minutes=600)]
-check('fresh floor: the floor lifts old posts without trending too',
-      any(lifted for _f, lifted in
-          cook(plain_floor).kitchen_meta['fresh'].values()))
-check('fresh_floor promise: the factor is at least 0.2, always',
-      contract.floor_holds(0.2) and contract.floor_holds(0.5)
-      and not contract.floor_holds(0.1))
 
 # --- the scope is fetched while More Like This staggers (page one is not
 # delayed), and the searches stay 450 ms apart -----------------------------
@@ -536,19 +525,12 @@ floor_recipe_ = default_recipe()
 floor_recipe_.kitchen.modifiers = [Modifier(type='freshness',
                                             decay_minutes=120)]
 old_post = [post('o', 'old news', age_min=600)]
-facts_ = lambda factor, now=NOW: contract.ListFacts(  # noqa: E731
-    fresh={'o': (factor, factor == 0.2)}, now=now)
-check('fresh_floor: the floored factor is right without trending too, '
-      'and 0.0 is a violation',
-      contract.list_violations(floor_recipe_, old_post, facts_(0.2)) == {}
-      and contract.list_violations(floor_recipe_, old_post, facts_(0.0))
-      == {'o': ['fresh_floor']})
-floor_recipe_.kitchen.modifiers.append(Modifier(type='trending'))
-check('fresh_floor: with trending 0.0 is a violation and 0.2 is right',
-      contract.list_violations(floor_recipe_, old_post, facts_(0.0))
-      == {'o': ['fresh_floor']}
-      and contract.list_violations(floor_recipe_, old_post, facts_(0.2))
-      == {})
+_want = contract.expected_freshness(old_post[0], 120, NOW)
+check('fresh_floor: the formula factor is right, and 0.0 is a violation',
+      contract.list_violations(floor_recipe_, old_post, contract.ListFacts(
+          fresh={'o': _want}, now=NOW)) == {}
+      and contract.list_violations(floor_recipe_, old_post, contract.ListFacts(
+          fresh={'o': 0.0}, now=NOW)) == {'o': ['fresh_floor']})
 two_caps = default_recipe()
 two_caps.kitchen.modifiers = [
     Modifier(type='diversity', max_per_cluster=3,
@@ -764,15 +746,14 @@ def _sel_run(tag, fresh_favs):
 
 
 _sel_kept, _sel_scores = _sel_run('a', 10)
-check('proof: the modified score ranks the group (the floored viral wins)',
-      'virala' in ids(_sel_kept) and 'fresha' not in ids(_sel_kept)
-      and abs(_sel_scores['virala'] - 200.0) < 1e-9)
+check('proof: the modified score ranks the group (fresh beats month-old)',
+      'fresha' in ids(_sel_kept) and 'virala' not in ids(_sel_kept)
+      and _sel_scores['fresha'] > _sel_scores['virala'] > 0)
 _sel_kept2, _sel_scores2 = _sel_run('b', 300)
-check('proof: selection ranks by the MODIFIED score, not raw engagement '
-      '(floored viral 200 loses to fresh 300; raw 1000 beats 300)',
-      ids(_sel_kept2) == ['freshb'] and abs(
-          _sel_scores2['freshb'] - 300.0) < 1e-9
-      and abs(_sel_scores2['viralb'] - 200.0) < 1e-9)
+check('proof: selection ranks by the modified score, not raw engagement '
+      '(fresh 300 beats month-old viral 1000)',
+      ids(_sel_kept2) == ['freshb']
+      and _sel_scores2['freshb'] > _sel_scores2['viralb'] > 0)
 record = recorder.build()
 check('the record holds each post\'s group and medoid, and the loss, '
       'start, seed, weights and strategy of the page',

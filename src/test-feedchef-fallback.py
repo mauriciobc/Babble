@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Feed Chef's freshness floor (always 0.2, post by post, whatever the
-page's scores) through the kitchen, the contract, the audit, replay and
-evaluate, and the quality section of the audit CLI
+"""Feed Chef's freshness fade through the kitchen, the contract, the
+audit, replay and evaluate, and the quality section of the audit CLI
 (bench/feedchef_audit.py quality), whose JSON carries numbers, ids, hashes
 and dates only. No display, no network."""
 
@@ -66,41 +65,41 @@ faded = plain(scope='home', mods=[Modifier(type='freshness',
                                            decay_minutes=60)])
 old = [post('1', 120), post('2', 300, fav=9), post('3', 600, fav=2)]
 ordered, scores, meta = kitchen.score_statuses(old, faded, now=NOW)
-check('every post past the fade-out keeps the 0.2 floor: the scores are '
-      '0.2 x engagement and the order is by them',
-      all(f == 0.2 and lifted for f, lifted in meta['fresh'].values())
-      and abs(scores['2'] - 1.8) < 1e-12 and abs(scores['1'] - 1.0) < 1e-12
-      and [p['id'] for p in ordered] == ['2', '1', '3'])
+_factors = [meta['fresh'][p['id']] for p in old]
+check('freshness fades as posts age, every score stays above 0, and '
+      'the page follows those scores',
+      _factors[0] > _factors[1] > _factors[2] > 0
+      and all(scores[p['id']] > 0 for p in old)
+      and [p['id'] for p in ordered] == sorted(
+          (p['id'] for p in old), key=lambda sid: scores[sid],
+          reverse=True))
 ordered, scores, meta = kitchen.score_statuses(
     old + [post('4', 10)], faded, now=NOW)
-check('one fresh post: the old ones are floored all the same, and the '
-      'fresh one keeps its real fade',
-      all(f == 0.2 for sid, (f, _l) in meta['fresh'].items()
-          if sid != '4')
-      and abs(meta['fresh']['4'][0] - (1 - 10 / 60)) < 1e-12
-      and meta['fresh']['4'][1] is False
-      and scores['1'] == 1.0
-      and abs(scores['4'] - 5 * (1 - 10 / 60)) < 1e-12)
-check('an old engaged post past its decay keeps 0.2 x engagement, not '
-      'zero (30 favourites, ages past a 6 h fade-out: 6)',
-      kitchen.score_statuses(
-          [post('1', 500, fav=30)],
-          plain(scope='home', mods=[Modifier(type='freshness',
-                                             decay_minutes=360)]),
-          now=NOW)[1]['1'] == 6.0)
+check('one fresh post keeps the formula, above the older ones',
+      abs(meta['fresh']['4'] - contract.expected_freshness(
+          post('4', 10), 60, NOW)) < 1e-9
+      and meta['fresh']['4'] > meta['fresh']['1'] > 0
+      and scores['4'] > 0)
+_aged = kitchen.score_statuses(
+    [post('1', 500, fav=30)],
+    plain(scope='home', mods=[Modifier(type='freshness',
+                                       decay_minutes=360)]),
+    now=NOW)[1]['1']
+check('an old engaged post past its fade-out keeps a positive score '
+      'under its raw engagement',
+      0 < _aged < kitchen.base_score(post('1', 500, fav=30)))
 ordered, scores, meta = kitchen.score_statuses(
     [post('1', 120, fav=0), post('2', 300, fav=0)], faded, now=NOW)
-check('nobody has any engagement: the floor keeps every score at zero',
-      set(scores.values()) == {0.0})
+check('nobody has any engagement: every score is still above zero',
+      all(score > 0 for score in scores.values()))
 trending = plain(scope='home', mods=[
     Modifier(type='freshness', decay_minutes=60),
     Modifier(type='trending', growth_threshold=2.2)])
 ordered, scores, meta = kitchen.score_statuses(old, trending, now=NOW)
-check('with Boost Trending Topics the scores are the floor\'s, as '
-      'without it',
-      abs(scores['2'] - 1.8) < 1e-12
-      and all(f >= contract.FRESHNESS_FLOOR
-              for f, _l in meta['fresh'].values()))
+check('with Boost Trending Topics the freshness factors are the formula',
+      all(abs(meta['fresh'][sid] - contract.expected_freshness(
+          next(p for p in old if p['id'] == sid), 60, NOW)) < 1e-9
+          for sid in meta['fresh']))
 check('the heat half of moshidon\'s auto_fallback stays heat.py\'s: the '
       'step down to a page of 4 posts (no second rule)',
       not hasattr(kitchen, 'reduce_heat_threshold')
@@ -113,18 +112,19 @@ check('the page promises no freshness fallback of its own: the floor '
       and not hasattr(contract, 'fresh_fallback_wanted')
       and not hasattr(contract, 'fresh_fallback_violations'))
 one = post('1', 600)
-facts = dict(fresh={'1': (0.2, True)}, now=NOW)
-check('the guard\'s freshness check expects the floor always: the '
-      'floored factor is right, an unfaded one is not',
+_wanted = contract.expected_freshness(one, 60, NOW)
+check('the guard expects the formula: that factor is right, 0.0 is not',
       contract.list_violations(faded, [one], contract.ListFacts(
-          **facts)) == {}
+          fresh={'1': _wanted}, now=NOW)) == {}
       and contract.list_violations(faded, [one], contract.ListFacts(
-          fresh={'1': (0.0, False)}, now=NOW)) == {'1': ['fresh_floor']})
-check('the contract writes the floor out itself, at or over it',
-      contract.floor_holds(0.2) and contract.floor_holds(0.5)
-      and not contract.floor_holds(0.1999)
-      and contract.expected_freshness(post('1', 600), 360, NOW) == 0.2
-      and contract.expected_freshness(post('1', 0), 360, NOW) == 1.0)
+          fresh={'1': 0.0}, now=NOW)) == {'1': ['fresh_floor']})
+check('a future or missing date is factor 1, and half the fade-out is '
+      'one half',
+      contract.expected_freshness(post('1', -5), 360, NOW) == 1.0
+      and contract.expected_freshness(
+          {'id': '1', 'content': 'x'}, 360, NOW) == 1.0
+      and abs(contract.expected_freshness(post('1', 180), 360, NOW)
+              - 0.5) < 1e-9)
 
 # Through the real engine: the record, the guard, the audit's checks.
 fresh_logs('fallback')
@@ -133,18 +133,16 @@ fade = selfcases.fade_recipe()
 results = fuzz.cook(fuzz.World(rng, fade), fade, 1, pages=2, now=NOW)
 page = results[0]
 record = page.logger.record
-check('a real page of one-minute fade-out: no page-wide fallback flag, '
-      'and every shown post with engagement scores above zero (its '
-      'factor is floored)',
+check('a real page of one-minute fade-out: no floor flag, revision 14, '
+      'and every shown score above zero',
       'fresh_fallback' not in record and len(page.items) > 5
       and page.guard['dropped'] == {}
-      and all(page.score_map[i['id']] > 0 for i in page.items
-              if kitchen.base_score(i) > 0)
-      and all((e['score'] or {}).get('fresh', 1.0) >= 0.2
+      and all(page.score_map[i['id']] > 0 for i in page.items)
+      and all(not (e['score'] or {}).get('fresh_floor')
+              and (e['score'] or {}).get('fresh', 0) > 0
               for e in record['posts'] if e['score'])
-      and record['engine_rev'] == auditmod.ENGINE_REV)
-# An undated post keeps its engagement unfaded; the dated posts are
-# floored all the same (one page, one floor).
+      and record['engine_rev'] == auditmod.ENGINE_REV == 14)
+# An undated post is unfaded and outranks a month-old dated one.
 _undated_recipe = plain(mods=[Modifier(type='freshness', decay_minutes=60)])
 
 
@@ -160,8 +158,9 @@ _fb_posts = [_fb_status('dated', (NOW - timedelta(days=30)).isoformat(), 100),
              _fb_status('undated', 'not-a-date', 1)]
 _fb_kept, _fb_scores, _fb_meta = kitchen.score_statuses(
     _fb_posts, _undated_recipe, now=NOW)
-check('one undated post does not change the floor the dated posts get',
-      _fb_scores['dated'] == 20.0 and _fb_scores['undated'] == 1.0)
+check('an undated post is unfaded and outranks a month-old one',
+      abs(_fb_meta['fresh']['undated'] - 1.0) < 1e-9
+      and _fb_scores['undated'] > _fb_scores['dated'] > 0)
 
 
 class Collect:

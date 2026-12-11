@@ -261,11 +261,17 @@ check('buzz: a server-trending tag with one real author among them enters '
       kitchenmod.local_tag_heat(unattributed + lone, server_trends,
                                 BUZZ_NOW).get('coffee', 0.0)
       > kitchenmod._SERVER_TAG_BOOST)
-check('buzz: a server-trending status still gets the flat +5 (factor 6.0)',
+check('buzz: a server-trending status gets the factor 1.35, capped at 2',
       kitchenmod.trending_factor(
           lone[0], {}, kitchenmod.ServerTrendContext(
               trending_status_ids={'3'}),
-          Modifier(type='trending', growth_threshold=1.4)) == 6.0)
+          Modifier(type='trending', growth_threshold=1.4))
+      == kitchenmod.SERVER_TREND
+      and kitchenmod.trending_factor(
+          lone[0], {'coffee': 100.0}, kitchenmod.ServerTrendContext(
+              trending_status_ids={'3'}),
+          Modifier(type='trending', growth_threshold=1.4))
+      == kitchenmod.TREND_CAP)
 buzz_recipe = default_recipe('buzz')
 buzz_recipe.kitchen.modifiers = [
     Modifier(type='trending', growth_threshold=LOW_BUZZ)]
@@ -273,23 +279,23 @@ _buzz_scores = kitchenmod.score_statuses(
     two_authors + [tag_post('9', 'alice', 5),
                    tag_post('10', 'zoe', 5, tags=())],
     buzz_recipe, now=BUZZ_NOW)[1]
-check('buzz: a fresh zero-engagement post on a hot tag rises above zero, '
-      'below an engaged one; one with no hot tag stays at zero',
-      _buzz_scores['9'] > 0.0 and _buzz_scores['9'] < _buzz_scores['1']
-      and _buzz_scores['10'] == 0.0)
-# The pre-multiplication floor must follow the Minimum Buzz threshold, not
-# merely "passed the local noise filter": a tag under the slider does not
-# lift a zero-engagement post, and a server-trending status with no local tag
-# heat still does (the D slider / server-status cases).
+check('buzz: a fresh zero-engagement post on a hot tag ranks above one '
+      'with no hot tag, and the untagged one is just the log floor',
+      _buzz_scores['9'] > _buzz_scores['10']
+      and abs(_buzz_scores['10'] - kitchenmod.EPSILON) < 1e-9
+      and _buzz_scores['9'] < _buzz_scores['1'])
+# Trending multiplies only once heat reaches the slider. A tag under it
+# leaves a zero-engagement post at the log floor, and a server-trending
+# status with no local tag heat still multiplies (factor 1.35).
 _under_recipe = default_recipe('buzz-under')
 _under_recipe.kitchen.modifiers = [
     Modifier(type='trending', growth_threshold=HIGH_BUZZ)]  # 2.6 > heat ~1.99
 _under_scores = kitchenmod.score_statuses(
     two_authors + [tag_post('11', 'alice', 5)],
     _under_recipe, now=BUZZ_NOW)[1]
-check('buzz: a tag under the Minimum Buzz threshold does not lift a '
-      'zero-engagement post (the slider can turn the lift off)',
-      _under_scores['11'] == 0.0)
+check('buzz: a tag under the Minimum Buzz threshold does not multiply '
+      'a zero-engagement post (the slider can turn the boost off)',
+      abs(_under_scores['11'] - kitchenmod.EPSILON) < 1e-9)
 _server_status_recipe = default_recipe('buzz-server-status')
 _server_status_recipe.kitchen.modifiers = [
     Modifier(type='trending', growth_threshold=LOW_BUZZ)]
@@ -297,9 +303,9 @@ _server_status_scores = kitchenmod.score_statuses(
     [tag_post('12', 'carol', 500, tags=())],
     _server_status_recipe, now=BUZZ_NOW,
     server=kitchenmod.ServerTrendContext(trending_status_ids={'12'}))[1]
-check('buzz: a server-trending status with no local tag heat still rises '
-      'a zero-engagement post (flat +5 status bonus fires the factor)',
-      _server_status_scores['12'] > 0.0)
+check('buzz: a server-trending status with no local tag heat still '
+      'multiplies a zero-engagement post (factor 1.35)',
+      _server_status_scores['12'] > kitchenmod.EPSILON)
 check('buzz: an unset, None or 0 threshold cooks at the shared default '
       '(the slider\'s buzz-30 position, 2.2): two-author heat 1.99 does '
       'not pass it, a busier tag does, and explicit 2.2 is identical',
@@ -326,13 +332,12 @@ for order in _orders:
         _faded_hot, hot_recipe, now=BUZZ_NOW)[1]['3'])
 _plain_scores = kitchenmod.score_statuses(
     _faded_hot, recipe(), now=BUZZ_NOW)[1]['3']
-check('buzz: the hot-tag floor is a starting condition, not a step — '
-      'both modifier orders score the old zero-engagement hot-tag post '
-      'identically (%.4f), faded (not floor-immune) and above zero '
-      '(no floor: 0)' % _order_scores[0],
+check('buzz: both modifier orders score the old zero-engagement hot '
+      'post identically (%.4f), faded under the log floor, while a '
+      'plain recipe leaves it at that floor' % _order_scores[0],
       _order_scores[0] == _order_scores[1]
-      and 0.0 < _order_scores[0] < 1.0
-      and _plain_scores == 0.0)
+      and 0.0 < _order_scores[0] < kitchenmod.EPSILON
+      and _plain_scores == kitchenmod.EPSILON)
 
 
 # --- shared pager for the source cases -----------------------------------

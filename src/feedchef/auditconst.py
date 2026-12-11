@@ -22,8 +22,11 @@ SCHEMA = 2
 # older log would re-cook it with the new math and mismatch instead of
 # saying why. 13: the heat step-down counts the protected posts of a
 # recomposition toward the page minimum, and a server-trending tag needs
-# one real author to enter the tag heat.
-ENGINE_REV = 13
+# one real author to enter the tag heat. 14: score is
+# (ln(1+b+bonus)+0.5)·F·T·sent; F is hyperbolic (γ=1.5) with no floor;
+# T is at most 2; the connection bonus sits inside the log; hot_lift is
+# gone.
+ENGINE_REV = 14
 # The stripped text kept per post in the sidecar.
 TEXT_CAP = 2000
 

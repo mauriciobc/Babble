@@ -3926,9 +3926,12 @@ msgstr "O quanto as palavras dela se parecem com as da publicação da qual voc�
 msgid "Connections"
 msgstr "Conexões"
 
-#: src/feedchef/auditreport.py:353
-msgid "A bonus for posts from people you follow"
-msgstr "Um bônus para publicações de pessoas que você segue"
+#. Translators: %s is the number of extra reactions the connection
+#. bonus counted as, for example "2.0".
+#: src/feedchef/auditreport.py:360
+#, python-format
+msgid "Counts as %s extra reactions"
+msgstr "Conta como %s reações extras"
 
 #: src/feedchef/auditreport.py:359
 msgid "Not applied: your follow list is not available"
@@ -4985,8 +4988,8 @@ msgid "Fade-Out Time"
 msgstr "Tempo de esmaecimento"
 
 #: src/feedchefmodifiers.py:362
-msgid "In hours; posts this old and older fade out"
-msgstr "Em horas; publicações dessa idade ou mais antigas desaparecem"
+msgid "In hours; a post loses half of its weight after half this time"
+msgstr "Em horas; a publicação perde metade do peso depois de metade desse tempo"
 
 #: src/feedchefmodifiers.py:369
 msgid "Hides the least engaging posts"
@@ -5009,8 +5012,8 @@ msgid "Boost Trending Topics"
 msgstr "Impulsionar assuntos em alta"
 
 #: src/feedchefmodifiers.py:385
-msgid "Posts on hashtags many people are using now, and posts trending on the server, rank higher"
-msgstr "Publicações com hashtags que muita gente está usando agora, e publicações em alta no servidor, ficam mais acima"
+msgid "Posts on hashtags many people are using now, and posts trending on the server, rank higher, up to twice the score"
+msgstr "Publicações com hashtags que muita gente está usando agora, e publicações em alta no servidor, ficam mais acima, até o dobro da pontuação"
 
 #. Not a growth rate and not a percent of anything: the stored
 #. number is an absolute heat threshold (recent posts by
@@ -5059,8 +5062,8 @@ msgid "Bonus"
 msgstr "Bônus"
 
 #: src/feedchefmodifiers.py:419
-msgid "Added to the score after the other modifiers"
-msgstr "Adicionado à pontuação após os outros modificadores"
+msgid "Counts as extra reactions on posts from people you follow (25 points = 1 reaction); the effect fades as the post ages"
+msgstr "Conta como reações extras em publicações de pessoas que você segue (25 pontos = 1 reação); o efeito some conforme a publicação envelhece"
 
 #. Translators: %(groups)d is the most groups a page is split into
 #. and %(posts)d the fewest posts it needs to be split at all.

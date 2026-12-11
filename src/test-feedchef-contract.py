@@ -362,26 +362,27 @@ for case in range(CASES):
                 fail('per group', seed, 'groups %r over %d' % (kept, per))
             count_seen('per group', len(items))
         if 'freshness' in kinds:
-            decay = kinds['freshness'].decay_minutes
-            # The floor is unconditional: an old post keeps 0.2 of its
-            # engagement instead of fading to zero.
-            raws = {}
-            for sid, (factor, lifted) in meta['fresh'].items():
-                age = (NOW - datetime.fromisoformat(
-                    content_of(by_id[sid])['created_at'])
-                    ).total_seconds() / 60.0
-                raw = max(0.0, min(1.0, 1.0 - age / decay)) \
-                    if age >= 0 else None
-                if raw is None:
-                    continue
-                raws[sid] = raw
-                want = max(raw, 0.2)
-                if abs(factor - want) > 1e-12 or lifted != (raw < 0.2):
+            # Written here, not read from contract: (1 + age/τ)^(-1.5),
+            # τ = h / (2^(2/3) - 1), h half the fade-out. Age under 0
+            # or a missing date is 0.
+            decay = float(kinds['freshness'].decay_minutes or 360)
+            tau = (decay / 2.0) / (2.0 ** (2.0 / 3.0) - 1.0)
+            for sid, factor in meta['fresh'].items():
+                created = content_of(by_id[sid]).get('created_at')
+                try:
+                    age = (NOW - datetime.fromisoformat(created)
+                           ).total_seconds() / 60.0
+                except (TypeError, ValueError):
+                    age = 0.0
+                if not age > 0:
+                    age = 0.0
+                want = math.exp(-1.5 * math.log1p(min(age / tau, 1e300)))
+                if not want > 0.0 or not math.isfinite(want):
+                    want = math.ldexp(1.0, -1022)
+                if abs(factor - want) > 1e-9:
                     fail('freshness floor', seed, 'factor %r, expected %r'
                          % (factor, want))
                 count_seen('freshness floor')
-                if raw < 0.2:
-                    count_seen('floor lifted')
         # The Hot badge: posts above the page's own 90th percentile, and no
         # others (both directions).
         if items:
@@ -478,9 +479,9 @@ for name in ('blocked words', 'only with media', 'alt text', 'sensitive',
              ' -- ' + '; '.join(bad[:3]) if bad else ''),
           not bad and (seen.get(name, 0) > 50 or (
               name == 'per group' and HAVE_KMEDOIDS_MISSING)))
-check('the freshness floor lifted factors on old posts (%d of them)'
-      % seen.get('floor lifted', 0),
-      seen.get('floor lifted', 0) > 5)
+check('every freshness factor stayed above 0 (%d posts)'
+      % seen.get('freshness floor', 0),
+      seen.get('freshness floor', 0) > 50)
 check('the heat cut fell back to a lower step (%d), held its step (%d) and '
       'met a Custom percent (%d)' % (
           seen.get('heat fell back', 0), seen.get('heat held', 0),
@@ -497,7 +498,7 @@ check('the seeded focus cases bind included hashtags (%d posts)'
       seen.get('include hashtags with focus', 0) > 0)
 
 
-# --- two freshness modifiers: the page keeps the product of their factors
+# --- two freshness modifiers: the page keeps the first factor only ------
 def two_fresh_cook(trending=False):
     recipe = default_recipe('two fresh')
     recipe.kitchen.modifiers = [
@@ -515,11 +516,11 @@ for with_trending in (False, True):
     rows = page.kitchen_meta['fresh']
     wanted = {str(item['id']): contractmod.expected_fresh_factor(
         item, two_recipe, NOW) for item in page.items}
-    mismatched = [sid for sid, (factor, _l) in rows.items()
+    mismatched = [sid for sid, factor in rows.items()
                   if wanted.get(sid) is not None
-                  and abs(factor - wanted[sid]) > 1e-12]
+                  and abs(factor - wanted[sid]) > 1e-9]
     check('two freshness modifiers (trending %s): the page keeps the '
-          'product of both factors (%d posts, %d differ)'
+          'first modifier\'s factor (%d posts, %d differ)'
           % (with_trending, len(rows), len(mismatched)),
           rows and not mismatched)
     check('and the guard does not reject them for it (%r)'

@@ -15,6 +15,7 @@ A promise reads the post the reader sees: the boosted post for a boost
 
 from __future__ import annotations
 
+import math
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -28,12 +29,6 @@ from . import relevance as relevancemod
 from .recipe import FeedRecipe, NetworkReachConfig, max_per
 from .textutil import (account_of, content_of, host_of_account, squash_space,
                        status_created_at, strip_html)
-
-# What a freshness factor is raised to, always (not only with trending):
-# an old engaged post ranks below a fresh one with equal engagement and
-# above a fresh one with none (Java's FRESHNESS_FLOOR_FOR_TRENDING,
-# made unconditional).
-FRESHNESS_FLOOR = 0.2
 
 # status -> compound score in [-1, 1], or None when the post is not judged
 # (a language the sentiment engines do not read).
@@ -344,8 +339,8 @@ class ListFacts:
     relevance: dict[str, float] | None = None
     # Group of each post, by id; None when the grouping did not run.
     groups: dict[str, int] | None = None
-    # (freshness factor, raised by the floor) of each post that has one.
-    fresh: dict[str, tuple[float, bool]] | None = None
+    # Freshness factor of each post that has one (the hyperbolic fade).
+    fresh: dict[str, float] | None = None
     # Posts per server shown by the earlier pages of the cook session.
     instance_counts: dict[str, int] | None = None
     # The page's one clock reading, which the freshness check needs.
@@ -372,40 +367,41 @@ def _grouping(recipe: FeedRecipe):
                  if mod.type == 'similarity_cluster'), None)
 
 
-def floor_holds(factor: float) -> bool:
-    """Whether a freshness factor respects the floor: it is always at
-    least 0.2 (the floor is unconditional)."""
-    return factor >= FRESHNESS_FLOOR
-
-
 def expected_freshness(status: dict[str, Any], decay_minutes: Any,
                        now) -> float | None:
-    """What the freshness factor of a post must be, written out here and
-    not read from the kitchen: 1 - age / fade-out, kept in [0, 1], raised
-    to the floor (always); None when freshness leaves the post be (no
-    date, a date in the future, or no fade-out)."""
+    """The freshness factor, written out here and not read from the
+    kitchen: ``(1 + age/τ)^(-1.5)`` with ``τ = h / (2^(2/3) - 1)`` and
+    ``h`` half the fade-out. A future or missing date is age 0 (factor
+    1). None only when the fade-out is not a positive finite number,
+    or *now* is missing. The factor stays above 0."""
     try:
         decay = float(decay_minutes or 360)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(decay) or decay <= 0 or now is None:
         return None
     created = status_created_at(status, content=True)
-    if decay <= 0 or created is None or now is None:
-        return None
-    age = (now - created).total_seconds() / 60.0
-    if age < 0:
-        return None
-    return max(max(0.0, min(1.0, 1.0 - age / decay)), FRESHNESS_FLOOR)
+    age = 0.0 if created is None else (now - created).total_seconds() / 60.0
+    if not math.isfinite(age) or age < 0:
+        age = 0.0
+    # Own literals, not the kitchen's names: 2/3 is 1/1.5.
+    half = decay / 2.0
+    tau = half / (2.0 ** (2.0 / 3.0) - 1.0)
+    ratio = age / tau
+    if not math.isfinite(ratio) or ratio < 0:
+        ratio = math.inf
+    factor = math.exp(-1.5 * math.log1p(min(ratio, 1e300)))
+    if not factor > 0.0 or not math.isfinite(factor):
+        return math.ldexp(1.0, -1022)
+    return factor
 
 
 def expected_fresh_factor(status: dict[str, Any], recipe: FeedRecipe,
                           now) -> float | None:
-    """What the freshness factor of a post must be, written out here
-    (see ``expected_freshness``): the factor of the **first** "Favor
-    Fresh Posts" modifier, because that is the one the kitchen applies
-    — multiplicative modifiers apply once per type, so a duplicated
-    freshness modifier in an imported recipe cannot square the fade
-    (and cannot push a floored factor under the floor by multiplying
-    two 0.2s). None when no freshness modifier touches the post."""
+    """The freshness factor of the **first** "Favor Fresh Posts"
+    modifier (see ``expected_freshness``): multiplicative modifiers
+    apply once per type, so a duplicated one cannot square the fade.
+    None when no freshness modifier touches the post."""
     for mod in recipe.kitchen.modifiers:
         if mod.type == 'freshness':
             return expected_freshness(status, mod.decay_minutes, now)
@@ -437,8 +433,8 @@ def list_violations(recipe: FeedRecipe, ordered: list[dict[str, Any]],
     * ``cluster_cap``: at most ``max_per_cluster`` posts of each group;
       the ones past the cap break it.
     * ``fresh_floor``: each post's freshness factor is the one the recipe
-      calls for, recomputed here: raised to 0.2, always (the floor is
-      unconditional).
+      calls for, recomputed here (the hyperbolic fade; the id is the
+      historical name of the check).
     * ``instance_cap``: at most ``max_per_cluster`` posts per server over
       the cook session, for each diversity modifier that caps servers; the
       ones past the cap break it.
@@ -495,13 +491,16 @@ def list_violations(recipe: FeedRecipe, ordered: list[dict[str, Any]],
                 add(status, 'cluster_cap')
     if facts.fresh is not None and any(
             mod.type == 'freshness' for mod in recipe.kitchen.modifiers):
-        # The floor is unconditional: every factor is at least 0.2.
+        # The recorded factor must be the formula's, within 1e-9.
         for status in ordered:
-            row = facts.fresh.get(_sid(status))
-            if row is None:
+            recorded = facts.fresh.get(_sid(status))
+            if recorded is None:
                 continue
             wanted = expected_fresh_factor(status, recipe, facts.now)
-            if wanted is None or not abs(row[0] - wanted) <= 1e-12:
+            number = recorded if isinstance(recorded, (int, float)) \
+                and not isinstance(recorded, bool) else None
+            if (wanted is None or number is None
+                    or not abs(number - wanted) <= 1e-9):
                 add(status, 'fresh_floor')
     for cap in instance_caps(recipe):
         counts = dict(facts.instance_counts or {})
