@@ -164,9 +164,9 @@ check('the logarithm orders the page the same way as the linear score',
       == [item['id'] for item in ordered]
       and all(math.isfinite(meta['log_scores'][item['id']])
               and scores[item['id']] > 0 for item in sample))
-check('a missing log key sorts last',
-      order_statuses(sample[:2], scores, 'score', {'s0': 1.0})[0]['id']
-      == 's0')
+check('a missing log key sorts last, below a negative rank',
+      [item['id'] for item in order_statuses(
+          sample[:2], scores, 'score', {'s0': -1.0})] == ['s0', 's1'])
 
 inner_old = (NOW - timedelta(days=30)).isoformat()
 boost = post('boost', 0, fav=4)
@@ -199,14 +199,29 @@ check('quality keeps the 0.2 floor for revision 13 and drops it at 14',
       quality.quality_score(old, [60.0], when, revision=13) == 2.0
       and 0 < quality.quality_score(old, [60.0], when, revision=14) < 2)
 
+bare = post('bare', 0, fav=10)
+_, bare_scores, bare_meta = cooked([bare], [fade()])
+check('the returned score is the engagement, unfaded at age 0',
+      abs(bare_meta['fresh']['bare'] - 1.0) < 1e-12
+      and abs(bare_scores['bare'] - (math.log1p(10) + EPSILON)) < 1e-9)
 audit = Recorder(default_recipe('score'))
 scored = post('z', 20, fav=3, author='me')
-score_statuses([scored], recipe(fade(), bonus), now=NOW, audit=audit,
-               following_ids={'me'})
+_ordered, got, _meta = score_statuses(
+    [scored], recipe(fade(), bonus), now=NOW, audit=audit,
+    following_ids={'me'})
 row = audit.factors['z']
-check('the audit records engagement, and no floor or lift',
-      'engagement' in row and near(row['engagement'], engagement(3, 2))
+check('the returned score is the recorded engagement times its fade',
+      near(row['engagement'], engagement(3, 2))
+      and abs(got['z'] - row['engagement'] * row['fresh']) < 1e-9
       and not audit.floored and not audit.trend_lifted)
+tiny = math.ldexp(1.0, -1074)
+check('a fade whose half underflows stays positive and does not raise',
+      freshness_factor(post('old', 60), fade(tiny), NOW) > 0
+      and freshness_factor(post('new', 0), fade(tiny), NOW) == 1.0
+      and contract.expected_freshness(post('old', 60), tiny, NOW) > 0
+      and 0 < quality.quality_score(
+          {'fav': 10, 'created_c': (NOW - timedelta(minutes=60)).isoformat()},
+          [tiny], NOW) < 1)
 check('the engine revision is 14',
       ENGINE_REV == REV_CONST == 14)
 

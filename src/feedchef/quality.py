@@ -150,7 +150,10 @@ def _fresh_factor(age: float, decay: float, revision: int,
     if not decay > 0:
         return 1.0
     if isinstance(revision, int) and revision >= 14:
-        tau = (decay / 2.0) / (2.0 ** (2.0 / 3.0) - 1.0)
+        half = decay / 2.0
+        tau = half / (2.0 ** (2.0 / 3.0) - 1.0) if half else 0.0
+        if not tau > 0.0:
+            return 1.0 if not age else math.ldexp(1.0, -1022)
         ratio = age / tau
         if not math.isfinite(ratio) or ratio < 0:
             ratio = math.inf

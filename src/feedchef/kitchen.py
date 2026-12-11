@@ -108,8 +108,10 @@ def freshness_factor(status: dict[str, Any], mod: Modifier,
     age = _age_minutes(status, now)
     if not math.isfinite(age) or age < 0:
         age = 0.0
-    # h = decay/2 is the half-life: F(h) = 0.5.
+    # h = decay/2 is the half-life. A subnormal fade can halve to 0.
     tau = FRESH_TAU_PER_H * (decay / 2.0)
+    if not tau > 0.0:
+        return 1.0 if age == 0.0 else math.ldexp(1.0, -1022)
     ratio = age / tau
     if not math.isfinite(ratio) or ratio < 0:
         ratio = math.inf
