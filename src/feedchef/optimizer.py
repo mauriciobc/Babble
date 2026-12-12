@@ -13,8 +13,9 @@ permission and watch; if it improved keep it, else revert". Here:
   built from them is decided by the direction of the change. A post is
   credited to the arm of the first trial cook that showed it (a post both
   arms showed counts for neither), when it was new to the reader (not a
-  protected post of the refresh), and an action counts only within
-  ``ACTION_WINDOW_S`` of that cook, once per post and kind (``arm_rates``).
+  protected post of the refresh), and it counts only within
+  ``ACTION_WINDOW_S`` of that cook, at most once: a favourite and a boost
+  on the same post are one success (``arm_rates``).
   The journal's own ``cook_id``/``variant`` name the cook that had landed
   when the reader acted, not the one that showed the post, so they are never
   used. A proposal that is only a heat change is still never made
@@ -39,16 +40,15 @@ permission and watch; if it improved keep it, else revert". Here:
   spends a trial and adds no exposure.
 * **Verdict.** Decided by ``settle`` only when the budget is spent *and*
   ``ACTION_WINDOW_S`` has passed since the last trial cook (until then the
-  reader's own recipe cooks). Pooled, not paired (actions are sparse): fewer
-  than ``MIN_ACTIONS`` credited actions, or an arm exposed to fewer than
-  ``MIN_EXPOSED`` posts, is inconclusive and reverts. Else the credited
-  actions are split between the arms: under "no difference" B's share is its
-  share of the exposure, and B is kept only when its share is high enough to
-  be unlikely by chance (a one-sided exact binomial test, p at most
-  ``ALPHA``) and its rate is above A's; else reverted (a tie keeps what the
-  reader had). The inputs and the p value are stored in the state's
-  ``result``. ``result_recipe`` is the current recipe with the edits
-  applied.
+  reader's own recipe cooks). Pooled, not paired (reactions are sparse):
+  fewer than ``MIN_ACTIONS`` posts with a reaction, or an arm exposed to
+  fewer than ``MIN_EXPOSED`` posts, is inconclusive and reverts. Else the
+  reacted posts are a two-by-two table of the two arms: B is kept only when
+  a one-sided exact Fisher test says that many reactions on B's posts would
+  be unlikely if the arms did not differ (p at most ``ALPHA``) and B's rate
+  is above A's; else reverted (a tie keeps what the reader had). The inputs
+  and the p value are stored in the state's ``result``. ``result_recipe`` is
+  the current recipe with the edits applied.
 * **Off.** ``turn_off`` ends the experiment in any phase. ``restore`` puts the
   change back (the undo, applied to the current recipe) when the recipe is
   the original or the kept variant, and refuses when the reader has edited
@@ -99,12 +99,12 @@ MIN_TRIALS, MAX_TRIALS = 4, 50
 # The numbers below (and ``ACTION_WINDOW_S`` and ``MIN_NEW_POSTS`` in
 # ``readerrate``) are starting values to tune with real data, not
 # measurements.
-# Credited actions needed across both arms for any verdict.
+# Posts with a reaction, across both arms, needed for any verdict.
 MIN_ACTIONS = 6
 # Each arm needs this many exposures (new posts shown) for any verdict.
 MIN_EXPOSED = 30
-# B is kept when the chance of its share of the credited actions, if the
-# arms did not differ, is at most this (one-sided).
+# B is kept when the chance of at least this many of its exposed posts
+# reacting, if the arms did not differ, is at most this (one-sided).
 ALPHA = 0.10
 # An experiment whose budget is not spent this long after it started (trial
 # cooks that keep failing, a reader who stopped refreshing) ends, aborted
@@ -361,29 +361,44 @@ def _rate(stats: dict[str, Any]) -> Fraction:
         if stats['exposed'] else Fraction(0)
 
 
-def binomial_tail(n: int, k: int, p: Fraction) -> Fraction:
-    """P(X >= k) for X binomial(n, p), exactly."""
-    return sum((math.comb(n, i) * p ** i * (1 - p) ** (n - i)
-                for i in range(max(k, 0), n + 1)), Fraction(0))
+def fisher_exact_one_sided(k_b: int, n_b: int, k_a: int, n_a: int
+                           ) -> Fraction:
+    """P(X >= *k_b*) for X hypergeometric, as an exact ``Fraction``.
+
+    N = *n_a* + *n_b* posts and K = *k_a* + *k_b* of them reacted; *n_b*
+    of the posts were shown by B. The one-sided test that B's per-post
+    rate exceeds A's is
+
+        sum_{i=k_b}^{min(K, n_b)} C(K, i) C(N - K, n_b - i) / C(N, n_b).
+
+    No reactions on B (*k_b* is 0) is 1: every outcome is at least that."""
+    if k_b == 0:
+        return Fraction(1)
+    total = n_a + n_b
+    reacted = k_a + k_b
+    draw = math.comb(total, n_b)
+    quiet = total - reacted
+    numer = sum(math.comb(reacted, i) * math.comb(quiet, n_b - i)
+                for i in range(k_b, min(reacted, n_b) + 1))
+    return Fraction(numer, draw)
 
 
 def verdict(state: dict[str, Any], actions) -> dict[str, Any]:
     """End the experiment from its trials and the reader's *actions*: fewer
-    than ``MIN_ACTIONS`` credited in all, or an arm with fewer than
-    ``MIN_EXPOSED`` exposures, is inconclusive (reverted, p value 1). Else
-    B is kept when the chance that B gets as many of the credited actions as
-    it did, if the arms did not differ (each action is B's with probability
-    B's share of the exposure), is at most ``ALPHA`` and B's rate is above
-    A's; otherwise reverted. The inputs and the p value go in ``result``."""
+    than ``MIN_ACTIONS`` posts with a reaction in all, or an arm with fewer
+    than ``MIN_EXPOSED`` exposures, is inconclusive (reverted, p value 1).
+    Else B is kept when the chance of at least as many reacted posts on B,
+    if the arms did not differ (``fisher_exact_one_sided``), is at most
+    ``ALPHA`` and B's rate is above A's; otherwise reverted. The inputs and
+    the p value go in ``result``."""
     result = _tally(state, actions)
     a, b = result['A'], result['B']
     total = a['actions'] + b['actions']
     p_value = Fraction(1)
     if total >= MIN_ACTIONS and min(a['exposed'], b['exposed']) \
             >= MIN_EXPOSED:
-        p_value = binomial_tail(
-            total, b['actions'],
-            Fraction(b['exposed'], a['exposed'] + b['exposed']))
+        p_value = fisher_exact_one_sided(
+            b['actions'], b['exposed'], a['actions'], a['exposed'])
         kept = p_value <= Fraction(str(ALPHA)) and _rate(b) > _rate(a)
         phase_, outcome = (KEPT, 'better') if kept \
             else (REVERTED, 'not better')
@@ -545,6 +560,9 @@ def _row_v3(row: Any, index: int) -> bool:
 
 
 def _result_v3(result: Any) -> bool:
+    """A stored verdict. ``actions`` is a post count for one made now, but a
+    verdict saved before that (still version 3) counted each kind, so it may
+    have more actions than exposures. Both load; nothing is rewritten."""
     return result is None or (isinstance(result, dict) and all(
         isinstance(result.get(arm), dict)
         and _whole(result[arm].get('exposed'))

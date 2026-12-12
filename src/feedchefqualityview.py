@@ -81,12 +81,17 @@ def outcome_message(outcome):
 
 
 def arm_text(arm):
-    """"3 reactions on 52 new posts" for an arm's figures."""
-    # Translators: an experiment arm in the Kitchen Report; %(reactions)s is
-    # "3 reactions" and %(posts)s "52 new posts".
-    return _('%(reactions)s on %(posts)s') % {
-        'reactions': ngettext('%d reaction', '%d reactions',
-                              arm['actions']) % arm['actions'],
+    """"Reacted to 3 posts of 52 new posts" for an arm's figures.
+
+    ``actions`` is the number of posts the reader reacted to, at most once
+    each, so the label says posts and not a count of favorites plus boosts.
+    """
+    # Translators: an experiment arm in the Kitchen Report. %(reacted)s is
+    # how many posts the reader reacted to ("3 posts") and %(posts)s how
+    # many new posts that arm showed ("52 new posts").
+    return _('Reacted to %(reacted)s of %(posts)s') % {
+        'reacted': ngettext('%d post', '%d posts', arm['actions'])
+        % arm['actions'],
         'posts': ngettext('%d new post', '%d new posts', arm['exposed'])
         % arm['exposed']}
 

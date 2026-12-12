@@ -33,7 +33,7 @@ from .feedchefrefreshjournal import canonical_items
 from .feedchefrefreshsource import (COOK_COUNT, WINDOW_RESTART_GUARD_S,
                                     SourceRefresh, _Cook, _WindowEmission,
                                     _batch, viewer_hides)
-from .feedchef.smartmerge import ScoreCache
+from .feedchef.smartmerge import SCORE_MODEL, ScoreCache
 from .feedchef.stages import CookMode
 from .feedchefpeek import SourcePeek
 from .i18n import gettext as _
@@ -180,8 +180,8 @@ class FeedChefSource(SourceRefresh, SourcePeek):
             'fire_ids': sorted(str(sid) for sid in self.fire_ids),
             'audits': self._audits[-self.audit_keep:],
             'last_audit': self.last_audit,
-            'scores': [[sid, score, relevance]
-                       for sid, score, relevance in self.scores.entries()],
+            'score_model': SCORE_MODEL,
+            'scores': [list(row) for row in self.scores.entries()],
             'shown': sorted(self.shown),
             'merged_peek_ids': sorted(self.merged_peek_ids),
             # The time window the session's backfill completed for (E): a
@@ -224,7 +224,12 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         shown = set(state.get('shown') or ())
         merged = set(state.get('merged_peek_ids') or ())
         scores = ScoreCache(keep=shown.__contains__)
-        scores.restore(state.get('scores'))
+        # No marker: the rows are the old scale (a score already faded at
+        # another clock). Drop them. The posts themselves still restore.
+        # A marked snapshot loads five-field rows, and a three-field row
+        # inside one (no date, no fade) as well.
+        if state.get('score_model') == SCORE_MODEL:
+            scores.restore(state.get('scores'))
         # The candidate part validates before anything is set (SourceRefresh).
         self.restore_candidate_state(state, visible_statuses)
         self._cursor = cursor
