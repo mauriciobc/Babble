@@ -24,7 +24,7 @@ measurements). A recommendation carries its ``edits`` (see ``recipeedit.py``):
 ``apply`` gives a changed copy of the recipe and the undo that restores it.
 
 What moshidon suggests that Babble cannot or must not do is not suggested
-(each decision is in the ADR): a heat step the page would fall back from, a
+(each decision is in the ADR): a heat step the page floor would trim, a
 change that leaves a recipe the import refuses, a sort that would replace the
 reader's focus, a loosened accessibility rule (alt text), a cut of blocked
 words nobody chose, and a no-op. A suggestion that needs the reader's choice
@@ -174,13 +174,13 @@ def _heat_edit(recipe, ctx, percent, direction, severity, kind, source,
                reason, params, impact):
     """A heat suggestion at the step nearest to moshidon's *percent*, or
     nothing: it must change the recipe in the direction asked (up: 1, down:
-    -1) and, going up, be a step the page would not fall back from."""
+    -1) and, going up, be a step the page floor would not trim."""
     step = templates.snap_nearest(percent)
     current = _heat(recipe) or 0
     if (step - current) * direction <= 0:
         return []
     if direction > 0 and ctx.entering \
-            and heatmod.used(step, ctx.entering) != step:
+            and heatmod.trimmed(step, ctx.entering):
         return []
     return [_rec('heat_up' if direction > 0 else 'heat_down', source, kind,
                  severity, 'heat', current, step, reason, params, impact)]

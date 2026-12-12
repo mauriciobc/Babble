@@ -22,6 +22,7 @@ import random
 import re
 import sys
 import tempfile
+from fractions import Fraction
 from types import SimpleNamespace
 from datetime import datetime, timedelta
 
@@ -128,16 +129,23 @@ def oracle_violations(recipe, status, follows):
     return broken
 
 
-def fallback_step(requested, n):
-    """The percent a heat cut of *n* posts is made at: the requested one
-    when it leaves at least 4 posts, else the next lower standard step
-    that does, else 0 (Cool)."""
-    for percent in [requested] + [s for s in (90, 75, 50) if s < requested]:
-        if percent <= 0:
-            return 0
-        if n - min(math.floor(percent * n / 100), n - 1) >= 4:
-            return percent
-    return 0
+def clamp_hide(requested, n):
+    """How many of *n* posts the revision-15 cut hides, written here with
+    Fraction and not read from ``heat.hidden_count``: floor(P * n / 100),
+    never all of them, and never so many that fewer than 4 remain."""
+    try:
+        number = float(requested if requested is not None else 0)
+    except (TypeError, ValueError):
+        number = 0.0
+    if not math.isfinite(number):
+        number = 0.0
+    number = max(0.0, min(100.0, number))
+    if number <= 0 or n <= 0:
+        return 0, False
+    share = Fraction(str(number)) * n / 100
+    asked = min(share.numerator // share.denominator, n - 1)
+    hide = min(asked, max(0, n - 4))
+    return hide, hide < asked
 
 
 def non_increasing(values):
@@ -422,7 +430,7 @@ for case in range(CASES):
             page_scores = [result.score_map[i] for i in page_ids]
             if not page_scores:
                 continue
-            # Exactly floor(P x n / 100) of the n posts go, the lowest
+            # Exactly the clamped count of the n posts go, the lowest
             # first, and never all of them.
             n = len(page_scores)
             clustered = meta.get('groups')
@@ -436,18 +444,21 @@ for case in range(CASES):
                 for group in clustered.values():
                     sizes[group] = sizes.get(group, 0) + 1
                 n = sum(min(per, size) for size in sizes.values())
-            # The fallback: the first step, from the requested one down,
-            # that leaves 4 posts (or Cool); the oracle is written here.
-            used = fallback_step(mod.percentile_threshold, n)
-            hide = min(math.floor(used * n / 100), n - 1) if used else 0
+            # The page floor: the step stays the one asked, and the
+            # count is trimmed when hiding the percent would leave
+            # fewer than 4. The oracle is written here.
+            hide, trimmed = clamp_hide(mod.percentile_threshold, n)
+            shown = heatmod.whole(heatmod.clean(
+                mod.percentile_threshold))
             info = result.kitchen_meta['heat_steps'][-1]
-            if (info['before'], info['after'], info['used']) \
-                    != (n, n - hide, used):
-                fail('heat', seed, 'kept %d of %d at %s, expected %d at %s'
+            if (info['before'], info['after'], info['used'],
+                    info['trimmed']) != (n, n - hide, shown, trimmed):
+                fail('heat', seed, 'kept %d of %d at %s (trimmed %s), '
+                     'expected %d at %s (trimmed %s)'
                      % (info['after'], info['before'], info['used'],
-                        n - hide, used))
-            if used != mod.percentile_threshold:
-                count_seen('heat fell back')
+                        info['trimmed'], n - hide, shown, trimmed))
+            if trimmed:
+                count_seen('heat trimmed')
             else:
                 count_seen('heat held')
             if mod.percentile_threshold not in (0, 50, 75, 90):
@@ -482,11 +493,11 @@ for name in ('blocked words', 'only with media', 'alt text', 'sensitive',
 check('every freshness factor stayed above 0 (%d posts)'
       % seen.get('freshness floor', 0),
       seen.get('freshness floor', 0) > 50)
-check('the heat cut fell back to a lower step (%d), held its step (%d) and '
+check('the heat cut trimmed a short page (%d), held its count (%d) and '
       'met a Custom percent (%d)' % (
-          seen.get('heat fell back', 0), seen.get('heat held', 0),
+          seen.get('heat trimmed', 0), seen.get('heat held', 0),
           seen.get('heat custom', 0)),
-      seen.get('heat fell back', 0) > 5 and seen.get('heat held', 0) > 5
+      seen.get('heat trimmed', 0) > 5 and seen.get('heat held', 0) > 5
       and seen.get('heat custom', 0) > 5)
 check('the Hot badge was given to some posts (%d) and withheld from the '
       'rest' % seen.get('hot posts', 0),
@@ -612,22 +623,14 @@ check('Fire heat on 40 posts runs at Fire, leaves 4 and the guard is '
       honest.kitchen_meta['heat_steps'][-1]['requested'] == 90
       and honest.kitchen_meta['heat_steps'][-1]['used'] == 90
       and len(honest.items) == 4 and not honest.guard['dropped'])
-check('and the page tells the step it asked for and the step it used',
+check('and the page tells the step it asked for and whether the floor '
+      'trimmed the count',
       honest.kitchen_meta['heat_steps'] == [
           {'requested': 90, 'used': 90, 'before': 40, 'after': 4,
-           'judged': 40}])
-skipped = fire_cook(lambda: setattr(
-    kitchenmod, 'heatmod', shim(used=lambda requested, n, kept=0: 75)))
-check('a stage that steps below the first step that leaves 4 is caught '
-      'by the guard (%r)' % skipped.guard['dropped'],
-      skipped.guard['dropped'].get('heat_fallback') == 1)
-needless = fire_cook(lambda: setattr(
-    kitchenmod, 'heatmod', shim(used=lambda requested, n, kept=0: 50)))
-check('a stage that falls further than it must is caught too (%r)'
-      % needless.guard['dropped'],
-      needless.guard['dropped'].get('heat_fallback') == 1)
+           'judged': 40, 'trimmed': False}])
 miscount = fire_cook(lambda: setattr(
-    kitchenmod, 'heatmod', shim(hidden_count=lambda percent, n: 3)))
+    kitchenmod, 'heatmod', shim(
+        hidden_count=lambda percent, total, kept=0: 3)))
 check('a cut that hides another number of posts than floor(P x n / 100) is '
       'caught (%r)' % miscount.guard['dropped'],
       miscount.guard['dropped'].get('heat_count') == 1)
@@ -644,12 +647,22 @@ check('the contract judges the rows of a page: right, a step it did not ask '
       and contractmod.heat_violations(heat_recipe, [
           {'requested': 90, 'used': 0, 'before': 3, 'after': 3}]) == []
       and contractmod.heat_violations(heat_recipe, None) == [])
-check('a Custom percent steps to the next lower standard step',
-      heatmod.candidates(60) == [60, 50, 0]
-      and heatmod.candidates(95) == [95, 90, 75, 50, 0]
-      and heatmod.candidates(90) == [90, 75, 50, 0]
-      and heatmod.candidates(0) == [0] and heatmod.used(60, 10) == 60
-      and heatmod.used(60, 11) == 60)
+check('a row that shows a cooler step than it was asked is caught',
+      contractmod.heat_violations(heat_recipe, [{
+          'requested': 90, 'used': 75, 'before': 40, 'after': 10,
+          'judged': 40, 'trimmed': False}]) == ['heat_fallback'])
+check('a row that says the floor did not trim, when it did, is caught',
+      contractmod.heat_violations(heat_recipe, [{
+          'requested': 90, 'used': 90, 'before': 30, 'after': 4,
+          'judged': 30, 'trimmed': False}]) == ['heat_fallback'])
+check('a Custom percent of revision 14 steps to the next lower standard '
+      'step',
+      heatmod.legacy_candidates(60) == [60, 50, 0]
+      and heatmod.legacy_candidates(95) == [95, 90, 75, 50, 0]
+      and heatmod.legacy_candidates(90) == [90, 75, 50, 0]
+      and heatmod.legacy_candidates(0) == [0]
+      and heatmod.legacy_used(60, 10) == 60
+      and heatmod.legacy_used(60, 11) == 60)
 
 # --- a recomposition's cut judges the unprotected posts only (D6, WP1) ----
 

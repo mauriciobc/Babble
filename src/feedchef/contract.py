@@ -439,9 +439,10 @@ def list_violations(recipe: FeedRecipe, ordered: list[dict[str, Any]],
       the cook session, for each diversity modifier that caps servers; the
       ones past the cap break it.
     * ``fire_badge``: a post wears the Popular badge exactly when its score
-      is above the 90th percentile of the scores of the page (and a page
-      whose scores are all equal gives none); one that wears it without, or
-      lacks it with, breaks it (both directions).
+      is above the 90th percentile of the page's scores that are above 0
+      (and a page whose such scores are all equal, or has none, gives
+      none); one that wears it without, or lacks it with, breaks it (both
+      directions).
 
     A post in ``facts.protected`` (a recomposition, D6) still counts toward
     ``cluster_cap`` and ``instance_cap`` but is never the post those caps
@@ -523,30 +524,38 @@ def heat_violations(recipe: FeedRecipe,
     "Hide the Least Engaging" modifier asked for and did (``rows``, one per
     modifier, in order; None: nothing to judge):
 
-    * ``heat_count``: the cut hid exactly floor(P_used x n' / 100) of the
+    * ``heat_count``: the cut hid exactly the count its rule names of the
       n' posts it judged, and never all of them. A row says which posts it
       judged: its ``judged`` count (the unprotected posts of a
       recomposition, D6; the whole page when it is absent — an ordinary
       page or an older record's row).
-    * ``heat_fallback``: the step asked for is the recipe's, and the step
-      used is the first one, from it down, that leaves at least
-      ``heat.MIN_LEFT`` posts on the page (the judged posts left by the cut
-      plus the protected posts the cut did not judge), or Cool (the
-      fallback was neither skipped nor made without need). *engine_rev*
-      below 13 (a stored record) keeps the older rule: the judged posts
-      alone; None is the current engine.
+    * ``heat_fallback``: the step asked for is the recipe's. From revision
+      15 the step used is that same step (the page floor trims the count,
+      it does not pick a cooler step), and a ``trimmed`` flag, when the
+      row has one, matches whether the floor bound. Through revision 14
+      the step used is the first one, from the one asked down, that leaves
+      at least ``heat.MIN_LEFT`` posts on the page. *engine_rev* below 13
+      keeps the older rule of that step-down: the judged posts alone.
+      None is the current engine.
 
     A row of the older shape (one with a heat-level ``protected_kept`` and
-    no ``judged``) judged the whole page and may spare posts the cut would
-    have hidden: ``protected_kept`` is then the count it says it spared,
-    and the count plus the posts it did hide must still be the cut's
-    number. *protected* (a recomposition, D6) is what makes that allowed;
-    an ordinary page (None) may not claim any. A row with a ``judged``
-    count claims nothing: the cut judges only the unprotected posts, and a
-    protected post is neither counted nor hidden."""
+    no ``judged``) keeps the step-down rule whatever *engine_rev* says: it
+    judged the whole page and may spare posts the cut would have hidden.
+    ``protected_kept`` is then the count it says it spared, and the count
+    plus the posts it did hide must still be the cut's number. *protected*
+    (a recomposition, D6) is what makes that allowed; an ordinary page
+    (None) may not claim any. A row with a ``judged`` count claims
+    nothing: the cut judges only the unprotected posts, and a protected
+    post is neither counted nor hidden."""
     if rows is None:
         return []
-    legacy = isinstance(engine_rev, int) and engine_rev < 13
+    # Pinned to the literals 13 and 15, not ENGINE_REV. None is the
+    # current engine (the clamped count). A row with no ``judged`` count
+    # is the shape written before that count existed, and keeps the
+    # step-down even when the record around it was rewritten.
+    pre_protected = isinstance(engine_rev, int) and engine_rev < 13
+    modern = engine_rev is None or (
+        isinstance(engine_rev, int) and engine_rev >= 15)
     mods = [mod for mod in recipe.kitchen.modifiers if mod.type == 'heat']
     protected = protected or frozenset()
     found: list[str] = []
@@ -576,23 +585,38 @@ def heat_violations(recipe: FeedRecipe,
                 add('heat_count')
         else:
             judged = row['before']
-        # Revision 13 counts the protected posts the cut did not judge
-        # toward the page minimum; up to 12 the judged posts stood alone.
-        # Pinned to the literal 13, not ENGINE_REV.
-        spared = 0 if legacy else row['before'] - judged
-        if row['requested'] != wanted or row['used'] != heatmod.used(
-                row['requested'], judged, spared):
-            add('heat_fallback')
         hidden = row['before'] - row['after']
-        if 'judged' in row:
+        if modern and 'judged' in row:
+            spared = row['before'] - judged
+            if row['requested'] != wanted or row['used'] != row['requested']:
+                add('heat_fallback')
+            elif 'trimmed' in row and bool(row['trimmed']) != heatmod.trimmed(
+                    row['used'], judged, spared):
+                add('heat_fallback')
             # The cut judges the unprotected posts only and claims
             # nothing spared: a protected post is never a candidate.
             if int(row.get('protected_kept') or 0) \
-                    or hidden != heatmod.hidden_count(row['used'], judged):
+                    or hidden != heatmod.hidden_count(
+                        row['used'], judged, spared):
+                add('heat_count')
+            continue
+        # Revision 13 counts the protected posts the cut did not judge
+        # toward the page minimum; up to 12 the judged posts stood alone.
+        # A row with no judged count judged the whole page (spared 0 here;
+        # its protected_kept is checked below).
+        spared = 0 if pre_protected or 'judged' not in row \
+            else row['before'] - judged
+        if row['requested'] != wanted or row['used'] != heatmod.legacy_used(
+                row['requested'], judged, spared):
+            add('heat_fallback')
+        if 'judged' in row:
+            if int(row.get('protected_kept') or 0) \
+                    or hidden != heatmod.legacy_hidden_count(
+                        row['used'], judged):
                 add('heat_count')
         else:
             claimed = int(row.get('protected_kept') or 0)
-            if claimed < 0 or hidden + claimed != heatmod.hidden_count(
+            if claimed < 0 or hidden + claimed != heatmod.legacy_hidden_count(
                     row['used'], row['before']) or (claimed
                                                     and not protected):
                 add('heat_count')

@@ -3636,6 +3636,10 @@ msgstr "Tinha uma hashtag que você excluiu"
 msgid "Had none of the hashtags you included"
 msgstr "Não tinha nenhuma das hashtags que você incluiu"
 
+#: src/feedchef/auditreport.py:109
+msgid "Same post reached through another boost"
+msgstr "A mesma publicação chegou por outro impulsionamento"
+
 #: src/feedchef/auditreport.py:108
 msgid "Contained a blocked word"
 msgstr "Continha uma palavra bloqueada"
@@ -4138,6 +4142,10 @@ msgstr "Poucas publicações nesta página para agrupar, então nada foi removid
 #: src/feedchef/auditreport.py:637
 msgid "Heat Level Stepped Down"
 msgstr "Nível de calor reduzido"
+
+#: src/feedchef/auditreport.py:641
+msgid "Heat Level Trimmed"
+msgstr "Nível de calor ajustado"
 
 #: src/feedchef/auditreport.py:639
 #, python-format
@@ -4897,8 +4905,8 @@ msgstr "Nível de calor"
 
 #: src/feedchefmodifiers.py:72
 #, python-format
-msgid "Warm hides half of the posts, Hot three in four, Fire nine in ten. A page never keeps fewer than %d posts: it steps down to a cooler level when needed."
-msgstr "Morno oculta metade das publicações, Quente três em cada quatro, Fogo nove em cada dez. Uma página nunca mantém menos de %d publicações: ela desce para um nível mais frio quando necessário."
+msgid "Warm hides half of the posts, Hot three in four, Fire nine in ten. A page never keeps fewer than %d posts: it hides fewer posts when the page is small."
+msgstr "Morno oculta metade das publicações, Quente três em cada quatro, Fogo nove em cada dez. Uma página nunca mantém menos de %d publicações: ela oculta menos publicações quando a página é pequena."
 
 #: src/feedchefmodifiers.py:83
 msgid "Hides the weaker half"
@@ -5643,14 +5651,11 @@ msgstr "Não foi possível carregar esta receita"
 msgid "Could Not Check Who You Follow"
 msgstr "Não foi possível verificar quem você segue"
 
-#. Translators: a toast; the first %s is the heat level the recipe
-#. asks for, such as "Fire", and the second the cooler one the page
-#. used instead, such as "Hot" (or "every post"), because the page
-#. would have kept fewer than four posts.
-#: src/feedchefpages.py:270
+#. Translators: a toast. %d is how many posts the page kept (4).
+#: src/feedchefpages.py:268
 #, python-format
-msgid "Too few posts for %(asked)s. Showing %(used)s."
-msgstr "Poucas publicações para %(asked)s. Mostrando %(used)s."
+msgid "Heat trimmed to leave %d posts"
+msgstr "Calor ajustado para deixar %d publicações"
 
 #: src/feedchefpages.py:282
 msgid "Popular"

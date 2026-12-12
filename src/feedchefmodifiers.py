@@ -71,7 +71,7 @@ class HeatStepsRow(Adw.PreferencesRow):
         self.hint = Gtk.Label(
             label=_('Warm hides half of the posts, Hot three in four, Fire '
                     'nine in ten. A page never keeps fewer than %d posts: '
-                    'it steps down to a cooler level when needed.')
+                    'it hides fewer posts when the page is small.')
             % heatmod.MIN_LEFT, xalign=0.0, wrap=True)
         self.hint.add_css_class('dimmed')
         self.hint.add_css_class('caption')

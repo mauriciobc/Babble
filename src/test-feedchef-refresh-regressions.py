@@ -658,12 +658,13 @@ result = refresh_sync(engine, recipe_of(), worker_copy,
                       newest_scope_id='200')
 model.replace_ordered(list(result.result.items))
 kept = rows_of(model)
-check('N5 an empty refresh keeps the engagement and translation of the '
-      'edited rows (%r)'
-      % ([(row.favourited, row.translation is not None) for row in kept],),
-      len(kept) == 2 and all(row.favourited for row in kept)
-      and all(row.translation is not None for row in kept)
-      and all('edited-live' in row.status.get('content') for row in kept))
+check('N5 an empty refresh keeps the newest wrapper, with its engagement '
+      'and translation (%r)'
+      % ([(row.raw.get('id'), row.favourited, row.translation is not None)
+          for row in kept],),
+      len(kept) == 1 and kept[0].raw.get('id') == '200'
+      and kept[0].favourited and kept[0].translation is not None
+      and 'edited-live' in kept[0].status.get('content'))
 engine.shutdown()
 
 

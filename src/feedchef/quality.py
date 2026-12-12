@@ -398,8 +398,9 @@ def cook_summary(records: list[dict[str, Any]]) -> dict[str, Any]:
         'avg_quality': kitchen['avg_quality_score'], 'low_pct': low,
         'zero_scores': total > 0 and kitchen['avg_quality_score'] == 0,
         'fresh_fallback': any(_floored(r) for r in shown),
-        'heat_stepped': any(row.get('used') != row.get('requested')
-                            for r in shown for row in r.get('heat') or ()),
+        'heat_stepped': any(
+            row.get('trimmed') or row.get('used') != row.get('requested')
+            for r in shown for row in r.get('heat') or ()),
     }
 
 

@@ -1108,10 +1108,17 @@ test('feedchef contract', python,
   env: test_env,
   timeout: 120,
 )
-# Needs no display: the heat step-down counts the protected posts on the
-# page (engine revision 13); a revision 12 record keeps the old rule.
+# Needs no display: the heat cut hides an exact clamped count (engine
+# revision 15); records through revision 14 keep the old step-down.
 test('feedchef heat step', python,
   args: [files('test-feedchef-heatstep.py')],
+  env: test_env,
+  timeout: 60,
+)
+# Needs no display: the exact heat count, the Popular badge over scores
+# above 0, and pantry dedup by content id (engine revision 15).
+test('feedchef popular', python,
+  args: [files('test-feedchef-popular.py')],
   env: test_env,
   timeout: 60,
 )

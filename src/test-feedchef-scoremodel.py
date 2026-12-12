@@ -207,7 +207,7 @@ row = audit.factors['z']
 check('the audit records engagement, and no floor or lift',
       'engagement' in row and near(row['engagement'], engagement(3, 2))
       and not audit.floored and not audit.trend_lifted)
-check('the engine revision is 14',
-      ENGINE_REV == REV_CONST == 14)
+check('the engine revision is 15',
+      ENGINE_REV == REV_CONST == 15)
 
 sys.exit(1 if failures else 0)

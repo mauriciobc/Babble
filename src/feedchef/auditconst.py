@@ -25,8 +25,11 @@ SCHEMA = 2
 # one real author to enter the tag heat. 14: score is
 # (ln(1+b+bonus)+0.5)·F·T·sent; F is hyperbolic (γ=1.5) with no floor;
 # T is at most 2; the connection bonus sits inside the log; hot_lift is
-# gone.
-ENGINE_REV = 14
+# gone. 15: the heat cut hides an exact clamped count (no step-down)
+# and says when the page floor trimmed it; the Popular badge is strictly
+# above the 90th percentile of scores above 0; the pantry keeps the
+# newest wrapper of each content id.
+ENGINE_REV = 15
 # The stripped text kept per post in the sidecar.
 TEXT_CAP = 2000
 

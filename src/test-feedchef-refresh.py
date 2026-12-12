@@ -537,7 +537,7 @@ result = refresh(engine, heat_recipe, pool, visible_ids=protected_ids,
 row = result.result.kitchen_meta['heat_steps'][-1]
 check('a recomposition of only protected posts judges nobody (%s)' % row,
       row == {'requested': 50, 'used': 50, 'before': 10, 'after': 10,
-              'judged': 0}
+              'judged': 0, 'trimmed': False}
       and len(result.result.items) == 10
       and result.result.guard['dropped'] == {})
 engine.shutdown()
@@ -552,10 +552,10 @@ result = refresh(engine, recipe_of(
     [Modifier(type='heat', percentile_threshold=90)]), pool,
     visible_ids={str(n) for n in range(4, 6)}, newest_scope_id='10')
 row = result.result.kitchen_meta['heat_steps'][-1]
-check('Fire on 3 new posts and 2 protected steps down to Warm (%s)'
-      % row,
-      row == {'requested': 90, 'used': 50, 'before': 5, 'after': 4,
-              'judged': 3}
+check('Fire on 3 new posts and 2 protected keeps Fire and leaves 4 '
+      '(%s)' % row,
+      row == {'requested': 90, 'used': 90, 'before': 5, 'after': 4,
+              'judged': 3, 'trimmed': True}
       and len(result.result.items) == 4
       and result.result.guard['dropped'] == {})
 engine.shutdown()
@@ -573,7 +573,7 @@ row = result.result.kitchen_meta['heat_steps'][-1]
 check('the fallback runs on the 7 judged posts, not the 20-post page (%s)'
       % row,
       row == {'requested': 50, 'used': 50, 'before': 20, 'after': 17,
-              'judged': 7}
+              'judged': 7, 'trimmed': False}
       and set(ids(result.result.items))
       == {str(n) for n in range(8, 21)} | {str(n) for n in range(4, 8)}
       and result.result.guard['dropped'] == {})
@@ -587,7 +587,7 @@ ordinary_row = ordinary.kitchen_meta['heat_steps'][-1]
 check('an ordinary cook keeps its heat semantics and row shape',
       set(ids(ordinary.items)) == {str(n) for n in range(11, 21)}
       and ordinary_row == {'requested': 50, 'used': 50, 'before': 20,
-                           'after': 10, 'judged': 20}
+                           'after': 10, 'judged': 20, 'trimmed': False}
       and ordinary.guard['dropped'] == {}
       and 'protected' not in ordinary.guard)
 engine.shutdown()

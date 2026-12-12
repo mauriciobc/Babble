@@ -157,7 +157,7 @@ check('minimum length: the guard agrees with the diet (nothing dropped)',
       on.process_feed_sync(recipe(min_length=1)).guard['dropped'] == {})
 
 
-# --- 2. Hide the Least Engaging hides exactly floor(P n / 100) ----------
+# --- 2. Hide the Least Engaging hides the exact clamped count ----------
 
 def heat(percent, scores, ages=None):
     mod = Modifier(type='heat', percentile_threshold=percent)
@@ -186,19 +186,23 @@ items, kept = heat(10, [0] * 30 + list(range(1, 11)))
 check('heat: ... the 4 oldest of the zeros',
       {i['id'] for i in items} - {i['id'] for i in kept}
       == {'27', '28', '29', '30'})
-check('heat: P=90 of 10 hides 9 and keeps the best',
-      hid(90, list(range(10))) == 9
-      and [i['id'] for i in heat(90, list(range(10)))[1]] == ['10'])
+check('heat: P=90 of 10 hides 6 and keeps the 4 best',
+      hid(90, list(range(10))) == 6
+      and [i['id'] for i in heat(90, list(range(10)))[1]]
+      == ['7', '8', '9', '10'])
 check('heat: one post is never hidden, even at 90',
       hid(90, [0]) == 0 and hid(100, [5]) == 0)
-check('heat: two posts at 90 hide one (the lower)',
-      hid(90, [1, 5]) == 1
-      and [i['id'] for i in heat(90, [1, 5])[1]] == ['2'])
-check('heat: never all of them, whatever the percent',
-      hid(100, [1, 2, 3]) == 2)
+check('heat: a page of two keeps both, the floor is 4',
+      hid(90, [1, 5]) == 0
+      and [i['id'] for i in heat(90, [1, 5])[1]] == ['1', '2'])
+check('heat: a page shorter than 4 keeps every post, and a page of 10 at '
+      '100 keeps 4',
+      hid(100, [1, 2, 3]) == 0 and hid(100, list(range(10))) == 6)
 check('heat: the lowest score goes first, then the older among equals',
-      [i['id'] for i in heat(40, [2, 1, 1, 3, 3], ages=[1, 2, 9, 4, 5])[1]]
-      == ['1', '4', '5'])
+      [i['id'] for i in heat(
+          40, [2, 1, 1, 3, 3, 8, 8, 8, 8, 8],
+          ages=[1, 2, 9, 4, 5, 1, 1, 1, 1, 1])[1]]
+      == ['4', '6', '7', '8', '9', '10'])
 check('heat: percent 0 hides none', hid(0, [0] * 10) == 0)
 hot = recipe()
 hot.kitchen.modifiers = [Modifier(type='heat', percentile_threshold=50)]

@@ -380,8 +380,8 @@ def variant_cases(checks, folder):
 
 
 def heat_recipe():
-    """A Custom 95% heat on a page of 40 posts: it would leave 2, so the
-    page steps down to Fire (90), which leaves 4."""
+    """A Custom 95% heat on a page of 40 posts: the percent asks to hide
+    38, the page floor leaves 4, and the step the page shows stays 95."""
     recipe = default_recipe('heat')
     recipe.kitchen.modifiers = [Modifier(type='heat',
                                          percentile_threshold=95)]
@@ -395,8 +395,8 @@ def _unjustified_step(record):
 
 
 def _skipped_fallback(record):
-    """Claim the cut was made at the requested 95 and left 2: no
-    fallback."""
+    """Claim the cut was made at the requested 95 and left 2: the page
+    floor leaves 4."""
     row = record['heat'][0]
     row['used'] = row['requested']
     row['after'] = row['before'] - int(row['requested'] * row['before']
@@ -443,10 +443,11 @@ def heat_cases(checks, folder):
     caught by the check made for it (evaluate, and a replay mismatch)."""
     page = _cook_recipe(heat_recipe(), 45, 914, folder)
     row = (page.record.get('heat') or [{}])[0]
-    checks('a custom-95 page of 40 posts falls back to Fire and records '
-           'both steps (%s)' % row, row.get('requested') == 95
-           and row.get('used') == 90 and row.get('before') == 40
-           and row.get('after') == 4 and row.get('judged') == 40)
+    checks('a custom-95 page of 40 posts keeps the step it was asked and '
+           'trims the count to leave 4 (%s)' % row, row.get('requested') == 95
+           and row.get('used') == 95 and row.get('trimmed') is True
+           and row.get('before') == 40 and row.get('after') == 4
+           and row.get('judged') == 40)
     tally = evalmod.evaluate_record(page)
     checks('an untouched page passes the heat and the Hot badge checks '
            '(%d, %d checked)' % (tally.checked['heat'], tally.checked['fire']),

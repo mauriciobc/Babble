@@ -610,19 +610,19 @@ shown = [(status.get('reblog') or status).get('content') for status in rows
 pool_content = [(status.get('reblog') or status).get('content')
                 for status in source.candidates.ordered_statuses()
                 if text_id(status) in ('100', '5')]
-check('a held refresh replays an edit over every row that shows the post '
-      '(%r)' % (shown,),
-      len(shown) == 2 and all('edited-live' in (text or '')
-                              for text in shown))
-check('and over every pool entry that shows it (%r)' % (pool_content,),
+check('a held refresh shows the newest wrapper, with the edit (%r)'
+      % (shown,),
+      len(rows) == 1 and text_id(rows[0]) == '100'
+      and len(shown) == 1 and 'edited-live' in (shown[0] or ''))
+check('and the pool still carries the edit on every wrapper (%r)'
+      % (pool_content,),
       len(pool_content) == 2
       and all('edited-live' in (text or '') for text in pool_content))
 pool = {text_id(status): status
         for status in source.candidates.ordered_statuses()}
-check('every returned row is the pool payload of its wrapper id (%r)'
+check('the returned row is the pool payload of its wrapper id (%r)'
       % ([text_id(status) for status in rows],),
-      len(rows) == 2
-      and all(status is pool.get(text_id(status)) for status in rows))
+      rows[0] is pool.get('100'))
 engine.shutdown()
 
 # A new post the worker fetched, then deleted by a stream during the same

@@ -105,6 +105,8 @@ def reason_text(reason: str, words: Words = ENGLISH) -> str:
         'pantry_excluded_tag': _('Had a hashtag you excluded'),
         'pantry_missing_included_tag':
             _('Had none of the hashtags you included'),
+        'pantry_duplicate_content':
+            _('Same post reached through another boost'),
         'diet:keyword_blocklist': _('Contained a blocked word'),
         'diet:must_have_media': _('Had no media'),
         'diet:must_have_alt_text': _('Had media without a description'),
@@ -624,9 +626,24 @@ def cook_report(records: list[dict], words: Words = ENGLISH,
                              'so nothing was removed for similarity')
         last_rows.append(Row(_('Similar Posts Not Grouped'),
                              cluster_text))
-    stepped_rows = [row for record in usable
-                    for row in record.get('heat') or []
-                    if row.get('used') != row.get('requested')]
+    heat_rows = [row for record in usable for row in record.get('heat') or []]
+    # Revision 15 records ``trimmed`` and keeps the step it was asked.
+    # An older row has no such key: it stepped down, and the report says
+    # that in the words it was written under.
+    trimmed_rows = [row for row in heat_rows if row.get('trimmed') is True]
+    stepped_rows = [row for row in heat_rows
+                    if 'trimmed' not in row
+                    and row.get('used') != row.get('requested')]
+    if trimmed_rows:
+        trimmed = len(trimmed_rows)
+        last_rows.append(Row(
+            _('Heat Level Trimmed'),
+            words.ngettext(
+                '%(pages)d page hid less than asked, so at least '
+                '%(min)d posts remained',
+                '%(pages)d pages hid less than asked, so at least '
+                '%(min)d posts remained', trimmed)
+            % {'pages': trimmed, 'min': heatmod.MIN_LEFT}))
     stepped = len(stepped_rows)
     if stepped:
         # The heat cut the page used is the first step down that left the

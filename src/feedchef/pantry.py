@@ -12,7 +12,7 @@ from typing import Any, Callable
 
 from . import contract
 from .recipe import FeedRecipe, normalize_hashtags
-from .textutil import status_created_at
+from .textutil import content_of, status_created_at
 
 log = logging.getLogger('babble.feedchef')
 
@@ -123,6 +123,13 @@ def scope_cursor(statuses: list[dict[str, Any]]) -> str | None:
     return ids[-1]
 
 
+def _content_id(status: dict[str, Any]) -> str:
+    """The post a wrapper shows: the boosted post's id, or the wrapper's
+    own when it is not a boost or the boosted post has none."""
+    sid = str(status.get('id') or '')
+    return str(content_of(status).get('id') or sid)
+
+
 def merge_pantry(
     *,
     more_like_this: list[dict[str, Any]],
@@ -146,23 +153,46 @@ def merge_pantry(
     mlt = _filter_tags(
         _filter_tags(more_like_this, excludes, False, origins, 'focus'),
         includes, True, origins, 'focus')
-    seen = set()
-    merged = []
+    # One post, however many boosts carried it. The walk is focus, then
+    # hashtag, then scope. The same wrapper id twice is still a duplicate
+    # (the first copy stands for the id). A different wrapper of the same
+    # content loses to the one with the greater ``kitchen._id_key`` (the
+    # newer id); an equal key keeps the earlier bucket. The winner stays
+    # where it stood in this walk.
+    from .kitchen import _id_key
+    entries = []
     for name, bucket in (('focus', mlt), ('hashtag', tags),
                          ('scope', scope)):
         for status in bucket:
             sid = str(status.get('id') or '')
-            if not sid or sid in seen:
+            if not sid:
                 if origins is not None:
-                    if sid:
-                        origins.duplicate(name, sid)
-                    else:
-                        origins.no_id += 1
+                    origins.no_id += 1
                 continue
-            seen.add(sid)
-            merged.append(status)
+            entries.append((name, status, sid))
+    best: dict[str, tuple] = {}
+    for index, (_name, status, _sid) in enumerate(entries):
+        cid = _content_id(status)
+        key = _id_key(status)
+        current = best.get(cid)
+        if current is None or key > current[0]:
+            best[cid] = (key, index)
+    winner_at = {index for _key, index in best.values()}
+    seen: set[str] = set()
+    merged = []
+    for index, (name, status, sid) in enumerate(entries):
+        if sid in seen:
             if origins is not None:
-                origins.keep(name, sid)
+                origins.duplicate(name, sid)
+            continue
+        seen.add(sid)
+        if index not in winner_at:
+            if origins is not None:
+                origins.drop(name, sid, 'pantry_duplicate_content')
+            continue
+        merged.append(status)
+        if origins is not None:
+            origins.keep(name, sid)
     return merged
 
 

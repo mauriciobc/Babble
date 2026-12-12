@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """What a reader sees of a Feed Chef recipe page, over a fake engine: the
-toast when heat steps down (once per cook session), the Popular chip on a post
+toast when the heat cut is trimmed (once per cook session), the Popular chip on a post
 above the page's 90th percentile (built lazily, hidden on a recycled row),
 Relax Filters on the empty page (with Undo), the Preview of an incoming
 recipe before it is stored, and the chef on the list, in the import
@@ -97,7 +97,7 @@ def enable_recomposition(engine, items, *, steps=(), newest=None):
     return engine
 
 
-# --- heat steps down: one toast a cook session
+# --- heat trimmed: one toast a cook session
 
 recipe = default_recipe('Fire')
 recipe.kitchen.modifiers = [Modifier(type='heat', percentile_threshold=90)]
@@ -105,33 +105,38 @@ store.save_recipe(recipe)
 page = open_page(
     recipe,
     Batch([status(n) for n in (5, 4, 3, 2, 1)], True, '00001',
-          steps=[{'requested': 90, 'used': 75, 'before': 20, 'after': 5}]),
+          steps=[{'requested': 90, 'used': 90, 'before': 20, 'after': 4,
+                  'trimmed': True}]),
     Batch([status(0)], False, None,
-          steps=[{'requested': 90, 'used': 50, 'before': 9, 'after': 5}]),
+          steps=[{'requested': 90, 'used': 90, 'before': 9, 'after': 4,
+                  'trimmed': True}]),
     Batch([status(7)], False, None,
-          steps=[{'requested': 90, 'used': 0, 'before': 3, 'after': 3}]),
+          steps=[{'requested': 90, 'used': 90, 'before': 3, 'after': 3,
+                  'trimmed': True}]),
     Batch([status(n) for n in (9, 8)], False, None,
-          steps=[{'requested': 90, 'used': 90, 'before': 90, 'after': 9}]))
+          steps=[{'requested': 90, 'used': 90, 'before': 90, 'after': 9,
+                  'trimmed': False}]))
 engine = FakeEngine.made[-1]
-check('heat: the page says which step it used',
+check('heat: the page says the cut was trimmed',
       pump_until(lambda: TOASTS)
-      and TOASTS[-1].text == 'Too few posts for Fire. Showing Hot.')
+      and TOASTS[-1].text == 'Heat trimmed to leave 4 posts')
 count = len(TOASTS)
 page.load_older()
 pump_until(lambda: page.model.get_n_items() == 6)
-check('heat: an older page that steps down again does not say so again',
+check('heat: an older page that is trimmed again does not say so again',
       len(TOASTS) == count)
 enable_recomposition(engine, [status(7)], steps=[
-    {'requested': 90, 'used': 0, 'before': 3, 'after': 3}])
+    {'requested': 90, 'used': 90, 'before': 3, 'after': 3, 'trimmed': True}])
 page.refresh()
 check('heat: a recomposition is a new session, which says it again',
       pump_until(lambda: len(TOASTS) == count + 1)
-      and TOASTS[-1].text == 'Too few posts for Fire. Showing every post.')
+      and TOASTS[-1].text == 'Heat trimmed to leave 4 posts')
 steady = len(TOASTS)
 enable_recomposition(engine, [status(9), status(8)], steps=[
-    {'requested': 90, 'used': 90, 'before': 90, 'after': 9}])
+    {'requested': 90, 'used': 90, 'before': 90, 'after': 9,
+     'trimmed': False}])
 page.refresh()
-check('heat: a page that kept its step says nothing',
+check('heat: a page the floor did not trim says nothing',
       pump_until(lambda: ids(page) == ['00009', '00008'])
       and len(TOASTS) == steady)
 custom = default_recipe('Custom')
@@ -139,10 +144,11 @@ custom.kitchen.modifiers = [Modifier(type='heat', percentile_threshold=62)]
 TOASTS.clear()
 page = open_page(custom, Batch(
     [status(1)], False, None,
-    steps=[{'requested': 62, 'used': 50, 'before': 9, 'after': 5}]))
-check('heat: a Custom percent is named with its number, and steps to Warm',
+    steps=[{'requested': 62, 'used': 62, 'before': 9, 'after': 4,
+            'trimmed': True}]))
+check('heat: a Custom percent that was trimmed says the same thing',
       pump_until(lambda: TOASTS) and TOASTS[-1].text
-      == 'Too few posts for Imported level (62%). Showing Warm.')
+      == 'Heat trimmed to leave 4 posts')
 
 # --- the Popular chip
 
