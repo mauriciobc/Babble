@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The post cache of a Feed Chef recipe page, over a fake engine: the
-restore off the main thread with the snapshot's candidate pool, a stale hit
-that recomposes, a damaged snapshot that falls back to a cook, what is never
-saved (an empty list, an A/B arm, a pool past the bound), what is forgotten
-(a stream delete, Clear Audit Logs, a recipe delete) and the timer and write
-that must not outlive the page. Exits 77 (skip) without a display."""
+"""Post cache of a recipe page. Exits 77 (skip) without a display."""
 
 import copy
 import gc
@@ -31,7 +26,7 @@ _TMP = bootstrap('babble-feedchef-cache-')
 from gi.repository import Adw, GLib
 
 from src import (feedback, feedchefbuilder, feedchefexplain,
-                 feedcheflist, feedchefpages, postcache)
+                 feedcheflist, feedchefpages, feedchefsource, postcache)
 from src.feedchef import candidates as candmod
 from src.feedchef import decisionlog
 from src.feedchef import stages
@@ -211,9 +206,9 @@ page.cache.flush()
 check('save: flushing writes the list on a worker',
       page.cache._writing and pump_until(lambda: cached(recipe)))
 found = snapshot_of(recipe)
-check('save: the file holds the posts in order and the paging state',
+check('save: posts, paging and score_model are stored',
       [p['id'] for p in found['posts']] == ['00003', '00002', '00001']
-      and found['source']['cursor'] == '00001')
+      and (found['source']['cursor'], found['source']['score_model']) == ('00001', 2))
 pump_until(lambda: not page.cache._writing)
 check('save: the debounce source is gone once flushed', page.cache._debounce
       == 0)
@@ -260,12 +255,17 @@ check('restore: a rename keeps the cache',
 renamed.kitchen.modifiers = [Modifier(type='heat', percentile_threshold=75)]
 check('restore: an edit of the recipe is a miss', snapshot_of(renamed)
       is None)
-
-# --- a damaged snapshot falls back to a cook ------------------------------
+bare = feedchefsource.FeedChefSource(SimpleNamespace(), recipe)
+bare.restore_state({'scores': [['1', 9.0, None]]})
+dropped = not bare.scores.ids()
+bare.restore_state({'score_model': 2, 'scores': [['1', 1.5, 0.25]]})
+check('score cache: no marker drops rows; a marked 3-field row returns',
+      dropped and bare.scores.get('1') == 1.5
+      and bare.scores.relevance('1') == 0.25)
 
 for label, source in (
-        ('scores that are not numbers',
-         {'cursor': '5', 'scores': [['00001', 'high', None]]}),
+        ('scores of this model that are not numbers',
+         {'cursor': '5', 'score_model': 2, 'scores': [['00001', 'high', None]]}),
         ('a page index that is not a number',
          {'cursor': '5', 'page_index': 'x'}),
         ('audits that are not a list', {'cursor': '5', 'audits': 7})):
