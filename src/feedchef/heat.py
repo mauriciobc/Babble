@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The steps of "Hide the Least Engaging", the fallback that keeps a page
-from running dry, and the Popular badge (no widgets, standard library only).
+"""The steps of "Hide the Least Engaging", the page floor, and the Popular
+badge (no widgets, standard library only).
 
 The reader picks a step, not a percent: Cool (nothing hidden), Warm, Hot or
 Fire. A recipe imported with another percent keeps it exactly (the builder
-calls it Custom). When hiding the posts of a page would leave fewer than
-``MIN_LEFT`` of them, the page steps down to the next lower step, and on
-down to Cool, until at least that many remain: the first step, from the
-requested one down, that leaves enough. The page says which step it used.
-The Hot badge marks the posts whose score is above the 90th percentile of
-the page's own scores, with the same definition of a percentile that the
-kitchen has always used.
+calls it Custom). From engine revision 15 the cut hides an exact count,
+
+    min(floor(Fraction(str(P)) * n / 100), n - 1, max(0, n + kept - MIN_LEFT))
+
+and the step the page shows is the one that was asked for. When that floor
+hides fewer posts than the percent asked, the page says the cut was trimmed
+so at least ``MIN_LEFT`` posts remain (or every post, when the page is
+smaller than that). Records through revision 14 are checked with the pinned
+``legacy_*`` helpers: the old step-down, which is not monotone in the
+percent.
+The Popular badge marks a post whose linear score is strictly above the
+90th percentile of the page's own scores that are above 0, with the same
+linear interpolation the kitchen has always used.
 """
 
 from __future__ import annotations
@@ -18,13 +24,14 @@ from __future__ import annotations
 import math
 from fractions import Fraction
 
-# (name, percent), the hottest first: the order the fallback walks.
+# (name, percent), the hottest first. The names the builder and the
+# legacy step-down walk; the live cut does not step down.
 STEPS = (('fire', 90), ('hot', 75), ('warm', 50), ('cool', 0))
-# A page keeps at least this many posts through the heat cut, or the cut
-# steps down. Four, not five: Fire (90%) of a 40-post page leaves exactly
-# 4, and "Fire" means the cut runs.
+# A page keeps at least this many posts through the heat cut. Four, not
+# five: Fire (90%) of a 40-post page leaves exactly 4, and "Fire" means
+# the cut runs.
 MIN_LEFT = 4
-# The Hot badge: a score above this percentile of the page's.
+# The Popular badge: a score strictly above this percentile of the page's.
 FIRE_PERCENTILE = 90
 
 
@@ -57,29 +64,63 @@ def step_of(percent) -> str | None:
     return None
 
 
-def hidden_count(percent, total: int) -> int:
-    """How many of *total* posts the cut at *percent* hides: exactly
-    floor(P x n / 100), and never all of them (a batch of one is never
-    emptied). The percent is read as the decimal it was written as
-    (``repr``), so 18.4 % of 375 is 69, not the 68 that float
-    arithmetic gives (18.4 x 375 is 6899.999... in binary)."""
+def _share_floor(percent: float, total: int) -> int:
+    """floor(Fraction(str(P)) * n / 100). *percent* is already ``clean``ed,
+    so two decimals such as 18.4 stay exact (a binary float floor of
+    18.4 * 375 / 100 is 68, and the count is 69)."""
+    share = Fraction(str(percent)) * total / 100
+    return share.numerator // share.denominator
+
+
+def _asked(percent, total: int) -> int:
+    """How many of *total* the percent asks to hide, before the page floor:
+    floor(P * n / 100), and never all of them."""
     number = clean(percent)
     if number <= 0 or total <= 0:
         return 0
-    exact = Fraction(repr(number)) * total / 100
-    return max(0, min(math.floor(exact), total - 1))
+    return max(0, min(_share_floor(number, total), total - 1))
 
 
-def left_after(percent, total: int, kept: int = 0) -> int:
-    """The posts left on the page by a cut at *percent* of the *total*
-    posts it judges, plus *kept*: posts on the page the cut does not judge
-    (the protected posts of a recomposition, which are never hidden)."""
-    return max(0, kept) + total - hidden_count(percent, total)
+def hidden_count(percent, total: int, kept: int = 0) -> int:
+    """How many of *total* posts the cut at *percent* hides.
+
+    ``kept`` posts are on the page and never judged (the protected posts
+    of a recomposition). The count is the percent's floor, never the whole
+    batch, and never so many that fewer than ``MIN_LEFT`` posts would
+    remain on the page. P <= 0 or n <= 0 hides nothing."""
+    asked = _asked(percent, total)
+    if asked <= 0:
+        return 0
+    try:
+        spare = int(kept)
+    except (TypeError, ValueError):
+        spare = 0
+    return min(asked, max(0, total + spare - MIN_LEFT))
 
 
-def candidates(requested) -> list:
-    """The percents the fallback tries, in order: the requested one, then
-    every standard step below it, ending with Cool (0)."""
+def trimmed(percent, total: int, kept: int = 0) -> bool:
+    """Whether the page floor hid fewer posts than *percent* asked for."""
+    return hidden_count(percent, total, kept) < _asked(percent, total)
+
+
+def legacy_hidden_count(percent, total: int) -> int:
+    """The hide count of engine revisions through 14: floor(P * n / 100)
+    read as the decimal the percent was written as (18.4 % of 375 is 69),
+    never all of them, and no page floor. Pinned so an old record still
+    verifies; the live cut is ``hidden_count``."""
+    return _asked(percent, total)
+
+
+def legacy_left_after(percent, total: int, kept: int = 0) -> int:
+    """The posts a revision-14 cut at *percent* left on the page: the
+    *total* it judged, less those it hid, plus *kept* posts it did not
+    judge."""
+    return max(0, kept) + total - legacy_hidden_count(percent, total)
+
+
+def legacy_candidates(requested) -> list:
+    """The percents the old fallback tried, in order: the requested one,
+    then every standard step below it, ending with Cool (0)."""
     number = clean(requested)
     if number <= 0:
         return [0]
@@ -88,15 +129,13 @@ def candidates(requested) -> list:
     return found if found[-1] == 0 else found + [0]
 
 
-def used(requested, total: int, kept: int = 0):
-    """The percent a page is cut at: the first of ``candidates(requested)``
-    that leaves ``MIN_LEFT`` posts or more on the page, or 0 (Cool, which
-    leaves them all). The cut judges *total* posts; *kept* more are on the
-    page and never hidden (protected posts), so they count toward the
-    minimum. With *kept* 0 this is the rule of engine revisions up to 12,
-    which counted the judged posts alone."""
-    for percent in candidates(requested):
-        if percent <= 0 or left_after(percent, total, kept) >= MIN_LEFT:
+def legacy_used(requested, total: int, kept: int = 0):
+    """The percent a page was cut at through revision 14: the first of
+    ``legacy_candidates(requested)`` that leaves ``MIN_LEFT`` posts or
+    more, or 0 (Cool). Not monotone: a higher percent can hide fewer
+    posts than a lower one, which is why revision 15 clamps instead."""
+    for percent in legacy_candidates(requested):
+        if percent <= 0 or legacy_left_after(percent, total, kept) >= MIN_LEFT:
             return percent
     return 0
 
@@ -120,10 +159,30 @@ def percentile(values: list[float], percent: float) -> float:
     return ordered[low] + (ordered[high] - ordered[low]) * weight
 
 
+def _positive(score) -> bool:
+    """Whether *score* is a finite number above 0. A huge integer that
+    cannot become a float is not (``math.isfinite`` raises on it)."""
+    if isinstance(score, bool) or not isinstance(score, (int, float)):
+        return False
+    try:
+        number = float(score)
+    except (OverflowError, ValueError):
+        return False
+    return math.isfinite(number) and number > 0
+
+
 def fire_threshold(scores: list[float]) -> float | None:
-    """The score a post must beat to wear the Popular badge on a page with
-    these scores; None when no post can (an empty page, or every score
-    equal: nothing stands out)."""
-    if not scores or min(scores) == max(scores):
+    """The score a post must beat to wear the Popular badge, or None when
+    no post can.
+
+    The threshold is the 90th percentile, by linear interpolation, of the
+    finite scores that are above 0. Every cook since revision 14 scores
+    above 0, so a mass of zeros cannot pin the threshold at 0.0. None when
+    that set is empty or every score in it is equal (nothing stands out).
+    A tie at the top that reaches this percentile — about a tenth of the
+    page sharing the highest score — leaves the threshold equal to that
+    score, and the strict ``>`` comparison then badges nobody."""
+    finite = [float(score) for score in scores if _positive(score)]
+    if not finite or min(finite) == max(finite):
         return None
-    return percentile(scores, FIRE_PERCENTILE)
+    return percentile(finite, FIRE_PERCENTILE)

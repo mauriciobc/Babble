@@ -151,11 +151,24 @@ def _rules(rec, build, sid: str, reason: str | None) -> dict[str, str]:
     does not make. The guard asks every promise of a post it checks."""
     broken = rec.guard_broken.get(sid)
     failed = None
+    # A pantry reason that is not one of the hashtag promises (a second
+    # wrapper of a post already kept) was dropped before any promise was
+    # asked, so every rule is n/a. A reason the recipe does promise fails
+    # that promise and leaves the later ones unasked. A cut after the
+    # pantry (heat, a cap) asked the promises, and they passed.
+    pantry_unasked = False
     if broken is None and reason:
-        failed = _PANTRY_PROMISE.get(reason) or (
-            reason[5:] if reason.startswith('diet:') else
-            'network_reach' if reason == 'reach_not_followed' else None)
-    done = _EVAL_AT[failed] if failed else len(_EVAL_ORDER)
+        if reason.startswith('pantry_'):
+            failed = _PANTRY_PROMISE.get(reason)
+            pantry_unasked = failed is None
+        elif reason.startswith('diet:'):
+            failed = reason[5:]
+        elif reason == 'reach_not_followed':
+            failed = 'network_reach'
+    if pantry_unasked:
+        done = -1
+    else:
+        done = _EVAL_AT[failed] if failed else len(_EVAL_ORDER)
     if build.actives is None:
         # One recipe per record: which promises it makes is asked once.
         build.actives = {promise.id for promise in contract.PROMISES

@@ -776,6 +776,6 @@ _o, _s, hmeta = kitchenmod.score_statuses(posts40, heat_recipe, now=NOW)
 check('and a cut that leaves 4 of those 8 runs at its step',
       hmeta['heat_steps'] == [
           {'requested': 50, 'used': 50, 'before': 8, 'after': 4,
-           'judged': 8}])
+           'judged': 8, 'trimmed': False}])
 
 sys.exit(1 if failures else 0)

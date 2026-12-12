@@ -100,10 +100,12 @@ check('with Boost Trending Topics the freshness factors are the formula',
       all(abs(meta['fresh'][sid] - contract.expected_freshness(
           next(p for p in old if p['id'] == sid), 60, NOW)) < 1e-9
           for sid in meta['fresh']))
-check('the heat half of moshidon\'s auto_fallback stays heat.py\'s: the '
-      'step down to a page of 4 posts (no second rule)',
+check('the heat half of moshidon\'s auto_fallback stays heat.py\'s: a '
+      'page keeps 4 posts, and a revision-14 record still steps down',
       not hasattr(kitchen, 'reduce_heat_threshold')
-      and heat.used(90, 40) == 90 and heat.used(90, 30) == 75
+      and heat.hidden_count(90, 40) == 36
+      and heat.hidden_count(90, 30) == 26 and heat.trimmed(90, 30)
+      and heat.legacy_used(90, 40) == 90 and heat.legacy_used(90, 30) == 75
       and heat.MIN_LEFT == 4)
 check('the page promises no freshness fallback of its own: the floor '
       'holds post by post (the page rule is the heat cut\'s)',
@@ -133,7 +135,7 @@ fade = selfcases.fade_recipe()
 results = fuzz.cook(fuzz.World(rng, fade), fade, 1, pages=2, now=NOW)
 page = results[0]
 record = page.logger.record
-check('a real page of one-minute fade-out: no floor flag, revision 14, '
+check('a real page of one-minute fade-out: no floor flag, revision 15, '
       'and every shown score above zero',
       'fresh_fallback' not in record and len(page.items) > 5
       and page.guard['dropped'] == {}
@@ -141,7 +143,7 @@ check('a real page of one-minute fade-out: no floor flag, revision 14, '
       and all(not (e['score'] or {}).get('fresh_floor')
               and (e['score'] or {}).get('fresh', 0) > 0
               for e in record['posts'] if e['score'])
-      and record['engine_rev'] == auditmod.ENGINE_REV == 14)
+      and record['engine_rev'] == auditmod.ENGINE_REV == 15)
 # An undated post is unfaded and outranks a month-old dated one.
 _undated_recipe = plain(mods=[Modifier(type='freshness', decay_minutes=60)])
 

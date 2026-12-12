@@ -26,8 +26,11 @@ SCHEMA = 2
 # (ln(1+b+bonus)+0.5)·F·min(T·sent, 2.386); F is hyperbolic (γ=1.5)
 # with no floor; T is at most 2; the connection bonus sits inside the
 # log; hot_lift is gone; the heat cut reads its percent as an exact
-# decimal (18.4 % of 375 hides 69, not 68).
-ENGINE_REV = 14
+# decimal (18.4 % of 375 hides 69, not 68). 15: the heat cut hides a
+# clamped count (no step-down) and says when the page floor trimmed it;
+# the Popular badge is strictly above the 90th percentile of scores
+# above 0; the pantry keeps the newest wrapper of each content id.
+ENGINE_REV = 15
 # The stripped text kept per post in the sidecar.
 TEXT_CAP = 2000
 

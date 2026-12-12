@@ -284,9 +284,9 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         return list(self._audits)
 
     def heat_fallback(self):
-        """(step asked for, step used) when the page just shown stepped
-        down, and this cook session has not said so yet (it is said once,
-        not on every page); else None."""
+        """True when the page just shown had its heat cut trimmed to leave
+        four posts, and this cook session has not said so yet (it is said
+        once, not on every page); else None."""
         found, self._heat_fallback = self._heat_fallback, None
         if found is None or self._heat_said:
             return None
@@ -726,9 +726,8 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         self.fire_ids.update(
             (result.kitchen_meta.get('fire') or {}).get('ids') or ())
         self._heat_fallback = next(
-            ((row['requested'], row['used'])
-             for row in result.kitchen_meta.get('heat_steps') or ()
-             if row['used'] != row['requested']), None)
+            (True for row in result.kitchen_meta.get('heat_steps') or ()
+             if row.get('trimmed')), None)
         record = getattr(result.logger, 'record', None)
         if record is not None:
             self.last_audit = record

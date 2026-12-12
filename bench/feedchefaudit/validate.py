@@ -503,6 +503,11 @@ def structure(record):
                 'after': int}) for row in record['heat'])):
         problems.append('heat has the wrong shape')
         return problems
+    if 'heat' in record and any(
+            'trimmed' in row and not isinstance(row['trimmed'], bool)
+            for row in record['heat']):
+        problems.append('heat has the wrong shape')
+        return problems
     if 'fresh_fallback' in record and record['fresh_fallback'] is not True:
         problems.append('fresh_fallback has the wrong shape')
     if 'variant' in record and not _need(

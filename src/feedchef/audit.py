@@ -16,7 +16,7 @@ of each post is *not* in it: it goes to a private sidecar
 
 A recomposition (``stages.recompose``) adds the top-level ``recomposition``
 object and a ``cache`` origin; both are additive, so the schema stays 2.
-``ENGINE_REV`` is 14: the relevance vectors are expanded by fuzzy matching
+``ENGINE_REV`` is 15: the relevance vectors are expanded by fuzzy matching
 when the recipe enables it (6), reach judges degrees from the follow graph
 instead of only the first one (7), the bundled OpenWordnet-PT synonym
 database makes the synonym half of that expansion actually present (8),
@@ -26,11 +26,13 @@ selection ranks by the cook's modified scores instead of raw engagement
 the additive connection bonus and the freshness floor moved out of the
 recipe order and the page-wide fallback (12), the heat step-down counts
 protected posts toward the page minimum and a server-trending tag needs
-one real author (13), and the score is
+one real author (13), the score is
 ``(ln(1+b+bonus)+0.5)·F·min(T·sent, 2.386)`` with a hyperbolic fade, a
-trending cap of 2 and the bonus inside the log (14). Each can rank
-differently, and a record of another revision is refused by the audit
-tools rather than replayed under new math.
+trending cap of 2 and the bonus inside the log (14), and the heat cut is
+a clamped count, the Popular badge reads scores above 0, and the pantry
+keeps one wrapper per content id (15). Each can rank differently, and a
+record of another revision is refused by the audit tools rather than
+replayed under new math.
 """
 
 from __future__ import annotations
@@ -60,7 +62,8 @@ FINISHED = ('ok', 'peek', 'shown')
 # What counts as a page of the cook in the Kitchen Report and the caps.
 SHOWN = ('ok', 'shown')
 
-PANTRY_REASONS = ('pantry_excluded_tag', 'pantry_missing_included_tag')
+PANTRY_REASONS = ('pantry_excluded_tag', 'pantry_missing_included_tag',
+                  'pantry_duplicate_content')
 # Revision 3 added cluster_cap and instance_cap. Revision 5 added the page's
 # freshness fallback (``fresh_fallback``) and the optimizer's ``variant``.
 FIXED_REASONS = frozenset(PANTRY_REASONS + (
@@ -498,8 +501,9 @@ class Recorder:
         self.grouping = outcome
 
     def heat_steps(self, rows) -> None:
-        """What each "Hide the Least Engaging" modifier asked for and which
-        step the page was cut at (see ``heat.used``)."""
+        """What each "Hide the Least Engaging" modifier asked for, the
+        step the page shows (the one asked, since revision 15), and
+        whether the page floor trimmed the count."""
         self.heat_rows = [dict(row) for row in rows]
 
     def fire(self, info) -> None:

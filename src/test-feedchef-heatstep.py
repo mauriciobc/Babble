@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Feed Chef: the heat step-down counts the posts on the page (engine
-revision 13). A recomposition judges only its new posts for the cut, but
-the protected posts already on screen stay, so they count toward the
-``heat.MIN_LEFT`` page minimum; the kitchen, the contract and the audit
-rule agree, and a stored record of revision 12 or older keeps the old rule.
+"""Feed Chef: the heat cut hides an exact clamped count (engine revision
+15). A recomposition judges only its new posts, and the protected posts
+already on screen count toward the ``heat.MIN_LEFT`` page minimum. The
+step the page shows is the one it was asked. Records through revision 14
+keep the old step-down, and a revision 12 record still judges its posts
+alone.
 
 Display-free."""
 
@@ -47,35 +48,47 @@ def heat_page(protected, new, percent):
 
 row, kept = heat_page(30, 6, 90)
 check('30 protected + 6 new under Fire stay at Fire and hide 5 (%s)' % row,
-      row['used'] == 90 and row['after'] == 31 and row['judged'] == 6
-      and len(kept) == 31
+      row['used'] == 90 and row['trimmed'] is False and row['after'] == 31
+      and row['judged'] == 6 and len(kept) == 31
       and contractmod.heat_violations(
           heat_recipe, [row], protected=THIRTY) == [])
 row, _kept = heat_page(0, 40, 90)
-check('no protected posts: Fire over 40 leaves 4, as before (%s)' % row,
-      row['used'] == 90 and row['after'] == 4)
+check('no protected posts: Fire over 40 leaves 4 (%s)' % row,
+      row['used'] == 90 and row['trimmed'] is False and row['after'] == 4)
 row, _kept = heat_page(0, 31, 90)
-check('no protected posts: Fire over 31 still holds (leaves 4) (%s)' % row,
-      row['used'] == 90 and row['after'] == 4)
+check('no protected posts: Fire over 31 leaves 4 without trimming (%s)'
+      % row, row['used'] == 90 and row['trimmed'] is False
+      and row['after'] == 4)
 row, _kept = heat_page(0, 30, 90)
-check('no protected posts: Fire over 30 still steps down to Hot (%s)' % row,
-      row['used'] == 75)
+check('no protected posts: Fire over 30 keeps Fire and trims to 4 (%s)'
+      % row, row['used'] == 90 and row['trimmed'] is True
+      and row['after'] == 4)
 row, _kept = heat_page(2, 3, 90)
-check('2 protected + 3 new under Fire step down (to Warm, the first step '
-      'that leaves 4 on the page) (%s)' % row,
-      row['used'] == 50 and row['after'] == 4)
-check('heat.used counts the kept posts toward the minimum',
-      heatmod.used(90, 6, 30) == 90 and heatmod.used(90, 6) == 0
-      and heatmod.left_after(90, 6, 30) == 31
-      and heatmod.used(90, 30, 0) == 75 and heatmod.used(90, 30, 1) == 90)
+check('2 protected + 3 new under Fire keep Fire and leave 4 (%s)' % row,
+      row['used'] == 90 and row['trimmed'] is True and row['after'] == 4)
+check('the revision-14 step-down counts the kept posts toward the minimum',
+      heatmod.legacy_used(90, 6, 30) == 90 and heatmod.legacy_used(90, 6) == 0
+      and heatmod.legacy_left_after(90, 6, 30) == 31
+      and heatmod.legacy_used(90, 30, 0) == 75
+      and heatmod.legacy_used(90, 30, 1) == 90)
 stored = {'requested': 90, 'used': 0, 'before': 36, 'after': 36,
           'judged': 6}
 check('a rev-12 record replays under the old rule (judged alone), and a '
-      'rev-13 one does not',
+      'rev-13 or rev-14 one does not',
       contractmod.heat_violations(
           heat_recipe, [stored], protected=THIRTY, engine_rev=12) == []
       and contractmod.heat_violations(
           heat_recipe, [stored], protected=THIRTY, engine_rev=13)
+      == ['heat_fallback']
+      and contractmod.heat_violations(
+          heat_recipe, [stored], protected=THIRTY, engine_rev=14)
+      == ['heat_fallback'])
+check('the current rule (and a named revision 15) keeps the step it was '
+      'asked',
+      contractmod.heat_violations(
+          heat_recipe, [stored], protected=THIRTY) == ['heat_fallback']
+      and contractmod.heat_violations(
+          heat_recipe, [stored], protected=THIRTY, engine_rev=15)
       == ['heat_fallback'])
 check('a tampered row is flagged under the current rule',
       set(contractmod.heat_violations(

@@ -23,6 +23,7 @@ from src.feedchef.textutil import parse_created_at
 from feedchefaudit import validate
 from feedchefaudit.flooreval import (check_floor, mods as _mods,
                                   tail as _tail)
+from feedchefaudit.heateval import heat_expected as _heat_expected
 from feedchefaudit.clustereval import (cluster_keep, cluster_limit,
                                        clustered_entries, protected_ids)
 from feedchefaudit.records import (LogError, Rebuilt, check_replayable,
@@ -99,139 +100,6 @@ def _removed_by(entry, *reasons):
     return bool(entry['removal']) and entry['removal']['reason'] in reasons
 
 
-def _hidden(percent, total):
-    """floor(P x n / 100) of n posts, never all of them."""
-    if percent <= 0 or total <= 0:
-        return 0
-    return max(0, min(int(math.floor(percent * total / 100.0)), total - 1))
-
-
-def _heat_step(requested, total, min_left, spared=0):
-    """The percent a page is cut at: the first of the requested one and
-    then Fire (90), Hot (75) and Warm (50) below it that leaves at least
-    *min_left* posts on the page (the *total* posts judged, less those the
-    cut hides, plus *spared* posts on the page it did not judge), else
-    Cool (0). Written out here, not read from the engine."""
-    if requested <= 0:
-        return 0
-    for percent in [requested] + [s for s in (90, 75, 50)
-                                  if s < requested]:
-        if spared + total - _hidden(percent, total) >= min_left:
-            return percent
-    return 0
-
-
-def _heat_expected(recipe, scored, rows=None, protected=0, engine_rev=None):
-    """(posts the heat cut must hide, why the record's steps are wrong or
-    ''): each heat modifier cuts what is left at the step the fallback
-    picks. Without the record's own rows (a record from before the
-    fallback) each modifier cuts at the percent it asks for.
-
-    A row is keyed by its shape. One with a ``judged`` count (the current
-    engine) judged only the unprotected posts of a recomposition: its
-    step and its hidden count are of that population, the cut hides
-    exactly what it says of them, and it claims nothing spared. That
-    count is anchored to the population the record actually has
-    (*protected* is how many ids the recomposition protects, D6): with
-    none the row must have judged the whole page, and with some the
-    posts it did not judge are protected posts still there — never more
-    of them than the record protects. Some protected posts may be gone
-    before the cut (hard diet, reach, viewer-hide), so the bound is
-    one-sided. An older row (heat-level ``protected_kept``, no
-    ``judged``) judged the whole page: its ``protected_kept`` is how many
-    of the expected weakest were spared, and the floor it stepped down to
-    was 5 posts — the rule the engine that wrote it used — so stored
-    history keeps its own rule, and the next modifier sees the posts
-    that actually remain."""
-    total = 0
-    left = scored
-    legacy = isinstance(engine_rev, int) and engine_rev < 13
-    mods = _mods(recipe, 'heat')
-    wrong = ''
-    if rows is not None and len(rows) != len(mods):
-        wrong = 'the record has %d heat rows for %d modifiers' % (
-            len(rows), len(mods))
-        rows = None
-    for index, mod in enumerate(mods):
-        try:
-            requested = float(mod.percentile_threshold
-                              if mod.percentile_threshold is not None else 0)
-        except (TypeError, ValueError):
-            requested = 0.0
-        # One reading of a stored percent: finite, between 0 and 100.
-        requested = (max(0.0, min(100.0, requested))
-                     if math.isfinite(requested) else 0.0)
-        if rows is None:
-            expected = _hidden(requested, left)
-            total += expected
-            left -= expected
-            continue
-        row = rows[index]
-        judged = row.get('judged')
-        if 'judged' in row and (isinstance(judged, bool)
-                                or not isinstance(judged, int)
-                                or judged < 0 or judged > left):
-            wrong = wrong or (
-                'a heat row has a judged count that is not a count of the '
-                'page it judged')
-            judged = None
-        elif 'judged' in row and not protected and judged != left:
-            wrong = wrong or (
-                'an ordinary page protects nobody, so the row judged %d '
-                'of its %d posts' % (judged, left))
-        elif 'judged' in row and protected \
-                and judged < left - protected:
-            wrong = wrong or (
-                'the row did not judge %d posts, the recomposition '
-                'protects %d' % (left - judged, protected))
-        # The current rows judged the unprotected posts and their floor is
-        # 4 posts; the rows written before that judged the whole page and
-        # its floor was 5.
-        newer = 'judged' in row and judged is not None
-        population = judged if newer else left
-        min_left = 4 if newer else 5
-        # Revision 13 counts the posts the cut did not judge (protected,
-        # still on the page) toward the minimum; up to 12 the judged
-        # posts stood alone. Computed from the row and the page here, and
-        # pinned to the literal 13.
-        spared = left - judged if newer and not legacy else 0
-        used = _heat_step(requested, population, min_left, spared)
-        expected = _hidden(used, population)
-        if float(row['requested']) != requested \
-                or float(row['used']) != used \
-                or row['before'] != left:
-            wrong = wrong or (
-                'heat asked for %s, used %s of %d posts; the first step '
-                'that leaves %d is %s' % (
-                    row['requested'], row['used'], left, min_left, used))
-        spared = 0
-        if newer:
-            if 'protected_kept' in row:
-                wrong = wrong or (
-                    'a heat row of the judged shape claims a spared count')
-        elif 'protected_kept' in row:
-            found = row['protected_kept']
-            if isinstance(found, bool) or not isinstance(found, int) \
-                    or found < 0:
-                wrong = wrong or (
-                    'a heat row has a protected count that is not a '
-                    'non-negative integer')
-            elif found > expected:
-                wrong = wrong or (
-                    'a heat row spared %d posts, the cut hides at most '
-                    '%d' % (found, expected))
-            else:
-                spared = found
-        hide = expected - spared
-        if row['after'] != left - hide:
-            wrong = wrong or (
-                'a heat row says %d posts left, the cut leaves %d'
-                % (row['after'], left - hide))
-        total += hide
-        left -= hide
-    return total, wrong
-
-
 def _key(entry, rebuilt):
     created = parse_created_at(entry['facts']['created_c']) \
         or kitchenmod._NO_DATE
@@ -256,6 +124,24 @@ def _justified(entry, reason, rebuilt, env_args, survivors):
         return None if recipe.pantry.hashtags_include and not (
             tags & set(recipe.pantry.hashtags_include)) \
             else 'it has an included hashtag'
+    if reason == 'pantry_duplicate_content':
+        # Justified when a wrapper that was kept shows the same post and
+        # its id is newer (a greater id key: digits as integers).
+        cid = entry.get('cid')
+
+        def _newer(sid):
+            text = str(sid)
+            return (1, int(text)) if text.isdigit() else (0, text)
+
+        kept = [other for other in rebuilt.entries()
+                if other.get('id') != entry.get('id')
+                and other.get('cid') == cid
+                and (other.get('removal') or {}).get('reason')
+                != 'pantry_duplicate_content']
+        if any(_newer(other.get('id')) > _newer(entry.get('id'))
+               for other in kept):
+            return None
+        return 'no newer copy of this post was kept'
     if reason.startswith('diet:'):
         promise = reason[5:]
         broken = contract.violations(
@@ -574,9 +460,9 @@ def _check_kitchen(tally, rebuilt, selected):
                                      len(protected_ids(rebuilt)),
                                      record.get('engine_rev'))
         tally.add('heat', 1, cut != want or bool(wrong),
-                  wrong or 'heat removed %d, floor(P_used*n/100) is %d'
+                  wrong or 'heat removed %d, the cut hides %d'
                   % (cut, want))
-    _check_fire(tally, selected)
+    _check_fire(tally, selected, record.get('engine_rev'))
     caps = _caps(recipe)
     if caps:
         mine = {}
@@ -591,6 +477,20 @@ def _check_kitchen(tally, rebuilt, selected):
     _check_instance_cap(tally, rebuilt, selected)
 
 
+def _as_float(score):
+    """*score* as a finite float, or None when it is not a number or is
+    too large to become one (``float`` of a huge integer raises)."""
+    if isinstance(score, bool) or not isinstance(score, (int, float)):
+        return None
+    try:
+        number = float(score)
+    except (OverflowError, ValueError):
+        return None
+    if not math.isfinite(number):
+        return None
+    return number
+
+
 def _page_percentile(values, percent):
     ordered = sorted(values)
     rank = percent / 100.0 * (len(ordered) - 1)
@@ -598,20 +498,42 @@ def _page_percentile(values, percent):
     return ordered[low] + (ordered[high] - ordered[low]) * (rank - low)
 
 
-def _check_fire(tally, selected):
-    """The Hot badge, in both directions: a post wears it when its score is
-    above the 90th percentile of the scores of the page, and not otherwise.
-    A record from before the badge has none to judge."""
+def _check_fire(tally, selected, engine_rev=None):
+    """The Popular badge, in both directions: a post wears it when its
+    score is above the 90th percentile of the page, and not otherwise.
+    From revision 15 that percentile is taken over the finite scores
+    above 0, so a mass of zeros cannot pin the threshold at 0.0. A
+    record from before the badge has none to judge. Through revision 14
+    the percentile is of every recorded score, pinned here."""
     if not selected or not any('fire' in (e['score'] or {})
                                for e in selected):
         return
-    finals = [e['score']['final'] for e in selected]
-    # A page whose scores are all equal has no post that stands out.
-    threshold = (None if min(finals) == max(finals)
-                 else _page_percentile(finals, 90))
+    raw = [e['score']['final'] for e in selected]
+    modern = engine_rev is None or (
+        isinstance(engine_rev, int) and engine_rev >= 15)
+    if modern:
+        finals = []
+        for score in raw:
+            number = _as_float(score)
+            if number is not None and number > 0:
+                finals.append(number)
+        threshold = (None if not finals or min(finals) == max(finals)
+                     else _page_percentile(finals, 90))
+    else:
+        finals = raw
+        # A page whose scores are all equal has no post that stands out.
+        threshold = (None if min(finals) == max(finals)
+                     else _page_percentile(finals, 90))
     for entry in selected:
         flag = entry['score'].get('fire')
-        wanted = threshold is not None and entry['score']['final'] > threshold
+        final = entry['score']['final']
+        try:
+            above = threshold is not None and final > threshold
+        except OverflowError:
+            # An integer too large to become a float is above any finite
+            # threshold. The comparison itself raises.
+            above = threshold is not None
+        wanted = above
         tally.add('fire', 1, flag is not wanted,
                   '%s %s the Hot badge, its score is %s the 90th percentile'
                   % (_tail(entry['id']),

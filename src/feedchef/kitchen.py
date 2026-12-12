@@ -7,7 +7,6 @@ The linear score stays above 0; the page is ordered by its logarithm.
 
 from __future__ import annotations
 
-import dataclasses
 import math
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -265,10 +264,11 @@ def apply_heat(statuses: list[dict[str, Any]], scores: dict[str, float],
                mod: Modifier, protected_ids: frozenset[str] | set[str] | None = None,
                log_scores: dict[str, float] | None = None
                ) -> list[dict[str, Any]]:
-    """Hide exactly floor(P x n' / 100) of the n' posts the cut judges:
-    the ones with the lowest score, the older first among equals, and
-    never all of them (a batch of one is never emptied). The rest keep
-    their order.
+    """Hide the exact clamped count of the n' posts the cut judges: the
+    ones with the lowest score, the older first among equals. The count
+    is floor(P x n' / 100), never all of them, and never so many that
+    fewer than ``heat.MIN_LEFT`` posts would remain once the posts the
+    cut does not judge are counted. The rest keep their order.
 
     On an ordinary page the cut judges every post (n' == n). On a
     recomposition (D6) *protected_ids* are the posts already on screen:
@@ -278,7 +278,9 @@ def apply_heat(statuses: list[dict[str, Any]], scores: dict[str, float],
     candidates = [item for item in statuses
                   if str(item.get('id') or '') not in protected] \
         if protected else statuses
-    hide = heatmod.hidden_count(mod.percentile_threshold, len(candidates))
+    hide = heatmod.hidden_count(
+        mod.percentile_threshold, len(candidates),
+        len(statuses) - len(candidates))
     if hide <= 0 or not candidates:
         return statuses
 
@@ -675,14 +677,11 @@ def _heat(working: list[dict[str, Any]], scores: dict[str, float],
           protected_ids: frozenset[str] | None = None,
           log_scores: dict[str, float] | None = None
           ) -> list[dict[str, Any]]:
-    """One modifier's heat cut at the first step leaving enough posts
-    (``heat.used``); *meta*/audit say asked vs used. On a recomposition
-    (D6) *protected_ids* are the posts already on screen: the cut judges
-    only the unprotected posts — the count it hides reads that population,
-    and the row records it as ``judged`` (an ordinary page's row judges
-    the whole page). The step the fallback picks must leave the page
-    minimum, and the protected posts still on the page count toward it.
-    A protected post is never a candidate, so it is never hidden."""
+    """One modifier's heat cut: the exact clamped count at the asked
+    percent, recorded as both ``requested`` and ``used``, with ``trimmed``
+    when the page floor hid fewer. On a recomposition (D6) the cut judges
+    only posts outside *protected_ids* (the row's ``judged``); protected
+    posts count toward ``heat.MIN_LEFT`` and are never hidden."""
     before = len(working)
     protected = frozenset(protected_ids or ())
     judged = sum(1 for item in working
@@ -691,26 +690,25 @@ def _heat(working: list[dict[str, Any]], scores: dict[str, float],
     requested = heatmod.whole(heatmod.clean(mod.percentile_threshold))
     # The protected posts stay on the page whatever the cut does, so they
     # count toward the page minimum; only the new posts are judged.
-    percent = heatmod.used(requested, judged, before - judged)
-    stepped = mod if percent == requested else dataclasses.replace(
-        mod, percentile_threshold=percent)
+    spared = before - judged
     # The ordinary call shape is the one a test may have replaced.
-    kept = (apply_heat(working, scores, stepped, protected_ids, log_scores)
+    kept = (apply_heat(working, scores, mod, protected_ids, log_scores)
             if protected_ids else apply_heat(
-                working, scores, stepped, log_scores=log_scores))
+                working, scores, mod, log_scores=log_scores))
     if audit.enabled:
         audit.kitchen_cut('heat_cut', working, kept)
-    row = {'requested': requested, 'used': percent, 'before': before,
-           'after': len(kept), 'judged': judged}
+    row = {'requested': requested, 'used': requested, 'before': before,
+           'after': len(kept), 'judged': judged,
+           'trimmed': heatmod.trimmed(requested, judged, spared)}
     meta['heat_steps'].append(row)
     return kept
 
 
 def _fire(ordered: list[dict[str, Any]], scores: dict[str, float]
           ) -> dict[str, Any]:
-    """The Hot badge of the page: the score a post must beat (the 90th
-    percentile of the scores of the posts shown) and the ids of the posts
-    that beat it."""
+    """The Popular badge of the page: the score a post must beat (the 90th
+    percentile of the linear scores of the posts shown that are above 0)
+    and the ids of the posts that beat it."""
     shown = [(str(item.get('id') or ''),
               scores.get(str(item.get('id') or ''), 0.0))
              for item in ordered]

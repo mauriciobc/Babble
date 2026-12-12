@@ -249,11 +249,21 @@ check('a boost under the cap is left as it is',
 
 check('18.4 % of 375 hides 69 (float arithmetic gives 68)',
       heat.hidden_count(18.4, 375) == 69
-      and heat.hidden_count('18.4', 375) == 69)
-check('the cut still floors, never empties a page and hides none of none',
-      heat.hidden_count(50, 7) == 3 and heat.hidden_count(100, 5) == 4
+      and heat.hidden_count('18.4', 375) == 69
+      and heat.legacy_hidden_count(18.4, 375) == 69)
+check('the revision-14 cut floors, never empties a page and hides none '
+      'of none',
+      heat.legacy_hidden_count(50, 7) == 3
+      and heat.legacy_hidden_count(100, 5) == 4
+      and heat.legacy_hidden_count(99.9, 1) == 0
+      and heat.legacy_hidden_count(30, 0) == 0
+      and heat.legacy_hidden_count(30, -3) == 0
+      and heat.legacy_hidden_count(0, 10) == 0
+      and heat.legacy_hidden_count(float('nan'), 10) == 0)
+check('the revision-15 cut also keeps the page floor',
+      heat.hidden_count(50, 7) == 3 and heat.hidden_count(100, 5) == 1
       and heat.hidden_count(99.9, 1) == 0 and heat.hidden_count(30, 0) == 0
-      and heat.hidden_count(30, -3) == 0 and heat.hidden_count(0, 10) == 0
+      and heat.hidden_count(30, -3) == 0
       and heat.hidden_count(float('nan'), 10) == 0)
 
 # --- a record with no revision is read as the oldest -----------------------
@@ -271,7 +281,7 @@ check('the quality report reads a record with no revision as the oldest '
       and quality.assess_pages([dict(_no_rev, engine_rev=14)])
       ['kitchen']['avg_quality_score'] > 0.0)
 
-check('the engine revision is 14',
-      ENGINE_REV == REV_CONST == 14)
+check('the engine revision is 15',
+      ENGINE_REV == REV_CONST == 15)
 
 sys.exit(1 if failures else 0)

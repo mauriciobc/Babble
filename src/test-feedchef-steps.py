@@ -41,33 +41,37 @@ check('the steps are Fire 90, Hot 75, Warm 50, Cool 0, hottest first',
 check('a percent is a step by name, or Custom (None)',
       [heat.step_of(p) for p in (0, 50, 75, 90, 60, 100, None)]
       == ['cool', 'warm', 'hot', 'fire', None, None, 'cool'])
-check('the fallback walks from the requested percent down the steps',
-      heat.candidates(90) == [90, 75, 50, 0]
-      and heat.candidates(75) == [75, 50, 0]
-      and heat.candidates(50) == [50, 0] and heat.candidates(0) == [0]
-      and heat.candidates(60) == [60, 50, 0]
-      and heat.candidates(95) == [95, 90, 75, 50, 0]
-      and heat.candidates(40) == [40, 0])
-check('it hides floor(P x n / 100), never all',
+check('the old fallback walks from the requested percent down the steps',
+      heat.legacy_candidates(90) == [90, 75, 50, 0]
+      and heat.legacy_candidates(75) == [75, 50, 0]
+      and heat.legacy_candidates(50) == [50, 0]
+      and heat.legacy_candidates(0) == [0]
+      and heat.legacy_candidates(60) == [60, 50, 0]
+      and heat.legacy_candidates(95) == [95, 90, 75, 50, 0]
+      and heat.legacy_candidates(40) == [40, 0])
+check('it hides the exact clamped count, never all of them',
       heat.hidden_count(50, 10) == 5 and heat.hidden_count(90, 40) == 36
-      and heat.hidden_count(90, 1) == 0 and heat.hidden_count(100, 3) == 2
+      and heat.hidden_count(90, 1) == 0 and heat.hidden_count(100, 3) == 0
       and heat.hidden_count(1, 40) == 0)
-check('a step that leaves 4 posts is used, one that leaves 3 is not',
-      heat.used(50, 10) == 50 and heat.used(50, 6) == 0
-      and heat.used(90, 40) == 90 and heat.used(90, 31) == 90
-      and heat.used(90, 30) == 75 and heat.used(90, 50) == 90
-      and heat.left_after(90, 40) == 4)
-check('a page too short for any cut is Cool, and Cool is never stepped down',
-      heat.used(90, 3) == 0 and heat.used(0, 40) == 0
-      and heat.used(75, 12) == 50 and heat.used(75, 20) == 75)
-check('a Custom percent steps to the next lower standard step',
-      heat.used(60, 10) == 60 and heat.used(60, 11) == 60
-      and heat.used(60, 8) == 60 and heat.used(60, 7) == 50)
-check('the Hot badge percentile is the kitchen\'s, by linear interpolation',
+check('a revision-14 step that leaves 4 posts is used, one that leaves 3 '
+      'is not',
+      heat.legacy_used(50, 10) == 50 and heat.legacy_used(50, 6) == 0
+      and heat.legacy_used(90, 40) == 90 and heat.legacy_used(90, 31) == 90
+      and heat.legacy_used(90, 30) == 75 and heat.legacy_used(90, 50) == 90
+      and heat.legacy_left_after(90, 40) == 4)
+check('a page too short for any revision-14 cut is Cool',
+      heat.legacy_used(90, 3) == 0 and heat.legacy_used(0, 40) == 0
+      and heat.legacy_used(75, 12) == 50 and heat.legacy_used(75, 20) == 75)
+check('a Custom percent of revision 14 steps to the next lower standard '
+      'step',
+      heat.legacy_used(60, 10) == 60 and heat.legacy_used(60, 11) == 60
+      and heat.legacy_used(60, 8) == 60 and heat.legacy_used(60, 7) == 50)
+check('the Popular badge percentile is the kitchen\'s, by linear '
+      'interpolation, over scores above 0',
       heat.percentile([1, 2, 3, 4], 50) == 2.5
       and heat.percentile([5], 90) == 5 and heat.percentile([], 90) == -1.0
       and heat.fire_threshold([]) is None
-      and heat.fire_threshold(list(range(11))) == 9.0)
+      and heat.fire_threshold(list(range(1, 12))) == 10.0)
 check('the percentile is exact between equal neighbours, and fractional '
       'between others; all-equal scores have no Popular threshold',
       heat.percentile([0.1, 0.1, 0.1], 90) == 0.1

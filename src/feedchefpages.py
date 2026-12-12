@@ -24,7 +24,7 @@ from .feedchefbuilder import (FeedChefBuilderDialog,
                               storage_for)
 from .feedchefexperiment import ExperimentController
 from .feedcheffocus import FocusController
-from .feedchefmodifiers import heat_label
+from .feedchef import heat as heatmod
 from .feedchefpeek import PeekController
 from .feedchefpreview import CloseWhenFeedChefOff
 from .feedchefrefreshctl import RefreshController
@@ -258,18 +258,14 @@ class FeedChefTimelinePage(CloseWhenFeedChefOff, TimelinePage):
         return statuses
 
     def _say_heat_fallback(self):
-        """A page that had too few posts for the heat level steps down to a
-        cooler one, and says which, once per cook session."""
+        """A page whose heat cut was trimmed to leave four posts says so,
+        once per cook session."""
         found = self.source.heat_fallback()
         if found is None:
             return
-        # Translators: a toast; the first %s is the heat level the recipe
-        # asks for, such as "Fire", and the second the cooler one the page
-        # used instead, such as "Hot" (or "every post"), because the page
-        # would have kept fewer than four posts.
-        feedback.show_toast(self, _('Too few posts for %(asked)s. Showing '
-                                    '%(used)s.') % {
-            'asked': heat_label(found[0]), 'used': heat_label(found[1])})
+        # Translators: a toast. %d is how many posts the page kept (4).
+        feedback.show_toast(
+            self, _('Heat trimmed to leave %d posts') % heatmod.MIN_LEFT)
 
     def row_decorations(self, status):
         """The chips a post wears on this page (see ``rowdecor``): "Popular"
