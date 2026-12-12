@@ -1,7 +1,7 @@
 # 13 — Feed Chef: recipe timelines
 
-> **Document:** `BABBLE-MAN-001` — chapter 13 — v1.1 — approved
-> **Software described:** Babble 0.4.0 · **Date:** 2026-11-24 · **Parent:** [The Babble User Manual](README.md)
+> **Document:** `BABBLE-MAN-001` — chapter 13 — v1.2 — approved
+> **Software described:** Babble 0.4.0 · **Date:** 2026-12-12 · **Parent:** [The Babble User Manual](README.md)
 
 `Feed Chef` is a timeline you design yourself. Where `Catch Up` looks back over what you already follow, Feed Chef keeps cooking a live feed from a *recipe* you control.
 
@@ -37,12 +37,12 @@ Feed Chef is **optional**. Preferences → Timelines → Sidebar → `Feed Chef`
 
 Open a recipe from the Feed Chef list, or from its pinned place in the sidebar.
 
-- Posts among the most engaging can show a `Popular` badge.
-- A **heat level** (`Heat Level`: `Cool`, `Warm`, `Hot`, `Fire`) hides a share of the quieter posts so the feed stays sharper.
+- A post shows a `Popular` badge when its score is strictly above the 90th percentile of the positive scores on that page. A tie at that line badges nobody.
+- A **heat level** (`Heat Level`: `Cool`, `Warm`, `Hot`, `Fire`) hides an exact share of the quieter posts and always leaves at least four. A shorter page says the cut was trimmed.
 - Every five minutes, while the timeline is on screen, Feed Chef looks for newer posts: ones worth seeing wait behind a pill (such as `3 New Posts Worth Seeing`) instead of moving the page.
 - With a **first-load window** set in the recipe's pantry, opening the timeline reaches back over the window: the newest posts show at once, and older ones arrive in the background as they are cooked, in the recipe's order. If you have scrolled down, the cooked feed waits behind the new-posts pill until you ask for it.
 - `_Why This Post?` on a post opens `Why This Post?` and explains why it was kept or removed for this cook.
-- `Kitchen Report` summarizes recent cooks for that recipe.
+- `Kitchen Report` summarizes recent cooks for that recipe. Its score is the two-part one in [13.8](#138-how-a-recipe-orders-posts).
 - `More _Like This` on a post focuses the timeline on its hashtags and words (`Showing more like %s`).
 - Opening a recipe again shows the list you saw last, from a copy Babble keeps on your computer for up to six hours.
 
@@ -94,3 +94,28 @@ A recipe you leave and open again starts from the copy Babble kept on your compu
 | Does a refresh lose the posts I already have? | No. It keeps them and adds what is newer; only your diet, `Only People I Follow` and your own filters can remove one. |
 | Does sharing upload my recipe to Babble’s servers? | No. The share link encodes the recipe; import asks before writing it into an account. |
 | Where are the “why this post” logs kept? | On your computer only. |
+
+## 13.8 How a recipe orders posts
+
+A recipe ranks each post as a product of four weights.
+
+- **Engagement** is `ln(1 + reactions + connection) + 0.5`. Reactions are a favorite × 1, a boost × 2.5 and a reply × 1.5. The connection bonus, for someone you follow, is the slider value divided by 25 and added inside that logarithm, so 50 stored points count as two reactions. A post with no reactions still has the small weight 0.5.
+- **Freshness**, when `Favor Fresh Posts` is on, is a hyperbolic half-life with no floor. At half the fade-out the weight is one half, and an old post keeps a small positive weight. It does not drop a post to zero.
+- **Trending**, when `Boost Trending Topics` is on, multiplies by at most 2.
+- Sentiment, when `Favor Positive Posts` is on, is the fourth weight.
+
+**Heat.** `Hide the Least Engaging` hides an exact fraction of the lowest scores (Warm 50%, Hot 75%, Fire 90%). The count is clamped so the page keeps at least four posts; a shorter page says the cut was trimmed. Older cooks stepped the level down instead.
+
+**Popular.** The badge goes to a post whose score is strictly above the 90th percentile of the positive scores on that page. When about a tenth of the page ties for the highest score, nobody is badged.
+
+**New posts worth seeing.** Every five minutes, while the timeline is on screen, a new post is offered behind the pill when it scores above the mean plus one standard deviation of the posts on screen.
+
+**A focus.** `More Like This` matches a word of the post to a focus term when the Jaccard overlap of their character-trigram sets is at least one half. A shared ending such as “ing”, by itself, is not a match.
+
+**Similar posts.** Grouping splits the page into `k` groups, with `k` about one tenth of the posts and never more than five, and keeps at least four posts when the page has them. Fewer than two posts are not grouped.
+
+**The pantry.** Two copies of the same post, including a boost of it, are one post. The copy with the newer id stays; the other is dropped.
+
+**The Kitchen Report.** Reach is the share of shown posts that got a favorite, a boost or a reply. A post with none does not count. Depth is the average, over the posts that did, of `min(ln(1 + q) / ln(51), 1)`, where `q` is the reaction weight times freshness, with no floor. Depth is full at `q` of 50 or more. The engagement index is half reach and half depth, and it is 0 when no shown post got a reaction. The recipe score is `0.4 ×` the share of posts that met the rules, plus `0.1 ×` the average of that check, plus `0.5 ×` the index. On a cook every shown post already met the rules, so the score is `0.5 + 0.5 ×` the index. Excellent starts at 0.85, good at 0.70, moderate at 0.55, and below that is poor. A page with no reactions scores 0.50 and is poor.
+
+A suggested change to the recipe is kept only when you react clearly more to the posts it shows.

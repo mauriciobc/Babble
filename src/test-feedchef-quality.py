@@ -8,6 +8,7 @@ undo and the things they never suggest. No display, no network."""
 
 import copy
 import json
+import math
 import os
 import random
 import sys
@@ -64,41 +65,55 @@ check('the quality modules import the standard library and the package, '
       not imports & {'gi', 'numpy', 'kmedoids', 'py3langid', 'segno'}
       and not check_modules['numpy'])
 
-# --- moshidon's own example (metrics_with_quality.json, recipe "Pets") -----
+# --- the two-part engagement index (reach and depth) ----------------------
 
-# The kitchen stage of that file: 47 toots, all valid, mean quality
-# 14.319148936170214, mean relevance 0.4855957446808511 -> score 0.572.
-KITCHEN = {'total_toots': 47, 'validity_rate': 100,
-           'avg_quality_score': 14.319148936170214,
-           'avg_relevance_score': 0.4855957446808511}
-check('the recipe score of moshidon\'s kitchen numbers is its 0.572 '
-      '(validity 0.4, engagement 0.35, relevance 0.25)',
-      quality.recipe_score(KITCHEN) == 0.572
-      and quality.WEIGHTS == (0.4, 0.35, 0.25))
-check('the pantry numbers of that file (78 toots, 9.0705 and 0.45423) give '
-      '0.545 by the same formula; no toots score 0',
-      quality.recipe_score({'total_toots': 78, 'validity_rate': 100,
-                            'avg_quality_score': 9.070512820512821,
-                            'avg_relevance_score': 0.45423076923076927})
-      == round(0.4 + 0.35 * 0.09070512820512821
-               + 0.25 * 0.45423076923076927, 3)
-      and quality.recipe_score({'total_toots': 0}) == 0.0)
-# Its relevance percentiles are validity x 0.4 + quality/100 x 0.6 of its
-# quality percentiles (p25 2, p50 4, p75 13, p90 20, p95 32).
-valid = {'rules': {}, 'facts': {}}
-mine = [round(0.4 * 1.0 + min(q / 100.0, 1.0) * 0.6, 3)
-        for q in (2, 4, 13, 20, 32)]
-check('the relevance of a valid post with quality 2, 4, 13, 20 and 32 is '
-      'moshidon\'s 0.412, 0.424, 0.478, 0.52 and 0.592',
-      mine == [0.412, 0.424, 0.478, 0.52, 0.592])
-for q in (2, 4, 13, 20, 32):
-    one = quality.assess_entry(
-        {'rules': {}, 'facts': {'fav': q}}, [], None)
-    check('quality %d through assess_entry: relevance %.3f, valid, '
-          'validation 1.0' % (q, one['relevance_score']),
-          abs(one['relevance_score'] - (0.4 + 0.006 * q)) < 1e-12
-          and one['is_valid'] and one['validation_score'] == 1.0
-          and one['quality_score'] == q)
+# Depth saturates at q >= 50: min(ln(1+q) / ln(51), 1). q of 0 is not
+# engaged, so it never enters the mean and a page of them has Qn 0.
+check('depth is 0 at q of 0, under 1 just below 50, and 1 from 50 up '
+      '(K = 50); the recipe weights are validity, validation, Qn',
+      quality.engagement_depth(0) == 0.0
+      and quality.engagement_depth(-1) == 0.0
+      and 0 < quality.engagement_depth(49) < 1.0
+      and quality.engagement_depth(50) == 1.0
+      and quality.engagement_depth(1000) == 1.0
+      and quality.DEPTH_K == 50
+      and quality.RECIPE_WEIGHTS == (0.4, 0.1, 0.5))
+
+
+def _page(counts):
+    """A valid kitchen stage whose posts have these favorite counts."""
+    return quality.aggregate([
+        quality.assess_entry({'rules': {}, 'facts': {'fav': q}}, [], None)
+        for q in counts])
+
+
+quiet = _page([0, 0, 0])
+check('no engaged posts: reach, depth and Qn are 0, and a valid page '
+      'scores 0.5 (poor); an empty stage scores 0',
+      quiet['reach'] == 0.0 and quiet['depth'] == 0.0
+      and quiet['engagement_index'] == 0.0
+      and quality.recipe_score(quiet) == 0.5
+      and quality.state_of(quality.recipe_score(quiet)) == 'poor'
+      and quality.recipe_score({'total_toots': 0}) == 0.0
+      and quality.aggregate([])['engagement_index'] == 0.0)
+mixed = _page([0, 0, 1])
+check('q of 0 is not engaged: reach is one post in three, and depth is '
+      'that post alone',
+      abs(mixed['reach'] - 1 / 3) < 1e-12
+      and abs(mixed['depth'] - quality.engagement_depth(1)) < 1e-12
+      and abs(mixed['engagement_index'] - (
+          0.5 * mixed['reach'] + 0.5 * mixed['depth'])) < 1e-12)
+for q in (2, 4, 13, 20, 32, 50):
+    one = quality.assess_entry({'rules': {}, 'facts': {'fav': q}}, [], None)
+    expect = 0.4 + quality.engagement_depth(q) * 0.6
+    check('quality %d: relevance is validation 0.4 plus depth 0.6' % q,
+          abs(one['depth'] - quality.engagement_depth(q)) < 1e-12
+          and abs(one['relevance_score'] - expect) < 1e-12
+          and one['is_valid'] and one['quality_score'] == q)
+check('a stage that only has the old keys still scores, and does not '
+      'raise: no reach means Qn 0, so a valid page is 0.5',
+      quality.recipe_score({'total_toots': 47, 'validity_rate': 100})
+      == 0.5)
 
 # moshidon's percentile is the sorted value at index int(p x n / 100).
 def moshidon_percentile(scores, percent):
@@ -730,5 +745,49 @@ check('summaries are oldest first by the clock of the records, whatever '
       len({s['posts'] for s in in_order}) == 3
       and quality.summaries(shuffled) == in_order
       and quality.summaries(variants[::-1]) == in_order)
+
+# Realistic pages, shaped like the ursal reads: validity is 1, so the
+# score is 0.5 + 0.5 * Qn. Home is about 55% engaged at two favorites
+# (depth ~0.28) and lands near 0.709, good. Local is about 48% at one
+# favorite, federated about 19% at q 2.5; both stay moderate.
+home = _page([0] * 45 + [2] * 55)
+local = _page([0] * 52 + [1] * 48)
+fed = quality.aggregate([
+    quality.assess_entry({'rules': {}, 'facts': {'fav': 1, 'reply': 1}},
+                         [], None)
+    for _i in range(19)] + [
+    quality.assess_entry({'rules': {}, 'facts': {}}, [], None)
+    for _i in range(81)])
+home_score = quality.recipe_score(home)
+local_score = quality.recipe_score(local)
+fed_score = quality.recipe_score(fed)
+check('a home-shaped page (55 of 100 posts with two favorites) is good, '
+      'near 0.709',
+      abs(home['reach'] - 0.55) < 1e-12
+      and abs(home_score - 0.709) < 0.01
+      and quality.state_of(home_score) == 'good')
+check('a local-shaped page (48 of 100 with one favorite) and a '
+      'federated-shaped page (19 of 100 at q 2.5) are moderate',
+      abs(local['reach'] - 0.48) < 1e-12
+      and abs(local_score - 0.668) < 0.01
+      and quality.state_of(local_score) == 'moderate'
+      and abs(fed['reach'] - 0.19) < 1e-12
+      and abs(fed_score - 0.624) < 0.01
+      and quality.state_of(fed_score) == 'moderate'
+      and fed['engagement_index'] > 0)
+check('the health bands stay 0.55, 0.70 and 0.85',
+      [quality.state_of(s) for s in (0.85, 0.70, 0.55, 0.5499)]
+      == ['excellent', 'good', 'moderate', 'poor'])
+for rev in (13, 14):
+    found = quality.assess_pages([dict(_floor_record, engine_rev=rev)])
+    kitchen = found['kitchen']
+    score = found['recipe_quality_score']
+    check('revision %d recalculates without raising: a finite score, '
+          'with reach and depth' % rev,
+          score == score and math.isfinite(score)
+          and kitchen['reach'] == 1.0
+          and 0 < kitchen['depth'] <= 1.0
+          and kitchen['engagement_index'] == (
+              0.5 * kitchen['reach'] + 0.5 * kitchen['depth']))
 
 sys.exit(1 if failures else 0)

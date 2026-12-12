@@ -619,8 +619,7 @@ def describe(rec: Recommendation, words: Words = ENGLISH) -> Text:
         'avg_low': _('The average engagement is very low (%(avg)s)'),
         'avg_low_fresh': _('Posts are so recent that they have little '
                            'engagement yet'),
-        'zero_fresh': _('Fading older posts gives every post a score of '
-                        'zero'),
+        'zero_fresh': _('None of the shown posts got a reaction'),
         'add_fresh': _('Favoring fresh posts puts newer posts first'),
         'heat_pays': _('Hiding so few leaves only %(pct)s of the posts '
                        'with a lot of engagement'),

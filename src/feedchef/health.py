@@ -7,10 +7,10 @@ numbers and flags only), so the badge is cheap to recompute after every cook,
 on a worker. The state is moshidon's: "Working Well" or "Needs Attention"
 with the reasons. The reasons are the independent post-state signals of the
 latest cook (few posts, every post scoring zero, mostly Low); the old
-absolute score alert (the mean recipe score under a threshold) is gone: the
-recipe score has a hard 0.5 floor (validity is enforced and counted twice;
-see ``quality.state_of``) and the field mean sits at 0.518, so no threshold
-under the score's real range can tell a good cook from a bad one.
+absolute score alert (the mean recipe score under a threshold) is gone.
+On a kitchen stage every shown post is valid, so the score is
+``0.5 + 0.5 * Qn`` and cannot fall below 0.5 (see ``quality.state_of``);
+the bands grade that engagement index instead of a raw threshold.
 """
 
 # WP4(optimizer-v2): the replacement signal is the reader's own actions on

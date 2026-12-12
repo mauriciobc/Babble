@@ -17,20 +17,25 @@ pantry's hashtags and the diet's rules, read from the record's per-post
 
 * validation score: 1 for a post that meets every criterion, halved when
   it fails the pantry's, 0 when it fails the diet's;
-* quality score: the engagement the kitchen uses (favorites x 1 + boosts x
-  2.5 + replies x 1.5), times the recipe's "Favor Fresh Posts" fade, from
-  the post's counts and dates. Revision 14 and later use the hyperbolic
-  fade with no floor; 12 and 13 use the linear fade raised to 0.2; an
-  older record uses that line only when the cook floored it;
-* relevance score: validation x 0.4 + min(quality / 100, 1) x 0.6.
+* quality score ``q``: the engagement the kitchen uses (favorites x 1 +
+  boosts x 2.5 + replies x 1.5), times the recipe's "Favor Fresh Posts"
+  fade, with no floor on that product. Revision 14 and later use the
+  hyperbolic fade; 12 and 13 use the linear fade raised to 0.2; an older
+  record uses that line only when the cook floored it;
+* depth: ``min(ln(1 + q) / ln(51), 1)`` when ``q > 0``, else 0 (it
+  saturates at ``q >= 50``);
+* relevance score: validation x 0.4 + depth x 0.6.
 
 The aggregate of a stage has the validity rate, the mean and median
 quality, the mean relevance, the percentiles P25 to P95 (the value at
 index int(p x n / 100) of the sorted scores) and the bands Low, Medium,
 High and Very High (under 25, 50, 75 and 100 percent of the page's 90th
 percentile, so one viral post does not flatten the rest into Low).
-The recipe score is validity x 0.4 + min(mean quality / 100, 1) x 0.35 +
-mean relevance x 0.25, of the kitchen stage.
+Reach is the share of posts with ``q > 0``. Depth is the mean depth of
+those posts (0 when none are engaged). The engagement index is
+``0.5 * reach + 0.5 * depth``, and 0 when no post is engaged. The recipe
+score, of the kitchen stage, is validity x 0.4 + the mean validation
+score x 0.1 + that index x 0.5.
 
 **What the score measures.** Babble enforces every filter of a recipe and
 checks each post again before it is shown, so at the diet and kitchen stages
@@ -58,10 +63,10 @@ from .textutil import parse_count, parse_created_at
 STAGES = ('pantry', 'diet', 'kitchen')
 BANDS = ('low', 'medium', 'high', 'very_high')
 PERCENTS = (25, 50, 75, 90, 95)
-# The recipe score: validity, engagement, relevance.
-WEIGHTS = (0.4, 0.35, 0.25)
-# Quality / 100 is capped at 1 ("scores above 100 are very good").
-QUALITY_CAP = 100.0
+# Depth saturates at q >= DEPTH_K: min(ln(1+q) / ln(1+K), 1).
+DEPTH_K = 50
+# The recipe score: validity rate, mean validation, two-part engagement.
+RECIPE_WEIGHTS = (0.4, 0.1, 0.5)
 CAVEAT = 'validity_enforced'
 
 _PANTRY_IDS = ('hashtags_include', 'hashtags_exclude')
@@ -90,13 +95,10 @@ def band_names(words: Words = ENGLISH) -> dict[str, str]:
 
 def state_of(score: float) -> str:
     """'excellent' (0.85 and up), 'good' (0.7), 'moderate' (0.55) or
-    'poor'. The bands sit where they do because the kitchen-stage score
-    cannot fall below 0.5: its validity term is 1 by construction (the
-    guard enforces every rule) and relevance carries validity again, so
-    a page of zero-engagement posts scores exactly 0.5. Bands at 0.7/0.5
-    would call that "good"; these bands grade the engagement the score
-    actually carries (score ≈ 0.5 + 0.5 × capped engagement, so 0.85 ≈
-    70% of the cap, 0.7 ≈ 40%, 0.55 ≈ 10%).
+    'poor'. On a kitchen stage every post is valid, so the score is
+    ``0.5 + 0.5 * Qn`` and a page with no engaged post scores exactly
+    0.5 (poor). The bands grade that engagement index: 0.85 is Qn 0.7,
+    0.7 is Qn 0.4, 0.55 is Qn 0.1.
     """
     return next((name for floor, name in ((0.85, 'excellent'), (0.7, 'good'),
                                            (0.55, 'moderate'))
@@ -130,6 +132,17 @@ def count_of(value: Any) -> tuple[float, bool]:
     count everywhere, so the quality report cannot disagree with the
     kitchen about the post it is judging."""
     return parse_count(value)
+
+
+def engagement_depth(q: float) -> float:
+    """How far one post's engagement goes, from 0 to 1.
+
+    ``q`` of 0 or less is not engaged. Depth is
+    ``min(ln(1 + q) / ln(51), 1)`` and saturates at ``q >= DEPTH_K``.
+    """
+    if not q > 0 or not math.isfinite(q):
+        return 0.0
+    return min(math.log1p(q) / math.log(DEPTH_K + 1), 1.0)
 
 
 def quality_score(facts: dict[str, Any], decays: list[float],
@@ -205,11 +218,12 @@ def assess_entry(entry: dict[str, Any], decays: list[float],
         reasons.extend('diet:' + name for name in broken)
     quality, flagged = _scored(entry.get('facts') or {}, decays, now,
                                revision, legacy_floor)
+    # q of 0 is not engaged: depth stays 0, and it does not enter the mean.
+    depth = engagement_depth(quality)
     return {'is_valid': not reasons, 'validation_score': score,
             'quality_score': quality, 'reasons': reasons,
-            'bad_counts': flagged,
-            'relevance_score': score * 0.4 + min(quality / QUALITY_CAP,
-                                                 1.0) * 0.6}
+            'bad_counts': flagged, 'depth': depth,
+            'relevance_score': score * 0.4 + depth * 0.6}
 
 
 # -- aggregates -----------------------------------------------------------
@@ -250,7 +264,9 @@ def aggregate(assessments: list[dict[str, Any]]) -> dict[str, Any]:
     if not assessments:
         return {'total_toots': 0, 'valid_toots': 0, 'invalid_toots': 0,
                 'validity_rate': 0.0, 'avg_quality_score': 0.0,
-                'avg_relevance_score': 0.0, 'rejection_reasons': {},
+                'avg_validation_score': 0.0, 'avg_relevance_score': 0.0,
+                'reach': 0.0, 'depth': 0.0, 'engagement_index': 0.0,
+                'rejection_reasons': {},
                 'quality_distribution': {}, 'bad_counts': 0,
                 'caveat': CAVEAT}
     valid = sum(1 for item in assessments if item['is_valid'])
@@ -258,13 +274,22 @@ def aggregate(assessments: list[dict[str, Any]]) -> dict[str, Any]:
                            for reason in item['reasons']))
     quality = [item['quality_score'] for item in assessments]
     relevance = [item['relevance_score'] for item in assessments]
+    engaged = [item['depth'] for item in assessments
+               if item['quality_score'] > 0]
+    reach = len(engaged) / len(assessments)
+    # No engaged post: depth and the index are 0, not a mean of nothing.
+    depth = statistics.mean(engaged) if engaged else 0.0
+    index = 0.0 if not engaged else 0.5 * reach + 0.5 * depth
     return {
         'total_toots': len(assessments), 'valid_toots': valid,
         'invalid_toots': len(assessments) - valid,
         'validity_rate': valid / len(assessments) * 100,
         'avg_quality_score': statistics.mean(quality),
         'median_quality_score': statistics.median(quality),
+        'avg_validation_score': statistics.mean(
+            item['validation_score'] for item in assessments),
         'avg_relevance_score': statistics.mean(relevance),
+        'reach': reach, 'depth': depth, 'engagement_index': index,
         'rejection_reasons': reasons,
         # Posts whose counts were not numbers (read as 0).
         'bad_counts': sum(1 for item in assessments if item['bad_counts']),
@@ -275,15 +300,25 @@ def aggregate(assessments: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def recipe_score(metrics: dict[str, Any]) -> float:
-    """The score of a recipe, 0 to 1, from a stage's aggregate: validity x
-    0.4 + engagement x 0.35 + relevance x 0.25, rounded to 3 places."""
+    """The score of a recipe, 0 to 1, from a stage's aggregate.
+
+    ``0.4 * validity + 0.1 * mean(validation) + 0.5 * Qn``, rounded to
+    3 places. ``Qn`` is the engagement index (``0.5 * reach + 0.5 *
+    depth``), and 0 when no post has ``q > 0``. A kitchen stage whose
+    posts are all valid and none engaged scores 0.5.
+    """
     if not metrics.get('total_toots'):
         return 0.0
-    validity = metrics['validity_rate'] / 100.0
-    quality = min(metrics['avg_quality_score'] / QUALITY_CAP, 1.0)
-    relevance = metrics['avg_relevance_score']
-    return round(validity * WEIGHTS[0] + quality * WEIGHTS[1]
-                 + relevance * WEIGHTS[2], 3)
+    validity = metrics.get('validity_rate', 0.0) / 100.0
+    validation = metrics.get('avg_validation_score', validity)
+    if 'engagement_index' in metrics:
+        index = metrics['engagement_index']
+    else:
+        reach = metrics.get('reach', 0.0)
+        index = 0.0 if not reach else (
+            0.5 * reach + 0.5 * metrics.get('depth', 0.0))
+    return round(validity * RECIPE_WEIGHTS[0] + validation * RECIPE_WEIGHTS[1]
+                 + index * RECIPE_WEIGHTS[2], 3)
 
 
 # -- from audit records -----------------------------------------------------
