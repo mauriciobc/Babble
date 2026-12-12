@@ -30,22 +30,28 @@ PLACES = (
 # Places whose pages get live updates and a refresh timer from the window.
 PUBLIC_TAGS = ('local', 'federated')
 
-# Feed Chef is not here: the old `hide-feed-chef` key was replaced by
-# `feed-chef-enabled` (see `main.migrate_hide_feed_chef`).
-HIDE_KEYS = {'catch-up': 'hide-catch-up',
-             'explore': 'hide-trending',
+# Feed Chef and Catch Up are not here: their old `hide-*` keys were
+# replaced by `feed-chef-enabled` / `catch-up-enabled` (see
+# `main.migrate_hide_feed_chef` / `main.migrate_hide_catch_up`).
+HIDE_KEYS = {'explore': 'hide-trending',
              'local': 'hide-local', 'federated': 'hide-federated'}
 
 
-# Feed Chef is optional. With the key off nothing of it is imported: no
-# sidebar entry, no recipe pages, no engine (the feedchef modules are
-# imported only inside the functions below, behind this check).
+# Feed Chef and Catch Up are optional. With a key off nothing of the
+# feature is imported: no sidebar entry and no page (their modules are
+# imported only inside the functions below, behind these checks).
 FEED_CHEF_KEY = 'feed-chef-enabled'
+CATCH_UP_KEY = 'catch-up-enabled'
 
 
 def feed_chef_enabled(settings=None):
     """Whether Feed Chef is on (the *settings* given, else the app's)."""
     return (settings or app_settings()).get_boolean(FEED_CHEF_KEY)
+
+
+def catch_up_enabled(settings=None):
+    """Whether Catch Up is on (the *settings* given, else the app's)."""
+    return (settings or app_settings()).get_boolean(CATCH_UP_KEY)
 
 
 # The modules that keep a cache for the session: what the quality layer
@@ -374,6 +380,8 @@ class Navigation:
         client = self.host.client()
         if (tag == 'feed-chef' or tag.startswith('recipe:')) \
                 and not feed_chef_enabled():
+            return None
+        if tag == 'catch-up' and not catch_up_enabled():
             return None
         if tag == 'conversations':
             from .conversations import ConversationsPage

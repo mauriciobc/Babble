@@ -1,7 +1,7 @@
 # 12 — Glossário, índice remissivo e suporte
 
-> **Documento:** `BABBLE-MAN-001` — capítulo 12 — v1.0 — aprovado
-> **Software descrito:** Babble 0.4.0 · **Data:** 2026-11-24 · **Pai:** [Manual do Usuário do Babble](README.md)
+> **Documento:** `BABBLE-MAN-001` — capítulo 12 — v1.1 — aprovado
+> **Software descrito:** Babble 0.4.0 · **Data:** 2026-12-08 · **Pai:** [Manual do Usuário do Babble](README.md)
 
 ## 12.1 Glossário
 
@@ -19,9 +19,9 @@
 
 **Campo de perfil** — uma linha de informação personalizada no perfil (site, pronouns, whatever the account chose).
 
-**Catch Up** — a visão separada que volta no tempo na sua timeline e ranqueia o que você deixou de ler. [Capítulo 6](06-catch-up.md).
+**Catch Up** — um resumo único do que você perdeu desde um momento à sua escolha, salvo como um instantâneo que nunca muda depois disso. [Capítulo 6](06-catch-up.md).
 
-**Feed Chef** — timelines de receita que você mesmo desenha: despensa (fontes), dieta (filtros) e cozinha (ordenação). [Capítulo 13](13-feed-chef.md).
+**Feed Chef** — uma timeline contínua construída a partir de receitas que você desenha: despensa (fontes), dieta (filtros) e cozinha (ordenação). [Capítulo 13](13-feed-chef.md).
 
 **Receita** — uma configuração do Feed Chef que monta uma timeline contínua. [Capítulo 13](13-feed-chef.md).
 

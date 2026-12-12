@@ -304,6 +304,35 @@ for item in broken:
 check('every link in the manual resolves (%d broken)' % len(broken),
       not broken)
 
+# --- the one-sentence definitions (decision 2's reopen test) -------------
+#
+# Catch Up and Feed Chef stay separate products only while the manual
+# can say what each one is in one sentence (Docs/product-decisions.md).
+# These are those sentences, in both languages; a rewording that drops
+# one is a product change, not a copy edit.
+
+DEFINITIONS = (
+    (os.path.join(manual_dir, '06-catch-up.md'),
+     "`Catch Up` is a one-off digest of what you missed in your `Home` "
+     "timeline since a moment you choose, saved as a snapshot that "
+     "never changes afterwards."),
+    (os.path.join(manual_dir, '13-feed-chef.md'),
+     "`Feed Chef` is an ongoing timeline built from recipes you "
+     "design, kept up to date and ordered your way."),
+    (os.path.join(manual_pt, '06-catch-up.md'),
+     "O `Catch Up` é um resumo único do que você perdeu na sua "
+     "timeline `Home` desde um momento à sua escolha, salvo como um "
+     "instantâneo que nunca muda depois disso."),
+    (os.path.join(manual_pt, '13-feed-chef.md'),
+     "`Feed Chef` é uma timeline contínua, construída a partir de "
+     "receitas que você desenha, mantida atualizada e ordenada do "
+     "seu jeito."),
+)
+for path, sentence in DEFINITIONS:
+    check('%s keeps its one-sentence definition'
+          % os.path.relpath(path, root),
+          sentence in read(path))
+
 # --- the manual's label table, generated from the catalogue ------------
 
 TABLE_START = '<!-- label-table:start -->'
@@ -606,6 +635,95 @@ for item in broken_pt:
     print('    %s does not resolve' % item)
 check('every link in the Portuguese documents resolves (%d broken)'
       % len(broken_pt), not broken_pt)
+
+# --- glued msgstr continuations (plan E2) -------------------------------
+#
+# msgfmt joins continuation lines with no separator, so a translation
+# split across lines must carry its space at the end of a fragment.
+# "…palavra tua" / "sem espaco…" reads fine in review and compiles to
+# "palavra tuasem espaco…" in the app. This scan catches exactly that:
+# a msgstr fragment ending in a letter/digit whose next fragment starts
+# with one too (after unescaping, so header lines ending in \n pass).
+
+
+def glued_msgstr_hits(text):
+    hits = []
+    previous = None
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if line.startswith('msgstr'):
+            match = re.search(r'"(.*)"\s*$', line)
+            previous = (lineno, _unescape(match.group(1)) if match else '')
+            continue
+        if previous is None:
+            continue
+        if not line.startswith('"'):
+            previous = None
+            continue
+        fragment = _unescape(_po_text(line, ''))
+        before_lineno, before = previous
+        if before and fragment and before[-1].isalnum() \
+                and fragment[0].isalnum():
+            hits.append((before_lineno, before[-20:], fragment[:20]))
+        previous = (lineno, fragment)
+    return hits
+
+
+catalogue_text = read(os.path.join(root, 'po', 'pt_BR.po'))
+glued = glued_msgstr_hits(catalogue_text)
+for lineno, tail, head in glued:
+    print('    pt_BR.po:%d glued continuation: …%r + %r…' % (lineno, tail, head))
+check('pt_BR catalogue has no glued msgstr continuations (%d)' % len(glued),
+      not glued)
+check('glued-msgstr scan catches a glued continuation',
+      bool(glued_msgstr_hits(
+          'msgid "x"\nmsgstr "palavra tua"\n"sem espaco"\n')))
+check('glued-msgstr scan lets a spaced continuation pass',
+      not glued_msgstr_hits(
+          'msgid "x"\nmsgstr "palavra tua "\n"sem espaco"\n'))
+
+# --- relative links in the working notes and root docs (plan F1) -------
+#
+# The manual checks above cover Docs/manual/; these cover every other
+# Markdown file a reader can land on: Docs/*.md and the root documents.
+
+
+def broken_relative_links(path):
+    broken = []
+    text = read(path)
+    base = os.path.dirname(path)
+    for target in re.findall(r'\]\(([^)]+)\)', text):
+        if target.startswith(('http://', 'https://', 'mailto:')):
+            continue
+        filename, _, anchor = target.partition('#')
+        other = os.path.join(base, filename) if filename else path
+        if filename and not os.path.exists(other):
+            broken.append(target)
+            continue
+        if anchor and other.endswith('.md') \
+                and anchor not in anchors_of(other):
+            broken.append(target)
+    return broken
+
+
+note_files = sorted(
+    os.path.join(root, 'Docs', name)
+    for name in os.listdir(os.path.join(root, 'Docs'))
+    if name.endswith('.md'))
+note_files += [os.path.join(root, name) for name in
+               ('PERFORMANCE.md', 'MEMORY-LEAKS.md', 'CATCH-UP.md',
+                'FEED_CHEF_PRD.md', 'TO-DO.md')]
+broken_notes = []
+for path in note_files:
+    if not os.path.exists(path):
+        continue
+    for target in broken_relative_links(path):
+        broken_notes.append('%s -> %s'
+                            % (os.path.relpath(path, root), target))
+for item in broken_notes:
+    print('    %s does not resolve' % item)
+check('every relative link in Docs/*.md and the root docs resolves '
+      '(%d files, %d broken)' % (len(note_files), len(broken_notes)),
+      not broken_notes)
 
 # --- the policy --------------------------------------------------------
 

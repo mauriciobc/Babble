@@ -39,6 +39,7 @@ formal set lives in [`pt_BR/`](pt_BR/README.md): [português (pt-BR)](pt_BR/READ
 | [Feed Chef refresh: UX checklist](feed-chef-refresh-ux-checklist.md) | Required refresh states, accessibility, announcements, copy, and WP4 acceptance checks |
 | [Feed Chef refresh: test plan](feed-chef-refresh-test-plan.md) | Traceable functional, cache, concurrency, audit, UI, performance, and regression verification |
 | [Feed Chef cache volumetry study](feed-chef-volumetry.md) | Measured Mastodon arrival rates, cache coverage, six-hour TTL interaction, storage cost and cap recommendation — a decision record, with the live sampler deferred to a separate tool PR |
+| [Feed Chef math review: fix plan](feed-chef-math-fix-plan.md) | Work packages, decisions and failing-first tests for the heat, Fire, window, modifier and optimizer findings of the 2026-12-08 math review |
 | [Roadmap](ROADMAP.MD) | What the project is betting on |
 
 `CLAUDE.md` in the repository root is the working notes for AI agents

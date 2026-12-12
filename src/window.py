@@ -265,8 +265,7 @@ class BabbleWindow(WindowLogin, WindowSession, WindowPlaces,
             action.connect('activate', callback)
             self.add_action(action)
         goto = Gio.SimpleAction.new('goto-place', GLib.VariantType.new('s'))
-        goto.connect('activate', lambda _a, param: self.show_page(
-            param.get_string()))
+        connect_weak(goto, 'activate', self._on_goto_place_action)
         self.add_action(goto)
         # The sidebar's three states share one stateful action, so the
         # menu's indicator follows a hide made elsewhere (F9, a gesture)
@@ -274,13 +273,17 @@ class BabbleWindow(WindowLogin, WindowSession, WindowPlaces,
         sidebar_mode = Gio.SimpleAction.new_stateful(
             'sidebar-mode', GLib.VariantType.new('s'),
             GLib.Variant.new_string(sidebarmode.SIDEBAR_STYLES[0]))
-        sidebar_mode.connect('change-state', self._on_sidebar_mode_changed)
+        connect_weak(sidebar_mode, 'change-state',
+                     self._on_sidebar_mode_changed)
         self.add_action(sidebar_mode)
         toggle_sidebar = Gio.SimpleAction.new('toggle-sidebar', None)
-        toggle_sidebar.connect('activate', self._on_toggle_sidebar)
+        connect_weak(toggle_sidebar, 'activate', self._on_toggle_sidebar)
         self.add_action(toggle_sidebar)
         self._update_session_actions()
         self._plugin_menu = pluginmenu.MainMenu(self, self.plugin_menu_section)
+
+    def _on_goto_place_action(self, _action, param):
+        self.show_page(param.get_string())
 
     def _setup_account_ui(self):
         self.switcher = account_store.AccountSwitcher(self.settings)
@@ -356,7 +359,7 @@ class BabbleWindow(WindowLogin, WindowSession, WindowPlaces,
             self._rebuild_home_timeline()
         elif key in navigation.HIDE_KEYS.values() \
                 or key in ('favorite-lists-ids', 'favorite-tags-ids',
-                           navigation.FEED_CHEF_KEY,
+                           navigation.FEED_CHEF_KEY, navigation.CATCH_UP_KEY,
                            'favorite-feedchef-ids', SHOW_RESTRICTED_KEY):
             self._refresh_sidebar()
             if key == navigation.FEED_CHEF_KEY \

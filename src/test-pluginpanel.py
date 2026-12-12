@@ -77,7 +77,11 @@ def spin(seconds=0.0, until=None):
     context = GLib.MainContext.default()
     deadline = time.monotonic() + seconds
     while True:
-        while context.pending():
+        # Bounded drain: a source that stays pending (WebKit load
+        # churn) must not hold spin past its deadline (plan A7).
+        for _drain in range(200):
+            if not context.pending():
+                break
             context.iteration(False)
         if until is not None and until():
             return True

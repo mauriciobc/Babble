@@ -1,13 +1,13 @@
 # 6 — Catch Up: recuperar o que você perdeu
 
-> **Documento:** `BABBLE-MAN-001` — capítulo 6 — v1.0 — aprovado
-> **Software descrito:** Babble 0.4.0 · **Data:** 2026-11-24 · **Pai:** [Manual do Usuário do Babble](README.md)
+> **Documento:** `BABBLE-MAN-001` — capítulo 6 — v1.1 — aprovado
+> **Software descrito:** Babble 0.4.0 · **Data:** 2026-12-08 · **Pai:** [Manual do Usuário do Babble](README.md)
 
-O `Catch Up` é a resposta do Babble para a pergunta que toda rede social deixa para trás: *o que eu perdi?*
+O `Catch Up` é um resumo único do que você perdeu na sua timeline `Home` desde um momento à sua escolha, salvo como um instantâneo que nunca muda depois disso. É a resposta do Babble para a pergunta que toda rede social deixa para trás: *o que eu perdi?*
 
 ## 6.1 O que é
 
-O `Catch Up` é uma **timeline separada**, que não é a sua `Home`. A diferença está em duas decisões que ele toma por você:
+É uma **timeline separada**, que não é a sua `Home`. A diferença está em duas decisões que ele toma por você:
 
 1. **Ele volta no tempo.** Você escolhe uma janela — a última hora, as últimas 6 horas, desde o seu último catch-up — e o Babble percorre a sua `Home` para trás até lá.
 2. **Ele ranqueia.** O que encontra não vem em ordem cronológica: vem ordenado por quanto vale a sua atenção.
@@ -16,7 +16,7 @@ O resultado é gravado como um **instantâneo** (*snapshot*): um arquivo local, 
 
 Tudo é calculado no seu computador. O Babble fala com o servidor apenas pela API de cliente — o mesmo caminho que usa para ler a `Home`.
 
-O lugar `Catch Up` fica logo depois de `Home` na barra lateral. Se você não o quer à vista, Preferências → Timelines → Sidebar → `Catch Up` o esconde.
+O lugar `Catch Up` fica logo depois de `Home` na barra lateral. O Catch Up é **opcional**. Preferências → Timelines → Sidebar → `Catch Up` liga ou desliga. Quando está desligado, o Babble não o carrega de jeito nenhum: sem entradas na barra lateral, sem busca de publicações e sem pré-aquecimento. Desligar fecha a página aberta na hora; a memória do código é liberada depois de reiniciar.
 
 ## 6.2 Fazer um catch-up
 
