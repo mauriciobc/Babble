@@ -1219,17 +1219,19 @@ rule (consistently a FAIL, whatever the recipe). `ENGINE_REV` is 5; the audit re
 ### The A/B optimizer: permission and restore rules
 
 **What it measures: the reader's own reactions to the new posts each recipe
-showed, not the quality of the recipe.** Optimizer v3 (WP4) counts the
-reader's favorites, boosts and bookmarks (the outcome journal) on the posts
-a trial cook showed that were not already on screen, credited to the arm that
-showed each post first; a post both arms showed counts for neither
-(`readerrate`). Public engagement counts are not used: the kitchen's own
+showed, not the quality of the recipe.** Optimizer v3 (WP4) counts a post
+once when the reader favorites, bookmarks or boosts it (the outcome journal)
+within the action window of the trial cook that first showed it, and only
+when that post was not already on screen. The post is credited to that arm;
+a post both arms showed counts for neither (`readerrate`). A favorite and a
+boost on the same post are one success, so the count never exceeds the posts
+that arm showed. Public engagement counts are not used: the kitchen's own
 modifiers are functions of them, so any measure built from them is decided
 by the direction of the change (the rejected v1 score and the rejected nDCG
-design both were). The verdict is a one-sided exact binomial test on B's
-share of the reactions, weighted by each arm's exposure. A heat-only change
-is still never proposed (`optimizer.testable`): it stays one-click advice.
-The UI says which recipe the reader reacted to more, never "better".
+design both were). The verdict is a one-sided exact Fisher test on those
+per-post successes. A heat-only change is still never proposed
+(`optimizer.testable`): it stays one-click advice. The UI says which recipe
+the reader reacted to more, never "better".
 
 - **Permission.** `propose` builds a state in the phase `proposed` from a
   recommendation that has edits and is not heat-only; nothing is cooked
@@ -1254,18 +1256,20 @@ The UI says which recipe the reader reacted to more, never "better".
   (rewards arrive late, so a bandit could not use them, and alternation keeps
   the arms comparable; moshidon's "after 10 uses"). The measure is the
   reader's own favourites, boosts and bookmarks on the new posts each arm
-  showed (`readerrate`), never the recipe score, which the recipe's own
-  modifiers inflate.
+  showed, at most once per post (`readerrate`), never the recipe score,
+  which the recipe's own modifiers inflate.
 - **Only a refresh's first page is a trial.** The engine records no variant
   for a peek (Smart New Posts) or for a page past the first, and the sample is
   `optimizer.sample_of(records, tag)` (in `readerrate`): the new posts of the
   page-0, hop-0, shown record that carries the tag, never a peek's or a
   load-more's. A post both arms showed counts for neither.
 - **Verdict.** After the trials and the action window, B is kept only on a
-  one-sided exact binomial test of the credited actions (alpha 0.10, at least
-  6 actions and 30 new posts shown per arm); otherwise it is reverted, and
-  `inconclusive` when too few. The stored recipe is never changed while it
-  runs; a kept B is saved by the caller.
+  one-sided exact Fisher test of the posts the reader reacted to (alpha
+  0.10, at least 6 such posts and 30 new posts shown per arm); otherwise it
+  is reverted, and `inconclusive` when too few. The stored recipe is never
+  changed while it runs; a kept B is saved by the caller. A verdict already
+  saved under version 3 is left as stored. One that is still running is
+  recalculated from its log and the journal.
 - **Off and restore.** `turn_off` ends it in any phase. `restore` applies the
   undo to the current recipe when it is the kept variant, returns the
   current recipe when it is the original, and returns nothing otherwise. With

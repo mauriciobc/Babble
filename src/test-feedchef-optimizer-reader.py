@@ -2,15 +2,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Feed Chef's A/B optimizer judged by the reader's own actions: which posts
 each arm exposed (protected posts excluded by wrapper id), first-shown
-attribution, the 30 minute action window, what counts as a trial, strict
-alternation, the pooled verdict, and the version 3 state with its migration
-from version 2. No display, no network."""
+attribution, the 30 minute action window, one success per reacted post,
+what counts as a trial, strict alternation, the one-sided Fisher verdict,
+and the version 3 state with its migration from version 2. No display, no
+network."""
 
 import json
 import os
 import sys
 import time
 from datetime import datetime, timezone
+from fractions import Fraction
 
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
@@ -129,15 +131,24 @@ found = optimizer.arm_rates(journal, [cook_a, cook_b])
 check('attribution: an action under a later cook\'s id is credited to the '
       'arm that first exposed the post; a post shown by both arms counts '
       'for neither (exposure or action); an action after 30 minutes does '
-      'not count; a duplicate toggle counts once; two kinds on one post '
-      'count twice',
+      'not count; a duplicate toggle counts once; a favourite and a '
+      'bookmark on one post count once',
       found['A'] == {'exposed': 4, 'actions': 1, 'rate': 0.25}
-      and found['B'] == {'exposed': 5, 'actions': 3, 'rate': 0.6})
+      and found['B'] == {'exposed': 5, 'actions': 2, 'rate': 0.4}
+      and found['A']['actions'] <= found['A']['exposed']
+      and found['B']['actions'] <= found['B']['exposed'])
 check('the window is measured from the first exposure\'s cook, and the '
       'edge counts',
       rates([act('p2', at=T0 + WINDOW)], [cook_a])['A'] == (5, 1)
       and rates([act('p2', at=T0 + WINDOW + 0.5)], [cook_a])['A'] == (5, 0)
       and rates([act('p2', at=T0 - 1)], [cook_a])['A'] == (5, 0))
+check('three kinds on one post are one success, and an action before the '
+      'window does not hide a later one inside it',
+      rates([act('p2', 'favourite', at=T0 + 10),
+             act('p2', 'bookmark', at=T0 + 20),
+             act('p2', 'reblog', at=T0 + 30)], [cook_a])['A'] == (5, 1)
+      and rates([act('p2', 'favourite', at=T0 - 5),
+                 act('p2', 'bookmark', at=T0 + 10)], [cook_a])['A'] == (5, 1))
 later = record('A', 'cl', ['p2'] + fresh('l', 5), T0 + 900)
 late = act('p2', at=T0 + WINDOW + 100)
 check('a post exposed twice by the same arm counts once, and the first '
@@ -287,10 +298,26 @@ check('equal rates revert (a tie keeps what the reader had)',
 few, few_journal = run(recipe, lambda arm, index, posts: posts[:1]
                        if arm == 'B' and index < 6 else [])
 few_end, _last = settle_at(few, few_journal, WINDOW)
-check('three actions in all are inconclusive and revert',
+check('three posts with a reaction are inconclusive and revert',
       optimizer.phase(few_end) == 'reverted'
       and few_end['outcome'] == 'inconclusive'
       and few_end['result']['B']['actions'] == 3)
+piled = []
+for entry in few_journal:
+    piled.append(entry)
+    piled.append({**entry, 'action': 'bookmark', 'epoch': entry['epoch'] + 1})
+    piled.append({**entry, 'action': 'reblog', 'epoch': entry['epoch'] + 2})
+piled_end, _last = settle_at(few, piled, WINDOW)
+check('a favourite, a bookmark and a boost on the same three posts are '
+      'still three successes, so they stay under MIN_ACTIONS; actions '
+      'never exceed exposures',
+      piled_end['outcome'] == 'inconclusive'
+      and optimizer.phase(piled_end) == 'reverted'
+      and piled_end['result']['B']['actions'] == 3
+      and piled_end['result']['A']['actions'] == 0
+      and all(piled_end['result'][arm]['actions']
+              <= piled_end['result'][arm]['exposed'] for arm in 'AB')
+      and optimizer.MIN_ACTIONS == 6)
 
 
 def split(b_actions, a_actions, counts=None, trials=20):
@@ -315,24 +342,53 @@ def outcome_of(state):
             None if p is None else round(p, 4))
 
 
-check('the keep rule is a one-sided exact binomial test weighted by '
-      'exposure: with equal exposure 4 against 2 reverts (p 0.34)',
-      outcome_of(split(4, 2)) == ('reverted', 'not better', 0.3438))
-check('6 against 0 is kept (p 1/64)',
-      outcome_of(split(6, 0)) == ('kept', 'better', 0.0156))
-check('6 against 1 is kept (p 0.0625)',
-      outcome_of(split(6, 1)) == ('kept', 'better', 0.0625))
-check('5 against 1 reverts (p 0.109, above ALPHA 0.10)',
-      outcome_of(split(5, 1)) == ('reverted', 'not better', 0.1094)
+check('the keep rule is a one-sided exact Fisher test: with equal '
+      'exposure 4 against 2 reverts (p 41219/121638)',
+      outcome_of(split(4, 2)) == ('reverted', 'not better', 0.3389)
+      and optimizer.fisher_exact_one_sided(4, 50, 2, 50)
+      == Fraction(41219, 121638))
+check('6 against 0 is kept (p 1081/81092)',
+      outcome_of(split(6, 0)) == ('kept', 'better', 0.0133)
+      and optimizer.fisher_exact_one_sided(6, 50, 0, 50)
+      == Fraction(1081, 81092))
+check('6 against 1 is kept (p 4531/81092)',
+      outcome_of(split(6, 1)) == ('kept', 'better', 0.0559)
+      and optimizer.fisher_exact_one_sided(6, 50, 1, 50)
+      == Fraction(4531, 81092))
+five = split(5, 1)
+check('5 against 1 reverts (p 24863/243276, above ALPHA 0.10)',
+      outcome_of(five) == ('reverted', 'not better', 0.1022)
+      and five['result']['B'] == {'exposed': 50, 'actions': 5, 'rate': 0.1}
+      and five['result']['A'] == {'exposed': 50, 'actions': 1, 'rate': 0.02}
+      and optimizer.fisher_exact_one_sided(5, 50, 1, 50)
+      == Fraction(24863, 243276)
       and optimizer.ALPHA == 0.10)
-check('B with twice the exposure and 4 against 2 reverts: its chance share '
-      'is 2/3 (p 0.68)',
+check('B with twice the exposure and 4 against 2 reverts (p 0.6827)',
       outcome_of(split(4, 2, counts={'A': 5, 'B': 10}))
-      == ('reverted', 'not better', 0.6804))
-check('B with twice the exposure needs more: 6 against 0 gives p (2/3)^6 '
-      '= 0.088 and is kept',
+      == ('reverted', 'not better', 0.6827)
+      and optimizer.fisher_exact_one_sided(4, 100, 2, 50)
+      == Fraction(7967289, 11671021))
+check('B with twice the exposure and 6 against 0 is kept (p 0.0834)',
       outcome_of(split(6, 0, counts={'A': 5, 'B': 10}))
-      == ('kept', 'better', 0.0878))
+      == ('kept', 'better', 0.0834)
+      and optimizer.fisher_exact_one_sided(6, 100, 0, 50)
+      == Fraction(973104, 11671021))
+check('tabulated one-sided Fisher values: 5 against 1 on six posts each '
+      'is 37/924, and the tea-tasting table is 1/70 (all correct) and '
+      '17/70 (three correct)',
+      optimizer.fisher_exact_one_sided(5, 6, 1, 6) == Fraction(37, 924)
+      and optimizer.fisher_exact_one_sided(4, 4, 0, 4) == Fraction(1, 70)
+      and optimizer.fisher_exact_one_sided(3, 4, 1, 4) == Fraction(17, 70))
+check('swapping the arms and swapping a reaction with silence leaves the '
+      'one-sided p unchanged',
+      optimizer.fisher_exact_one_sided(3, 5, 1, 4) == Fraction(5, 14)
+      == optimizer.fisher_exact_one_sided(3, 4, 2, 5)
+      and optimizer.fisher_exact_one_sided(6, 100, 0, 50)
+      == optimizer.fisher_exact_one_sided(50, 50, 94, 100))
+check('no reactions on B is p = 1, so the one-sided test does not keep B',
+      optimizer.fisher_exact_one_sided(0, 50, 6, 50) == Fraction(1)
+      and optimizer.fisher_exact_one_sided(0, 30, 0, 30) == Fraction(1)
+      and outcome_of(split(0, 6)) == ('reverted', 'not better', 1.0))
 low_a = split(6, 0, counts={'A': 5, 'B': 10}, trials=10)
 low_b = split(6, 0, counts={'A': 10, 'B': 5}, trials=10)
 enough = split(6, 0, counts={'A': 6, 'B': 6}, trials=10)
@@ -343,10 +399,11 @@ check('an arm exposed to fewer than 30 posts makes the verdict '
       and low_b['result']['B']['exposed'] == 25
       and low_b['outcome'] == 'inconclusive'
       and enough['outcome'] == 'better' and optimizer.MIN_EXPOSED == 30)
-check('the removed constants are gone, and the verdict inputs carry the '
-      'p value',
+check('the removed constants and the binomial tail are gone, and the '
+      'verdict inputs carry the p value',
       not hasattr(optimizer, 'MIN_LEAD')
       and not hasattr(optimizer, 'REL_MARGIN')
+      and not hasattr(optimizer, 'binomial_tail')
       and set(split(6, 0)['result']) == {'A', 'B', 'p_value'}
       and split(3, 0)['result']['p_value'] == 1.0)
 sample_state = split(6, 0)

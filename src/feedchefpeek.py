@@ -22,6 +22,7 @@ window is hidden, the system saves power or the connection is metered.
 import logging
 import threading
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from functools import partial
 from itertools import islice
 from typing import Any
@@ -65,6 +66,11 @@ class PeekResult:
     logger: Any
     rev: int
     order: list = field(default_factory=list)
+    # Age-free quality (E·T·sent) and the content's created epoch. Empty
+    # quality means the cook only published a final score: that number is
+    # kept as-is and is not faded a second time.
+    quality: dict = field(default_factory=dict)
+    created: dict = field(default_factory=dict)
 
 
 class SourcePeek:
@@ -90,17 +96,29 @@ class SourcePeek:
         self.peek_listener = None
 
     def cache_page(self, result):
-        """Remember the final score of every post a page shows."""
+        """Remember the age-free quality of every post a page shows."""
+        meta = result.kitchen_meta or {}
         self._remember(
             result.items, result.score_map,
-            (result.kitchen_meta or {}).get('relevance_scores') or {})
+            meta.get('relevance_scores') or {},
+            meta.get('quality') or {}, meta.get('created') or {})
 
-    def _remember(self, items, scores, relevance):
+    def _remember(self, items, scores, relevance, quality=None,
+                  created=None):
+        quality = quality or {}
+        created = created or {}
+        decay = smartmerge.fresh_decay(
+            getattr(self, '_session_recipe', None) or self.recipe)
         for status in items:
             sid = str(status.get('id') or '')
             self.shown.add(sid)
-            if sid in scores:
-                self.scores.put(sid, scores[sid], relevance.get(sid))
+            if sid in quality:
+                self.scores.put(sid, quality[sid], created.get(sid),
+                                relevance.get(sid), decay)
+            elif sid in scores:
+                # No age-free quality was published: the number is already
+                # the final score, so it must not be faded again.
+                self.scores.put(sid, scores[sid], None, relevance.get(sid))
 
     def _peek_forget(self, notify=True):
         """Drop what is held and what is out; its log is deleted."""
@@ -174,16 +192,18 @@ class SourcePeek:
             self._peek_forget()
             return
         self._peek_drop()
-        relevance = (result.kitchen_meta or {}).get('relevance_scores') or {}
+        meta = result.kitchen_meta or {}
+        relevance = meta.get('relevance_scores') or {}
         self.peeked = PeekResult(
             items=list(result.items), scores=dict(result.score_map),
             relevance=dict(relevance),
             counts=dict(result.author_counts or {}),
             servers=dict(getattr(result, 'instance_counts', None) or {}),
-            fire_ids=set((result.kitchen_meta.get('fire') or {}).get(
-                'ids') or ()),
+            fire_ids=set((meta.get('fire') or {}).get('ids') or ()),
             logger=result.logger, rev=rev,
-            order=[str(s.get('id') or '') for s in result.items])
+            order=[str(s.get('id') or '') for s in result.items],
+            quality=dict(meta.get('quality') or {}),
+            created=dict(meta.get('created') or {}))
         if self.peek_listener is not None:
             self.peek_listener(self.peeked)
 
@@ -248,7 +268,8 @@ class SourcePeek:
                 str(status.get('id') or '') for status in held.items}
             self.candidates.trim(cap, protect)
             self.journal_peek(held.items)
-        self._remember(held.items, held.scores, held.relevance)
+        self._remember(held.items, held.scores, held.relevance,
+                       held.quality, held.created)
         logger = held.logger
         if logger is not None and logger.record is not None \
                 and logger.mark_shown(merge, write=False):
@@ -299,6 +320,15 @@ def _visible_rows(widget):
 
 def _id_of(item):
     return str((getattr(item, 'raw', None) or {}).get('id'))
+
+
+def _peek_quality(held, status) -> float:
+    """Age-free quality of a peeked post. A cook that only published a
+    final score contributes that number (it is not faded again)."""
+    sid = str(status.get('id') or '')
+    if sid in held.quality:
+        return held.quality[sid]
+    return held.scores.get(sid, 0.0)
 
 
 class PeekController(PageController):
@@ -366,9 +396,10 @@ class PeekController(PageController):
         return set().union(*(item.ids() for item in page.model))
 
     @guarded
-    def visible_scores(self):
-        """Cached scores of the posts on screen that have one (the top
-        rows when the list has not been laid out)."""
+    def visible_quality(self):
+        """Age-free quality of the posts on screen that have one (the top
+        rows when the list has not been laid out). Freshness is not part
+        of the comparison: a new post is newer by construction."""
         page = self.owner
         scrolled = page.viewport
         height = scrolled.get_height()
@@ -390,9 +421,10 @@ class PeekController(PageController):
     @guarded
     def on_peek_result(self, held):
         """A peek landed (or the held one is gone): the pill is shown
-        only when a new post scores above the viewport's mean plus one
-        standard deviation; otherwise the result waits silently. A peek
-        with nothing the list would take is dropped."""
+        only when a new post's age-free quality is strictly above the
+        90th percentile of the posts on screen; otherwise the result
+        waits silently. A peek with nothing the list would take is
+        dropped."""
         page = self.owner
         if getattr(page, 'has_window_pending', False):
             # A held window emission owns the pill; a peek result must
@@ -407,8 +439,8 @@ class PeekController(PageController):
             page.source.refuse_peek()
             return
         worth = smartmerge.worth_interrupting(
-            self.visible_scores(), [held.scores.get(
-                str(s.get('id') or ''), 0.0) for s in fresh])
+            self.visible_quality(),
+            [_peek_quality(held, status) for status in fresh])
         if worth:
             self.show_new_pill(len(fresh))
         else:
@@ -450,19 +482,27 @@ class PeekController(PageController):
             return
         model, recipe, cache = page.model, page.recipe, page.source.scores
         fresh = model.unseen(held.items)
+        # One clock for the put, the order, the check and the record.
+        now = datetime.now(timezone.utc)
+        decay = smartmerge.fresh_decay(recipe)
         for status in fresh:
             sid = str(status.get('id') or '')
-            if sid in held.scores:
-                cache.put(sid, held.scores[sid], held.relevance.get(sid))
+            if sid in held.quality:
+                cache.put(sid, held.quality[sid], held.created.get(sid),
+                          held.relevance.get(sid), decay)
+            elif sid in held.scores:
+                cache.put(sid, held.scores[sid], None,
+                          held.relevance.get(sid))
         current = [item.raw for item in model]
-        proposed = smartmerge.merge_head(recipe, current, fresh, cache)
+        proposed = smartmerge.merge_head(
+            recipe, current, fresh, cache, now=now)
         before = [str(s.get('id')) for s in current]
         after = [str(s.get('id')) for s in proposed]
         inserted = [str(s.get('id')) for s in fresh]
         statuses = {str(s.get('id')): s for s in [*current, *fresh]}
         broken = smartmerge.merge_violations(
             recipe, before=before, inserted=inserted, after=after,
-            peek_order=held.order, statuses=statuses, cache=cache)
+            peek_order=held.order, statuses=statuses, cache=cache, now=now)
         if not fresh or broken or not model.plain(fresh):
             _log.warning('feedchef: merge refused (%s)',
                          ', '.join(broken) or 'nothing new, or grouped')
@@ -480,7 +520,7 @@ class PeekController(PageController):
             smartmerge.RERANK_WINDOW_SIZE)
         page.source.commit_merge(held, smartmerge.merge_record(
             recipe, inserted=inserted, after=after, statuses=statuses,
-            cache=cache))
+            cache=cache, now=now))
         page.note_visible()
         # The merged list is what the reader has now: remember it.
         page.cache.schedule()
