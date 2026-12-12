@@ -5,9 +5,12 @@ The formulas are Java's (`TFIDFCalculator`, `FeedChefUtils`,
 `RelevanceComparator`): the weight of a term is the augmented term
 frequency times the smoothed inverse document frequency
 (`textutil.tfidf_vector`), a vector keeps at most `MAX_TERMS` terms, and
-the similarity of two vectors is their cosine. Java's fuzzy expansion
-(synonyms and trigrams) is ``expand_vector``, applied when the recipe's
-``enable_fuzzy_matching`` is on (the default).
+the similarity of two vectors is their cosine. When the recipe's
+``enable_fuzzy_matching`` is on (the default), ``expand_vector`` still
+adds synonyms at half weight, and a post token is written onto a focus
+term when the Jaccard of their character trigrams is at least 0.5. A bag
+of trigrams is not a feature: shared slices such as "ing" used to give
+every unrelated post a cosine above zero, so a focus counted as matched.
 
 A "More Like This" focus is a reference vector built from the recipe's
 keywords and their weights (a weight that is missing, or not above zero,
@@ -30,6 +33,7 @@ import logging
 import math
 import os
 import threading
+from collections.abc import Iterable
 from typing import Any
 
 from . import textutil
@@ -41,19 +45,27 @@ log = logging.getLogger('babble.feedchef')
 MAX_TERMS = 100
 # What a focus weight that is not above zero is read as (Java).
 MIN_WEIGHT = 0.1
-# Java's TFIDFCalculator expansion: a synonym of a term scores half of it,
-# a trigram a fifth, and only terms of this many characters or more are
-# expanded (at most this many synonyms each).
+# Java's TFIDFCalculator synonym expansion: a synonym of a term scores
+# half of it, and only terms of this many characters or more are expanded
+# (at most this many synonyms each). Character trigrams are not features.
 SYNONYM_WEIGHT = 0.5
-TRIGRAM_WEIGHT = 0.2
 MIN_EXPANSION_LENGTH = 4
 MAX_SYNONYMS = 3
 MIN_SYNONYM_LENGTH = 3
+# A post token maps onto a focus term when the Jaccard of their character
+# trigrams reaches this, at SIMILARITY_WEIGHT * similarity * the token's
+# own score (merged by max). An exact token keeps its full score. A word
+# shorter than 3 letters has no trigram, so it matches only itself.
+SIMILARITY_MIN = 0.5
+SIMILARITY_WEIGHT = 0.5
+# matched() requires this cosine. The weakest exact hit in the samples
+# that set the floor was 0.096, so 0.05 stays under a real hit.
+MATCH_FLOOR = 0.05
 
 # The synonym database the recipe's "enable fuzzy matching" expands with,
 # when the app has one (the Java singleton): a mapping of term to an
 # iterable of synonyms. Babble ships no database (mashdon's synonyms.json
-# is 16.6 MB); without one only trigrams expand.
+# is 16.6 MB); without one, fuzzy matching is the word-level similarity.
 _synonyms: Any = None
 _synonym_lock = threading.Lock()
 _synonym_tried = False
@@ -71,8 +83,9 @@ def ensure_synonyms() -> bool:
     The file own-pt-synonyms.json sits beside this module (installed with
     it): the OpenWordnet-PT extract whose attribution is in OWN-PT-NOTICE.
     It is read on the engine worker at the first focused cook, never at
-    import; a missing or unreadable file leaves no database (trigrams still
-    expand) and is not retried. Returns whether a database is set after.
+    import; a missing or unreadable file leaves no database (word-level
+    similarity still applies) and is not retried. Returns whether a
+    database is set after.
     """
     global _synonyms, _synonym_tried
     if _synonyms is not None:
@@ -114,46 +127,84 @@ def load_synonyms(data: Any) -> dict[str, tuple[str, ...]]:
     return found
 
 
-def trigrams(term: str) -> list[str]:
-    """Java's ``TextProcessor.generateTrigrams``: every 3-character slice."""
-    return [term[index:index + 3] for index in range(len(term) - 2)]
+def word_similarity(left: str, right: str) -> float:
+    """Jaccard of the two words' character-trigram sets.
+
+    A word shorter than 3 letters has no trigram, so it matches only an
+    equal word (1.0) and nothing else (0.0)."""
+    if left == right:
+        return 1.0
+    if len(left) < 3 or len(right) < 3:
+        return 0.0
+    first = {left[index:index + 3] for index in range(len(left) - 2)}
+    second = {right[index:index + 3] for index in range(len(right) - 2)}
+    shared = len(first & second)
+    if not shared:
+        return 0.0
+    return shared / len(first | second)
 
 
 def expand_vector(vector: dict[str, float],
                   synonyms: Any = None) -> dict[str, float]:
-    """Java's TF-IDF vector expansion, merged by max: for every original
-    term with a positive score and at least ``MIN_EXPANSION_LENGTH``
-    characters, at most ``MAX_SYNONYMS`` synonyms score half of it and each
-    trigram a fifth.
+    """Java's synonym expansion, merged by max: for every original term
+    with a positive score and at least ``MIN_EXPANSION_LENGTH`` characters,
+    at most ``MAX_SYNONYMS`` synonyms score half of it.
 
     A synonym shorter than ``MIN_SYNONYM_LENGTH``, or one already an
-    original term, is skipped and does not use a synonym slot (Java). A
-    trigram that is an original term is skipped too, so a real word keeps
-    its own score. *synonyms* is a mapping (or anything with ``get``) of
-    term to synonyms; None means no database (trigrams only)."""
+    original term, is skipped and does not use a synonym slot (Java).
+    *synonyms* is a mapping (or anything with ``get``) of term to
+    synonyms; None means no database. Character trigrams are not added:
+    a near-word matches through ``align_words``."""
     expanded = dict(vector)
     original = set(vector)
+    if synonyms is None:
+        return expanded
     for term in sorted(vector):
         score = vector[term]
         if len(term) < MIN_EXPANSION_LENGTH or score <= 0:
             continue
-        if synonyms is not None:
-            added = 0
-            for synonym in synonyms.get(term, ()) or ():
-                if added >= MAX_SYNONYMS:
-                    break
-                synonym = str(synonym)
-                if len(synonym) < MIN_SYNONYM_LENGTH or synonym in original:
-                    continue
-                expanded[synonym] = max(expanded.get(synonym, 0.0),
-                                        score * SYNONYM_WEIGHT)
-                added += 1
-        for trigram in trigrams(term):
-            if trigram in original:
+        added = 0
+        for synonym in synonyms.get(term, ()) or ():
+            if added >= MAX_SYNONYMS:
+                break
+            synonym = str(synonym)
+            if len(synonym) < MIN_SYNONYM_LENGTH or synonym in original:
                 continue
-            expanded[trigram] = max(expanded.get(trigram, 0.0),
-                                    score * TRIGRAM_WEIGHT)
+            expanded[synonym] = max(expanded.get(synonym, 0.0),
+                                    score * SYNONYM_WEIGHT)
+            added += 1
     return expanded
+
+
+def align_words(scores: dict[str, float], key_terms: Iterable[str],
+                bases: dict[str, float] | None = None) -> dict[str, float]:
+    """Map each post token onto a focus term it resembles.
+
+    *bases* are the token scores that may map (the post's own words; the
+    default is *scores*). A synonym already sits in *scores* at half
+    weight and is not mapped again. When the trigram Jaccard with a key
+    is at least ``SIMILARITY_MIN``, the key's weight becomes
+    ``SIMILARITY_WEIGHT * similarity * token_score`` unless it is already
+    higher (max merge). An equal token is left at the score it has."""
+    source = scores if bases is None else bases
+    aligned = dict(scores)
+    keys = [key for key in key_terms if key]
+    if not keys:
+        return aligned
+    for token in sorted(source):
+        score = source[token]
+        if score <= 0:
+            continue
+        for key in keys:
+            if token == key:
+                continue
+            similarity = word_similarity(token, key)
+            if similarity < SIMILARITY_MIN:
+                continue
+            weight = SIMILARITY_WEIGHT * similarity * score
+            if weight > aligned.get(key, 0.0):
+                aligned[key] = weight
+    return aligned
 
 
 class WordCache:
@@ -203,15 +254,17 @@ class Vector:
 
 def vectors_of(statuses: list[dict[str, Any]],
                cache: WordCache | None = None, *, fuzzy: bool = False,
-               synonyms: Any = None) -> list[Vector]:
+               synonyms: Any = None,
+               key_terms: Iterable[str] | None = None) -> list[Vector]:
     """The TF-IDF vector of each post, parallel to *statuses*. The corpus
     is the list itself: a document frequency counts the posts of it, and a
     post with no words still counts as a document (as in Java). A boost
     is read as the post it boosts.
 
-    *fuzzy* expands every vector with synonyms and trigrams (see
-    ``expand_vector``), as Java's calculator does when the recipe enables
-    fuzzy matching; the IDF index is built from the original words only."""
+    *fuzzy* expands every vector with synonyms (see ``expand_vector``).
+    *key_terms* are the focus terms a post token may map onto (see
+    ``align_words``); clustering passes none. The IDF index is built from
+    the original words only, and the 100-term trim runs after both."""
     cache = cache or WordCache()
     token_lists = [cache.words(status) for status in statuses]
     df: dict[str, int] = {}
@@ -225,7 +278,10 @@ def vectors_of(statuses: list[dict[str, Any]],
     for tokens in token_lists:
         scores = tfidf_vector(tokens, df, total)
         if fuzzy:
+            base = scores
             scores = expand_vector(scores, synonyms)
+            if key_terms:
+                scores = align_words(scores, key_terms, base)
         rows.append(Vector(scores, MAX_TERMS))
     return rows
 
@@ -314,24 +370,21 @@ def relevance_scores(statuses: list[dict[str, Any]],
     """The relevance of each post, by the id of its timeline entry: the
     cosine of its vector with the reference vector of the focus.
 
-    *fuzzy* is the recipe's "enable fuzzy matching": the post vectors
-    are expanded, and so is the reference vector (Babble deviation from
-    Java, which expands only the posts). Expanding only one side made
-    the expansion work against itself: a post's trigram features almost
-    never equal a whole-word reference term, so they only inflated the
-    post's norm and diluted every cosine, while synonyms of a focus
-    keyword in a post's own vocabulary — the expansion's actual value —
-    could never match. Expanding both sides with the same weights
-    (synonym x0.5, trigram x0.2, merged by max) keeps the geometry
-    symmetric; the reference keeps its keyword weights as the merged
-    base, so a keyword's own term still outscores its expansions."""
+    *fuzzy* is the recipe's "enable fuzzy matching". Synonyms expand
+    both sides at half weight (Babble expands the reference as well as
+    the posts, so a synonym of a keyword can meet the same synonym in a
+    post). A post token whose trigram Jaccard with a focus term is at
+    least 0.5 is written onto that term at half the similarity times
+    the token's score; the reference itself is not expanded that way,
+    so the shared dimension is the focus term."""
     reference = reference_vector(keywords, weights)
     if fuzzy:
         pool = synonyms if synonyms is not None else _synonyms
         reference = Vector(expand_vector(reference.terms, pool))
     scores: dict[str, float] = {}
     for status, vector in zip(statuses, vectors_of(
-            statuses, cache, fuzzy=fuzzy, synonyms=synonyms),
+            statuses, cache, fuzzy=fuzzy, synonyms=synonyms,
+            key_terms=reference.terms if fuzzy else None),
                               strict=True):
         # Rounded to 12 significant digits: two posts that are equally
         # relevant must tie (and fall to the tie rule) instead of being
@@ -342,5 +395,9 @@ def relevance_scores(statuses: list[dict[str, Any]],
 
 
 def matched(scores: dict[str, float]) -> bool:
-    """Whether any post has some relevance to the focus."""
-    return any(score > 0 for score in scores.values())
+    """Whether the focus matched: some post reaches ``MATCH_FLOOR``.
+
+    A smaller cosine is noise. Any score above zero used to count, so a
+    shared character trigram marked a page matched and the recipe's own
+    order never stood."""
+    return max(scores.values(), default=0.0) >= MATCH_FLOOR

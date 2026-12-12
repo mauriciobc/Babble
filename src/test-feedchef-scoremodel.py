@@ -281,7 +281,7 @@ check('the quality report reads a record with no revision as the oldest '
       and quality.assess_pages([dict(_no_rev, engine_rev=14)])
       ['kitchen']['avg_quality_score'] > 0.0)
 
-check('the engine revision is 15',
-      ENGINE_REV == REV_CONST == 15)
+check('the engine revision is 16',
+      ENGINE_REV == REV_CONST == 16)
 
 sys.exit(1 if failures else 0)

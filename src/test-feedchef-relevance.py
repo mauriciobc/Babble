@@ -118,19 +118,40 @@ check('a vector keeps at most 100 terms, the best first (Java)',
       and 't049' not in relevancemod.Vector(
           {'t%03d' % i: float(i) for i in range(150)}, 100).terms)
 
-# --- fuzzy expansion (TFIDFCalculator: synonyms x0.5, trigrams x0.2) --------
+# --- fuzzy matching: synonyms x0.5, word-level trigram Jaccard >= 0.5 ------
 
 names = {'coffee': ('espresso', 'brew', 'ffe', 'mocha')}
 expanded = relevancemod.expand_vector({'coffee': 2.0, 'off': 3.0}, names)
 check('expansion: the top 3 synonyms at half the score, merged by max',
       expanded['espresso'] == 1.0 and expanded['brew'] == 1.0
       and expanded['ffe'] == 1.0 and 'mocha' not in expanded)
-check('expansion: trigrams at a fifth, and a real word keeps its score',
-      expanded['cof'] == 0.4 and expanded['fee'] == 0.4
-      and expanded['off'] == 3.0)
+check('expansion: no bag of trigrams, and a real word keeps its score',
+      expanded['off'] == 3.0 and 'cof' not in expanded
+      and 'fee' not in expanded)
 check('expansion: only terms of 4+ characters with a positive score',
-      relevancemod.expand_vector({'cat': 5.0, 'zero': 0.0})
+      relevancemod.expand_vector({'cat': 5.0, 'zero': 0.0},
+                                 {'cat': ('kitten',)})
       == {'cat': 5.0, 'zero': 0.0})
+check('word similarity is the trigram Jaccard, and a short word matches '
+      'only itself',
+      relevancemod.word_similarity('cat', 'car') < 0.5
+      and relevancemod.word_similarity('cats', 'car') < 0.5
+      and relevancemod.word_similarity('catty', 'car') < 0.5
+      and relevancemod.word_similarity('photography', 'photograph') >= 0.5
+      and relevancemod.word_similarity('cats', 'cat') == 0.5
+      and relevancemod.word_similarity('ai', 'ai') == 1.0
+      and relevancemod.word_similarity('ai', 'aid') == 0.0)
+photo_sim = relevancemod.word_similarity('photography', 'photograph')
+kept = relevancemod.align_words(
+    {'photograph': 2.0, 'photography': 2.0}, ['photograph'],
+    {'photograph': 2.0, 'photography': 2.0})
+raised = relevancemod.align_words(
+    {'photograph': 0.2, 'photography': 4.0}, ['photograph'],
+    {'photograph': 0.2, 'photography': 4.0})
+check('an exact term keeps its full score; a stronger neighbour raises '
+      'it by max at 0.5 * similarity * score',
+      kept['photograph'] == 2.0
+      and close(raised['photograph'], 0.5 * photo_sim * 4.0))
 check('expansion: a skipped synonym does not use one of the three slots',
       (lambda vector: vector['espresso'] == 1.0
        and vector['mocha'] == 1.0 and vector['bean'] == 1.0)(
@@ -160,6 +181,46 @@ on = relevancemod.relevance_scores(
 check('the flag gates the expansion: the coffee post is irrelevant to '
       '"espresso" without it, relevant with it',
       off['1'] == 0.0 and on['1'] > 0.0 and on['2'] > 0.0)
+half = relevancemod.vectors_of(
+    [post('1', 'coffee')], fuzzy=True, synonyms={'coffee': ('espresso',)})
+check('a synonym weighs exactly half the term, with no second fuzzy factor',
+      half[0].terms['espresso'] == 0.5 * half[0].terms['coffee'])
+none_db = {}
+car = relevancemod.relevance_scores(
+    [post('1', 'cat'), post('2', 'cats'), post('3', 'catty')],
+    ['car'], fuzzy=True, synonyms=none_db)
+check('cat, cats and catty do not match car (Jaccard under 0.5)',
+      car == {'1': 0.0, '2': 0.0, '3': 0.0}
+      and not relevancemod.matched(car))
+shared = relevancemod.relevance_scores(
+    [post('1', 'singing')], ['running'], fuzzy=True, synonyms=none_db)
+check('a shared trigram is not a match: singing does not match running',
+      shared['1'] == 0.0 and not relevancemod.matched(shared))
+photo = relevancemod.relevance_scores(
+    [post('1', 'photography'), post('2', 'unrelated words here')],
+    ['photograph'], fuzzy=True, synonyms=none_db)
+check('photography matches photograph and clears the 0.05 floor',
+      photo['1'] >= relevancemod.MATCH_FLOOR and photo['2'] == 0.0
+      and relevancemod.matched(photo))
+close_pair = relevancemod.relevance_scores(
+    [post('1', 'cats')], ['cat'], fuzzy=True, synonyms=none_db)
+check('cats matches cat at Jaccard 0.5 and clears the floor',
+      close_pair['1'] >= relevancemod.MATCH_FLOOR)
+# Digits are not word characters, so the padding has to be letters or
+# every filler collapses into one token and the cosine stays high.
+filler = ' '.join(
+    'qw' + chr(ord('a') + i // 26) + chr(ord('a') + i % 26)
+    for i in range(40))
+weak = relevancemod.relevance_scores(
+    [post('1', 'cats ' + filler)], ['cat'], fuzzy=True, synonyms=none_db)
+check('a fuzzy hit under 0.05 is not a match (%.4f)' % weak['1'],
+      0.0 < weak['1'] < relevancemod.MATCH_FLOOR
+      and not relevancemod.matched(weak))
+check('matched is the 0.05 floor, not any score above zero',
+      not relevancemod.matched({})
+      and not relevancemod.matched({'1': 0.0, '2': 0.049})
+      and relevancemod.matched({'1': 0.05})
+      and relevancemod.matched({'1': 0.049, '2': 0.05}))
 
 relevancemod.set_synonyms({'espresso': ('coffee',)})
 gated = default_recipe()
@@ -176,7 +237,34 @@ check('the kitchen reads the recipe\'s flag (off: no match, the recipe\'s '
       'order; on: relevant)',
       gate_off.get('relevance_scores') is None
       and gate_off.get('focus_unmatched') is True
-      and gate_on['relevance_scores']['1'] > 0.0)
+      and gate_on['relevance_scores']['1'] >= relevancemod.MATCH_FLOOR)
+relevancemod.set_synonyms(None)
+miss = default_recipe()
+miss.kitchen.modifiers = []
+miss.kitchen.enable_fuzzy_matching = True
+miss.kitchen.active_focus_keywords = ['car']
+_ordered, _s, missed = kitchenmod.score_statuses(
+    [post('1', 'cat'), post('2', 'cats'), post('3', 'catty')], miss, now=NOW)
+check('a focus of "car" does not match cat, cats or catty, so the '
+      'recipe\'s order stands',
+      missed.get('focus_unmatched') is True
+      and missed.get('relevance_scores') is None)
+miss.kitchen.active_focus_keywords = ['running']
+_ordered, _s, stray = kitchenmod.score_statuses(
+    [post('1', 'singing a song')], miss, now=NOW)
+check('a shared character trigram no longer counts as a matched focus',
+      stray.get('focus_unmatched') is True)
+miss.kitchen.active_focus_keywords = ['photograph']
+_ordered, _s, hit = kitchenmod.score_statuses(
+    [post('1', 'photography')], miss, now=NOW)
+check('the kitchen treats photography as a match for photograph',
+      hit.get('focus_unmatched') is not True
+      and hit['relevance_scores']['1'] >= relevancemod.MATCH_FLOOR)
+miss.kitchen.active_focus_keywords = ['cat']
+_ordered, _s, quiet = kitchenmod.score_statuses(
+    [post('1', 'cats ' + filler)], miss, now=NOW)
+check('a fuzzy hit under 0.05 leaves the focus unmatched',
+      quiet.get('focus_unmatched') is True)
 
 # --- Java's RelevanceComparatorTest ----------------------------------------
 
@@ -441,19 +529,24 @@ scores = relevancemod.relevance_scores(equal, ['alpha', 'beta'], [0.7, 0.3])
 check('equally relevant posts tie exactly, whatever the rounding of the '
       'sums (%r)' % sorted(set(scores.values())),
       len(set(scores.values())) == 1)
+twins = [post('1', 'alpha beta gamma'), post('2', 'gamma beta alpha')]
+tied = relevancemod.relevance_scores(twins, ['alpha'])
+ref = relevancemod.reference_vector(['alpha'])
+raw = relevancemod.cosine(ref, relevancemod.vectors_of(twins)[0])
+check('the stored relevance is the cosine rounded to 12 digits, so equal '
+      'posts tie',
+      tied['1'] == tied['2'] == float('%.12g' % raw)
+      and tied == relevancemod.relevance_scores(twins, ['alpha']))
 
-# --- the 100-term trim runs after expansion (Java, parity kept) -------------
-# Measured over 1,200 real posts: 398 have at least one original term evicted
-# (616 terms, the largest cosine loss 0.07). Java trims the expanded vector
-# too, so this is pinned, not changed.
+# --- the 100-term trim runs after expansion --------------------------------
 
-crowded = {'common': 10.0}
-crowded.update({'word%03d' % i: 1.0 for i in range(120)})
-cut = relevancemod.Vector(relevancemod.expand_vector(crowded), 100)
-check('the 100-term trim runs after expansion (Java): a trigram of a strong '
-      'term can push a weak original out',
-      'common' in cut.terms and 'com' in cut.terms
-      and 'word119' not in cut.terms)
+crowded = {'word%03d' % i: float(i + 1) for i in range(120)}
+synonyms = {term: ('syn' + term,) for term in crowded}
+cut = relevancemod.Vector(relevancemod.expand_vector(crowded, synonyms), 100)
+check('the 100-term trim runs after expansion: a synonym of a strong term '
+      'can push a weak original out',
+      'word119' in cut.terms and 'synword119' in cut.terms
+      and 'word000' not in cut.terms)
 
 # --- a focus that matches nothing keeps the recipe's order (N4) -------------
 

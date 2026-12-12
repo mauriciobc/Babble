@@ -304,8 +304,9 @@ def _relevance_map(rebuilt):
         return None
     if not rebuilt.words_whole():
         return False
-    # The database the cook had: evaluate runs no stage, so without this only
-    # trigrams expand and a correct page would be judged wrong.
+    # The database the cook had: evaluate runs no stage, so without this the
+    # synonym half of fuzzy matching is missing and a correct page would be
+    # judged wrong.
     relevancemod.ensure_synonyms()
     corpus = [rebuilt.statuses[e['id']] for e in rebuilt.entries()
               if e['score'] is not None

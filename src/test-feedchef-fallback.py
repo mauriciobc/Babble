@@ -135,7 +135,7 @@ fade = selfcases.fade_recipe()
 results = fuzz.cook(fuzz.World(rng, fade), fade, 1, pages=2, now=NOW)
 page = results[0]
 record = page.logger.record
-check('a real page of one-minute fade-out: no floor flag, revision 15, '
+check('a real page of one-minute fade-out: no floor flag, revision 16, '
       'and every shown score above zero',
       'fresh_fallback' not in record and len(page.items) > 5
       and page.guard['dropped'] == {}
@@ -143,7 +143,7 @@ check('a real page of one-minute fade-out: no floor flag, revision 15, '
       and all(not (e['score'] or {}).get('fresh_floor')
               and (e['score'] or {}).get('fresh', 0) > 0
               for e in record['posts'] if e['score'])
-      and record['engine_rev'] == auditmod.ENGINE_REV == 15)
+      and record['engine_rev'] == auditmod.ENGINE_REV == 16)
 # An undated post is unfaded and outranks a month-old dated one.
 _undated_recipe = plain(mods=[Modifier(type='freshness', decay_minutes=60)])
 
