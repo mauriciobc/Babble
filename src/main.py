@@ -258,10 +258,8 @@ class BabbleApplication(Adw.Application):
         self.create_action('compose', self.on_compose_action)
         # The quick post shortcut (GlobalShortcuts portal), with the
         # activation token the portal hands over, '' when it sends none.
-        quick_post = Gio.SimpleAction.new(portals.QUICK_POST_ACTION,
-                                          GLib.VariantType.new('s'))
-        quick_post.connect('activate', self.on_quick_post_action)
-        self.add_action(quick_post)
+        self.create_action(portals.QUICK_POST_ACTION,
+                           self.on_quick_post_action, parameter_type='s')
         self.create_action('show-notifications', self.on_open_notifications)
         open_uri = Gio.SimpleAction.new('open-uri', GLib.VariantType.new('s'))
         open_uri.connect('activate', self.on_open_uri)
@@ -636,8 +634,11 @@ class BabbleApplication(Adw.Application):
         from .pluginspage import present_plugins
         present_plugins(win)
 
-    def create_action(self, name, callback, shortcuts=None):
-        action = Gio.SimpleAction.new(name, None)
+    def create_action(self, name, callback, shortcuts=None,
+                      parameter_type=None):
+        action = Gio.SimpleAction.new(
+            name, GLib.VariantType.new(parameter_type)
+            if parameter_type else None)
         action.connect('activate', callback)
         self.add_action(action)
         if shortcuts:
