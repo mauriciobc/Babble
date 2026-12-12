@@ -161,6 +161,18 @@ def percentile(values: list[float], percent: float) -> float:
     return ordered[low] + (ordered[high] - ordered[low]) * weight
 
 
+def _positive(score) -> bool:
+    """Whether *score* is a finite number above 0. A huge integer that
+    cannot become a float is not (``math.isfinite`` raises on it)."""
+    if isinstance(score, bool) or not isinstance(score, (int, float)):
+        return False
+    try:
+        number = float(score)
+    except (OverflowError, ValueError):
+        return False
+    return math.isfinite(number) and number > 0
+
+
 def fire_threshold(scores: list[float]) -> float | None:
     """The score a post must beat to wear the Popular badge, or None when
     no post can.
@@ -172,9 +184,7 @@ def fire_threshold(scores: list[float]) -> float | None:
     A tie at the top that reaches this percentile — about a tenth of the
     page sharing the highest score — leaves the threshold equal to that
     score, and the strict ``>`` comparison then badges nobody."""
-    finite = [float(score) for score in scores
-              if isinstance(score, (int, float)) and not isinstance(score, bool)
-              and math.isfinite(score) and score > 0]
+    finite = [float(score) for score in scores if _positive(score)]
     if not finite or min(finite) == max(finite):
         return None
     return percentile(finite, FIRE_PERCENTILE)

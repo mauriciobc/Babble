@@ -28,7 +28,7 @@ from src.feedchef import heat
 from src.feedchef import pantry as pantrymod
 from src.feedchef import quality
 from src.feedchef.audit import PantryTrace
-from src.feedchef.recipe import default_recipe
+from src.feedchef.recipe import Modifier, default_recipe
 from feedchefaudit import evaluate as evalmod
 
 
@@ -116,6 +116,9 @@ check('four posts tied at the top of 40 are still badged',
       badges([1.0] * 36 + [100.0] * 4)[1] == 4)
 check('a non-finite score is ignored and does not raise',
       badges([float('nan'), float('inf'), 1.0, 2.0, 3.0])[1] == 1)
+huge = heat.fire_threshold([10 ** 10000, 1.0, 2.0, 3.0])
+check('an integer too large to become a float is ignored and does not raise',
+      huge is not None and sum(score > huge for score in (1.0, 2.0, 3.0)) == 1)
 
 
 def post(sid, content=None):
@@ -227,5 +230,22 @@ rebuilt = SimpleNamespace(
 check('and not when the copy that stayed is the older one',
       evalmod._justified(older, 'pantry_duplicate_content', rebuilt, {}, [])
       == 'no newer copy of this post was kept')
+
+bare = default_recipe('no rows')
+bare.kitchen.modifiers = [Modifier(type='heat', percentile_threshold=90)]
+clamped, clamped_why = evalmod._heat_expected(bare, 10, None, 0, 15)
+plain, plain_why = evalmod._heat_expected(bare, 10, None, 0, 14)
+check('a revision-15 record with no heat rows still clamps (6, not 9)',
+      clamped == 6 and clamped_why == ''
+      and plain == 9 and plain_why == '')
+selected = [
+    {'id': '1', 'score': {'final': 10 ** 10000, 'fire': False}},
+    {'id': '2', 'score': {'final': 1.0, 'fire': False}},
+    {'id': '3', 'score': {'final': 3.0, 'fire': True}},
+]
+tally = evalmod.Tally()
+evalmod._check_fire(tally, selected, 15)
+check('a revision-15 audit with a huge score returns a tally',
+      tally.verdict('fire') in ('PASS', 'FAIL'))
 
 sys.exit(1 if failures else 0)
