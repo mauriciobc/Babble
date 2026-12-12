@@ -129,6 +129,19 @@ jobs:
             mutter --headless --wayland --no-x11 --virtual-monitor 1280x1024 -- \
             meson test -C build -j4 --print-errorlogs 2>&1 | tee ci.log
 
+      - name: Upload test logs
+        # Per-test durations from build/meson-logs/testlog.json and the
+        # suite output in ci.log (plan 0.2), kept even when the suite
+        # fails: that run is the one worth reading.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: meson-test-logs
+          path: |
+            build/meson-logs/testlog.json
+            ci.log
+          if-no-files-found: ignore
+
       - name: Check the suite ran
         # A test that exits 77 is skipped, and meson still exits 0, so a
         # machine that cannot run part of the suite would report green.

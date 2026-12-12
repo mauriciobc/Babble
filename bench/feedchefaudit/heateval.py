@@ -90,7 +90,11 @@ def heat_expected(recipe, scored, rows=None, protected=0, engine_rev=None):
         requested = (max(0.0, min(100.0, requested))
                      if math.isfinite(requested) else 0.0)
         if rows is None:
-            expected = _hidden(requested, left)
+            # A record that never wrote rows cut at the percent it asked,
+            # with no step-down. From revision 15 that percent is still
+            # clamped so four posts remain.
+            expected = (_clamp_hidden(requested, left, 0) if modern
+                        else _hidden(requested, left))
             total += expected
             left -= expected
             continue

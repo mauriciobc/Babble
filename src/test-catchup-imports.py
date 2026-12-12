@@ -3,9 +3,10 @@
 """What the app pays at start-up for Catch Up it may never open.
 
 `accounts` is imported by every window, and it deletes a Catch Up snapshot
-store when an account is removed. Importing a submodule runs the package
-`__init__`, so an eager import there loads the whole pipeline (and with it
-`digest` and `digest_layout`) for every reader. Each case runs in a fresh
+store when an account is removed -- lazily, at deletion time, so start-up
+loads nothing of Catch Up at all (decision 2: off means not loaded).
+Importing any submodule runs the package `__init__`, and an eager import
+there would load the whole pipeline for every reader. Each case runs in a fresh
 interpreter, because the only honest answer is what `sys.modules` holds
 after the import.
 """
@@ -62,6 +63,11 @@ for label, statement in (
         extra = sorted(modules & HEAVY)
         check('%s loads no pipeline, ranker or widget (%s)'
               % (label, ', '.join(extra) or 'none'), not extra)
+
+modules = loaded_after('import src.accounts')
+check('importing accounts loads no Catch Up submodule at all (%s)'
+      % (', '.join(sorted(modules or ())) or 'none'),
+      modules == set())
 
 modules = loaded_after('import src.catchup as c; c.run')
 check('`catchup.run` still resolves, loading the pipeline on demand',

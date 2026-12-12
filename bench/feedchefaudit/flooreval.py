@@ -3,8 +3,10 @@
 
 Split out of ``evaluate.py`` to keep it under the project's file-size
 limit. Revision 14 and later record the hyperbolic fade and no floor
-flag. Revision 13 and earlier record the linear fade raised to 0.2;
-that branch is pinned here so a later kitchen cannot rewrite it.
+flag. Revision 12 and 13 record the linear fade raised to 0.2. Before
+that the floor was on only when the recipe trended, the page-wide
+fallback tripped, or a post records the lift. Those branches are pinned
+here so a later kitchen cannot rewrite them.
 """
 
 import math
@@ -22,13 +24,14 @@ def mods(recipe, kind):
     return [mod for mod in recipe.kitchen.modifiers if mod.type == kind]
 
 
-def legacy_freshness(status, decay_minutes, now):
-    """The rev-13 factor and whether the 0.2 floor raised it.
+def legacy_freshness(status, decay_minutes, now, floor_on=True):
+    """The linear factor and whether the 0.2 floor raised it.
 
-    ``(None, False)`` when freshness left the post be (a date in the
-    future, or a decay that is not a positive number). A missing date
-    is age 0, factor 1, not raised — what the kitchen of that revision
-    recorded."""
+    ``floor_on`` is always true for revision 12 and 13. Before that it
+    is the page's conditional floor. ``(None, False)`` when freshness
+    left the post be (a date in the future, or a decay that is not a
+    positive number). A missing date is age 0, factor 1, not raised —
+    what the kitchen of that revision recorded."""
     try:
         decay = float(decay_minutes or 360)
     except (TypeError, ValueError, OverflowError):
@@ -42,9 +45,26 @@ def legacy_freshness(status, decay_minutes, now):
     if not math.isfinite(age) or age < 0:
         return None, False
     raw = max(0.0, min(1.0, 1.0 - age / decay))
-    if raw < 0.2:
+    if floor_on and raw < 0.2:
         return 0.2, True
     return raw, False
+
+
+def legacy_floor_on(rebuilt, revision):
+    """Whether that revision raised factors under 0.2.
+
+    12 and 13 always did. Earlier cooks did when the recipe trended,
+    the page-wide fallback tripped, or any post records the lift."""
+    if not isinstance(revision, int) or revision >= 12:
+        return True
+    record = rebuilt.record
+    if record.get('fresh_fallback'):
+        return True
+    if any(mod.type == 'trending'
+           for mod in rebuilt.recipe.kitchen.modifiers):
+        return True
+    return any((entry.get('score') or {}).get('fresh_floor')
+               for entry in record.get('posts') or ())
 
 
 def check_floor(tally, rebuilt):
@@ -64,7 +84,8 @@ def check_floor(tally, rebuilt):
         status = rebuilt.statuses[entry['id']]
         score = entry['score']
         if legacy:
-            wanted, lifted = legacy_freshness(status, decay, now)
+            wanted, lifted = legacy_freshness(
+                status, decay, now, legacy_floor_on(rebuilt, revision))
             wanted = 1.0 if wanted is None else wanted
             bad = (score['fresh'] != wanted
                    or bool(score.get('fresh_floor')) != lifted)

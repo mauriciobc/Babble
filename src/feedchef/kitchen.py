@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Kitchen scoring — mashdon ``applyKitchen`` order (not Elk rank).
 
-Engine revision 14: base fav·1 + reblog·2.5 + reply·1.5. Engagement is
-``ln(1 + base + connection) + 0.5``; freshness, trending and sentiment
-multiply it. The linear score stays above 0 and the page is ordered by
-its logarithm. Scores are page-relative, so the audit records factors.
+Revision 14: ``(ln(1+base+connection)+0.5)·F·min(T·sent, BOOST_CAP)``.
+The linear score stays above 0; the page is ordered by its logarithm.
 """
 
 from __future__ import annotations
@@ -33,6 +31,8 @@ FRESH_GAMMA = 1.5
 # τ/h so F(h) = 0.5: 1 / (2^(1/γ) - 1).
 FRESH_TAU_PER_H = 1.0 / (2.0 ** (1.0 / FRESH_GAMMA) - 1.0)
 TREND_CAP = 2.0
+# T times sentiment stays under one reaction over none.
+BOOST_CAP = (math.log1p(1.0) + EPSILON) / EPSILON * (1.0 - 1e-6)
 TREND_HEAT_SLOPE = 0.5
 SERVER_TREND = 1.35
 
@@ -107,8 +107,10 @@ def freshness_factor(status: dict[str, Any], mod: Modifier,
     age = _age_minutes(status, now)
     if not math.isfinite(age) or age < 0:
         age = 0.0
-    # h = decay/2 is the half-life: F(h) = 0.5.
+    # h = decay/2 is the half-life. A subnormal fade can halve to 0.
     tau = FRESH_TAU_PER_H * (decay / 2.0)
+    if not tau > 0.0:
+        return 1.0 if age == 0.0 else math.ldexp(1.0, -1022)
     ratio = age / tau
     if not math.isfinite(ratio) or ratio < 0:
         ratio = math.inf
@@ -557,7 +559,7 @@ def _prepare(page):
 
 
 def _score_posts(page):
-    """Score each post: ln(E)+ln(F)+ln(T)+ln(sent)."""
+    """Score each post: ln(E)+ln(F)+ln(min(T·sent, BOOST_CAP))."""
     audit, scores = page.audit, page.scores
     # One multiplier per type. Connection terms sum inside the log.
     seen_types: set[str] = set()
@@ -595,8 +597,9 @@ def _score_posts(page):
             audit.factor(sid, 'connection', bonus)
         engagement = math.log1p(base + bonus) + EPSILON
         audit.factor(sid, 'engagement', engagement)
+        boost = min(trend * sent, BOOST_CAP)
         log_score = (math.log(engagement) + math.log(fresh)
-                     + math.log(trend) + math.log(sent))
+                     + math.log(boost))
         linear = math.exp(log_score)
         if not linear > 0.0 or not math.isfinite(linear):
             linear = math.ldexp(1.0, -1022)
@@ -604,7 +607,7 @@ def _score_posts(page):
                 log_score = math.log(linear)
         scores[sid] = scores[content_id] = linear
         page.log_scores[sid] = log_score
-        page.quality[sid] = engagement * trend * sent
+        page.quality[sid] = engagement * boost
         created = status_created_at(status, content=True)
         page.created[sid] = None if created is None else created.timestamp()
 
@@ -674,16 +677,11 @@ def _heat(working: list[dict[str, Any]], scores: dict[str, float],
           protected_ids: frozenset[str] | None = None,
           log_scores: dict[str, float] | None = None
           ) -> list[dict[str, Any]]:
-    """One modifier's heat cut: the exact clamped count, at the percent
-    the recipe asked for. *meta*/audit record that percent as both
-    ``requested`` and ``used`` (the step the page shows does not change)
-    and ``trimmed`` when the page floor hid fewer than the percent asked.
-    On a recomposition (D6) *protected_ids* are the posts already on
-    screen: the cut judges only the unprotected posts — the count it
-    hides reads that population, and the row records it as ``judged``
-    (an ordinary page's row judges the whole page). The protected posts
-    still on the page count toward the minimum of ``heat.MIN_LEFT``.
-    A protected post is never a candidate, so it is never hidden."""
+    """One modifier's heat cut: the exact clamped count at the asked
+    percent, recorded as both ``requested`` and ``used``, with ``trimmed``
+    when the page floor hid fewer. On a recomposition (D6) the cut judges
+    only posts outside *protected_ids* (the row's ``judged``); protected
+    posts count toward ``heat.MIN_LEFT`` and are never hidden."""
     before = len(working)
     protected = frozenset(protected_ids or ())
     judged = sum(1 for item in working

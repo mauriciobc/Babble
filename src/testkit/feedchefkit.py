@@ -279,6 +279,9 @@ def install_ui_stubs(*, engine='copy', live=True, lists=True, toasts=True):
     stubs fill: ``toasts``, ``list_requests`` and ``queue``."""
     from src import feedback, feedchefbuilder, feedchefbuilderlive
     from src import feedchefpages
+    # These tests exercise Feed Chef switched on; the shipped default
+    # is now off (decision 1), so turn it on explicitly.
+    feedchefpages.app_settings().set_boolean('feed-chef-enabled', True)
     # The engine is loaded now, as the tests did at their top, not at the
     # first cook: a library loaded later changed the order the process took
     # Gtk apart in at exit, and the page tests crashed there.
