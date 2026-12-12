@@ -16,6 +16,7 @@ kitchen has always used.
 from __future__ import annotations
 
 import math
+from fractions import Fraction
 
 # (name, percent), the hottest first: the order the fallback walks.
 STEPS = (('fire', 90), ('hot', 75), ('warm', 50), ('cool', 0))
@@ -59,11 +60,14 @@ def step_of(percent) -> str | None:
 def hidden_count(percent, total: int) -> int:
     """How many of *total* posts the cut at *percent* hides: exactly
     floor(P x n / 100), and never all of them (a batch of one is never
-    emptied)."""
+    emptied). The percent is read as the decimal it was written as
+    (``repr``), so 18.4 % of 375 is 69, not the 68 that float
+    arithmetic gives (18.4 x 375 is 6899.999... in binary)."""
     number = clean(percent)
     if number <= 0 or total <= 0:
         return 0
-    return max(0, min(int(math.floor(number * total / 100.0)), total - 1))
+    exact = Fraction(repr(number)) * total / 100
+    return max(0, min(math.floor(exact), total - 1))
 
 
 def left_after(percent, total: int, kept: int = 0) -> int:

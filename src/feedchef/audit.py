@@ -26,10 +26,11 @@ selection ranks by the cook's modified scores instead of raw engagement
 the additive connection bonus and the freshness floor moved out of the
 recipe order and the page-wide fallback (12), the heat step-down counts
 protected posts toward the page minimum and a server-trending tag needs
-one real author (13), and the score is ``(ln(1+b+bonus)+0.5)·F·T·sent``
-with a hyperbolic fade, a trending cap of 2 and the bonus inside the log
-(14). Each can rank differently, and a record of another revision is
-refused by the audit tools rather than replayed under new math.
+one real author (13), and the score is
+``(ln(1+b+bonus)+0.5)·F·min(T·sent, 2.386)`` with a hyperbolic fade, a
+trending cap of 2 and the bonus inside the log (14). Each can rank
+differently, and a record of another revision is refused by the audit
+tools rather than replayed under new math.
 """
 
 from __future__ import annotations
