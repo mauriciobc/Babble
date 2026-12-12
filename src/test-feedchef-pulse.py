@@ -80,7 +80,7 @@ def boost(number, original, booster):
             'reblog': original}
 
 
-def ids(items):
+def status_ids(items):
     return [str(item.get('id') or '') for item in items]
 
 
@@ -243,7 +243,7 @@ changed = sorted(key for key in set(record_a) | set(record_on)
                  if key not in volatile
                  and record_a.get(key) != record_on.get(key))
 check('pulse on or off: the same order and scores',
-      ids(first_off.result.items) == ids(with_pulse.result.items)
+      status_ids(first_off.result.items) == status_ids(with_pulse.result.items)
       and first_off.result.score_map == with_pulse.result.score_map)
 check('pulse on or off: the same audit record (%r)' % changed[:5],
       not changed and len(record_on) > 50)
@@ -335,7 +335,7 @@ check('a committed first page writes one line (%r)'
 state['newer'] = delta[:4]
 answered = []
 source.recompose(lambda *_args: answered.append(True),
-                 visible_ids=set(ids(done[0])))
+                 visible_ids=set(status_ids(done[0])))
 pump_until(lambda: answered and source._active is None, seconds=10)
 drain(engine)
 lines = journal(key)
