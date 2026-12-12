@@ -1,11 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Kitchen scoring — mashdon ``applyKitchen`` order (not Elk rank).
 
-Engine revision 14: base fav·1 + reblog·2.5 + reply·1.5. Engagement is
-``ln(1 + base + connection) + 0.5``; freshness multiplies it, and so do
-trending and sentiment, whose product is capped at ``BOOST_CAP``. The
-linear score stays above 0 and the page is ordered by its logarithm.
-Scores are page-relative, so the audit records factors.
+Revision 14: ``(ln(1+base+connection)+0.5)·F·min(T·sent, BOOST_CAP)``.
+The linear score stays above 0; the page is ordered by its logarithm.
 """
 
 from __future__ import annotations
@@ -35,10 +32,7 @@ FRESH_GAMMA = 1.5
 # τ/h so F(h) = 0.5: 1 / (2^(1/γ) - 1).
 FRESH_TAU_PER_H = 1.0 / (2.0 ** (1.0 / FRESH_GAMMA) - 1.0)
 TREND_CAP = 2.0
-# The most trending and sentiment may multiply engagement together: just
-# under the ratio of one reaction's engagement to none, so a post with
-# no reactions never ranks above one with a reaction of the same age
-# (trending up to 2 times sentiment up to 2 would reach 4).
+# T times sentiment stays under one reaction over none.
 BOOST_CAP = (math.log1p(1.0) + EPSILON) / EPSILON * (1.0 - 1e-6)
 TREND_HEAT_SLOPE = 0.5
 SERVER_TREND = 1.35
