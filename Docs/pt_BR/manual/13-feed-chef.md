@@ -1,7 +1,7 @@
 # 13 — Feed Chef: timelines de receita
 
 > **Documento:** `BABBLE-MAN-001` — capítulo 13 — v1.2 — aprovado
-> **Software descrito:** Babble 0.4.0 · **Data:** 2026-12-08 · **Pai:** [Manual do Usuário do Babble](README.md)
+> **Software descrito:** Babble 0.4.0 · **Data:** 2026-12-12 · **Pai:** [Manual do Usuário do Babble](README.md)
 
 `Feed Chef` é uma timeline contínua, construída a partir de receitas que você desenha, mantida atualizada e ordenada do seu jeito. Diferente do `Catch Up`, que olha para trás no que você já segue, ela continua preparando publicações novas por meio de uma *receita* sob o seu controle.
 
@@ -37,12 +37,12 @@ O Feed Chef é **opcional**. Preferências → Timelines → Sidebar → `Feed C
 
 Abra uma receita na lista do Feed Chef, ou no lugar fixado na barra lateral.
 
-- Publicações entre as mais engajadas podem mostrar o selo `Popular`.
-- Um **nível de calor** (`Heat Level`: `Cool`, `Warm`, `Hot`, `Fire`) esconde uma parte das publicações mais quietas para o feed ficar mais afiado.
+- Uma publicação mostra o selo `Popular` quando a nota dela fica estritamente acima do 90º percentil das notas positivas daquela página. Um empate nessa linha não dá selo a ninguém.
+- Um **nível de calor** (`Heat Level`: `Cool`, `Warm`, `Hot`, `Fire`) esconde uma fração exata das publicações mais quietas e sempre deixa pelo menos quatro. Uma página mais curta avisa que o corte foi aparado.
 - A cada cinco minutos, enquanto a timeline está na tela, o Feed Chef procura publicações novas: as que valem a pena esperam atrás de uma pílula (como `3 New Posts Worth Seeing`) em vez de mexer na página.
 - Com uma **janela da primeira carga** definida na despensa da receita, abrir a timeline volta ao longo da janela: as publicações mais recentes aparecem na hora, e as mais antigas chegam em segundo plano conforme são preparadas, na ordem da receita. Se você já rolou a página, o feed preparado espera atrás da pílula de publicações novas até você pedir.
 - `_Why This Post?` em uma publicação abre `Why This Post?` e explica por que ela foi mantida ou removida naquele preparo.
-- `Kitchen Report` resume os preparos recentes daquela receita.
+- `Kitchen Report` resume os preparos recentes daquela receita. A nota é a de duas partes em [13.8](#138-como-uma-receita-ordena-as-publicações).
 - `More _Like This` em uma publicação foca a timeline nas hashtags e palavras dela (`Showing more like %s`).
 - Abrir uma receita de novo mostra a lista que você viu por último, a partir de uma cópia que o Babble guarda no seu computador por até seis horas.
 
@@ -94,3 +94,28 @@ Uma receita que você deixa e abre de novo parte da cópia que o Babble guardou 
 | Um recarregamento perde as publicações que eu já tenho? | Não. Ele as mantém e acrescenta o que é mais novo; só a sua dieta, o `Only People I Follow` e os seus próprios filtros podem remover alguma. |
 | Compartilhar envia a receita para servidores do Babble? | Não. O link codifica a receita; a importação pergunta antes de gravá-la em uma conta. |
 | Onde ficam os logs de “por que esta publicação”? | Só no seu computador. |
+
+## 13.8 Como uma receita ordena as publicações
+
+Uma receita ranqueia cada publicação como o produto de quatro pesos.
+
+- **Engajamento** é `ln(1 + reações + conexão) + 0.5`. As reações são um favorito × 1, um impulsionamento × 2.5 e uma resposta × 1.5. O bônus de conexão, para alguém que você segue, é o valor do controle dividido por 25 e somado dentro desse logaritmo, então 50 pontos gravados contam como duas reações. Uma publicação sem reações ainda tem o peso pequeno 0.5.
+- **Atualidade**, quando `Favor Fresh Posts` está ligado, é uma meia-vida hiperbólica sem piso. Na metade do esmaecimento o peso é um meio, e uma publicação antiga conserva um peso positivo pequeno. Ela não zera uma publicação.
+- **Assuntos em alta**, quando `Boost Trending Topics` está ligado, multiplicam por no máximo 2.
+- O sentimento, quando `Favor Positive Posts` está ligado, é o quarto peso.
+
+**Calor.** `Hide the Least Engaging` esconde uma fração exata das notas mais baixas (Warm 50%, Hot 75%, Fire 90%). A contagem é limitada para a página manter pelo menos quatro publicações; uma página mais curta avisa que o corte foi aparado. Preparos antigos baixavam o nível em degraus.
+
+**Popular.** O selo vai para uma publicação cuja nota fica estritamente acima do 90º percentil das notas positivas daquela página. Quando cerca de um décimo da página empata na nota mais alta, ninguém recebe o selo.
+
+**Publicações novas que valem a pena.** A cada cinco minutos, com a timeline na tela, uma publicação nova é oferecida atrás da pílula quando a nota dela passa da média mais um desvio padrão das publicações na tela.
+
+**Um foco.** `More Like This` casa uma palavra da publicação com um termo do foco quando a sobreposição de Jaccard dos conjuntos de trigrama de caracteres é de pelo menos um meio. Um final compartilhado como “ing”, sozinho, não é um casamento.
+
+**Publicações semelhantes.** O agrupamento divide a página em `k` grupos, com `k` em torno de um décimo das publicações e nunca mais que cinco, e mantém pelo menos quatro publicações quando a página as tem. Menos de duas publicações não são agrupadas.
+
+**A despensa.** Duas cópias da mesma publicação, inclusive um impulsionamento dela, são uma publicação. A cópia com o id mais novo fica; a outra é descartada.
+
+**O Kitchen Report.** O alcance é a parte das publicações exibidas que receberam um favorito, um impulsionamento ou uma resposta. Uma publicação sem nenhum não conta. A profundidade é a média, sobre as publicações que receberam, de `min(ln(1 + q) / ln(51), 1)`, em que `q` é o peso das reações vezes a atualidade, sem piso. A profundidade fica completa em `q` de 50 ou mais. O índice de engajamento é metade alcance e metade profundidade, e é 0 quando nenhuma publicação exibida recebeu uma reação. A nota da receita é `0.4 ×` a parte das publicações que cumpriram as regras, mais `0.1 ×` a média dessa verificação, mais `0.5 ×` o índice. Num preparo toda publicação exibida já cumpriu as regras, então a nota é `0.5 + 0.5 ×` o índice. Excelente começa em 0.85, bom em 0.70, moderado em 0.55, e abaixo disso é ruim. Uma página sem reações marca 0.50 e é ruim.
+
+Uma mudança sugerida da receita só é mantida quando você reage claramente mais às publicações que ela mostra.

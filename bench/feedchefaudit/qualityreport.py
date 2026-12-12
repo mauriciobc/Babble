@@ -38,9 +38,10 @@ def _plain(value):
 def _stage_row(stage):
     keep = ('total_toots', 'valid_toots', 'validity_rate',
             'avg_quality_score', 'median_quality_score',
-            'avg_relevance_score', 'rejection_reasons',
-            'quality_distribution', 'quality_percentiles',
-            'relevance_percentiles')
+            'avg_validation_score', 'avg_relevance_score',
+            'reach', 'depth', 'engagement_index',
+            'rejection_reasons', 'quality_distribution',
+            'quality_percentiles', 'relevance_percentiles')
     return {key: stage[key] for key in keep if key in stage}
 
 
@@ -102,10 +103,11 @@ def lines(report, out=print, prefix='  '):
         stage = metrics[name]
         bands = stage.get('quality_distribution') or {}
         out('%s  %-8s %4d posts  validity %5.1f%%  engagement avg %.1f '
-            'median %.1f  bands %s' % (
+            'median %.1f  reach %.0f%%  depth %.2f  bands %s' % (
                 prefix, name, stage['total_toots'], stage['validity_rate'],
                 stage['avg_quality_score'],
                 stage.get('median_quality_score', 0.0),
+                stage.get('reach', 0.0) * 100, stage.get('depth', 0.0),
                 ' '.join('%s %d' % (band, bands.get(band, 0))
                          for band in quality.BANDS)))
     out('%s  health: %s%s over %d cooks' % (

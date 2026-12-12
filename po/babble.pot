@@ -3580,7 +3580,7 @@ msgid "Posts are so recent that they have little engagement yet"
 msgstr ""
 
 #: src/feedchef/advice.py:622
-msgid "Fading older posts gives every post a score of zero"
+msgid "None of the shown posts got a reaction"
 msgstr ""
 
 #: src/feedchef/advice.py:624
@@ -5648,6 +5648,22 @@ msgstr ""
 
 #: src/feedchefqualityview.py:165
 msgid "The posts shown, by how much people reacted"
+msgstr ""
+
+#: src/feedchefqualityview.py
+msgid "Posts With a Reaction"
+msgstr ""
+
+#: src/feedchefqualityview.py
+msgid "Share of shown posts that got a favorite, boost, or reply"
+msgstr ""
+
+#: src/feedchefqualityview.py
+msgid "Reaction Depth"
+msgstr ""
+
+#: src/feedchefqualityview.py
+msgid "How strong those reactions are; full at 50"
 msgstr ""
 
 #: src/feedchefqualityview.py:166

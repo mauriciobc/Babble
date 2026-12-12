@@ -30,9 +30,9 @@ v1.
 | Pantry fetch shape | 1 scope + ≤3 tags if `maxId is None` + MLT search if focus; timeout `30+10*n`; partial | + window | **= Java** (parallel, enforced timeout); Babble `has_more` follows **scope page fullness** (not “single_task only”) so scope-oldest pagination works with tags/MLT |
 | UI cursor | last id after kitchen sort | oldest of merged pantry | **smallest wrapper id of the scope response** (deliberate fix) |
 | Base score | fav·1 + reblog·2.5 + reply·1.5 on content | same | **= Java** (not Elk `rank()`) |
-| `freshness` | `23277cd`: `score *= factor`. `bc0b874`: `score *= 0.6 + 0.4 * factor`, with the floor of 0.2 on the factor | blend 0.4 | **`score *= factor`, no blend, with the floor of 0.2 under trending (deviation 21).** In Java at `bc0b874` the blend keeps a score at 60% or more of itself, so its floor is nearly inert; here, with no blend, the floor is what keeps an old viral post from scoring zero |
-| `heat` / `diversity` | heat after scores, before structural; diversity pre-sort, author only | PRD order / instance | **Java order; heat hides exactly floor(P x n / 100), the lowest first** (see Promises) |
-| `similarity_cluster` / TF-IDF / synonyms | present | present | **active** since engine revision 3: TF-IDF relevance sort and similarity grouping (deviations 6, 20, 21); **fuzzy expansion** (revision 6) is Java's when `enable_fuzzy_matching` is on: trigrams always, synonyms only with a database (no `synonyms.json` 16 MB LGPL in the binary); grouping needs the optional `kmedoids` package and says so when it is missing |
+| `freshness` | `23277cd`: `score *= factor`. `bc0b874`: `score *= 0.6 + 0.4 * factor`, with the floor of 0.2 on the factor | blend 0.4 | **Revision 14 and later: hyperbolic half-life, no floor, no blend (deviation 21).** Engagement is `ln(1 + reactions + connection) + 0.5`, and the connection bonus (stored points ÷ 25) sits inside that log. The 0.2 floor is how revisions 12 and 13, and older records that recorded a lift, are re-read |
+| `heat` / `diversity` | heat after scores, before structural; diversity pre-sort, author only | PRD order / instance | **Java order; revision 15 hides a clamped exact count (at least 4 posts left), the lowest first.** The step-down is how records through revision 14 are verified (see Promises) |
+| `similarity_cluster` / TF-IDF / synonyms | present | present | **active** since engine revision 3: TF-IDF relevance sort and similarity grouping (deviations 6, 20); **fuzzy expansion** (revision 16) maps a post word onto a focus term when the Jaccard of their character-trigram sets is at least 0.5. A bag of trigrams is not a feature. Synonyms only with a database (no `synonyms.json` 16 MB LGPL in the binary); grouping needs the optional `kmedoids` package and says so when it is missing |
 | Sentiment | `SimpleSentimentAnalyzer` + `sentiment_words.json` (~94 KB); often `0` if missing | present | **Vendored VADER (EN) + LeIA (pt*)** — MIT, no PyPI; activates `positive_only` / `sentiment_boost` (Babble upgrade, not Java JSON parity) |
 | Server trends | deadlocked same executor | own executor / 2 s | **separate thread + 5 min memory cache**; never nest `submit`+`get` on that pool |
 | Network reach | degree 1 only; `null` disables; author = **boosted** content account; everyone passes while the list loads or is empty | BFS / null=∞ | **BFS to `max_degrees` (revision 7), bounded and persisted; null=off; boosted author** (= Java), but **fails closed** (deviation 12) |
@@ -50,10 +50,11 @@ v1.
 3. `babble://feedchef?recipe=` is handled in `BabbleApplication.on_open`
    before OAuth; Base64 URL-safe with padding restored; host must be
    `feedchef` (not an arbitrary path segment).
-4. Fuzzy matching expands by trigrams when the recipe enables it
-   (`enable_fuzzy_matching`, on by default, revision 6); synonym expansion
-   needs a database, and Babble ships none (no 16 MB LGPL `synonyms.json`),
-   so only trigrams apply in the app. `relevance.set_synonyms()` takes one
+4. Fuzzy matching (revision 16) maps a post word onto a focus term when
+   the Jaccard of their character-trigram sets is at least 0.5, at weight
+   `0.5 * similarity * score`. A bag of trigrams is not a feature.
+   Synonym expansion still needs a database, and Babble ships none
+   (no 16 MB LGPL `synonyms.json`). `relevance.set_synonyms()` takes one
    when an app has it. The builder has no control for the flag: an imported
    recipe's value is kept (on when absent).
 5. Sentiment is **vendored VADER + LeIA** (`src/feedchef/vendor/`, MIT
@@ -74,8 +75,8 @@ v1.
    not given for every keyword, 0.1 for a weight not above zero), and the
    cosine; the page is ordered by it, then by the tie rule of deviation 16.
    The focus replaces `base_sort` while it is set, as in Java. What differs:
-   the fuzzy expansion (Java's synonyms and trigrams) follows the recipe's
-   `enable_fuzzy_matching`, as for deviation 4; a
+   the fuzzy expansion (synonyms, and word-level trigram Jaccard) follows
+   the recipe's `enable_fuzzy_matching`, as for deviation 4; a
    keyword is lowercased and stripped of accents like the words of a post
    (Java compares it as written); sums run over sorted terms, so a score does
    not depend on dictionary order. The code is plain Python, not numpy: at the
@@ -355,12 +356,13 @@ v1.
     (3.4 ms against 12.2 ms at 160 posts, 20 ms against 409 ms at 1,000),
     but it then groups by another similarity than Java's and its loss was
     5 to 9 % higher. FasterPAM stays.
-21. **The freshness floor.** When a recipe has both "Favor Fresh Posts" and
-    "Boost Trending Topics", a freshness factor under 0.2 is raised to 0.2
-    (Java's `FRESHNESS_FLOOR_FOR_TRENDING`), so an old viral post is not scored
-    zero. The audit records `score.fresh_floor: true` for each post whose
-    factor it raised. Java also blends the factor (`0.6 + 0.4 * factor`); that
-    stays out (see Out of v1).
+21. **Freshness has no floor (revision 14).** The live fade is hyperbolic,
+    `F = (1 + age/τ)^(−1.5)`, with no floor: an old post keeps a small
+    positive weight, and a post with no reactions still scores `0.5 * F`.
+    Half-life is half the stored fade-out. Revisions 12 and 13 re-read with
+    the linear fade raised to 0.2; older records raise it only when the cook
+    recorded the lift (`score.fresh_floor`), the page-wide fallback, or a
+    trending modifier. Java's blend (`0.6 + 0.4 * factor`) stays out.
 22. **The server dimension of the person cap.** `diversity_dimensions` may hold
     `'author'` (the default), `'instance'` or both; the cap (`max_per_cluster`)
     applies to each. The server is the host of the account that put the post
@@ -606,17 +608,17 @@ fuzz runs 240 seeded cases over three pages.
 | Only People I Follow: plus your own posts, boosts judged by the original author | reach (after the wait for the follow list) | `network_reach` (unknown list fails closed) | loading, error, timeout, retry, empty, no-source, stale-disk and include_unknown cases; fuzz: only people I follow |
 | Order: Newest first | kitchen order | (list level) | fuzz: order newest first; tie-by-id case |
 | Order: Most engaging | kitchen order | (list level) | fuzz: order most engaging; order with focus |
-| Hide the Least Engaging: Warm, Hot or Fire (50, 75, 90 percent of each batch; off is the switch; an imported percent is kept and said); engagement is replies, boosts and favorites, weighted, after freshness and trending. A page never keeps fewer than 4 posts: the cut steps down to the first level that leaves them, or to every post, and the page says which | kitchen heat | `heat_count` and `heat_fallback` (page level, guard: recorded, no post to drop) | fuzz: heat (exact count at the level used, fallback, imported percents); `feedchef contract`: a stage that skips or overdoes the fallback, a wrong count; `feedchef steps`; the audit's `heat` rule; `feedchef regressions` |
+| Hide the Least Engaging: Warm, Hot or Fire (50, 75, 90 percent of each batch; off is the switch; an imported percent is kept and said); engagement is replies, boosts and favorites, weighted, after freshness and trending. A page never keeps fewer than 4 posts: revision 15 hides a clamped exact count and says when the floor trimmed it. Records through revision 14 still verify with the old step-down | kitchen heat | `heat_count` and `heat_fallback` (page level, guard: recorded, no post to drop) | fuzz: heat (exact count at the level used, fallback, imported percents); `feedchef contract`: a stage that skips or overdoes the fallback, a wrong count; `feedchef steps`; the audit's `heat` rule; `feedchef regressions` |
 | Popular badge: a post whose score is above the 90th percentile of the page's scores (none when every score is equal) | kitchen (after the cap) | `fire_badge` (list level, guard, both directions, against the kitchen's own threshold) | fuzz: hot badge; `feedchef contract`: a badge on a post that is not above, none on one that is, a threshold that is not the percentile; the audit's `fire` rule; `feedchef experience` |
-| When freshness gives every post a score of zero (and the recipe has no "Boost Trending Topics", which already has the floor), the page raises its freshness factors to the 0.2 floor, for that page only, and says so | kitchen (scoring) | `fresh_fallback` (page level, guard: recorded, no post to drop; `fresh_floor` expects the floor on that page and only there) | fuzz: freshness fallback (used exactly when the scores say it is due); `feedchef fallback`; the audit's `floor` rule (works out from the record's base scores and dates whether it was due) |
-| Favor Fresh Posts: newer posts rank higher; older than the fade-out score zero | kitchen score | (list level) | 300 equal pairs |
+| Revisions before 12: when freshness gives every post a score of zero (and the recipe has no "Boost Trending Topics", which already had the floor), the page raises its freshness factors to the 0.2 floor, for that page only, and says so. Revision 14 and later have no floor | kitchen (scoring) | `fresh_fallback` (page level, guard: recorded, no post to drop; `fresh_floor` on a live cook checks the hyperbolic factor, and on an older record the floor of that revision) | fuzz: freshness fallback (used exactly when the scores say it is due); `feedchef fallback`; the audit's `floor` rule (works out from the record's base scores and dates whether it was due) |
+| Favor Fresh Posts: newer posts rank higher; the fade is a hyperbolic half-life with no floor, so an old post keeps a small positive weight | kitchen score | (list level) | 300 equal pairs |
 | Boost Trending Topics: hashtags many people use now, and posts trending on the server | kitchen score | (list level) | 300 equal pairs; a server-trending post |
 | Favor Positive Posts: English and Portuguese posts that read as positive rank higher | kitchen score | (list level) | per-language cases |
 | Limit Posts per Person: until you refresh; a boost counts for the person who boosted | kitchen cap, after the order, session counts | (list level) | fuzz: per person; 3-page best-ranked case |
 | Count Servers Too: at most N posts per server, over the session | kitchen cap, after the order, session counts | `instance_cap` (list level, guard) | fuzz: per server; `feedchef cluster`: honest and broken stage |
 | Group Similar Posts: at most N posts of each group of similar posts | kitchen grouping, before heat | `cluster_cap` (list level, guard) | fuzz: per group; `feedchef cluster`: honest and broken stage; the audit's `cluster` rule |
 | More Like This focus: the page is non-increasing by relevance to the focus | kitchen order | `relevance_order` (list level, guard) | fuzz: order by relevance and an oracle that writes Java's formulas again; `feedchef relevance`; the audit's `relevance` rule |
-| Favor Fresh Posts with Boost Trending Topics: a factor under 0.2 is raised to 0.2, and only then | kitchen score | `fresh_floor` (list level, guard) | fuzz: freshness floor, both directions; `feedchef relevance`; the audit's `floor` rule |
+| Favor Fresh Posts, revision 14 and later: no floor. Through revision 13 a factor under 0.2 was raised to 0.2 (unconditionally at 12 and 13; before that, only with trending, the page-wide fallback, or a recorded lift). `fresh_floor` checks that a record's factor matches the formula of its revision | kitchen score | `fresh_floor` (list level, guard) | fuzz: freshness floor, both directions; `feedchef relevance`; the audit's `floor` rule |
 | New posts worth seeing, merged into the top of the list: no post twice, every inserted post from a recorded peek page, only the first 50 posts ordered again and by the recipe's order rule, the rest of the list untouched | page (`smartmerge.merge_violations`, before the model is touched) | `merge_duplicate`, `merge_foreign`, `merge_members`, `merge_window`, `merge_tail`, `merge_order` (merge level: a merge that breaks one is refused, nothing is inserted; the audit's `merge` rule judges the record of a shown peek) | `feedchef peek`; the audit self-test |
 
 2026-12 (PR #193): the heat floor moved from 5 to 4 posts, so Fire (90%) runs
@@ -647,9 +649,12 @@ server counts), and a post that breaks one is dropped and logged as
 `guard:<id>`, like any other. `evaluate` recomputes them from the record
 (see Audit).
 
-"Hide the Least Engaging" hides exactly floor(P x n / 100) of the n posts of
-a batch (what is left of it after "Group Similar Posts" took its share): the
-lowest by score, the older first among equal scores, and never all of them (a batch of one is never emptied). The rest keep their order.
+"Hide the Least Engaging" (revision 15) hides a clamped exact count of the
+lowest scores of a batch (what is left of it after "Group Similar Posts"
+took its share): `min(floor(P × n / 100), n − 1, max(0, n + kept − 4))`,
+the older first among equal scores, so at least 4 posts remain when the
+page has them. A page the floor trims says so. Records through revision 14
+still verify with the step-down. The rest keep their order.
 This replaces Java's percentile cut with a relax rule: it hid a count that
 depended on ties, and nothing at all when every score was equal.
 
@@ -899,18 +904,18 @@ a slider; the PRD asks for named levels and for a page that does not run dry.
   value until a level is picked. A percent is read one way everywhere
   (`heat.clean`: a number from 0 to 100, 0 when missing); an import with one
   outside 0 to 100 is refused (`validate_for_import`).
-- **Fallback (the maintainer chose to show it).** When the cut would leave a
-  page fewer than 4 posts, it steps down Fire, Hot, Warm, then to every post
-  (an imported percent steps to the next lower level) until at least 4 remain.
-  A page of fewer than 4 posts is therefore never cut. The page says so in a
-  toast ("Too few posts for Fire. Showing Hot."), once per cook session. This
-  replaces the parity port of `auto_fallback`'s heat rule. The live count of
-  the builder falls back the same way.
-- **Popular badge.** A post whose final score is above the 90th percentile of
-  the scores of the posts the page shows (`heat.percentile`, exact between
-  equal neighbours) gets a "Popular" chip with a flame icon (the first of
-  `fire-symbolic`, `flame-symbolic`, `babble-trending-symbolic` the theme has,
-  else text only); a page whose scores are all equal gets none. The chip is
+- **Floor (revision 15).** The cut hides a clamped exact count and keeps
+  the level asked. At least 4 posts remain when the page has them; a shorter
+  page says the cut was trimmed. Records through revision 14 still verify
+  with the step-down (Fire, Hot, Warm, then every post). The live count of
+  the builder uses the same clamp.
+- **Popular badge.** A post whose score is strictly above the 90th percentile
+  of the page's scores that are above 0 (`heat.percentile`, linear
+  interpolation, exact between equal neighbours) gets a "Popular" chip with
+  a flame icon (the first of `fire-symbolic`, `flame-symbolic`,
+  `babble-trending-symbolic` the theme has, else text only). A page whose
+  positive scores are all equal, or a tie that reaches that percentile,
+  badges nobody. The chip is
   built lazily through a generic row hook (`rowdecor`: a page offers
   `row_decorations(status)`, `StatusRow.add_decoration_chip` places it). The
   audit records `score.fire`. The guard judges the badge against the
@@ -1195,7 +1200,11 @@ slider position, as the advice does (the focus decides the order); a slider
 position that is not a number is no preset and leaves the recipe as it is.
 Names go through the caller's gettext (`Words`), as in the audit report.
 
-### The freshness fallback (engine revision 5)
+### The freshness fallback (engine revisions 5 through 11)
+
+Historical. From revision 14 the live cook has no floor: the fade is
+hyperbolic and a positive reaction weight never becomes zero. This section
+is how records from revision 5 through 11 are read.
 
 When every final score of a page is zero *because of freshness decay*, the
 page uses the 0.2 floor for its freshness factors, for that page only. The
@@ -1315,8 +1324,11 @@ recipe that never reaches the quality layer never starts it.
 - **Kitchen Report, Quality section** (`feedchefqualityview`, a mixin of the
   dialog). The groups are there at once and fill when `history.analyze` answers:
   the score with the honest caveat as the group's description
-  (`quality.caveat_text`), the four bands as a count and a bar (words first, the
-  bar is only for a glance), the posts at the pantry, diet and kitchen stages,
+  (`quality.caveat_text`), reach and depth (the two-part index
+  `0.5 * reach + 0.5 * depth`, 0 when no shown post has `q > 0`; depth
+  saturates at `q >= 50`), the four bands as a count and a bar (words
+  first, the bar is only for a glance), the posts at the pantry, diet and
+  kitchen stages,
   the issues (the health reasons), and the suggestions (`advice.describe`),
   each with an Apply button, or only text when it needs the reader's choice.
   A cook whose page used the freshness fallback says so in the section. Words

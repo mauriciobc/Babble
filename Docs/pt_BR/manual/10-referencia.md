@@ -185,6 +185,7 @@ O manual cita os rótulos como o código-fonte os define, em inglês. A tabela a
 | `Bookmark` | Salvar |
 | `Bookmarks` | Itens salvos |
 | `Boost` | Impulsionar |
+| `Boost Trending Topics` | Impulsionar assuntos em alta |
 | `Boost With Visibility` | Impulsionar com visibilidade |
 | `Boost removed` | Impulso removido |
 | `Boosts` | Impulsos |
@@ -273,6 +274,8 @@ O manual cita os rótulos como o código-fonte os define, em inglês. A tabela a
 | `Exit Fullscreen` | Sair da tela cheia |
 | `Expand` | Expandir |
 | `Explore` | Explorar |
+| `Favor Fresh Posts` | Favorecer publicações recentes |
+| `Favor Positive Posts` | Favorecer publicações positivas |
 | `Favorite` | Favoritar |
 | `Favorites` | Favoritos |
 | `Featured by the server staff` | Destacado pela equipe do servidor |
@@ -328,6 +331,7 @@ O manual cita os rótulos como o código-fonte os define, em inglês. A tabela a
 | `Hide Notifications` | Ocultar notificações |
 | `Hide Sensitive Content` | Ocultar conteúdo sensível |
 | `Hide Web Column` | Ocultar coluna web |
+| `Hide the Least Engaging` | Ocultar as de menor engajamento |
 | `Home` | Início |
 | `Home Timeline` | Linha do tempo inicial |
 | `Hot` | Quente |

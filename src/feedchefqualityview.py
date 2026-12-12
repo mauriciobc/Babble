@@ -278,6 +278,21 @@ class QualityReport(PageController):
         kitchen = metrics['kitchen']
         total = kitchen['total_toots']
         self.engagement_group.set_visible(total > 0)
+        # Reach and depth are already on the aggregate. The bars are
+        # their share of 1, the same drawing the score bar uses.
+        reach = kitchen.get('reach', 0.0)
+        depth = kitchen.get('depth', 0.0)
+        row = _row(_('Posts With a Reaction'),
+                   _('Share of shown posts that got a favorite, boost, '
+                     'or reply'))
+        row.add_suffix(_number('%.0f%%' % (reach * 100)))
+        row.add_suffix(_bar(reach, 1.0))
+        self._add(self.engagement_group, row)
+        row = _row(_('Reaction Depth'),
+                   _('How strong those reactions are; full at 50'))
+        row.add_suffix(_number('%.0f%%' % (depth * 100)))
+        row.add_suffix(_bar(depth, 1.0))
+        self._add(self.engagement_group, row)
         names = quality.band_names(words)
         for band in quality.BANDS:
             count = kitchen['quality_distribution'].get(band, 0)
