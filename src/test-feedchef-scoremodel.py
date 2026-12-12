@@ -20,12 +20,12 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.path.dirname(
 sys.path.insert(0, os.path.dirname(srcdir))
 
 from src.testkit.feedchefkit import check, failures
-from src.feedchef import contract, quality
+from src.feedchef import contract, heat, quality
 from src.feedchef.audit import ENGINE_REV, Recorder
 from src.feedchef.auditconst import ENGINE_REV as REV_CONST
 from src.feedchef.kitchen import (
-    EMPTY_TRENDS, EPSILON, FRESH_GAMMA, FRESH_TAU_PER_H, SERVER_TREND,
-    TREND_CAP, ServerTrendContext, freshness_factor, order_statuses,
+    BOOST_CAP, EMPTY_TRENDS, EPSILON, FRESH_GAMMA, FRESH_TAU_PER_H,
+    SERVER_TREND, TREND_CAP, ServerTrendContext, freshness_factor, order_statuses,
     score_statuses, trending_factor,
 )
 from src.feedchef.recipe import (
@@ -222,6 +222,55 @@ check('a fade whose half underflows stays positive and does not raise',
       and 0 < quality.quality_score(
           {'fav': 10, 'created_c': (NOW - timedelta(minutes=60)).isoformat()},
           [tiny], NOW) < 1)
+# --- trending times sentiment: capped under one reaction ------------------
+
+check('the boost cap sits just under one reaction over none',
+      1.0 < BOOST_CAP < (math.log1p(1.0) + EPSILON) / EPSILON
+      and TREND_CAP * 2.0 > BOOST_CAP)
+boosted = [post('z0', 30, tags=('news',)), post('one', 30, fav=1)]
+mods = [fade(), Modifier(type='trending', growth_threshold=2.2),
+        Modifier(type='sentiment_boost', sentiment_boost=1.0)]
+ordered, scores, meta = score_statuses(
+    boosted, recipe(*mods), now=NOW, sentiment_by_id={'z0': 1.0},
+    server=ServerTrendContext(trending_status_ids={'z0'}))
+check('a post with no reactions, trending and positive, stays under a '
+      'post with one reaction of the same age (1.35 x 2 would pass it)',
+      [item['id'] for item in ordered] == ['one', 'z0']
+      and scores['z0'] < scores['one']
+      and near(scores['z0'] / meta['fresh']['z0'], EPSILON * BOOST_CAP,
+               1e-9))
+ordered, scores, meta = score_statuses(
+    [post('t', 30)], recipe(*mods), now=NOW,
+    server=ServerTrendContext(trending_status_ids={'t'}))
+check('a boost under the cap is left as it is',
+      near(scores['t'] / meta['fresh']['t'], EPSILON * SERVER_TREND, 1e-9))
+
+# --- the heat cut counts in decimals ---------------------------------------
+
+check('18.4 % of 375 hides 69 (float arithmetic gives 68)',
+      heat.hidden_count(18.4, 375) == 69
+      and heat.hidden_count('18.4', 375) == 69)
+check('the cut still floors, never empties a page and hides none of none',
+      heat.hidden_count(50, 7) == 3 and heat.hidden_count(100, 5) == 4
+      and heat.hidden_count(99.9, 1) == 0 and heat.hidden_count(30, 0) == 0
+      and heat.hidden_count(30, -3) == 0 and heat.hidden_count(0, 10) == 0
+      and heat.hidden_count(float('nan'), 10) == 0)
+
+# --- a record with no revision is read as the oldest -----------------------
+
+_no_rev = {
+    'outcome': {'status': 'ok'},
+    'clock': {'now_utc': '2026-01-11T00:00:00+00:00'},
+    'recipe': {'snapshot': {'kitchen': {'modifiers': [
+        {'type': 'freshness', 'decay_minutes': 60}]}}},
+    'posts': [{'id': '1', 'rules': {}, 'facts': {
+        'fav': 10, 'created_c': '2026-01-01T00:00:00+00:00'}}]}
+check('the quality report reads a record with no revision as the oldest '
+      '(linear, unfloored), as the Kitchen Report rows do',
+      quality.assess_pages([_no_rev])['kitchen']['avg_quality_score'] == 0.0
+      and quality.assess_pages([dict(_no_rev, engine_rev=14)])
+      ['kitchen']['avg_quality_score'] > 0.0)
+
 check('the engine revision is 14',
       ENGINE_REV == REV_CONST == 14)
 

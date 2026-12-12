@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Kitchen scoring — mashdon ``applyKitchen`` order (not Elk rank).
 
-Engine revision 14: base fav·1 + reblog·2.5 + reply·1.5. Engagement is
-``ln(1 + base + connection) + 0.5``; freshness, trending and sentiment
-multiply it. The linear score stays above 0 and the page is ordered by
-its logarithm. Scores are page-relative, so the audit records factors.
+Revision 14: ``(ln(1+base+connection)+0.5)·F·min(T·sent, BOOST_CAP)``.
+The linear score stays above 0; the page is ordered by its logarithm.
 """
 
 from __future__ import annotations
@@ -34,6 +32,8 @@ FRESH_GAMMA = 1.5
 # τ/h so F(h) = 0.5: 1 / (2^(1/γ) - 1).
 FRESH_TAU_PER_H = 1.0 / (2.0 ** (1.0 / FRESH_GAMMA) - 1.0)
 TREND_CAP = 2.0
+# T times sentiment stays under one reaction over none.
+BOOST_CAP = (math.log1p(1.0) + EPSILON) / EPSILON * (1.0 - 1e-6)
 TREND_HEAT_SLOPE = 0.5
 SERVER_TREND = 1.35
 
@@ -557,7 +557,7 @@ def _prepare(page):
 
 
 def _score_posts(page):
-    """Score each post: ln(E)+ln(F)+ln(T)+ln(sent)."""
+    """Score each post: ln(E)+ln(F)+ln(min(T·sent, BOOST_CAP))."""
     audit, scores = page.audit, page.scores
     # One multiplier per type. Connection terms sum inside the log.
     seen_types: set[str] = set()
@@ -595,8 +595,9 @@ def _score_posts(page):
             audit.factor(sid, 'connection', bonus)
         engagement = math.log1p(base + bonus) + EPSILON
         audit.factor(sid, 'engagement', engagement)
+        boost = min(trend * sent, BOOST_CAP)
         log_score = (math.log(engagement) + math.log(fresh)
-                     + math.log(trend) + math.log(sent))
+                     + math.log(boost))
         linear = math.exp(log_score)
         if not linear > 0.0 or not math.isfinite(linear):
             linear = math.ldexp(1.0, -1022)
@@ -604,7 +605,7 @@ def _score_posts(page):
                 log_score = math.log(linear)
         scores[sid] = scores[content_id] = linear
         page.log_scores[sid] = log_score
-        page.quality[sid] = engagement * trend * sent
+        page.quality[sid] = engagement * boost
         created = status_created_at(status, content=True)
         page.created[sid] = None if created is None else created.timestamp()
 

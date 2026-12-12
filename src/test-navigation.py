@@ -16,7 +16,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') \
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 
 from src import accounts  # real, before catchup is faked
-from src import navigation, pins
+from src import appsettings, navigation, pins
 
 
 ONE = {'id': '42', 'instance': 'https://one.example'}
@@ -186,6 +186,13 @@ with patch.dict(sys.modules, {
           and len(host.calls) == before)
     check('unknown routes return no page',
           routing.build_place('unknown') is None)
+    appsettings.settings().set_boolean('catch-up-enabled', False)
+    check('catch-up off: the place is not built (decision 2)',
+          routing.build_place('catch-up') is None)
+    appsettings.settings().set_boolean('catch-up-enabled', True)
+    built = routing.build_place('catch-up')
+    check('catch-up on again: the place builds',
+          built is not None and built.name == 'src.catchup')
 
     settings = Settings()
     routing.set_pinned_lists([

@@ -46,9 +46,19 @@ def search_paths():
     """Where plugins are looked for, first match wins: each directory
     of ``BABBLE_PLUGIN_PATH``, the user's plugins, then the ones shipped
     with Babble (``plugins/`` beside the package, which is the source
-    tree's top level uninstalled and ``pkgdatadir`` installed)."""
-    paths = [p for p in os.environ.get('BABBLE_PLUGIN_PATH', '').split(
-        os.pathsep) if p]
+    tree's top level uninstalled and ``pkgdatadir`` installed).
+
+    Trust model (plan D2): a plugin is local code running with the
+    user's full privileges, exactly like PYTHONPATH. ``BABBLE_PLUGIN_PATH``
+    is a developer hook, not a security boundary -- whoever can set it
+    can set PYTHONPATH -- so it is honoured first (a user directory may
+    shadow a shipped plugin, which is intended), except inside the
+    Flatpak sandbox, where it is ignored: a sandboxed app must not load
+    code from a host path its environment merely names. No plugin is
+    ever fetched or auto-loaded remotely."""
+    paths = [] if os.environ.get('FLATPAK_ID') else [
+        p for p in os.environ.get('BABBLE_PLUGIN_PATH', '').split(
+            os.pathsep) if p]
     paths.append(os.path.join(GLib.get_user_data_dir(), 'babble',
                               'plugins'))
     paths.append(os.path.normpath(os.path.join(

@@ -306,6 +306,44 @@ check('display clock lets a wire format pass',
       and not clock_violations("fmt = '%Y-%m-%d %H:%M:%S%z'\n"))
 
 
+# --- gi.require_version consistency (plan F4) ------------------------------
+
+def require_versions(text):
+    """Every literal ``gi.require_version(ns, version)`` pair in *text*."""
+    found = []
+    for node in ast.walk(ast.parse(text)):
+        if (isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == 'require_version'
+                and len(node.args) >= 2
+                and all(isinstance(arg, ast.Constant)
+                        and isinstance(arg.value, str)
+                        for arg in node.args[:2])):
+            found.append((node.args[0].value, node.args[1].value))
+    return found
+
+
+def inconsistent_versions(pairs):
+    """Namespaces pinned to more than one version by *pairs*."""
+    by_namespace = {}
+    for namespace, version in pairs:
+        by_namespace.setdefault(namespace, set()).add(version)
+    return {ns: sorted(vs) for ns, vs in by_namespace.items()
+            if len(vs) > 1}
+
+
+all_versions = []
+for _rel, text in sources():
+    all_versions += require_versions(text)
+check('one gi.require_version version per namespace',
+      not inconsistent_versions(all_versions),
+      str(inconsistent_versions(all_versions)))
+caught('require_version consistency', 'two versions of one namespace',
+       inconsistent_versions(require_versions(
+           "gi.require_version('Gtk', '4.0')\n"
+           "gi.require_version('Gtk', '4.2')\n")))
+
+
 if failures:
     print('%d failure(s)' % failures)
     sys.exit(1)

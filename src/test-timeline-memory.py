@@ -227,6 +227,15 @@ page_ref = page.weak_ref()
 del page
 check('a dropped profile page is freed', freed(page_ref))
 
+# Plan A4: freed by refcount alone, with no cyclic collection -- the
+# page/header back-reference used to be a cycle only the collector broke.
+page = profile.ProfilePage(api, account(
+    1, note='<p>hi</p>', moved=account(2)), viewer_id='99')
+page_ref = page.weak_ref()
+del page
+check('a dropped profile page frees without cyclic GC',
+      page_ref() is None)
+
 view = Adw.NavigationView()
 dialog = profilefeed.ProfileDialog(
     view, profile.ProfilePage(api, account(1), viewer_id='99'), 'User 1')

@@ -6,7 +6,7 @@
    "emitter": "add",
    "signal": "'clicked'",
    "handler": "lambda _b: (self.popdown(), self.emit('add'))",
-   "reason": "baseline: predates the check"
+   "reason": "rebuilt per refresh: refresh() removes every row and button before rebuilding, so each emitter dies with its row"
   },
   {
    "file": "src/accounts.py",
@@ -14,7 +14,7 @@
    "emitter": "listbox",
    "signal": "'row-activated'",
    "handler": "self._on_row_activated",
-   "reason": "baseline: predates the check"
+   "reason": "rebuilt per refresh: refresh() removes every row and button before rebuilding, so each emitter dies with its row"
   },
   {
    "file": "src/accounts.py",
@@ -22,7 +22,7 @@
    "emitter": "remove",
    "signal": "'clicked'",
    "handler": "self._on_remove_clicked",
-   "reason": "baseline: predates the check"
+   "reason": "rebuilt per refresh: refresh() removes every row and button before rebuilding, so each emitter dies with its row"
   },
   {
    "file": "src/adminaccounts.py",
@@ -30,7 +30,7 @@
    "emitter": "dialog",
    "signal": "'closed'",
    "handler": "self._on_dialog_closed",
-   "reason": "baseline: predates the check"
+   "reason": "dialog-lived: the emitter is the dialog this page opened; it is destroyed when it closes, dropping the handler"
   },
   {
    "file": "src/adminaccounts.py",
@@ -38,7 +38,7 @@
    "emitter": "dialog",
    "signal": "'took-action'",
    "handler": "self._on_took_action",
-   "reason": "baseline: predates the check"
+   "reason": "dialog-lived: the emitter is this dialog, destroyed when it closes"
   },
   {
    "file": "src/adminfederation.py",
@@ -46,7 +46,7 @@
    "emitter": "dialog",
    "signal": "'added'",
    "handler": "lambda *_a: self.refresh()",
-   "reason": "baseline: predates the check"
+   "reason": "dialog-lived: the emitter is the dialog this page opened; it is destroyed when it closes, dropping the handler"
   },
   {
    "file": "src/adminfederation.py",
@@ -54,7 +54,7 @@
    "emitter": "dialog",
    "signal": "'added'",
    "handler": "lambda *_a: self.refresh()",
-   "reason": "baseline: predates the check"
+   "reason": "dialog-lived: the emitter is the dialog this page opened; it is destroyed when it closes, dropping the handler"
   },
   {
    "file": "src/adminreports.py",
@@ -62,7 +62,7 @@
    "emitter": "dialog",
    "signal": "'took-action'",
    "handler": "self._on_took_action",
-   "reason": "baseline: predates the check"
+   "reason": "dialog-lived: the emitter is this dialog, destroyed when it closes"
   },
   {
    "file": "src/adminreports.py",
@@ -70,7 +70,7 @@
    "emitter": "dialog",
    "signal": "'closed'",
    "handler": "self._on_dialog_closed",
-   "reason": "baseline: predates the check"
+   "reason": "dialog-lived: the emitter is the dialog this page opened; it is destroyed when it closes, dropping the handler"
   },
   {
    "file": "src/composeattach.py",
@@ -78,7 +78,7 @@
    "emitter": "toast",
    "signal": "'button-clicked'",
    "handler": "lambda _t: self.add_existing(media, position=position)",
-   "reason": "baseline: predates the check"
+   "reason": "transient: the emitter is a toast with a life of seconds; it dies on timeout or click"
   },
   {
    "file": "src/composeattach.py",
@@ -86,7 +86,7 @@
    "emitter": "toast",
    "signal": "'button-clicked'",
    "handler": "lambda _t: self.add_path(row.path, alt=alt, position=position)",
-   "reason": "baseline: predates the check"
+   "reason": "transient: the emitter is a toast with a life of seconds; it dies on timeout or click"
   },
   {
    "file": "src/composepost.py",
@@ -94,7 +94,7 @@
    "emitter": "dialog",
    "signal": "'response'",
    "handler": "self.on_discard_response",
-   "reason": "baseline: predates the check"
+   "reason": "dialog-lived: the emitter is the discard-confirmation dialog, destroyed with its answer"
   },
   {
    "file": "src/hashtags.py",
@@ -102,7 +102,7 @@
    "emitter": "self.entry",
    "signal": "'apply'",
    "handler": "self._on_apply",
-   "reason": "baseline: predates the check"
+   "reason": "dialog-lived: the dialog owns the editor and its widgets and both die when it closes; the editor's back-reference to the dialog is weak"
   },
   {
    "file": "src/hashtags.py",
@@ -110,7 +110,7 @@
    "emitter": "remove",
    "signal": "'clicked'",
    "handler": "self._on_remove_clicked",
-   "reason": "baseline: predates the check"
+   "reason": "dialog-lived: the remove button belongs to a row the dialog-owned editor built; both die when the dialog closes"
   },
   {
    "file": "src/imagecache.py",
@@ -118,7 +118,7 @@
    "emitter": "request.cancellable",
    "signal": "'cancelled'",
    "handler": "self._on_request_cancelled",
-   "reason": "baseline: predates the check"
+   "reason": "request-lived: the cancellable belongs to one fetch, and _unwatch disconnects the handler when the request ends"
   },
   {
    "file": "src/main.py",
@@ -158,7 +158,7 @@
    "emitter": "toast",
    "signal": "'button-clicked'",
    "handler": "self._on_show_folder",
-   "reason": "baseline: predates the check"
+   "reason": "transient: the emitter is a toast with a life of seconds; it dies on timeout or click"
   },
   {
    "file": "src/notificationctrl.py",
@@ -166,7 +166,7 @@
    "emitter": "page",
    "signal": "'unread-changed'",
    "handler": "self._on_announcements_unread",
-   "reason": "baseline: predates the check"
+   "reason": "page-lived: the emitter is the announcements page pushed on the navigation stack; it dies when popped"
   },
   {
    "file": "src/plugincontext.py",
@@ -182,7 +182,7 @@
    "emitter": "self.settings",
    "signal": "'changed::' + ACTIVE_KEY",
    "handler": "lambda *_args: self.sync()",
-   "reason": "baseline: predates the check"
+   "reason": "app-lived: the settings object and this host are process-lifetime singletons, so the handler can never outlive its owner"
   },
   {
    "file": "src/profile.py",
@@ -190,7 +190,7 @@
    "emitter": "listbox",
    "signal": "'row-activated'",
    "handler": "self._on_account_row_activated",
-   "reason": "baseline: predates the check"
+   "reason": "no capture: the handler is a @staticmethod that reads only the row, so it holds no page"
   },
   {
    "file": "src/profileedit.py",
@@ -198,15 +198,7 @@
    "emitter": "dialog",
    "signal": "'response'",
    "handler": "self.on_discard_response",
-   "reason": "baseline: predates the check"
-  },
-  {
-   "file": "src/profileheader.py",
-   "scope": "ProfileHeader._build_moved",
-   "emitter": "listbox",
-   "signal": "'row-activated'",
-   "handler": "self.page._on_account_row_activated",
-   "reason": "the open profile page cycle (audit 2026-12-03 follow-ups): the handler holds the page strongly; to be converted separately"
+   "reason": "dialog-lived: the emitter is this dialog, destroyed when it closes"
   },
   {
    "file": "src/statusactions.py",
@@ -214,7 +206,7 @@
    "emitter": "dialog",
    "signal": "'response'",
    "handler": "closure on_response",
-   "reason": "baseline: predates the check"
+   "reason": "dialog-lived: the emitter is the boost dialog, destroyed when it is answered"
   },
   {
    "file": "src/streaming.py",
@@ -262,7 +254,7 @@
    "emitter": "manager",
    "signal": "'notify::accent-color'",
    "handler": "self._update_link_color",
-   "reason": "baseline: predates the check"
+   "reason": "transient: connected in _on_map and disconnected in _on_unmap, so the handler lives only while the widget is mapped"
   },
   {
    "file": "src/textemoji.py",
@@ -270,7 +262,7 @@
    "emitter": "manager",
    "signal": "'notify::dark'",
    "handler": "self._update_link_color",
-   "reason": "baseline: predates the check"
+   "reason": "transient: connected in _on_map and disconnected in _on_unmap, so the handler lives only while the widget is mapped"
   },
   {
    "file": "src/timelinepage.py",
@@ -278,31 +270,7 @@
    "emitter": "controller",
    "signal": "'scroll'",
    "handler": "self.on_scroll",
-   "reason": "baseline: predates the check"
-  },
-  {
-   "file": "src/window.py",
-   "scope": "BabbleWindow._setup_actions",
-   "emitter": "goto",
-   "signal": "'activate'",
-   "handler": "lambda _a, param: self.show_page(param.get_string())",
-   "reason": "baseline: predates the check"
-  },
-  {
-   "file": "src/window.py",
-   "scope": "BabbleWindow._setup_actions",
-   "emitter": "sidebar_mode",
-   "signal": "'change-state'",
-   "handler": "self._on_sidebar_mode_changed",
-   "reason": "baseline: predates the check"
-  },
-  {
-   "file": "src/window.py",
-   "scope": "BabbleWindow._setup_actions",
-   "emitter": "toggle_sidebar",
-   "signal": "'activate'",
-   "handler": "self._on_toggle_sidebar",
-   "reason": "baseline: predates the check"
+   "reason": "page-lived without a cycle: the gesture holds the page by weak reference, so its strong handler cannot keep the page alive"
   },
   {
    "file": "src/windowlogin.py",
@@ -310,15 +278,7 @@
    "emitter": "button",
    "signal": "'clicked'",
    "handler": "self.on_suggestion_clicked",
-   "reason": "baseline: predates the check"
-  },
-  {
-   "file": "src/windowplaces.py",
-   "scope": "WindowPlaces.ensure_notifications_page",
-   "emitter": "page",
-   "signal": "'unread-changed'",
-   "handler": "self.on_unread_changed",
-   "reason": "baseline: predates the check"
+   "reason": "transient: every suggestion button is rebuilt on each update (_update_suggestions removes all rows first) and dies with its row"
   }
  ]
 }

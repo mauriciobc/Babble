@@ -45,6 +45,7 @@ configure_file(
 )
 
 install_data(
+  # install-data:start (test-file-size.py --write-install-data edits between the markers)
   '__init__.py',
   'accountrows.py',
   'fintrace.py',
@@ -228,6 +229,7 @@ install_data(
   'windowsession.py',
   'window.py',
   'wrapped.py',
+  # install-data:end
   install_dir: moduledir,
 )
 install_data(
@@ -495,10 +497,24 @@ test('home filters', python,
   env: fatal_test_env,
   timeout: 60,
 )
+# Plan B2 split, along the fake-server seam: refresh cursor semantics,
+# late relationship answers, the stream-before-first hold (DEF-20).
+test('home filters refresh', python,
+  args: [files('test-home-filters-refresh.py')],
+  env: fatal_test_env,
+  timeout: 60,
+)
 # Needs no Adw widgets: TimelineModel + HomeFilters hold/flush only.
 test('stream first hold', python,
   args: [files('test-stream-first-hold.py')],
   env: test_env,
+  timeout: 60,
+)
+# Plan A2, in the unittest base's style (plan B1): close_requests()
+# closes TimelinePage._stream_scope as well as the paging scope.
+test('stream close', python,
+  args: [files('test-stream-close.py')],
+  env: fatal_test_env,
   timeout: 60,
 )
 
@@ -954,6 +970,15 @@ test('documentation', python,
   env: test_env,
   timeout: 60,
 )
+# Plan E1: gating pt_BR smoke test. The environment stays LC_ALL=C;
+# the test sets LANGUAGE=pt_BR itself for its worker subprocess and
+# builds the main window and key dialogs under fatal criticals.
+test('locale ptbr', own_bus,
+  args: own_bus_args + [files('test-locale-ptbr.py')],
+  is_parallel: own_bus_parallel,
+  env: fatal_test_env,
+  timeout: 240,
+)
 # Needs no display: it reads the test scripts' source only.
 
 test('own bus wrapper', python,
@@ -988,6 +1013,13 @@ test('duplicate helpers', python,
 # Needs no display: it reads the import graph only.
 test('module boundary', python,
   args: [files('test-module-boundary.py')],
+  env: test_env,
+  timeout: 60,
+)
+# Plan C2: the GIR sweep as a test -- no used Gtk/Adw API above the
+# declared floor (GTK 4.24 / libadwaita 1.10). Needs the GIR files.
+test('api floor', python,
+  args: [files('test-api-floor.py')],
   env: test_env,
   timeout: 60,
 )
@@ -1152,6 +1184,13 @@ test('feedchef cluster', python,
   args: [files('test-feedchef-cluster.py')],
   env: test_env,
   timeout: 120,
+)
+# Plan C3: each optional dependency knocked out in turn degrades to its
+# documented fallback, with no display and no network.
+test('feedchef deps missing', python,
+  args: [files('test-feedchef-deps-missing.py')],
+  env: test_env,
+  timeout: 60,
 )
 # Needs no display: language guessing for posts that declare none (the
 # maintainer's gates: 0.63, 40 characters, en and pt), off the main thread, in
@@ -1416,6 +1455,13 @@ test('paged list', python,
   env: fatal_test_env,
   timeout: 60,
 )
+# Plan B2 split, along the DEF-11 seam: hooks that raise end the load
+# cleanly (error page/toast, cursor restored, scroll stop latched).
+test('paged list hooks', python,
+  args: [files('test-paged-list-hooks.py')],
+  env: fatal_test_env,
+  timeout: 60,
+)
 test('api golden', python,
   args: [files('test-api-golden.py')],
   env: fatal_test_env,
@@ -1451,6 +1497,11 @@ plugin_web_env.set('LC_ALL', 'C')
 plugin_web_env.set('GSK_RENDERER', 'cairo')
 plugin_web_env.set('WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS', '1')
 plugin_web_env.set('G_DEBUG', 'fatal-criticals')
+# As for web_test_env above (plan A7): a muted video preroll can block
+# forever opening an audio device in a test session, and every script
+# evaluate then goes unanswered. fakeaudiosink first means no device
+# is ever opened, whatever page a plugin opens.
+plugin_web_env.set('GST_PLUGIN_FEATURE_RANK', 'fakeaudiosink:2147483647')
 # libpeas loading real plugins from a temporary directory, the two
 # extension points, and that a page or plugin dropped is freed; and the
 # panel lifecycle on a real web column.

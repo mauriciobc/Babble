@@ -322,11 +322,12 @@ def _assess_stages(record: dict[str, Any]) -> dict[str, list[dict]]:
     decays = fresh_mods(snapshot)
     now = clock_of(record)
     revision = record.get('engine_rev')
-    # A record that names no revision is read as the current fade.
     # 14+ hyperbolic, 12–13 linear with the 0.2 floor, below 12 the old
-    # conditional floor. Pinned to those literals, not ENGINE_REV.
+    # conditional floor. Pinned to those literals, not ENGINE_REV. A
+    # record that names no revision predates the field, so it takes the
+    # oldest reading, as the Kitchen Report's rows do (auditreport).
     if not isinstance(revision, int):
-        revision = 14
+        revision = 0
     legacy_floor = False
     if revision < 12:
         # Old conditional-floor cooks: the floor was on when the recipe

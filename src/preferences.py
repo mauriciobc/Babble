@@ -553,9 +553,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
         sidebar = Adw.PreferencesGroup(
             title=_('Sidebar'),
             description=_('Choose which timelines the sidebar offers'))
-        self._switch(sidebar, 'hide-catch-up', _('_Catch Up'),
-                     _('Summarize what you missed in your home timeline'),
-                     invert=True)
+        self._switch(sidebar, 'catch-up-enabled', _('_Catch Up'),
+                     _('Summarize what you missed in your home timeline'))
         # No mnemonic: `_F` would clash with Federated Timeline on this page.
         # Translators: the subtitle of the Feed Chef switch; "restart" is
         # the app, not the computer

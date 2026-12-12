@@ -3,7 +3,7 @@
 
 ``settings isolation`` and ``state isolation`` already check the memory
 settings backend before ``gi`` and the audit log root. This test reads
-every ``src/test-*.py`` with ``ast`` and checks four rules they do not:
+every ``src/test-*.py`` with ``ast`` and checks five rules they do not:
 
 kit-redefinition
     A script that imports ``feedchefkit`` (any spelling) does not define,
@@ -39,6 +39,11 @@ kit-order
     import; this rule adds the kit import (which imports ``gi`` itself, so
     the regex there cannot see it) and fails a kit importer with no such
     line at all.
+base-order
+    A script that imports the unittest base (``testkit.base``, plan B1)
+    imports it before any ``gi`` import: the base sets
+    ``GSETTINGS_BACKEND`` at import, and a ``gi`` import first would
+    read the user's real settings before it could run.
 
 ``src/test-hygiene-allowlist.json`` lists violations that already existed:
 each entry names a script, a rule and a reason. The list may only shrink:
@@ -58,7 +63,8 @@ failures = []
 
 KIT_PATH = os.path.join(srcdir, 'testkit', 'feedchefkit.py')
 ALLOWLIST = os.path.join(srcdir, 'test-hygiene-allowlist.json')
-RULES = ('kit-redefinition', 'widget-globals', 'display-guard', 'kit-order')
+RULES = ('kit-redefinition', 'widget-globals', 'display-guard', 'kit-order',
+         'base-order')
 # Gtk/Adw constructors that do not make a widget.
 NOT_WIDGETS = {
     'CssProvider', 'Settings', 'IconTheme', 'TextBuffer', 'TextTag',
@@ -296,13 +302,59 @@ def check_kit_order(tree):
     return []
 
 
+def base_import_line(tree):
+    """Line of the first import of the unittest base, or None."""
+    lines = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            module = node.module or ''
+            if module.endswith('testkit.base') or (
+                    module.endswith('testkit')
+                    and any(alias.name == 'base' for alias in node.names)):
+                lines.append(node.lineno)
+        elif isinstance(node, ast.Import):
+            if any(alias.name.endswith('testkit.base')
+                   for alias in node.names):
+                lines.append(node.lineno)
+    return min(lines) if lines else None
+
+
+def gi_import_line(tree):
+    """Line of the first ``import gi`` / ``from gi...``, or None."""
+    lines = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            if any(alias.name == 'gi'
+                   or alias.name.startswith('gi.') for alias in node.names):
+                lines.append(node.lineno)
+        elif isinstance(node, ast.ImportFrom):
+            if (node.module or '').split('.')[0] == 'gi':
+                lines.append(node.lineno)
+    return min(lines) if lines else None
+
+
+def check_base_order(tree):
+    """The unittest base (plan B1) sets GSETTINGS_BACKEND at import, so
+    a script using it must import it before gi; importing gi first
+    would read the user's real settings before the base could run."""
+    imported = base_import_line(tree)
+    if imported is None:
+        return []
+    gi_line = gi_import_line(tree)
+    if gi_line is not None and gi_line < imported:
+        return ['imports gi (line %d) before testkit.base (line %d), '
+                'which sets GSETTINGS_BACKEND' % (gi_line, imported)]
+    return []
+
+
 def violations(text, exported):
     """{rule: [message, ...]} for one script's source."""
     tree = parse(text)
     return {'kit-redefinition': check_kit_redefinition(tree, exported),
             'widget-globals': check_widget_globals(tree),
             'display-guard': check_display_guard(tree),
-            'kit-order': check_kit_order(tree)}
+            'kit-order': check_kit_order(tree),
+            'base-order': check_base_order(tree)}
 
 
 def check(label, condition):
@@ -402,6 +454,11 @@ check('no backend line with the kit import is flagged',
       flagged(KIT) == {'kit-order'})
 check('the backend before the kit import passes',
       not flagged(BACKEND + KIT))
+check('gi before the unittest base is flagged',
+      flagged('import gi\nfrom testkit.base import BabbleTestCase\n')
+      == {'base-order'})
+check('the unittest base before gi passes',
+      not flagged('from testkit.base import BabbleTestCase\nimport gi\n'))
 check('the kit imported as a module is recognised',
       flagged('from src.testkit import feedchefkit\n') == {'kit-order'})
 
