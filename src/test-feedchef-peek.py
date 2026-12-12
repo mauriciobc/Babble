@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Smart New Posts (Java section 12): the LRU of scores, the threshold of
-the pill (mean plus one standard deviation of the posts on screen), the
-merge of a peek into the top 50 by minimal splices, the audit record of a
-peek (outcome peek, then shown) with its replay and its evaluation, and the
-rules of the timer: it exists only while a recipe page is on screen with
-Feed Chef on, and pauses for a hidden window, power saver and a metered
-connection. The engine of the page tests is a fake; the audit tests run the
-real engine. Exits 77 (skip) without a display."""
+"""Smart New Posts (Java section 12): the LRU of age-free quality, the
+threshold of the pill (strict 90th percentile of the posts on screen, with
+no freshness in the comparison), one shared clock when a merged window is
+ordered, the merge of a peek into the top 50 by minimal splices, the audit
+record of a peek (outcome peek, then shown) with its replay and its
+evaluation, and the rules of the timer: it exists only while a recipe page
+is on screen with Feed Chef on, and pauses for a hidden window, power saver
+and a metered connection. The engine of the page tests is a fake; the audit
+tests run the real engine. Exits 77 (skip) without a display."""
 
 import os
 import sys
@@ -29,9 +30,9 @@ _TMP = bootstrap('babble-feedchef-peek-')
 
 import copy
 import gc
-import statistics
+import math
 import threading
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from gi.repository import Adw, GLib, Gtk
 
@@ -102,23 +103,77 @@ cache.put('p5', 0.5)
 check('cache: a score put without a relevance drops the old relevance',
       cache.relevance('p5') is None)
 
-# --- the threshold: mean plus one population standard deviation ---------
+# --- the threshold: strict p90 of age-free quality -----------------------
 
-scores = [1.0, 2.0, 3.0, 4.0, 5.0]
-limit = smartmerge.threshold(scores)
-check('threshold: mean plus the population SD (%.4f)' % limit,
-      abs(limit - (statistics.mean(scores)
-                   + statistics.pstdev(scores))) < 1e-12
-      and abs(limit - (3 + 2 ** 0.5)) < 1e-12)
-check('threshold: a post just under it is not worth it, just over is',
-      not smartmerge.worth_interrupting(scores, [limit - 0.01, 0.0])
-      and smartmerge.worth_interrupting(scores, [0.0, limit + 0.01]))
-check('threshold: equal to it is not above it',
-      not smartmerge.worth_interrupting(scores, [limit]))
-check('threshold: with no visible score it is 0.0, but nothing is worth '
+def p90(values):
+    """The 90th percentile by linear interpolation, written out here."""
+    ordered = sorted(values)
+    rank = 0.9 * (len(ordered) - 1)
+    low = int(math.floor(rank))
+    high = int(math.ceil(rank))
+    if low == high:
+        return float(ordered[low])
+    weight = rank - low
+    return ordered[low] + (ordered[high] - ordered[low]) * weight
+
+
+for count in (5, 50, 100):
+    visible = [float(number) for number in range(1, count + 1)]
+    limit = smartmerge.threshold(visible)
+    expect = p90(visible)
+    check('threshold: strict p90 of %d visible posts (%.4f)' % (count, limit),
+          abs(limit - expect) < 1e-12
+          and not smartmerge.worth_interrupting(visible, [expect, expect - 1])
+          and smartmerge.worth_interrupting(visible, [expect + 1e-6]))
+tied = [0.5] * 20
+check('threshold: when every visible quality is equal, nothing that is not '
+      'strictly greater clears it',
+      smartmerge.threshold(tied) == 0.5
+      and not smartmerge.worth_interrupting(tied, [0.5, 0.5])
+      and smartmerge.worth_interrupting(tied, [0.5, 0.5000001]))
+check('threshold: with no visible quality it is 0.0, but nothing is worth '
       'showing against nothing (no pill)',
       smartmerge.threshold([]) == 0.0
       and not smartmerge.worth_interrupting([], [0.1, 9.0]))
+
+# --- one clock for every faded score ------------------------------------
+
+
+def fade_of(age_minutes, decay=360.0):
+    """Hyperbolic fade, written out here: (1 + age/τ)^(-1.5)."""
+    gamma = 1.5
+    tau = (1.0 / (2.0 ** (1.0 / gamma) - 1.0)) * (decay / 2.0)
+    return (1.0 + age_minutes / tau) ** (-gamma)
+
+
+moment = datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc)
+later = moment + timedelta(hours=8)
+clock = smartmerge.ScoreCache()
+clock.put('old', 4.0, (moment - timedelta(hours=10)).timestamp(), decay=360)
+clock.put('new', 1.5, moment.timestamp(), decay=360)
+clock.put('bare', 3.0)
+first = clock.scores(moment)
+second = clock.scores(moment)
+again_later = clock.scores(later)
+old_age = 10 * 60.0
+check('clock: two reads at the same now are the same scores',
+      first == second and clock.scores(later) == again_later)
+check('clock: every post is faded at that one now, and a post with no date '
+      'stays put',
+      abs(first['old'] - 4.0 * fade_of(old_age)) < 1e-9
+      and abs(first['new'] - 1.5) < 1e-12
+      and first['bare'] == 3.0 and again_later['bare'] == 3.0
+      and again_later['old'] < first['old']
+      and again_later['new'] < first['new'])
+posts = [{'id': 'old', 'created_at': '2026-06-01T00:00:00Z'},
+         {'id': 'new', 'created_at': '2026-06-01T00:00:00Z'},
+         {'id': 'bare', 'created_at': '2026-06-01T00:00:00Z'}]
+order_a = [post['id'] for post in smartmerge.order_window(
+    default_recipe('Clock'), posts, clock, now=moment)]
+order_b = [post['id'] for post in smartmerge.order_window(
+    default_recipe('Clock'), posts, clock, now=moment)]
+check('clock: ordering twice at the same now keeps the same order (%s)'
+      % order_a, order_a == order_b and order_a[0] == 'bare')
 
 # --- the merge: only the top 50 is ordered again --------------------------
 
@@ -458,13 +513,11 @@ check('pill: new posts that score under the viewport are kept silently',
       source.peeked is not None
       and not page.new_posts_revealer.get_reveal_child())
 check('pill: the model did not change', len(ids(page)) == 6)
-visible = page.peek.visible_scores()
+visible = page.peek.visible_quality()
 limit = smartmerge.threshold(visible)
-check('pill: the threshold is mean + SD of the cached scores on screen '
+check('pill: the threshold is the p90 of the age-free quality on screen '
       '(%.3f of %d posts)' % (limit, len(visible)),
-      len(visible) >= 5 and abs(limit - (statistics.fmean(visible)
-                                         + statistics.pstdev(visible)))
-      < 1e-12)
+      len(visible) >= 5 and abs(limit - p90(visible)) < 1e-12)
 
 # A later peek with one post above it: the pill appears, with the count.
 engine.peek_queue = [([status(30), status(31), status(32)],
@@ -472,7 +525,7 @@ engine.peek_queue = [([status(30), status(31), status(32)],
                       {'user30': 1, 'user31': 1, 'user32': 1})]
 page._on_auto_refresh()
 pump_until(lambda: page.new_posts_revealer.get_reveal_child())
-check('pill: a post above mean + SD shows it',
+check('pill: a post above the p90 shows it',
       page.new_posts_revealer.get_reveal_child())
 check('pill: it says how many, with ngettext',
       page.new_pill.get_label() == '3 New Posts Worth Seeing')

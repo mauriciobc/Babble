@@ -130,8 +130,11 @@ def sample_of(records, tag: dict[str, Any] | None) -> Sample:
 def _credit(actions, samples) -> dict[str, dict[str, Any]]:
     """The per-arm numbers of *samples* (in cook order) and the journal
     *actions*: exposures credited to the arm of the first sample that showed
-    the post (a post both arms showed counts for neither), actions within
-    ``ACTION_WINDOW_S`` after that sample's time, once per post and kind."""
+    the post (a post both arms showed counts for neither). ``actions`` counts
+    posts that received at least one of ``READER_ACTIONS`` within
+    ``ACTION_WINDOW_S`` after that sample's time, so a favourite and a boost
+    on the same post are one success and ``actions`` never exceeds
+    ``exposed``."""
     first: dict[str, tuple[str, float | None]] = {}
     both: set[str] = set()
     for sample in samples:
@@ -144,18 +147,18 @@ def _credit(actions, samples) -> dict[str, dict[str, Any]]:
     for post, (arm, _at) in first.items():
         if post not in both:
             found[arm]['exposed'] += 1
-    seen: set[tuple[str, str]] = set()
+    seen: set[str] = set()
     for entry in sorted((a for a in actions or ()
                          if _number(a.get('epoch'))),
                         key=lambda a: a['epoch']):
         post, kind = str(entry.get('post_id') or ''), entry.get('action')
         if kind not in READER_ACTIONS or post in both or post not in first \
-                or (post, kind) in seen:
+                or post in seen:
             continue
         arm, at = first[post]
         if at is None or not 0 <= entry['epoch'] - at <= ACTION_WINDOW_S:
             continue
-        seen.add((post, kind))
+        seen.add(post)
         found[arm]['actions'] += 1
     for stats in found.values():
         stats['rate'] = round(stats['actions'] / stats['exposed'], 4) \
@@ -164,11 +167,12 @@ def _credit(actions, samples) -> dict[str, dict[str, Any]]:
 
 
 def arm_rates(actions, records) -> dict[str, dict[str, Any]]:
-    """``{'A': {'exposed', 'actions', 'rate'}, 'B': ...}``: the reader's
-    actions (journal entries, ``decisionlog.read_actions``) credited to the
-    arm of the first trial cook of *records* (audit records in cook order)
-    that exposed the post. Records that are not trials add nothing. The
-    Kitchen Report (slice 2) is its consumer: it shows the same numbers a
-    verdict records, from the audit logs and the journal."""
+    """``{'A': {'exposed', 'actions', 'rate'}, 'B': ...}``: posts the reader
+    reacted to (one per exposed post: a favourite, bookmark or boost in the
+    journal, ``decisionlog.read_actions``), credited to the arm of the first
+    trial cook of *records* (audit records in cook order) that exposed the
+    post. Records that are not trials add nothing. The Kitchen Report
+    (slice 2) is its consumer: it shows the same numbers a verdict records,
+    from the audit logs and the journal."""
     return _credit(actions, [sample for sample in map(_sample, records or ())
                              if sample.kind != NOT_TRIAL])

@@ -230,7 +230,8 @@ def report_rows(page):
 
 def words(arm):
     n, m = arm['actions'], arm['exposed']
-    return '%d reaction%s on %d new posts' % (n, '' if n == 1 else 's', m)
+    return 'Reacted to %d post%s of %d new post%s' % (
+        n, '' if n == 1 else 's', m, '' if m == 1 else 's')
 
 
 state = base_state(done=6, last_ago=60)
@@ -244,8 +245,8 @@ dialog, rows = report_rows(page)
 mine = optimizer.figures(
     page.experiment.opt_state, logmod.read_actions(ACCOUNT_KEY))
 del THREADS['figures'][-1:]
-check('report: a running experiment shows both arms\' reactions and '
-      'new posts (%s)' % rows,
+check('report: a running experiment shows both arms\' reacted posts '
+      'and new posts (%s)' % rows,
       rows.get('Your Recipe') == words(mine['A'])
       and rows.get('With the Change') == words(mine['B'])
       and mine['A']['actions'] == 1 and mine['B']['actions'] == 3)
