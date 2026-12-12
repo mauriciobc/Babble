@@ -36,7 +36,8 @@ _legacy_dropped: set[str] = set()
 
 def _current_generation() -> int:
     """The log generation for the current root, recovered across
-    restarts from the newest outcomes-g<N> journal filename (and a
+    restarts from the newest outcomes-g<N> or pulse-g<N> journal filename
+    (and a
     ``<root>/generation`` marker if one is ever written). Without
     recovery the counter reset to 0 each process, so a journal written
     after a clear (generation 1) became unreadable — and prune-deleted
@@ -62,7 +63,7 @@ def _current_generation() -> int:
                     for name in _safe_listdir(root)
                     if name.startswith(_ACCOUNT_PREFIX)]:
                 for name in _safe_listdir(folder):
-                    marker = _outcome_generation(name)
+                    marker = _journal_generation(name)
                     if marker is not None:
                         stored = max(stored, marker)
         _generation = stored
@@ -76,13 +77,21 @@ def _safe_listdir(path: str) -> list[str]:
         return []
 
 
-def _outcome_generation(name: str) -> int | None:
-    if not name.startswith('outcomes-g') or not name.endswith('.jsonl'):
-        return None
-    try:
-        return int(name[len('outcomes-g'):-len('.jsonl')])
-    except ValueError:
-        return None
+# The journals kept beside the logs, by file prefix: the reader's actions
+# and the pulse of each refresh. Both are named for the generation.
+_JOURNALS = ('outcomes', 'pulse')
+
+
+def _journal_generation(name: str) -> int | None:
+    """The generation in a journal's file name, None for any other file."""
+    for kind in _JOURNALS:
+        prefix = kind + '-g'
+        if name.startswith(prefix) and name.endswith('.jsonl'):
+            try:
+                return int(name[len(prefix):-len('.jsonl')])
+            except ValueError:
+                return None
+    return None
 
 
 def set_root(path: str | None) -> None:
@@ -188,6 +197,11 @@ class FeedDecisionLogger:
 
     def add_error(self, message: str) -> None:
         self.errors.append(redact(message))
+
+    @property
+    def generation(self) -> int:
+        """The log generation this logger was made in."""
+        return self._generation
 
     # False for a cook nobody may read later (the unsaved preview, the live
     # count): nothing of it is written.
@@ -407,14 +421,15 @@ def _prune(directory: str) -> None:
         kept.extend(cooks[:MAX_COOKS])
     kept.sort(key=lambda row: row['mtime'])
     total = sum(row['size'] for row in kept)
-    # The current outcome journal counts toward the cap too (its own
-    # writer trims it at _JOURNAL_MAX_BYTES; counting it here keeps the
-    # folder's total honest when cooks are evicted).
-    try:
-        total += os.path.getsize(os.path.join(
-            directory, 'outcomes-g%d.jsonl' % _current_generation()))
-    except OSError:
-        pass
+    # The current journals count toward the cap too (their own writers
+    # trim them; counting them here keeps the folder's total honest when
+    # cooks are evicted).
+    for kind in _JOURNALS:
+        try:
+            total += os.path.getsize(os.path.join(
+                directory, '%s-g%d.jsonl' % (kind, _current_generation())))
+        except OSError:
+            pass
     while total > MAX_BYTES and len(kept) > 1:
         oldest = kept.pop(0)
         total -= oldest['size']
@@ -434,17 +449,15 @@ def _prune(directory: str) -> None:
 # measured from the reader's own actions, not only from engagement
 # counts other people left on the posts.
 
-def _outcome_path(account_key: str | None, generation: int) -> str:
+def _outcome_path(account_key: str | None, generation: int,
+                  kind: str = 'outcomes') -> str:
     return os.path.join(log_dir(account_key),
-                        'outcomes-g%d.jsonl' % generation)
+                        '%s-g%d.jsonl' % (kind, generation))
 
 
 _JOURNAL_MAX_BYTES = 512 * 1024
 _JOURNAL_KEEP_LINES = 2000
 _JOURNAL_READ_TAIL = 1024 * 1024
-
-
-_journal_warned = False
 
 
 def journal_action(account_key: str | None, entry: dict) -> None:
@@ -457,28 +470,78 @@ def journal_action(account_key: str | None, entry: dict) -> None:
     keeping the newest ``_JOURNAL_KEEP_LINES`` actions, so a heavy
     reader's journal cannot grow without limit beside the capped
     audit logs."""
-    global _journal_warned
+    _append('outcomes', account_key, entry, None, _JOURNAL_MAX_BYTES,
+            _trim_outcomes)
+
+
+# The pulse journal (``pulse.py``): one line per committed refresh, for
+# every recipe of the account. Past 4 MiB it is rewritten with the newest
+# lines that fit in 3 MiB, so a trim runs about once per 800 lines.
+_PULSE_MAX_BYTES = 4 * 1024 * 1024
+_PULSE_KEEP_BYTES = 3 * 1024 * 1024
+
+
+def journal_pulse(account_key: str | None, entry: dict,
+                  generation: int | None = None) -> None:
+    """Append one pulse line, unless the logs were cleared since
+    *generation* (the cook's): a refresh that began before Clear Audit
+    Logs must not bring the journal back. Never raises."""
+    _append('pulse', account_key, entry, generation, _PULSE_MAX_BYTES,
+            _trim_pulse)
+
+
+_warned: set[str] = set()
+
+
+def _append(kind, account_key, entry, generation, max_bytes, trim) -> None:
+    """Append *entry* to the account's *kind* journal of the current
+    generation (none when *generation* is given and stale), trimming it
+    with *trim* past *max_bytes*. A failure is logged once per kind."""
     try:
         with _lock:
+            current = _current_generation()
+            if generation is not None and generation != current:
+                return
             directory = log_dir(account_key)
             os.makedirs(directory, mode=0o700, exist_ok=True)
-            path = _outcome_path(account_key, _current_generation())
+            path = _outcome_path(account_key, current, kind)
             line = json.dumps(entry, ensure_ascii=False,
                               separators=(',', ':')) + '\n'
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND,
                          0o600)
             try:
                 os.write(fd, line.encode('utf-8'))
-                oversized = os.fstat(fd).st_size > _JOURNAL_MAX_BYTES
+                oversized = os.fstat(fd).st_size > max_bytes
             finally:
                 os.close(fd)
             if oversized:
-                _trim_outcomes(path)
+                trim(path)
     except Exception:
-        if not _journal_warned:
-            _journal_warned = True
-            log.warning('feedchef: reader-action journal write failed',
+        if kind not in _warned:
+            _warned.add(kind)
+            log.warning('feedchef: %s journal write failed', kind,
                         exc_info=True)
+
+
+def _trim_pulse(path: str) -> None:
+    """Keep the newest whole lines of *path* that fit in
+    ``_PULSE_KEEP_BYTES``."""
+    try:
+        with open(path, 'rb') as handle:
+            lines = handle.read().splitlines(keepends=True)
+    except OSError:
+        return
+    kept, size = [], 0
+    for line in reversed(lines):
+        if size + len(line) > _PULSE_KEEP_BYTES:
+            break
+        kept.append(line)
+        size += len(line)
+    try:
+        privatefiles.atomic_write_text(
+            path, b''.join(reversed(kept)).decode('utf-8', 'replace'))
+    except OSError:
+        pass
 
 
 def _trim_outcomes(path: str) -> None:
@@ -523,18 +586,15 @@ def read_actions(account_key: str | None) -> list[dict]:
 
 
 def _drop_outcomes(directory: str) -> None:
-    """Delete stale-generation outcome journals in *directory*."""
+    """Delete stale-generation journals (outcomes and pulse) in
+    *directory*."""
     try:
         names = os.listdir(directory)
     except OSError:
         return
     for name in names:
-        if not name.startswith('outcomes-g') \
-                or not name.endswith('.jsonl'):
-            continue
-        try:
-            generation = int(name[len('outcomes-g'):-len('.jsonl')])
-        except ValueError:
+        generation = _journal_generation(name)
+        if generation is None:
             continue
         if generation != _current_generation():
             with contextlib.suppress(OSError):
@@ -590,8 +650,8 @@ def clear(recipe_id: str | None = None) -> tuple[int, int]:
                      if recipe is None or cook['recipe'] == recipe]
             failed += sum(_remove(cook) for cook in cooks)
             removed += len(cooks)
-            # The outcome journal goes with the logs (its generation
-            # was just bumped, so every existing file is stale).
+            # The journals go with the logs (the generation was just
+            # bumped, so every existing file is stale).
             _drop_outcomes(directory)
             if directory != root:
                 with contextlib.suppress(OSError):

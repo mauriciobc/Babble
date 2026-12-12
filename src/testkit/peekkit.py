@@ -85,7 +85,8 @@ class PeekEngine:
     def process_feed(self, recipe, *, max_id=None, count=80, on_stage=None,
                      on_done=None, on_error=None, author_counts=None,
                      hide=None, cook_id=None, page_index=0, hop=0,
-                     instance_counts=None, peek=False, exclude=None):
+                     instance_counts=None, peek=False, exclude=None,
+                     mode=None):
         if peek:
             self.peeks.append({
                 'author_counts': dict(author_counts or {}),

@@ -24,6 +24,7 @@ from . import diet as dietmod
 from . import kitchen as kitchenmod
 from . import network_reach as reachmod
 from . import pantry as pantrymod
+from . import pulse as pulsemod
 from . import relevance as relevancemod
 from . import sentiment as sentimentmod
 from .audit import NULL, Recorder
@@ -630,10 +631,13 @@ class FeedResult:
     scope_items: list[dict[str, Any]] = field(default_factory=list)
     hashtag_posts: list[dict[str, Any]] = field(default_factory=list)
     more_like_this: list[dict[str, Any]] = field(default_factory=list)
+    # The pulse line of a sampled cook, written only when it commits.
+    pulse: dict[str, Any] | None = None
 
 
 def cook(ctx: CookContext, pantry, judge, native, trends, *, follow=None,
-         cursor_out=_OWN_CURSOR, before_finish=None, **fields) -> FeedResult:
+         cursor_out=_OWN_CURSOR, before_finish=None, delta=None,
+         **fields) -> FeedResult:
     """The stages from the diet to the decision log, the same for a page
     and for a window emission; each caller does its own head (what it
     gathers) and names the fields of the result that are its own
@@ -642,7 +646,8 @@ def cook(ctx: CookContext, pantry, judge, native, trends, *, follow=None,
 
     *before_finish* is the recomposition's last transaction: it sees the
     ranked rows and may reconcile/trim them before the audit record is
-    built, so the record describes what is actually shown."""
+    built, so the record describes what is actually shown. *delta* is a
+    recomposition's ``pulse.Delta`` (what was new)."""
     after_diet = diet(ctx, pantry, judge, native)
     after_reach = viewer_hide(ctx, reach(ctx, after_diet, follow))
     notify(ctx, 'DIET', after_reach)
@@ -659,14 +664,15 @@ def cook(ctx: CookContext, pantry, judge, native, trends, *, follow=None,
     return FeedResult(
         items=ordered, has_more=pantry.has_more, score_map=score_map,
         kitchen_meta=kitchen_meta, logger=ctx.logger, guard=guard_stats,
-        author_counts=counts, instance_counts=instances, **fields)
+        author_counts=counts, instance_counts=instances,
+        pulse=pulsemod.observe(ctx, pantry, after_reach, trends, delta),
+        **fields)
 
 
 def recompose(ctx: CookContext, statuses: list[dict[str, Any]], *,
               cursor: str | None, has_more: bool,
               recomposition: dict[str, Any] | None = None,
-              origins=None,
-              before_finish=None) -> FeedResult:
+              origins=None, before_finish=None, delta=None) -> FeedResult:
     """The full funnel over posts that were fetched earlier: a refresh's
     retained candidates plus its deltas, already deduplicated.
 
@@ -700,7 +706,7 @@ def recompose(ctx: CookContext, statuses: list[dict[str, Any]], *,
     judge, native, follow = ready(ctx)
     result = cook(ctx, pantry, judge, native, trends, follow=follow,
                   cursor_out=cursor,
-                  before_finish=before_finish,
+                  before_finish=before_finish, delta=delta,
                   next_page_max_id=cursor, scope_oldest_id=cursor,
                   scope_items=list(statuses))
     if recomposition is not None:

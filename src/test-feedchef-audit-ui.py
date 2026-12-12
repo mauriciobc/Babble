@@ -654,9 +654,9 @@ check('clear: it asks "Clear Audit Logs?", Cancel by default, '
       'with a destructive Clear',
       alert.get_heading() == 'Clear Audit Logs?'
       and alert.get_body() == (
-          'This deletes the audit history Feed Chef keeps on this computer, '
-          'for all your recipes. Your recipes and timelines are not '
-          'affected.')
+          'This deletes the audit history and the timeline activity counts '
+          'Feed Chef keeps on this computer, for all your recipes. Your '
+          'recipes and timelines are not affected.')
       and alert.get_default_response() == 'cancel'
       and alert.get_response_label('cancel') == '_Cancel'
       and alert.get_response_label('ok') == '_Clear Logs'

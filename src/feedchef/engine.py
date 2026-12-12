@@ -364,10 +364,12 @@ class FeedEngine:
         peek: bool = False,
         exclude: frozenset[str] | set[str] | None = None,
         variant: dict[str, Any] | None = None,
+        mode: str | None = None,
     ):
         """Cook one page on the engine worker. *variant* is what the A/B
         optimizer says of this cook (see ``optimizer.cook_tag``): recorded,
-        never read. *peek* makes it the page
+        never read. *mode* names a first page (``CookMode``) for the pulse
+        journal; None leaves it unnamed. *peek* makes it the page
         Smart New Posts looks at (audit outcome 'peek', never shown by
         itself); *exclude* are the ids already on screen, dropped from the
         sources before anything else so they use no one's slot of the
@@ -390,7 +392,7 @@ class FeedEngine:
             max_id=max_id, count=count, author_counts=author_counts,
             hide=hide, cook_id=cook_id, page_index=page_index, hop=hop,
             instance_counts=instance_counts, peek=peek, exclude=exclude,
-            variant=variant)
+            variant=variant, mode=mode)
 
         def run():
             if cancel.is_set():

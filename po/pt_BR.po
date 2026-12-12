@@ -5258,8 +5258,8 @@ msgid "Clear Audit Logs?"
 msgstr "Limpar logs de auditoria?"
 
 #: src/feedchefexplain.py:188
-msgid "This deletes the audit history Feed Chef keeps on this computer, for all your recipes. Your recipes and timelines are not affected."
-msgstr "Isso exclui o histórico de auditoria que o Feed Chef mantém neste computador, de todas as suas receitas. Suas receitas e linhas do tempo não são afetadas."
+msgid "This deletes the audit history and the timeline activity counts Feed Chef keeps on this computer, for all your recipes. Your recipes and timelines are not affected."
+msgstr "Isso exclui o histórico de auditoria e as contagens de atividade da linha do tempo que o Feed Chef mantém neste computador, de todas as suas receitas. Suas receitas e linhas do tempo não são afetadas."
 
 #: src/feedchefexplain.py:191
 msgid "_Clear Logs"

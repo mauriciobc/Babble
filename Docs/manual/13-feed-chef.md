@@ -46,7 +46,7 @@ Open a recipe from the Feed Chef list, or from its pinned place in the sidebar.
 - `More _Like This` on a post focuses the timeline on its hashtags and words (`Showing more like %s`).
 - Opening a recipe again shows the list you saw last, from a copy Babble keeps on your computer for up to six hours.
 
-Everything Feed Chef records for those explanations stays **on your computer**. You can clear that audit history from Feed Chef without deleting the recipes themselves.
+Everything Feed Chef records for those explanations stays **on your computer**. You can clear that audit history from Feed Chef without deleting the recipes themselves. The same goes for the activity counts Feed Chef keeps about your timelines (how many posts arrive and how hot the hashtags run); clearing the audit history removes them too.
 
 ## 13.4 Refreshing a recipe timeline
 
