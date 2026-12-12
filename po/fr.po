@@ -5431,19 +5431,13 @@ msgstr "Changement non conservé : trop peu de favoris, de partages ou de signet
 msgid "Experiment ended: it couldn’t finish within a week. Your recipe is unchanged."
 msgstr "Expérience terminée : elle n’a pas pu aboutir en une semaine. Votre recette n’a pas changé."
 
-#. Translators: an experiment arm in the Kitchen Report; %(reactions)s is
-#. "3 reactions" and %(posts)s "52 new posts".
-#: src/feedchefqualityview.py:87
+#. Translators: an experiment arm in the Kitchen Report. %(reacted)s is
+#. how many posts the reader reacted to ("3 posts") and %(posts)s how
+#. many new posts that arm showed ("52 new posts").
+#: src/feedchefqualityview.py:92
 #, python-format
-msgid "%(reactions)s on %(posts)s"
-msgstr "%(reactions)s sur %(posts)s"
-
-#: src/feedchefqualityview.py:88
-#, python-format
-msgid "%d reaction"
-msgid_plural "%d reactions"
-msgstr[0] "%d réaction"
-msgstr[1] "%d réactions"
+msgid "Reacted to %(reacted)s of %(posts)s"
+msgstr "Vous avez réagi à %(reacted)s sur %(posts)s"
 
 #. Translators: spoken by screen readers when posts arrive at the
 #. top of a timeline; %d is how many.
