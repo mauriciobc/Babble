@@ -363,11 +363,14 @@ for case in range(CASES):
         groups = meta.get('groups')
         if groups is not None and 'similarity_cluster' in kinds:
             per = max(1, kinds['similarity_cluster'].max_per_cluster or 1)
-            kept = {}
+            sizes, kept = {}, {}
+            for group in groups.values():
+                sizes[group] = sizes.get(group, 0) + 1
             for item in items:
-                kept[groups[item['id']]] = kept.get(
-                    groups[item['id']], 0) + 1
-            if any(n > per for n in kept.values()):
+                kept[groups[item['id']]] = kept.get(groups[item['id']], 0) + 1
+            room = min(len(groups), max(len(sizes) * per, min(len(groups), 4)))
+            room -= sum(min(per, size) for size in sizes.values())
+            if sum(max(0, n - per) for n in kept.values()) > max(0, room):
                 fail('per group', seed, 'groups %r over %d' % (kept, per))
             count_seen('per group', len(items))
         if 'freshness' in kinds:
@@ -436,15 +439,13 @@ for case in range(CASES):
             n = len(page_scores)
             clustered = meta.get('groups')
             if clustered is not None and 'similarity_cluster' in kinds:
-                # The grouping runs first: each group keeps
-                # min(max_per_cluster, its size) posts, and heat judges
-                # what is left.
-                per = max(1, kinds['similarity_cluster'].max_per_cluster
-                          or 1)
+                # Grouping runs first; heat judges max(k*per, min(n, 4)).
+                per = max(1, kinds['similarity_cluster'].max_per_cluster or 1)
                 sizes = {}
                 for group in clustered.values():
                     sizes[group] = sizes.get(group, 0) + 1
-                n = sum(min(per, size) for size in sizes.values())
+                n = min(len(clustered), max(len(sizes) * per,
+                                            min(len(clustered), 4)))
             # The page floor: the step stays the one asked, and the
             # count is trimmed when hiding the percent would leave
             # fewer than 4. The oracle is written here.

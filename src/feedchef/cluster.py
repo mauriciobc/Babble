@@ -12,10 +12,11 @@ the changes listed below.
   cosine of their TF-IDF vectors (`relevance.cosine`) and 1 for the same
   person (the account that put the post in the feed, a booster for a
   boost) or 0. The distance is `1 - similarity`.
-* **Number of groups**: `k = min(5, max(1, n // 10))`, and fewer than ten
-  posts are not grouped at all (the modifier then does nothing, and the
-  record says so). `similarity_threshold`, which Java stores and never
-  reads, is not read here either.
+* **Number of groups**: `k = clamp((n + 5) // 10, 1, 5)` (4 posts → 1,
+  5 → 1, 15 → 2, 25 → 3, 45 → 5, 60 → 5). Fewer than two posts are not
+  grouped at all (the modifier then does nothing, and the record says
+  so). `similarity_threshold`, which Java stores and never reads, is not
+  read here either.
 * **Grouping** is k-medoids by FasterPAM (the `kmedoids` package) from a
   deterministic start (`INIT`, `SEED`, `MAX_ITER`, all recorded with the
   version of the library), where Java runs a randomly started PAM-like loop.
@@ -27,8 +28,11 @@ the changes listed below.
   `unavailable` and why, and nothing is removed: the caller records that,
   it is never a quiet no-op.
 * **Selection** is Java's round robin: each group offers its posts in the
-  order of its strategy, and a group may keep `max_per_cluster` of them
-  (the kept posts keep their order in the page). `best_score` orders by
+  order of its strategy, and a group may keep `max_per_cluster` of them.
+  The page then keeps at least four posts when it has them
+  (`keep_target`): the same round-robin continues past that share, in
+  medoid order, until the target is met. The kept posts stay in page
+  order. `best_score` orders by
   the caller's score of the post: the kitchen passes the cook's modified
   scores (Babble deviation from Java's raw engagement count, under which
   a post the recipe faded to zero could win its group), `most_recent` by
@@ -60,9 +64,15 @@ log = logging.getLogger('babble.feedchef')
 # Hashtags, text, same person: Java's `PostSimilarityCalculator` at
 # bc0b874 (the first version weighed them 0.3, 0.5 and 0.2).
 WEIGHTS = (0.1, 0.7, 0.2)
-# Fewer posts than this are not grouped (Java).
-MIN_POSTS = 10
+# Fewer posts than this are not grouped. Two is the calibrated floor
+# (a single post has nothing to group with). Through revision 16 the
+# floor was ten; ``LEGACY_MIN_POSTS`` is that pin, for old records.
+MIN_POSTS = 2
+LEGACY_MIN_POSTS = 10
 MAX_GROUPS = 5
+# The same page minimum the heat cut keeps. A grouped page holds this
+# many posts when it has them, even past one share per group.
+KEEP_FLOOR = 4
 # The start and the seed given to FasterPAM: with 'build' the start is
 # fixed by the distances, and the seed pins whatever else is random.
 INIT = 'build'
@@ -82,8 +92,42 @@ def strategy_of(name: Any) -> str:
 
 
 def group_count(posts: int) -> int:
-    """Java's k."""
+    """How many groups a page of *posts* is split into.
+
+    ``clamp((n + 5) // 10, 1, 5)``, which is ``n / 10`` rounded half up:
+    4 → 1, 5 → 1, 15 → 2, 25 → 3, 45 → 5, 60 → 5. Through revision 16
+    the count was ``min(5, max(1, n // 10))`` (``legacy_group_count``)."""
+    return min(MAX_GROUPS, max(1, (posts + 5) // 10))
+
+
+def legacy_group_count(posts: int) -> int:
+    """k through revision 16: ``min(5, max(1, n // 10))``."""
     return min(MAX_GROUPS, max(1, posts // 10))
+
+
+def keep_target(n: int, k: int, per: int) -> int:
+    """How many posts the grouping aims to keep.
+
+    One share per group (``k * per``), and at least ``KEEP_FLOOR`` when
+    the page has them: ``max(k * per, min(n, 4))``. The selection may
+    not reach this when a group has no post left to give."""
+    return max(k * per, min(n, KEEP_FLOOR))
+
+
+def spill_slots(n: int, k: int, per: int, sizes=None) -> int:
+    """Posts kept past one share per group.
+
+    With no *sizes*, every group is assumed to fill its share, so this
+    is ``max(0, min(n, 4) - k * per)``: the posts the four-post floor
+    adds. A group smaller than its share leaves a hole, and the
+    round-robin fills that hole from the groups that still have posts;
+    pass the group sizes and those posts count as spill too."""
+    target = min(n, keep_target(n, k, per))
+    if sizes is None:
+        filled = min(n, k * per)
+    else:
+        filled = sum(min(per, size) for size in sizes)
+    return max(0, target - filled)
 
 
 def max_per_cluster(value: Any) -> int:
@@ -106,6 +150,10 @@ class ClusterRun:
     strategy: str = 'best_score'
     per_cluster: int = 1
     loss: float | None = None
+    # Posts the round-robin kept past one share per group, and the count
+    # it aimed for (``keep_target``, never more posts than the page has).
+    spill: int = 0
+    keep: int = 0
     # status of each post, by the id of its entry: (group, medoid's id).
     groups: dict[str, tuple[int, str]] = field(default_factory=dict)
 
@@ -120,6 +168,8 @@ class ClusterRun:
             out['reason'] = self.reason
         if self.status == 'ok':
             out['loss'] = self.loss
+            out['spill'] = self.spill
+            out['keep'] = self.keep
         return out
 
 
@@ -190,20 +240,19 @@ def similarity_rows(statuses: list[dict[str, Any]],
     return rows
 
 
-def select(statuses: list[dict[str, Any]], labels: list[int],
-           medoids: list[int], strategy: str, per_cluster: int,
-           score_of: Callable[[dict], float],
-           tie_key: Callable[[dict], Any]) -> list[int]:
-    """The indexes of the posts each group keeps (Java's
-    `ClusterSelector.selectDiversePosts`), in the order of the page. Group
-    `c` has its medoid at `medoids[c]`."""
+def _ranked(statuses: list[dict[str, Any]], labels: list[int],
+            medoids: list[int], strategy: str,
+            score_of: Callable[[dict], float],
+            tie_key: Callable[[dict], Any]) -> list[list[int]]:
+    """Each group's posts in the order its strategy offers them. Group
+    ``c`` has its medoid at ``medoids[c]``."""
     def newest(index):
         return tie_key(statuses[index])
 
     def best(index):
         return score_of(statuses[index])
 
-    chosen: list[int] = []
+    ranked: list[list[int]] = []
     for group, medoid in enumerate(medoids):
         members = [i for i, label in enumerate(labels) if label == group]
         if strategy == 'centroid':
@@ -216,7 +265,45 @@ def select(statuses: list[dict[str, Any]], labels: list[int],
         else:
             rest = sorted(rest, key=lambda i: (best(i), newest(i)),
                           reverse=True)
-        chosen.extend((first + rest)[:per_cluster])
+        ranked.append(first + rest)
+    return ranked
+
+
+def select(statuses: list[dict[str, Any]], labels: list[int],
+           medoids: list[int], strategy: str, per_cluster: int,
+           score_of: Callable[[dict], float],
+           tie_key: Callable[[dict], Any], *,
+           legacy: bool = False) -> list[int]:
+    """The indexes of the posts each group keeps (Java's
+    `ClusterSelector.selectDiversePosts`), in the order of the page.
+
+    The first pass takes up to ``per_cluster`` from each group. Unless
+    *legacy* (revision 16 and earlier), the round-robin then continues
+    in medoid order until ``keep_target`` posts are kept, or no group
+    has a post left."""
+    ranked = _ranked(statuses, labels, medoids, strategy, score_of, tie_key)
+    chosen: list[int] = []
+    cursors: list[int] = []
+    for order in ranked:
+        take = order[:per_cluster]
+        chosen.extend(take)
+        cursors.append(len(take))
+    if legacy:
+        return sorted(chosen)
+    n = len(statuses)
+    target = min(n, keep_target(n, len(medoids), per_cluster))
+    while len(chosen) < target:
+        progressed = False
+        for group, order in enumerate(ranked):
+            if len(chosen) >= target:
+                break
+            cursor = cursors[group]
+            if cursor < len(order):
+                chosen.append(order[cursor])
+                cursors[group] = cursor + 1
+                progressed = True
+        if not progressed:
+            break
     return sorted(chosen)
 
 
@@ -306,6 +393,11 @@ def run(statuses: list[dict[str, Any]], mod, *,
         return outcome
     keep = select(statuses, labels, medoids, strategy, per, score_of,
                   tie_key)
+    sizes = [0] * outcome.k
+    for label in labels:
+        sizes[label] += 1
+    outcome.spill = spill_slots(count, outcome.k, per, sizes)
+    outcome.keep = min(count, keep_target(count, outcome.k, per))
     wanted = set(keep)
     outcome.status = 'ok'
     outcome.loss = loss

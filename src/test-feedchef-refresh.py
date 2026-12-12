@@ -614,7 +614,7 @@ if cluster['status'] == 'ok':
     check('protected posts survive the similarity cap (AC-13)',
           cluster_protected <= set(grouped)
           and cluster['protected_kept'] == 3
-          and len(grouped) == 4)
+          and len(grouped) == 7)
 else:
     check('without kmedoids nothing is grouped or removed (%s)'
           % cluster.get('reason'), set(grouped) == set(ids(cluster_posts)))
@@ -675,15 +675,16 @@ check('a claimed overrun that does not add up is still caught',
 
 group_recipe = recipe_of([
     Modifier(type='similarity_cluster', max_per_cluster=1)])
-grouped = [status(1), status(2)]
-facts = contractmod.ListFacts(groups={'1': 0, '2': 0})
-check('the ordinary guard still flags a post past the grouping cap',
-      '2' in contractmod.list_violations(group_recipe, grouped, facts))
-check('and leaves a protected post past the same cap while counting it',
+grouped = [status(i) for i in range(1, 6)]
+facts = contractmod.ListFacts(groups={str(i): 0 for i in range(1, 6)})
+check('the guard allows the four-post floor and flags the post past it',
+      contractmod.list_violations(group_recipe, grouped[:4], facts) == {}
+      and '5' in contractmod.list_violations(group_recipe, grouped, facts))
+check('and leaves a protected post past that floor while counting it',
       contractmod.list_violations(
           group_recipe, grouped,
-          contractmod.ListFacts(groups={'1': 0, '2': 0},
-                                protected=frozenset({'2'}))) == {})
+          contractmod.ListFacts(groups={str(i): 0 for i in range(1, 6)},
+                                protected=frozenset({'5'}))) == {})
 instance_recipe = recipe_of([
     Modifier(type='diversity', max_per_cluster=1,
              diversity_dimensions=['instance'])])

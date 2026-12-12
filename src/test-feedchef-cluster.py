@@ -2,12 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Feed Chef: similarity grouping, the cap per server and the search stagger.
 
-Display-free. Java's `PostSimilarityCalculatorTest`, `KMeansClusteringTest`
-and `ClusterSelector` are ported, and the hybrid similarity, the number of
-groups, the three strategies and the round robin are held to Java's formulas.
-A group of posts is chosen by FasterPAM from a fixed start, so the same posts
-always give the same groups. It needs the optional `kmedoids` package: without
-it the checks that group posts are skipped (exit 77); the rest still run.
+Display-free. Java's similarity, selector and FasterPAM tests are ported.
+Group count and the keep floor are Babble's; a fixed start gives the same
+groups every time. Without optional `kmedoids`, grouping checks skip (exit
+77); the rest still run.
 """
 
 import os
@@ -152,19 +150,23 @@ check('a boost is read as the post it shows (tags, words), and counts '
       clustermod._tags(boost) == {'coffee'}
       and clustermod._person(boost) == 'booster')
 
-# --- the number of groups (Java: min(5, max(1, n / 10))) ----------------------
+# --- the number of groups and how many posts stay ----------------------------
 
-check('k = min(5, max(1, n // 10)): 10 -> 1, 19 -> 1, 20 -> 2, 49 -> 4, '
-      '50 -> 5, 500 -> 5',
-      [clustermod.group_count(n) for n in (10, 19, 20, 49, 50, 500)]
-      == [1, 1, 2, 4, 5, 5])
+check('k = clamp((n + 5) // 10, 1, 5) for n = 1..60, and the floor holds',
+      all(clustermod.group_count(n) == min(5, max(1, (n + 5) // 10))
+          and clustermod.keep_target(n, clustermod.group_count(n), 1)
+          == max(clustermod.group_count(n), min(n, 4)) for n in range(1, 61))
+      and [clustermod.group_count(n) for n in (4, 5, 15, 25, 45, 60)] == [1, 1, 2, 3, 5, 5]  # noqa: E501
+      and (clustermod.keep_target(3, 1, 1), clustermod.keep_target(40, 4, 1),
+           clustermod.spill_slots(10, 1, 1), clustermod.legacy_group_count(20))
+      == (3, 4, 3, 2))
 mod = Modifier(type='similarity_cluster')
-few = clustermod.run([post(str(i), 'word%d' % i) for i in range(9)], mod,
+few = clustermod.run([post('0', 'word')], mod,
                      score_of=kitchenmod.base_score,
                      tie_key=kitchenmod._tie_key)
-check('fewer than ten posts are not grouped, and the result says so',
-      few.status == 'skipped' and few.reason == 'fewer than 10 posts'
-      and len(few.kept) == 9 and few.record()['status'] == 'skipped')
+check('fewer than two posts are not grouped, and the result says so',
+      few.status == 'skipped' and few.reason == 'fewer than 2 posts'
+      and len(few.kept) == 1 and few.record()['status'] == 'skipped')
 check('max_per_cluster: missing is 1 (Java), and never below 1 (Java '
       'returned no post at all for 0)',
       [clustermod.max_per_cluster(v) for v in (None, 0, -2, 3, '2', 'x')]
@@ -199,18 +201,17 @@ def best_of(group, count, key):
 
 engagement = lambda m: (kitchenmod.base_score(m), kitchenmod._tie_key(m))  # noqa: E731
 newest = lambda m: kitchenmod._tie_key(m)  # noqa: E731
-want = sorted(best_of(0, 1, engagement) + best_of(1, 1, engagement)
-              + best_of(2, 1, engagement))
-check('best_score keeps the most engaging post of each group',
-      pick('best_score', 1) == want)
-want = sorted(best_of(0, 2, engagement) + best_of(1, 2, engagement)
-              + best_of(2, 2, engagement))
-check('best_score with 2 per group keeps the two best of each (%s)'
-      % pick('best_score', 2), pick('best_score', 2) == want)
-want = sorted(best_of(0, 1, newest) + best_of(1, 1, newest)
-              + best_of(2, 1, newest))
-check('most_recent keeps the newest post of each group',
-      pick('most_recent', 1) == want)
+check('best_score keeps one per group then the next, and two when per is 2',
+      pick('best_score', 1) == sorted(
+          best_of(0, 2, engagement)[:1] + best_of(1, 1, engagement)
+          + best_of(2, 1, engagement) + best_of(0, 2, engagement)[1:2])
+      and pick('best_score', 2) == sorted(
+          best_of(0, 2, engagement) + best_of(1, 2, engagement)
+          + best_of(2, 2, engagement)))
+check('most_recent keeps the newest of each group, then the next first',
+      pick('most_recent', 1) == sorted(
+          best_of(0, 2, newest)[:1] + best_of(1, 1, newest)
+          + best_of(2, 1, newest) + best_of(0, 2, newest)[1:2]))
 inside = lambda g: [m for m, lab in zip(members, labels, strict=True) if lab == g]  # noqa: E731
 expected = []
 for group, medoid in zip((0, 1, 2), medoids, strict=True):
@@ -219,21 +220,37 @@ for group, medoid in zip((0, 1, 2), medoids, strict=True):
     expected += [members[medoid]['id'], others[0]['id']]
 check('centroid with 2 per group keeps the middle post of each group and '
       'then the best of the others', pick('centroid', 2) == sorted(expected))
-check('centroid with 1 per group keeps only the middle posts',
-      pick('centroid', 1) == sorted(members[m]['id'] for m in medoids))
-check('a group smaller than the cap keeps all its posts (3 posts, 5 per '
-      'group)', len(pick('best_score', 5)) == 5 + 4 + 3)
-check('a group keeps at most max_per_cluster posts, whatever the strategy',
-      all(len(pick(s, n)) == sum(min(n, size) for size in (5, 4, 3))
-          for s in clustermod.STRATEGIES for n in (1, 2, 3, 4)))
-check('the posts kept stay in the order of the page',
-      pick('best_score', 2) == sorted(pick('best_score', 2)))
+check('centroid with 1 per group keeps the middles, then the next first',
+      pick('centroid', 1) == sorted([members[m]['id'] for m in medoids] + [
+          max((m for m in inside(0) if m is not members[medoids[0]]),
+              key=engagement)['id']]))
+check('a group smaller than the cap keeps all its posts',
+      len(pick('best_score', 5)) == 12)
 tied = [post('t%d' % i, 'x', fav=5, age_min=10 + i) for i in range(4)]
-check('equal engagement: the newest, then the greatest id (Babble breaks '
-      'ties, Java kept the order of arrival)',
-      ids([tied[i] for i in clustermod.select(
-          tied, [0, 0, 0, 0], [0], 'best_score', 2, kitchenmod.base_score,
-          kitchenmod._tie_key)]) == ['t0', 't1'])
+check('equal engagement keeps the newest two; the floor then keeps all four',
+      ids([tied[i] for i in clustermod.select(tied, [0] * 4, [0], 'best_score', 2, kitchenmod.base_score, kitchenmod._tie_key, legacy=True)]) == ['t0', 't1']  # noqa: E501
+      and len(clustermod.select(tied, [0] * 4, [0], 'best_score', 2, kitchenmod.base_score, kitchenmod._tie_key)) == 4)  # noqa: E501
+
+
+def _kept_ok(n, per, strategy):
+    k = clustermod.group_count(n)
+    lab = [i % k for i in range(n)]
+    posts = [post('n%02d' % i, 'w', fav=i % 9, age_min=i) for i in range(n)]
+    found = [posts[i]['id'] for i in clustermod.select(posts, lab, [lab.index(g) for g in range(k)], strategy, per, kitchenmod.base_score, kitchenmod._tie_key)]  # noqa: E501
+    cap = min(n, clustermod.keep_target(n, k, per))
+    return len(found) == cap and set(found) <= {p['id'] for p in posts} and found == sorted(set(found))  # noqa: E501
+
+check('for n = 1..60 the kept posts are a subset and match the target',
+      all(_kept_ok(n, per, s) for n in range(1, 61) for per in (1, 2, 3)
+          for s in clustermod.STRATEGIES))
+_cap = default_recipe()
+_cap.kitchen.modifiers = [Modifier(type='similarity_cluster', max_per_cluster=1)]
+_ten = [post(str(i), 'x', fav=9 - i) for i in range(10)]
+_groups = {p['id']: 0 for p in _ten}
+check('cluster_cap allows four of ten, flags the fifth, and spill 0 is strict',
+      contract.list_violations(_cap, _ten[:4], contract.ListFacts(groups=_groups)) == {}
+      and contract.list_violations(_cap, _ten[:5], contract.ListFacts(groups=_groups)) == {'4': ['cluster_cap']}  # noqa: E501
+      and '1' in contract.list_violations(_cap, _ten[:2], contract.ListFacts(groups={'0': 0, '1': 0}, cluster_spill=0)))  # noqa: E501
 
 # --- the missing package is said, never a quiet no-op ---------------------------
 
@@ -714,7 +731,8 @@ outcome = clustermod.run(posts40, group_recipe.kitchen.modifiers[0],
 took = (time.perf_counter() - start) * 1000
 check('40 posts are grouped into k = 4 groups, one post of each stays '
       '(%.1f ms)' % took,
-      outcome.status == 'ok' and outcome.k == 4 and len(outcome.kept) == 4
+      outcome.status == 'ok' and outcome.k == 4 and outcome.keep == 4
+      and outcome.spill == 0 and len(outcome.kept) == 4
       and len({outcome.groups[s['id']][0] for s in outcome.kept}) == 4
       and took < 2000)
 recorder = Recorder(group_recipe, cook_id='y')
@@ -751,8 +769,9 @@ check('proof: the modified score ranks the group (fresh beats month-old)',
       and _sel_scores['fresha'] > _sel_scores['virala'] > 0)
 _sel_kept2, _sel_scores2 = _sel_run('b', 300)
 check('proof: selection ranks by the modified score, not raw engagement '
-      '(fresh 300 beats month-old viral 1000)',
-      ids(_sel_kept2) == ['freshb']
+      '(fresh 300 stays, month-old viral 1000 does not)',
+      'freshb' in ids(_sel_kept2) and 'viralb' not in ids(_sel_kept2)
+      and len(_sel_kept2) == 4
       and _sel_scores2['freshb'] > _sel_scores2['viralb'] > 0)
 record = recorder.build()
 check('the record holds each post\'s group and medoid, and the loss, '

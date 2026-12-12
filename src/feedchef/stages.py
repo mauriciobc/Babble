@@ -561,6 +561,7 @@ def guard(ctx: CookContext, pantry, ordered, score_map, kitchen_meta,
             instance_counts=ctx.args.instance_counts, now=now,
             heat=kitchen_meta.get('heat_steps'), scores=score_map,
             fire=kitchen_meta.get('fire'),
+            cluster_spill=(kitchen_meta.get('cluster') or {}).get('spill'),
             protected=(frozenset(ctx.args.protected)
                        if ctx.args.protected else None)))
     audit.judged_scores(judge, pantry.items)
