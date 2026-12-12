@@ -31,8 +31,11 @@ SCHEMA = 2
 # newest wrapper of each content id. 16: fuzzy relevance matches a whole
 # word by trigram Jaccard (at least 0.5, weight 0.5 * similarity * score)
 # instead of a bag of character trigrams, and a focus counts as matched
-# only when some post reaches relevance 0.05.
-ENGINE_REV = 16
+# only when some post reaches relevance 0.05. 17: grouping starts at
+# two posts; k is clamp((n + 5) // 10, 1, 5); the round-robin keeps at
+# least four posts when the page has them, and cluster_cap allows that
+# spill.
+ENGINE_REV = 17
 # The stripped text kept per post in the sidecar.
 TEXT_CAP = 2000
 

@@ -82,11 +82,15 @@ def cluster_keep(rebuilt):
                                kitchenmod.base_score(status))
     else:
         score_of = kitchenmod.base_score
+    # Revision 16 and earlier stopped at one share per group. A missing
+    # revision is that older record: the current engine always writes one.
+    rev = rebuilt.record.get('engine_rev') or 0
     keep = clustermod.select(
         statuses, labels, [medoids[group] for group in sorted(medoids)],
         clustermod.strategy_of(mods[0].cluster_strategy),
         clustermod.max_per_cluster(mods[0].max_per_cluster),
-        score_of, kitchenmod._tie_key)
+        score_of, kitchenmod._tie_key,
+        legacy=isinstance(rev, int) and rev < 17)
     selected = {entries[index]['id'] for index in keep}
     protected = protected_ids(rebuilt)
     spared = {entry['id'] for entry in entries

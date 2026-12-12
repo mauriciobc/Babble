@@ -356,6 +356,10 @@ class ListFacts:
     # toward every cap below but are never the post a cap drops; None is
     # an ordinary cook, whose guard is unchanged.
     protected: frozenset[str] | None = None
+    # Posts the grouping says it kept past one share per group (the
+    # ``spill`` of its record). None: allow what the groups themselves
+    # justify. A claimed spill is never trusted above that.
+    cluster_spill: int | None = None
 
 
 def _sid(status: dict[str, Any]) -> str:
@@ -430,8 +434,10 @@ def list_violations(recipe: FeedRecipe, ordered: list[dict[str, Any]],
     * ``relevance_order``: with a focus the page is non-increasing by
       relevance; a post more relevant than the one before it, or whose
       relevance is not a number, breaks it.
-    * ``cluster_cap``: at most ``max_per_cluster`` posts of each group;
-      the ones past the cap break it.
+    * ``cluster_cap``: at most ``max_per_cluster`` posts of each group,
+      plus the spill that holds four posts on a short page (and fills a
+      group that could not take its share). Those extra posts are
+      allowed in page order; a post past that breaks it.
     * ``fresh_floor``: each post's freshness factor is the one the recipe
       calls for, recomputed here (the hyperbolic fade; the id is the
       historical name of the check).
@@ -482,13 +488,29 @@ def list_violations(recipe: FeedRecipe, ordered: list[dict[str, Any]],
     grouping = _grouping(recipe)
     if facts.groups is not None and grouping is not None:
         per = clustermod.max_per_cluster(grouping.max_per_cluster)
+        sizes: dict[int, int] = {}
+        for group in facts.groups.values():
+            sizes[group] = sizes.get(group, 0) + 1
+        allowance = clustermod.spill_slots(
+            len(facts.groups), len(sizes), per, sizes.values())
+        claimed = facts.cluster_spill
+        if isinstance(claimed, int) and not isinstance(claimed, bool) \
+                and claimed >= 0:
+            # The record may claim fewer slots than the groups justify
+            # (a revision that did not spill). It cannot claim more.
+            allowance = min(allowance, claimed)
         seen: Counter[int] = Counter()
         for status in ordered:
             group = facts.groups.get(_sid(status))
             if group is None:
                 continue
             seen[group] += 1
-            if seen[group] > per and _sid(status) not in protected:
+            if seen[group] <= per:
+                continue
+            if allowance > 0:
+                allowance -= 1
+                continue
+            if _sid(status) not in protected:
                 add(status, 'cluster_cap')
     if facts.fresh is not None and any(
             mod.type == 'freshness' for mod in recipe.kitchen.modifiers):

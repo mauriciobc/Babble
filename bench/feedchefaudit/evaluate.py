@@ -367,11 +367,16 @@ def _check_cluster(tally, rebuilt):
         tally.add('cluster', 1, 1, 'the recipe groups posts and the record '
                   'has no grouping')
         return
+    # None is the current engine. A recorded revision below 17 keeps the
+    # old floor of ten posts and the old k (n // 10).
+    rev = rebuilt.record.get('engine_rev')
+    modern = not isinstance(rev, int) or rev >= 17
     if page['status'] != 'ok':
         # Nothing may have been cut, and "too few" must be true. A post
         # outside a D4 subset is never grouped, so it cannot be cut.
-        short = page['status'] == 'skipped' and page['n'] >= \
-            clustermod.MIN_POSTS
+        minimum = (clustermod.MIN_POSTS if modern
+                   else clustermod.LEGACY_MIN_POSTS)
+        short = page['status'] == 'skipped' and page['n'] >= minimum
         tally.add('cluster', 1, bool(cut) or short,
                   'the grouping did not run (%s) but posts were cut or it '
                   'had enough posts' % page['status'])
@@ -383,10 +388,12 @@ def _check_cluster(tally, rebuilt):
     limit = cluster_limit(rebuilt)
     expected = min(count, limit) if limit is not None else count
     groups = {e['cluster']['id'] for e in clustered}
+    expect_k = (clustermod.group_count if modern
+                else clustermod.legacy_group_count)(len(clustered))
     shape = (len(clustered) == expected
              and len(ungrouped) == count - expected
              and page['n'] == len(clustered)
-             and page['k'] == clustermod.group_count(len(clustered))
+             and page['k'] == expect_k
              and len(groups) <= page['k'])
     tally.add('cluster', 1, not shape, 'the groups are not the k of the '
               'recipe, or a post has the wrong grouping')
@@ -408,9 +415,22 @@ def _check_cluster(tally, rebuilt):
         if not _removed_by(e, 'cluster_cap'):
             group = e['cluster']['id']
             over[group] = over.get(group, 0) + 1
-    tally.add('cluster', 1, any(
-        n > per + extra.get(group, 0) for group, n in over.items()),
-        'a group keeps more than %d posts' % per)
+    if modern:
+        sizes = {}
+        for entry in clustered:
+            gid = entry['cluster']['id']
+            sizes[gid] = sizes.get(gid, 0) + 1
+        allowance = clustermod.spill_slots(
+            len(clustered), page['k'], per, sizes.values())
+        used = sum(max(0, n - per - extra.get(group, 0))
+                   for group, n in over.items())
+        tally.add('cluster', 1,
+                  used > allowance or page.get('spill') != allowance,
+                  'a group keeps more than its share plus the spill')
+    else:
+        tally.add('cluster', 1, any(
+            n > per + extra.get(group, 0) for group, n in over.items()),
+            'a group keeps more than %d posts' % per)
     again = keep is not None and {e['id'] for e in scored} - keep != {
         e['id'] for e in cut}
     tally.add('cluster', 1, keep is None or again,

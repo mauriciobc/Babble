@@ -303,8 +303,10 @@ v1.
     the weights of the current Java (`PostSimilarityCalculator` at bc0b874,
     rebalanced from 0.3 / 0.5 / 0.2 because hashtags are rare; the audit
     records the weights, so a change of them is a one-line edit and old
-    records still replay). *k* is `min(5, max(1, n // 10))`, and fewer than ten
-    posts are not grouped (recorded as `skipped`). `similarity_threshold` is
+    records still replay). *k* is `min(5, max(1, (n + 5) // 10))`, and fewer
+    than two posts are not grouped (recorded as `skipped`). The round-robin
+    keeps at least four posts when the page has them, continuing past one
+    share per group; `cluster_cap` allows that spill. `similarity_threshold` is
     stored by Java and read by nothing; it is not read here either. The posts
     are grouped by **k-medoids (FasterPAM, the `kmedoids` package) over
     `1 - similarity`**, from `init='build'` and `random_state=0` (both

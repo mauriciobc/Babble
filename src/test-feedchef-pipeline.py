@@ -210,8 +210,8 @@ check('the relevance the order used is in the kitchen meta',
 recipe.kitchen.active_focus_keywords = None
 grouped = default_recipe()
 grouped.kitchen.modifiers = [Modifier(type='similarity_cluster')]
-_o, _s, gmeta = score_statuses([status('1'), status('2')], grouped)
-check('grouping fewer than ten posts does nothing and says so',
+_o, _s, gmeta = score_statuses([status('1')], grouped)
+check('grouping fewer than two posts does nothing and says so',
       gmeta['cluster']['status'] == 'skipped')
 
 # chronological nulls last

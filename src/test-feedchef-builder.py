@@ -347,7 +347,7 @@ check('builder: a new grouping starts at 3 posts per group, and the row '
       'says how many groups and how many posts it needs',
       groups.spin.get_value() == 3
       and 'up to 5 groups' in groups.row.get_subtitle()
-      and 'Needs 10 posts or more' in groups.row.get_subtitle())
+      and 'Needs 2 posts or more' in groups.row.get_subtitle())
 dialog.name_row.set_text('Grouping 2')
 header_button(dialog, '_Save').emit('clicked')
 pump()

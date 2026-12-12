@@ -16,7 +16,7 @@ of each post is *not* in it: it goes to a private sidecar
 
 A recomposition (``stages.recompose``) adds the top-level ``recomposition``
 object and a ``cache`` origin; both are additive, so the schema stays 2.
-``ENGINE_REV`` is 16: the relevance vectors are expanded by fuzzy matching
+``ENGINE_REV`` is 17: the relevance vectors are expanded by fuzzy matching
 when the recipe enables it (6), reach judges degrees from the follow graph
 instead of only the first one (7), the bundled OpenWordnet-PT synonym
 database makes the synonym half of that expansion actually present (8),
@@ -32,7 +32,9 @@ with a hyperbolic fade, a trending cap of 2 and the bonus inside the log
 scores above 0, and the pantry keeps one wrapper per content id (15),
 and fuzzy relevance matches a whole word by trigram Jaccard instead of a
 bag of character trigrams, counting a focus as matched only at relevance
-0.05 or more (16).
+0.05 or more (16), and grouping starts at two posts with
+``k = clamp((n + 5) // 10, 1, 5)``, the round-robin continuing past one
+share per group until four posts stay when the page has them (17).
 Each can rank differently, and a record of another revision is refused by
 the audit tools rather than replayed under new math.
 """
