@@ -28,8 +28,11 @@ SCHEMA = 2
 # gone. 15: the heat cut hides an exact clamped count (no step-down)
 # and says when the page floor trimmed it; the Popular badge is strictly
 # above the 90th percentile of scores above 0; the pantry keeps the
-# newest wrapper of each content id.
-ENGINE_REV = 15
+# newest wrapper of each content id. 16: fuzzy relevance matches a whole
+# word by trigram Jaccard (at least 0.5, weight 0.5 * similarity * score)
+# instead of a bag of character trigrams, and a focus counts as matched
+# only when some post reaches relevance 0.05.
+ENGINE_REV = 16
 # The stripped text kept per post in the sidecar.
 TEXT_CAP = 2000
 

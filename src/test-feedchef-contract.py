@@ -159,14 +159,12 @@ def key_of(status):
 
 
 def oracle_relevance(corpus, keywords, weights, fuzzy=True):
-    """Relevance of each post of *corpus* to a focus, from Java's formulas
-    written out again here (the tokens are textutil's: they have their own
-    tests): smoothed IDF over the corpus, augmented TF, the fuzzy expansion
-    when the recipe enables it (trigrams and the bundled synonyms) applied
-    to the post vectors **and** to the reference vector (Babble's symmetric
-    deviation from Java, under which expanding only the posts dilutes every
-    cosine), a reference vector from the keywords and weights, the
-    cosine."""
+    """Relevance of each post of *corpus* to a focus, written out again
+    here (the tokens are textutil's): smoothed IDF, augmented TF, and,
+    when fuzzy matching is on, synonyms at half weight on both sides plus
+    a word-level trigram Jaccard. A post token whose Jaccard with a focus
+    term is at least 0.5 maps onto that term at 0.5 * similarity * score
+    (max merge); an exact token keeps its full score. No bag of trigrams."""
     total = len(corpus)
     tokens = [focus_tokens(s) for s in corpus]
     df = {}
@@ -174,36 +172,33 @@ def oracle_relevance(corpus, keywords, weights, fuzzy=True):
         for word in set(words):
             df[word] = df.get(word, 0) + 1
 
-    def vector(words):
-        counts = {}
-        for word in words:
-            counts[word] = counts.get(word, 0) + 1
-        top = max(counts.values()) if counts else 1
-        scores = {word: (0.5 + 0.5 * n / top)
-                  * (math.log(total / (1 + df[word])) + 1)
-                  for word, n in counts.items()}
-        if fuzzy:
-            original = set(counts)
-            for word in sorted(counts):
-                score = scores[word]
-                if len(word) < 4 or score <= 0:
+    def jaccard(a, b):
+        if a == b:
+            return 1.0
+        if len(a) < 3 or len(b) < 3:
+            return 0.0
+        ta = {a[i:i + 3] for i in range(len(a) - 2)}
+        tb = {b[i:i + 3] for i in range(len(b) - 2)}
+        shared = len(ta & tb)
+        return shared / len(ta | tb) if shared else 0.0
+
+    def expand(scores):
+        expanded = dict(scores)
+        original = set(scores)
+        for word in sorted(scores):
+            score = scores[word]
+            if len(word) < 4 or score <= 0:
+                continue
+            added = 0
+            for synonym in BUNDLED_SYNONYMS.get(word, ()):
+                if added >= 3:
+                    break
+                if len(synonym) < 3 or synonym in original:
                     continue
-                added = 0
-                for synonym in BUNDLED_SYNONYMS.get(word, ()):
-                    if added >= 3:
-                        break
-                    if len(synonym) < 3 or synonym in original:
-                        continue
-                    scores[synonym] = max(scores.get(synonym, 0.0),
-                                          score * 0.5)
-                    added += 1
-                for index in range(len(word) - 2):
-                    trigram = word[index:index + 3]
-                    if trigram in original:
-                        continue
-                    scores[trigram] = max(scores.get(trigram, 0.0),
-                                         score * 0.2)
-        return scores
+                expanded[synonym] = max(expanded.get(synonym, 0.0),
+                                        score * 0.5)
+                added += 1
+        return expanded
 
     def fold(word):
         word = unicodedata.normalize('NFD', word.lower())
@@ -216,31 +211,37 @@ def oracle_relevance(corpus, keywords, weights, fuzzy=True):
             weights[index] if weights[index] > 0 else 0.1)
         ref[fold(word)] = weight
     if fuzzy:
-        # The same expansion the posts get, over the reference's terms:
-        # synonyms x0.5 (at most 3), trigrams x0.2, merged by max, terms
-        # under 4 characters untouched (relevance.expand_vector).
-        expanded = dict(ref)
-        original = set(ref)
-        for word in sorted(ref):
-            value = ref[word]
-            if len(word) < 4 or value <= 0:
+        ref = expand(ref)
+
+    def vector(words):
+        counts = {}
+        for word in words:
+            counts[word] = counts.get(word, 0) + 1
+        top = max(counts.values()) if counts else 1
+        scores = {word: (0.5 + 0.5 * n / top)
+                  * (math.log(total / (1 + df[word])) + 1)
+                  for word, n in counts.items()}
+        if not fuzzy:
+            return scores
+        base = scores
+        scores = expand(scores)
+        for token in sorted(base):
+            score = base[token]
+            if score <= 0:
                 continue
-            added = 0
-            for synonym in BUNDLED_SYNONYMS.get(word, ()):
-                if added >= 3:
-                    break
-                if len(synonym) < 3 or synonym in original:
+            for key in ref:
+                if token == key:
                     continue
-                expanded[synonym] = max(expanded.get(synonym, 0.0),
-                                         value * 0.5)
-                added += 1
-            for index in range(len(word) - 2):
-                trigram = word[index:index + 3]
-                if trigram in original:
+                sim = jaccard(token, key)
+                if sim < 0.5:
                     continue
-                expanded[trigram] = max(expanded.get(trigram, 0.0),
-                                         value * 0.2)
-        ref = expanded
+                weight = 0.5 * sim * score
+                if weight > scores.get(key, 0.0):
+                    scores[key] = weight
+        if len(scores) > 100:
+            best = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
+            scores = dict(best[:100])
+        return scores
 
     def cosine(a, b):
         na = math.sqrt(sum(v * v for v in a.values()))
