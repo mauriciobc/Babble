@@ -105,12 +105,10 @@ def trimmed(percent, total: int, kept: int = 0) -> bool:
 
 def legacy_hidden_count(percent, total: int) -> int:
     """The hide count of engine revisions through 14: floor(P * n / 100)
-    in binary floating point, and never all of them. Pinned so an old
-    record still verifies; the live cut is ``hidden_count``."""
-    number = clean(percent)
-    if number <= 0 or total <= 0:
-        return 0
-    return max(0, min(int(math.floor(number * total / 100.0)), total - 1))
+    read as the decimal the percent was written as (18.4 % of 375 is 69),
+    never all of them, and no page floor. Pinned so an old record still
+    verifies; the live cut is ``hidden_count``."""
+    return _asked(percent, total)
 
 
 def legacy_left_after(percent, total: int, kept: int = 0) -> int:

@@ -244,6 +244,8 @@ class SidebarHost:
         # window._restricted_public_places and still hit this path.
         if not navigation.feed_chef_enabled(window.settings):
             hidden.add('feed-chef')
+        if not navigation.catch_up_enabled(window.settings):
+            hidden.add('catch-up')
         closed = window._restricted_public_places()
         hidden |= closed
         # A place the reader can no longer reach keeps neither a page nor

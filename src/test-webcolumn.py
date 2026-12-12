@@ -69,8 +69,18 @@ table = [
     ('about popup', dict(uri='about:blank', new_window=True), IGNORE,
      'about:blank'),
     ('data frame', dict(uri='data:text/html,x'), LOAD, 'data:text/html,x'),
+    # Plan D3: a top-level data:/blob: navigation is refused even with
+    # a gesture; a frame navigation to one loads.
+    ('data new window', dict(uri='data:text/html,x', new_window=True),
+     IGNORE, 'data:text/html,x'),
+    ('data new window gesture', dict(
+        uri='data:text/html,x', new_window=True, user_gesture=True),
+     IGNORE, 'data:text/html,x'),
+    ('blob frame', dict(uri='blob:https://a/1'), LOAD, 'blob:https://a/1'),
     ('blob popup', dict(uri='blob:https://a/1', new_window=True), IGNORE,
      'blob:https://a/1'),
+    ('uppercase DATA scheme', dict(uri='DATA:text/html,x'), LOAD,
+     'DATA:text/html,x'),
     ('mailto gesture', dict(uri='mailto:a@b.c', user_gesture=True),
      EXTERNAL, 'mailto:a@b.c'),
     ('mailto script', dict(uri='mailto:a@b.c'), IGNORE, 'mailto:a@b.c'),

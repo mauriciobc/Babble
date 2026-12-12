@@ -30,7 +30,7 @@ The `Open Plugins Folder` button opens the folder where Babble looks for plugins
 | Regular installation | `~/.local/share/babble/plugins` |
 | Flatpak installation | `~/.var/app/io.github.mauriciobc.Babble/data/babble/plugins` |
 
-Babble also looks for plugins in `BABBLE_PLUGIN_PATH` (the environment variable) and in the `plugins/` folder next to the installed package.
+Babble also looks for plugins in `BABBLE_PLUGIN_PATH` (the environment variable) and in the `plugins/` folder next to the installed package. The variable is a developer hook, not a safety boundary: a plugin is local code with your full privileges, so whoever can set the variable could as well set `PYTHONPATH`. It is searched first, so a plugin in your own folder may shadow one that ships with Babble — that is intended. In the Flatpak sandbox the variable is ignored. No plugin is ever downloaded automatically.
 
 A plugin is a folder holding a `.plugin` file and a Python module. The folder needs a name of its own, and the module is named `babble_<name>` so that it does not collide with any installed package.
 

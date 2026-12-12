@@ -119,11 +119,24 @@ class ProfileHeader(GObject.Object):
     A GObject so :func:`weakconnect.connect_weak` / :func:`weak_method`
     can target its methods (banner / avatar / fields toggles) without a
     C-level cycle through the widgets it builds.
+
+    *page* is held by GObject weak reference (plan A4): the page holds
+    this header and the header held the page, and that cycle kept a
+    dropped profile page alive until the cyclic collector ran. The
+    header is built by the page and dies with it, so the weak reference
+    is always live while the header is in use.
     """
 
     def __init__(self, page):
         super().__init__()
-        self.page = page
+        self._page_ref = page.weak_ref()
+
+    @property
+    def page(self):
+        page = self._page_ref()
+        if page is None:
+            raise ReferenceError('the profile page is gone')
+        return page
 
     def refresh(self, account):
         """(Re)build the header above the tab stack for *account*."""
@@ -391,10 +404,15 @@ class ProfileHeader(GObject.Object):
         listbox = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         listbox.add_css_class('boxed-list')
         listbox.append(accountrows.AccountRow(self.page.client, moved))
-        listbox.connect('row-activated', self.page._on_account_row_activated)
+        connect_weak(listbox, 'row-activated', self._on_moved_row_activated)
         box.append(listbox)
         box.add_css_class('profile-moved')
         return box
+
+    def _on_moved_row_activated(self, listbox, row):
+        # The page's handler is a staticmethod (it reads only the row);
+        # forwarding through this header keeps the connect weak.
+        self.page._on_account_row_activated(listbox, row)
 
     def _build_stats(self, account):
         """Posts / following / followers: the last two open the account

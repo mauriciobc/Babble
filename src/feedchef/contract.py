@@ -384,9 +384,12 @@ def expected_freshness(status: dict[str, Any], decay_minutes: Any,
     age = 0.0 if created is None else (now - created).total_seconds() / 60.0
     if not math.isfinite(age) or age < 0:
         age = 0.0
-    # Own literals, not the kitchen's names: 2/3 is 1/1.5.
+    # Own literals, not the kitchen's names: 2/3 is 1/1.5. A subnormal
+    # fade can halve to a tau of 0, which must not divide.
     half = decay / 2.0
-    tau = half / (2.0 ** (2.0 / 3.0) - 1.0)
+    tau = half / (2.0 ** (2.0 / 3.0) - 1.0) if half > 0.0 else 0.0
+    if not tau > 0.0:
+        return 1.0 if age == 0.0 else math.ldexp(1.0, -1022)
     ratio = age / tau
     if not math.isfinite(ratio) or ratio < 0:
         ratio = math.inf
