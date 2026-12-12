@@ -238,6 +238,18 @@ plain, plain_why = evalmod._heat_expected(bare, 10, None, 0, 14)
 check('a revision-15 record with no heat rows still clamps (6, not 9)',
       clamped == 6 and clamped_why == ''
       and plain == 9 and plain_why == '')
+custom = default_recipe('decimal')
+custom.kitchen.modifiers = [
+    Modifier(type='heat', percentile_threshold=18.4)]
+decimal_row = {'requested': 18.4, 'used': 18.4, 'before': 375,
+               'after': 306, 'judged': 375}
+binary_row = dict(decimal_row, after=307)
+decimal_hide, decimal_why = evalmod._heat_expected(
+    custom, 375, [decimal_row], 0, 14)
+_binary_hide, binary_why = evalmod._heat_expected(
+    custom, 375, [binary_row], 0, 14)
+check('a revision-14 row of 18.4% of 375 hides 69, and 68 does not pass',
+      decimal_hide == 69 and decimal_why == '' and binary_why != '')
 selected = [
     {'id': '1', 'score': {'final': 10 ** 10000, 'fire': False}},
     {'id': '2', 'score': {'final': 1.0, 'fire': False}},

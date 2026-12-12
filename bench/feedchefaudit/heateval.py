@@ -3,10 +3,12 @@
 
 Split out of ``evaluate.py`` to keep it under the project's file-size
 limit. From revision 15 the cut hides an exact clamped count and keeps
-the step it was asked. Through revision 14 it stepped down. A row with
-no ``judged`` count keeps that step-down whatever the revision. The
-arithmetic is written out here, not read from the engine, so a wrong
-cut in the engine cannot pass its own check.
+the step it was asked. Through revision 14 it stepped down, and that
+step's count is the decimal floor revision 14 recorded (18.4 % of 375
+is 69, not the 68 a binary float gives). A row with no ``judged``
+count keeps that step-down whatever the revision. The arithmetic is
+written out here, not read from the engine, so a wrong cut in the
+engine cannot pass its own check.
 """
 
 import math
@@ -16,10 +18,15 @@ from feedchefaudit.flooreval import mods as _mods
 
 
 def _hidden(percent, total):
-    """floor(P x n / 100) of n posts, never all of them."""
+    """How many of *total* a revision through 14 hides at *percent*.
+
+    The percent is read as the decimal it was written as, never as a
+    binary float, and the cut never hides every post. 18.4 % of 375 is
+    69. Revision 14 recorded that count; the step-down walks it."""
     if percent <= 0 or total <= 0:
         return 0
-    return max(0, min(int(math.floor(percent * total / 100.0)), total - 1))
+    share = Fraction(str(percent)) * total / 100
+    return max(0, min(share.numerator // share.denominator, total - 1))
 
 
 def _clamp_hidden(percent, total, kept):
