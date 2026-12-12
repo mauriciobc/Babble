@@ -142,7 +142,9 @@ Para ativá-lo, ligue o Babble em **Configurações do sistema → Busca → Pro
 
 ## 7.13 Atalho global de publicação rápida
 
-A preferência `Quick Post Shortcut`, em Preferências → Notifications, registra um atalho **do sistema** que abre o compositor de qualquer aplicativo. O padrão é **Super+Shift+M**, e o atalho pode ser trocado nas configurações do GNOME.
+A preferência `Quick Post Shortcut`, em Preferências → Notifications, registra um atalho **do sistema** que abre o compositor de qualquer aplicativo. O padrão é **Super+Shift+M**. Onde o portal oferece (versão 2 ou mais nova), o botão `Change Shortcut…` abaixo da preferência abre a própria tela do sistema para trocar o atalho; nos outros casos, ele pode ser trocado nas configurações do GNOME.
+
+Quando o atalho dispara, o Babble passa o token de ativação do portal para a janela, para que o compositor venha para a frente e receba o foco do teclado em vez de só piscar no dock.
 
 O botão da preferência só aparece quando o portal de atalhos globais do XDG existe.
 

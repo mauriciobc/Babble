@@ -33,6 +33,12 @@ STATUS_MAX_CHARS = 96
 # Status changes arriving within this many milliseconds share one call.
 STATUS_DELAY_MS = 1000
 QUICK_POST_SHORTCUT = 'quick-post'
+# The application action the shortcut activates, with the activation
+# token ('' when the portal sent none) as its string parameter.
+QUICK_POST_ACTION = 'quick-post'
+# ConfigureShortcuts, the system's screen for changing the shortcut,
+# arrived in version 2 of the GlobalShortcuts portal.
+SHORTCUTS_CONFIGURE_VERSION = 2
 # A trigger as the XDG shortcuts specification writes it (LOGO is Super).
 QUICK_POST_TRIGGER = 'LOGO+SHIFT+m'
 
@@ -208,12 +214,35 @@ class _ShortcutSession:
 
     def _on_activated(self, _connection, _sender, _path, _iface, _signal,
                       params):
-        session, shortcut_id = params.unpack()[:2]
+        values = params.unpack()
+        session, shortcut_id = values[:2]
         if session != self.handle or shortcut_id != QUICK_POST_SHORTCUT:
             return
+        # Since xdg-desktop-portal 1.21 the signal's options carry an
+        # activation token. Without it a Wayland compositor may refuse the
+        # window focus: the composer would open behind the app in use.
+        options = values[3] if len(values) > 3 else {}
+        token = options.get('activation_token') or ''
         app = Gio.Application.get_default()
-        if app is not None and app.has_action('compose'):
+        if app is None:
+            return
+        if app.has_action(QUICK_POST_ACTION):
+            app.activate_action(QUICK_POST_ACTION, GLib.Variant('s', token))
+        elif app.has_action('compose'):
             app.activate_action('compose', None)
+
+    def configure(self, activation_token=''):
+        """Open the system's own screen for changing this session's
+        shortcuts: ``ConfigureShortcuts``, version 2 of the portal. The
+        call answers nothing; a failure is dropped like any best-effort
+        portal call."""
+        options = {}
+        if activation_token:
+            options['activation_token'] = GLib.Variant('s', activation_token)
+        self.bus.call(_PORTAL_NAME, _PORTAL_PATH, SHORTCUTS,
+                      'ConfigureShortcuts',
+                      GLib.Variant('(osa{sv})', (self.handle, '', options)),
+                      None, Gio.DBusCallFlags.NONE, -1, None, _swallow_call)
 
     def _on_closed(self, *_args):
         # Ended by the portal (or the user, in the system settings).

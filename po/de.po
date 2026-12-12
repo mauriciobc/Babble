@@ -10831,6 +10831,14 @@ msgstr "Verwenden Sie app.wallabag.it für den gehosteten Dienst. Erstellen Sie 
 msgid "Your password is used once to sign in and is not stored"
 msgstr "Ihr Passwort wird einmal zur Anmeldung verwendet und nicht gespeichert"
 
+#: src/preferences.py
+msgid "_Change Shortcut…"
+msgstr "Shortcut _ändern…"
+
+#: src/preferences.py
+msgid "The shortcut is still being set up"
+msgstr "Der Shortcut wird noch eingerichtet"
+
 #~ msgid "Similar recipes may have settings that work better"
 #~ msgstr "Ähnliche Rezepte haben vielleicht Einstellungen, die besser funktionieren"
 

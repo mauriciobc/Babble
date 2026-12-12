@@ -272,3 +272,29 @@ class WindowBackground:
             session.close()  # switched off while it was being bound
             return
         self._shortcut_session = session
+
+    def configure_global_shortcut(self):
+        """Open the system's screen for changing the quick post shortcut.
+
+        Returns False when no shortcut is bound yet, so the caller can
+        say so; the portal shows its screen on its own otherwise.
+        """
+        session = self._shortcut_session
+        if session is None:
+            return False
+        session.configure(_activation_token(self))
+        return True
+
+
+def _activation_token(window):
+    """An xdg-activation token for the portal's screen, or '' when there
+    is none to give; only the Wayland backend hands one out without an
+    application to launch."""
+    display = window.get_display()
+    if type(display).__name__ != 'GdkWaylandDisplay':
+        return ''
+    context = display.get_app_launch_context()
+    try:
+        return context.get_startup_notify_id(None, None) or ''
+    except (TypeError, GLib.Error):
+        return ''

@@ -10839,6 +10839,14 @@ msgstr "Use app.wallabag.it para o serviço hospedado. Crie um cliente em Gerenc
 msgid "Your password is used once to sign in and is not stored"
 msgstr "Sua senha é usada uma vez para entrar e não é armazenada"
 
+#: src/preferences.py
+msgid "_Change Shortcut…"
+msgstr "_Alterar Atalho…"
+
+#: src/preferences.py
+msgid "The shortcut is still being set up"
+msgstr "O atalho ainda está sendo configurado"
+
 #~ msgid "Similar recipes may have settings that work better"
 #~ msgstr "Receitas semelhantes podem ter configurações que funcionam melhor"
 

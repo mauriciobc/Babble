@@ -10831,6 +10831,14 @@ msgstr "Utilisez app.wallabag.it pour le service hébergé. Créez un client dan
 msgid "Your password is used once to sign in and is not stored"
 msgstr "Votre mot de passe sert une fois à vous connecter et n’est pas enregistré"
 
+#: src/preferences.py
+msgid "_Change Shortcut…"
+msgstr "_Modifier le raccourci…"
+
+#: src/preferences.py
+msgid "The shortcut is still being set up"
+msgstr "Le raccourci est encore en cours de configuration"
+
 #~ msgid "Similar recipes may have settings that work better"
 #~ msgstr "Des recettes similaires ont peut-être des réglages qui fonctionnent mieux"
 

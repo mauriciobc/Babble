@@ -36,7 +36,9 @@ O que o Babble usa do GNOME, e o que cada recurso precisa.
 - **Status em segundo plano.** Com o Modo em segundo plano ligado, o painel
   rápido mostra quantas menções chegaram enquanto você estava away.
 - **Atalho de Postagem Rápida** (Preferências). Super+Shift+M em qualquer
-  lugar abre o compositor pelo portal GlobalShortcuts.
+  lugar abre o compositor pelo portal GlobalShortcuts, trazido para a frente
+  com o token de ativação do portal; na versão 2 do portal, **Alterar
+  Atalho…** abre a tela do sistema para trocá-lo.
 - **Execução em segundo plano.** O Babble pode continuar recebendo o streaming
   com a janela fechada, pelo portal de segundo plano, e mostrar uma linha de
   status para isso.

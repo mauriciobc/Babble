@@ -503,6 +503,15 @@ class PreferencesDialog(Adw.PreferencesDialog):
               'shortcut, which can be changed in the system settings'))
         # Shown only once the GlobalShortcuts portal is known to exist.
         self._shortcut_row.set_visible(False)
+        # The system's screen for changing it needs version 2 of the
+        # portal, and a bound shortcut to change.
+        self._shortcut_button = Adw.ButtonRow(
+            title=_('_Change Shortcut…'), use_underline=True, visible=False)
+        self.settings.bind('global-shortcut', self._shortcut_button,
+                           'sensitive', Gio.SettingsBindFlags.GET)
+        connect_weak(self._shortcut_button, 'activated',
+                     self._on_change_shortcut)
+        background.add(self._shortcut_button)
         portals.portal_version(portals.SHORTCUTS,
                                weak_method(self._on_shortcut_portal))
         return background
@@ -532,6 +541,13 @@ class PreferencesDialog(Adw.PreferencesDialog):
 
     def _on_shortcut_portal(self, version):
         self._shortcut_row.set_visible(version > 0)
+        self._shortcut_button.set_visible(
+            version >= portals.SHORTCUTS_CONFIGURE_VERSION)
+
+    def _on_change_shortcut(self, _row):
+        if not self.window.configure_global_shortcut():
+            self.add_toast(Adw.Toast(
+                title=_('The shortcut is still being set up')))
 
     def _timelines_page(self):
         page = Adw.PreferencesPage(title=_('Timelines'),

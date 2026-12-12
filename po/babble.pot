@@ -11162,3 +11162,11 @@ msgstr ""
 #: plugins/wallabag/babble_wallabag.py:408
 msgid "Your password is used once to sign in and is not stored"
 msgstr ""
+
+#: src/preferences.py
+msgid "_Change Shortcut…"
+msgstr ""
+
+#: src/preferences.py
+msgid "The shortcut is still being set up"
+msgstr ""

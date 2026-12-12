@@ -17,7 +17,7 @@ gi.require_version('Adw', '1')
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
-from . import desktopnotify
+from . import desktopnotify, portals
 # Importing these two is what fills linkhandlers: pluginlinks registers its
 # claimer and webcolumn its in-app opener at import. Link routing finds
 # them there and imports neither, so the composition root names them here
@@ -256,6 +256,12 @@ class BabbleApplication(Adw.Application):
         # The desktop file's jump-list entries: with DBusActivatable the
         # shell activates the app action named like the [Desktop Action].
         self.create_action('compose', self.on_compose_action)
+        # The quick post shortcut (GlobalShortcuts portal), with the
+        # activation token the portal hands over, '' when it sends none.
+        quick_post = Gio.SimpleAction.new(portals.QUICK_POST_ACTION,
+                                          GLib.VariantType.new('s'))
+        quick_post.connect('activate', self.on_quick_post_action)
+        self.add_action(quick_post)
         self.create_action('show-notifications', self.on_open_notifications)
         open_uri = Gio.SimpleAction.new('open-uri', GLib.VariantType.new('s'))
         open_uri.connect('activate', self.on_open_uri)
@@ -575,6 +581,17 @@ class BabbleApplication(Adw.Application):
 
     def on_compose_action(self, *_args):
         win = self.ensure_window()
+        win.present()
+        win.compose_with_files()
+
+    def on_quick_post_action(self, _action, param):
+        """The quick post shortcut. The window takes the activation token
+        before it is presented: a Wayland compositor gives focus to a
+        window that shows one, and may refuse it to one that does not."""
+        win = self.ensure_window()
+        token = param.get_string()
+        if token:
+            win.set_startup_id(token)
         win.present()
         win.compose_with_files()
 

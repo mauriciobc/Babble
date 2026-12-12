@@ -192,6 +192,7 @@ Só aparece em Mastodon 4.3 ou posteriores.
 |---|---|---|
 | `Background Mode` | Keep running after the window is closed to deliver notifications | O aplicativo continua rodando com a janela fechada. |
 | `Quick Post Shortcut` | Open the composer from anywhere with a system-wide shortcut, which can be changed in the system settings | Registra um atalho global do sistema que abre o compositor. A linha só aparece se o portal de atalhos globais existir. |
+| `Change Shortcut…` | — | Abre a tela do sistema para trocar o atalho de postagem rápida. Só aparece quando o portal é da versão 2 ou mais nova, e só fica disponível com o atalho ligado. |
 
 ## 8.8 Preferências que não têm botão
 

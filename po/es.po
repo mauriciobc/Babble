@@ -10831,6 +10831,14 @@ msgstr "Usa app.wallabag.it para el servicio alojado. Crea un cliente en API Cli
 msgid "Your password is used once to sign in and is not stored"
 msgstr "Tu contraseña se usa una vez para iniciar sesión y no se guarda"
 
+#: src/preferences.py
+msgid "_Change Shortcut…"
+msgstr "_Cambiar Atajo…"
+
+#: src/preferences.py
+msgid "The shortcut is still being set up"
+msgstr "El atajo todavía se está configurando"
+
 #~ msgid "Similar recipes may have settings that work better"
 #~ msgstr "Las recetas similares pueden tener ajustes que funcionan mejor"
 

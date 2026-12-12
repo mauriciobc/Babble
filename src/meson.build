@@ -962,6 +962,13 @@ test('file size rule', python,
   env: test_env,
   timeout: 60,
 )
+# Needs no display and no session bus: a stub bus and an application
+# registered without an id.
+test('global shortcut', python,
+  args: [files('test-global-shortcut.py')],
+  env: test_env,
+  timeout: 60,
+)
 # Needs no display: it reads the documentation, the help pages and the
 # translation catalogue, and writes nothing but the generated label table
 # when asked with --write-table.

@@ -142,7 +142,9 @@ To enable it, switch Babble on in **System Settings → Search → Search Provid
 
 ## 7.13 Global quick post shortcut
 
-The `Quick Post Shortcut` preference, in Preferences → Notifications, registers a **system-wide** shortcut that opens the composer from any application. The default is **Super+Shift+M**, and the shortcut can be changed in the GNOME settings.
+The `Quick Post Shortcut` preference, in Preferences → Notifications, registers a **system-wide** shortcut that opens the composer from any application. The default is **Super+Shift+M**. Where the portal offers it (version 2 or later), the `Change Shortcut…` button under the preference opens the system's own screen for changing the shortcut; elsewhere it can be changed in the GNOME settings.
+
+When the shortcut fires, Babble passes the portal's activation token to the window, so the composer comes to the front and takes the keyboard focus instead of only flashing in the dock.
 
 The preference's button only appears when the XDG global shortcuts portal exists.
 

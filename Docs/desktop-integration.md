@@ -33,7 +33,9 @@ What Babble uses from GNOME, and what each feature needs.
 - **Background status.** With Run in Background on, Quick Settings shows how
   many mentions came in while you were away.
 - **Quick Post Shortcut** (Preferences). Super+Shift+M anywhere opens the
-  composer through the GlobalShortcuts portal.
+  composer through the GlobalShortcuts portal, raised with the portal's
+  activation token; on portal version 2, **Change Shortcut…** opens the
+  system's screen for changing it.
 - **Running in background.** Babble can keep streaming with its window
   closed, through the Background portal, and show a status line for it.
 - **Help.** F1, or Help in the primary menu, opens the Mallard pages under

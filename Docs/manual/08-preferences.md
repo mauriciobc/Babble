@@ -192,6 +192,7 @@ It only appears on Mastodon 4.3 or later.
 |---|---|---|
 | `Background Mode` | Keep running after the window is closed to deliver notifications | The application keeps running with the window closed. |
 | `Quick Post Shortcut` | Open the composer from anywhere with a system-wide shortcut, which can be changed in the system settings | Registers a system-wide shortcut that opens the composer. The row only appears if the global shortcuts portal exists. |
+| `Change Shortcut…` | — | Opens the system's screen for changing the quick post shortcut. Only shown when the portal is version 2 or later, and only available while the shortcut is on. |
 
 ## 8.8 Preferences with no button
 
