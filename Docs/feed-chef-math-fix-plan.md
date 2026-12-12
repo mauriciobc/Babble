@@ -252,6 +252,11 @@ recipe" → "Added after the other modifiers"), plus `po/`.
 expired followed post at base 0). Outcome numbers for recipes with both
 modifiers move; record them.
 
+**Superseded by revision 14** (PR #199). The bonus no longer sits after
+the multipliers: the stored points become extra reactions (25 points =
+1) inside the engagement log, `ln(1 + base + bonus) + 0.5`, so it fades
+with the post like the rest of its engagement. Order still never matters.
+
 ### 4.3 S2 — tone and spoiler
 
 **Where.** `src/feedchef/contract.py:204–211` `_positive`;
@@ -326,6 +331,13 @@ on old records and per-post `fresh_floor` on new ones, and
 `src/test-feedchef-quality-ui.py` is rewritten to build its fixture
 with `fresh_floor` flags and to wait (`pump_until`) before its negative
 check.
+
+**Superseded by revision 14** (PR #199). The linear fade and its 0.2
+floor are gone for new cooks: freshness is the hyperbolic
+`(1 + age/τ)^-1.5`, with `τ` set so a post keeps half its weight at half
+the fade-out, and no floor. Revisions 12 and 13 still read with the
+linear fade raised to 0.2 in the quality report and the contract, and
+older records keep the conditional floor described here.
 
 ## 5. WP4: optimizer redesign (A1–A4)
 
