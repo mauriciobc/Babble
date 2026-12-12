@@ -320,12 +320,17 @@ def _rank_rows(entry: dict, record: dict, snapshot: dict,
              _('Posts on rising topics count for more'))):
         factor = score.get(key)
         if kind in types or (factor is not None and factor != 1.0):
-            if kind == 'freshness' and score.get('fresh_floor'):
+            # The floor and the zero-engagement lift exist only on
+            # records from before revision 14. A record that names no
+            # revision is one of those.
+            revision = record.get('engine_rev')
+            legacy = not isinstance(revision, int) or revision < 14
+            if legacy and kind == 'freshness' and score.get('fresh_floor'):
                 # The floor is unconditional: a post past its fade-out
                 # keeps a minimum, so it can still rank by engagement.
                 hint = _('Kept from scoring zero: posts past the '
                          'fade-out keep a minimum')
-            if kind == 'trending' and score.get('trend_lift'):
+            if legacy and kind == 'trending' and score.get('trend_lift'):
                 # The post had no engagement; the hot topic raised its
                 # base to the scoring floor before the trend multiplier.
                 hint = _('Raised from zero engagement: a hot topic '
@@ -350,7 +355,9 @@ def _rank_rows(entry: dict, record: dict, snapshot: dict,
     if bonus is not None:
         rows.append(Row(
             _('Connections'),
-            _('A bonus for posts from people you follow'),
+            # Translators: %s is the number of extra reactions the
+            # connection bonus counted as, for example "2.0".
+            _('Counts as %s extra reactions') % number(bonus),
             number(bonus)))
     elif record.get('connection_fallback'):
         # One row, not a zero bonus row beside it: the bonus did not run.

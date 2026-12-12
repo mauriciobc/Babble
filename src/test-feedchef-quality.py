@@ -643,16 +643,14 @@ check('a post dated after the record\'s clock keeps its engagement (the '
       'kitchen leaves its freshness be)',
       quality.quality_score({'fav': 10, 'created_c': future}, [60.0],
                             datetime(2026, 1, 1, tzinfo=timezone.utc)) == 10)
-check('proof: the kitchen\'s floor holds in the report too: the quality '
-      'of an old post is its engagement at the floor, not zero (the '
-      'report judged floored posts at zero, and the optimizer learned '
-      'from it)',
-      quality.quality_score(
+check('proof: revision 14 fades an old post with no floor, and the '
+      'score stays above zero and under the engagement',
+      0 < quality.quality_score(
           {'fav': 10, 'created_c': '2026-01-01T00:00:00+00:00'}, [60.0],
-          datetime(2026, 1, 11, tzinfo=timezone.utc)) == 2.0
+          datetime(2026, 1, 11, tzinfo=timezone.utc)) < 2
       and quality.quality_score(
           {'fav': 10, 'created_c': '2026-01-01T00:00:00+00:00'}, [60.0],
-          datetime(2026, 1, 11, tzinfo=timezone.utc), floor=False) == 0.0)
+          datetime(2026, 1, 11, tzinfo=timezone.utc), revision=12) == 2.0)
 _floor_record = {
     'outcome': {'status': 'ok'}, 'engine_rev': 12,
     'clock': {'now_utc': '2026-01-11T00:00:00+00:00'},
@@ -696,8 +694,8 @@ _dup_record = {
 check('proof: a duplicated freshness modifier fades once in the '
       'quality report too (the kitchen applies the first only; the '
       'report used to multiply both and halve the post again)',
-      quality.assess_pages([_dup_record])['kitchen']
-      ['avg_quality_score'] == 5.0)
+      abs(quality.assess_pages([_dup_record])['kitchen']
+          ['avg_quality_score'] - 5.0) < 1e-9)
 check('proof: advice impacts carry no invented numbers',
       all('%' not in advice.describe(r).impact
           and 'percent' not in advice.describe(r).impact

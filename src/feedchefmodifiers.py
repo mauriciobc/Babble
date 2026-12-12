@@ -359,7 +359,8 @@ def modifier_editors():
             # field evidence). The round-trip default below stays the
             # engine's 360 for a stored modifier with no decay at all.
             spin_row(_('Fade-Out Time'),
-                  _('In hours; posts this old and older fade out'),
+                  _('In hours; a post loses half of its weight after '
+                    'half this time'),
                   BALANCED.decay_minutes // 60, 1, 48, 1),
             lambda m: clamp(round(num(m.decay_minutes, 360) / 60), 1, 48),
             lambda m, v: setattr(m, 'decay_minutes', int(round(v)) * 60),
@@ -383,7 +384,7 @@ def modifier_editors():
         ModifierEditor(
             'trending', _('Boost Trending Topics'),
             _('Posts on hashtags many people are using now, and posts '
-              'trending on the server, rank higher'),
+              'trending on the server, rank higher, up to twice the score'),
             # Not a growth rate and not a percent of anything: the stored
             # number is an absolute heat threshold (recent posts by
             # different people about one hashtag, decayed over 12 hours,
@@ -416,8 +417,10 @@ def modifier_editors():
         ModifierEditor(
             'connection', _('Boost People You Follow'),
             _('Posts from people you follow rank higher'),
-            spin_row(_('Bonus'), _('Added to the score after the other '
-                                  'modifiers'),
+            spin_row(_('Bonus'),
+                  _('Counts as extra reactions on posts from people you '
+                    'follow (25 points = 1 reaction); the effect fades '
+                    'as the post ages'),
                   50, 0, 100, 5),
             lambda m: bonus(m.bonus_score),
             lambda m, v: setattr(m, 'bonus_score', int(round(v))),

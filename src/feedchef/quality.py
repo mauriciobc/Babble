@@ -18,9 +18,10 @@ pantry's hashtags and the diet's rules, read from the record's per-post
 * validation score: 1 for a post that meets every criterion, halved when
   it fails the pantry's, 0 when it fails the diet's;
 * quality score: the engagement the kitchen uses (favorites x 1 + boosts x
-  2.5 + replies x 1.5), times the recipe's "Favor Fresh Posts" fade
-  (1 - age / fade-out, at least 0), from the post's counts and dates in the
-  record, with no floor (moshidon's formula, so the numbers compare);
+  2.5 + replies x 1.5), times the recipe's "Favor Fresh Posts" fade, from
+  the post's counts and dates. Revision 14 and later use the hyperbolic
+  fade with no floor; 12 and 13 use the linear fade raised to 0.2; an
+  older record uses that line only when the cook floored it;
 * relevance score: validation x 0.4 + min(quality / 100, 1) x 0.6.
 
 The aggregate of a stage has the validity rate, the mean and median
@@ -42,6 +43,7 @@ carry ``caveat: 'validity_enforced'`` for a screen to say so
 
 from __future__ import annotations
 
+import math
 import statistics
 from bisect import bisect_right
 from collections import Counter
@@ -131,17 +133,45 @@ def count_of(value: Any) -> tuple[float, bool]:
 
 
 def quality_score(facts: dict[str, Any], decays: list[float],
-                  now: datetime | None, floor: bool = True) -> float:
-    """Engagement times freshness, as moshidon's ``_calculate_quality_score``.
-    A post dated after the record's clock (a server's clock ahead of ours)
-    keeps its engagement unfaded, as the kitchen leaves its freshness be.
-    *floor*: the kitchen's freshness factor is floored at 0.2 (always), so
-    the quality of a floored post is its engagement faded to the floor,
-    not to zero — the report judges the page the kitchen showed."""
-    return _scored(facts, decays, now, floor)[0]
+                  now: datetime | None, revision: int = 14,
+                  legacy_floor: bool = False) -> float:
+    """Engagement times freshness. A post dated after the record's clock
+    keeps its engagement unfaded. *revision* selects the fade: 14 and
+    later the hyperbolic one (no floor), 12 and 13 the linear fade
+    raised to 0.2, and older records that line only when *legacy_floor*
+    says the cook raised it."""
+    return _scored(facts, decays, now, revision, legacy_floor)[0]
 
 
-def _scored(facts, decays, now, floor: bool = True) -> tuple[float, bool]:
+def _fresh_factor(age: float, decay: float, revision: int,
+                  legacy_floor: bool) -> float:
+    """The fade for one decay. Revision 14+ is hyperbolic, with this
+    module's own literals (``2**(2/3)``, not the kitchen's names)."""
+    if not decay > 0:
+        return 1.0
+    if isinstance(revision, int) and revision >= 14:
+        half = decay / 2.0
+        tau = half / (2.0 ** (2.0 / 3.0) - 1.0) if half else 0.0
+        if not tau > 0.0:
+            return 1.0 if not age else math.ldexp(1.0, -1022)
+        ratio = age / tau
+        if not math.isfinite(ratio) or ratio < 0:
+            ratio = math.inf
+        factor = math.exp(-1.5 * math.log1p(min(ratio, 1e300)))
+        if not factor > 0.0 or not math.isfinite(factor):
+            return math.ldexp(1.0, -1022)
+        return factor
+    factor = max(0.0, min(1.0, 1.0 - age / decay))
+    # 12 and 13 always raise a factor under 0.2. Older cooks do so
+    # only when the record says the floor was on. Pinned literals.
+    if ((isinstance(revision, int) and revision >= 12) or legacy_floor) \
+            and factor < 0.2:
+        return 0.2
+    return factor
+
+
+def _scored(facts, decays, now, revision: int = 14,
+            legacy_floor: bool = False) -> tuple[float, bool]:
     fav, bad_a = count_of(facts.get('fav'))
     reblog, bad_b = count_of(facts.get('reblog'))
     reply, bad_c = count_of(facts.get('reply'))
@@ -151,18 +181,16 @@ def _scored(facts, decays, now, floor: bool = True) -> tuple[float, bool]:
     if created is None or now is None:
         return score, flagged
     age = (now - created).total_seconds() / 60.0
-    if age < 0:
+    if not math.isfinite(age) or age < 0:
         return score, flagged
     for decay in decays:
-        factor = max(0.0, min(1.0, 1.0 - age / decay)) if decay > 0 else 1.0
-        if floor and factor < 0.2:
-            factor = 0.2
-        score *= factor
+        score *= _fresh_factor(age, decay, revision, legacy_floor)
     return score, flagged
 
 
 def assess_entry(entry: dict[str, Any], decays: list[float],
-                 now: datetime | None, floor: bool = True) -> dict[str, Any]:
+                 now: datetime | None, revision: int = 14,
+                 legacy_floor: bool = False) -> dict[str, Any]:
     """The assessment of one post of a record: ``is_valid``,
     ``validation_score``, ``quality_score``, ``relevance_score`` and the
     ``reasons`` it is not valid, as ids (``pantry:hashtags_include``,
@@ -178,7 +206,8 @@ def assess_entry(entry: dict[str, Any], decays: list[float],
     if broken:
         score = 0.0
         reasons.extend('diet:' + name for name in broken)
-    quality, flagged = _scored(entry.get('facts') or {}, decays, now, floor)
+    quality, flagged = _scored(entry.get('facts') or {}, decays, now,
+                               revision, legacy_floor)
     return {'is_valid': not reasons, 'validation_score': score,
             'quality_score': quality, 'reasons': reasons,
             'bad_counts': flagged,
@@ -293,25 +322,25 @@ def _assess_stages(record: dict[str, Any]) -> dict[str, list[dict]]:
     decays = fresh_mods(snapshot)
     now = clock_of(record)
     revision = record.get('engine_rev')
-    # Revision 12 is where the kitchen's freshness floor became
-    # unconditional for new cooks. Pin to the literal 12, not ENGINE_REV:
-    # an unrelated audit/optimizer revision bump must not re-gate this
-    # report rule.
-    if isinstance(revision, int) and revision >= 12:
-        floor = True
-    else:
-        # Old conditional-floor cooks (rev < 12): the floor was on when the
-        # recipe trended or the page-wide fallback tripped. Preserve that
-        # even if the only explicit lift flags sit on posts since removed
-        # (the shown-only _floored predicate would miss them).
+    # 14+ hyperbolic, 12–13 linear with the 0.2 floor, below 12 the old
+    # conditional floor. Pinned to those literals, not ENGINE_REV. A
+    # record that names no revision predates the field, so it takes the
+    # oldest reading, as the Kitchen Report's rows do (auditreport).
+    if not isinstance(revision, int):
+        revision = 0
+    legacy_floor = False
+    if revision < 12:
+        # Old conditional-floor cooks: the floor was on when the recipe
+        # trended or the page-wide fallback tripped. Preserve that even
+        # if the only explicit lift flags sit on posts since removed.
         snapshot_mods = (snapshot.get('kitchen') or {}).get('modifiers') or ()
         trended = any(isinstance(m, dict) and m.get('type') == 'trending'
                       for m in snapshot_mods)
         any_lift_flag = any((e.get('score') or {}).get('fresh_floor')
                             for e in record.get('posts') or ())
-        floor = (_floored(record) or any_lift_flag or trended
-                 or bool(record.get('fresh_fallback')))
-    return {name: [assess_entry(entry, decays, now, floor)
+        legacy_floor = (_floored(record) or any_lift_flag or trended
+                        or bool(record.get('fresh_fallback')))
+    return {name: [assess_entry(entry, decays, now, revision, legacy_floor)
                    for entry in entries]
             for name, entries in stage_entries(record).items()}
 

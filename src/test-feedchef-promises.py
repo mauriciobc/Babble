@@ -116,9 +116,11 @@ check('favor positive: a positive English post ranks above a neutral one',
       scores['22'] > scores['21'])
 check('favor positive: posts in other languages are not boosted',
       scores['23'] == scores['21'] == scores['24'])
-check('favor positive: Portuguese is boosted too', run_engine(
+pt_scores = run_engine(
     [post('31', POS['pt'], 'pt'), post('32', 'uma nota', 'pt')],
-    boosted).score_map['31'] > 4.0)
+    boosted).score_map
+check('favor positive: Portuguese is boosted too',
+      pt_scores['31'] > pt_scores['32'])
 
 
 # --- recipe-level properties ------------------------------------------------

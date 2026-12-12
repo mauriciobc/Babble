@@ -286,7 +286,7 @@ trending_editor.row.set_enable_expansion(False)
 check('modifiers: turning one off takes the value away again',
       trending_editor.row.get_subtitle()
       == 'Posts on hashtags many people are using now, and posts '
-      'trending on the server, rank higher')
+      'trending on the server, rank higher, up to twice the score')
 dialog.force_close()
 pump()
 dialog = open_builder(default_recipe('Actions'), True)

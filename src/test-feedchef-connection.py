@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Feed Chef "Connections": the flat bonus for first-degree follows.
+"""Feed Chef "Connections": extra reactions for first-degree follows.
 
-The ``connection`` modifier was documented (mashdon's
-FEED_CHEF_ALGORITHM_DOCUMENTATION.md: ``bonus_score``, "flat bonus for 1st
-degree follows") but no stage applied it. Here it adds ``bonus_score`` to
-the score of a post whose author the viewer follows, after every
-multiplier (the recipe order cannot change it), and does nothing when the
+The stored slider stays 0–100. Read as reactions inside the engagement
+log: 25 points are one reaction, so 50 is 2. The bonus fades with the
+post, several connection modifiers sum, and nothing happens when the
 follow list is unknown."""
 
 import math
@@ -58,21 +56,29 @@ boost = post('w1', 'booster', reblog={
 
 # --- what the bonus is ------------------------------------------------------
 
-check('a post of someone followed gets the flat bonus',
-      kitchen.connection_bonus(post('1', 'a'), {'a'}, FOLLOW_BONUS) == 50.0)
+check('a post of someone followed gets 50 stored points as 2 reactions',
+      kitchen.connection_bonus(post('1', 'a'), {'a'}, FOLLOW_BONUS) == 2.0)
 check('a post of a stranger gets none',
       kitchen.connection_bonus(post('1', 'b'), {'a'}, FOLLOW_BONUS) is None)
 check('an unknown follow list gives no bonus',
       kitchen.connection_bonus(post('1', 'a'), None, FOLLOW_BONUS) is None
       and kitchen.connection_bonus(post('1', 'a'), set(),
                                    FOLLOW_BONUS) is None)
-check('a missing, zero, negative, text or infinite bonus is no bonus',
+check('a missing, zero, negative, text, bool or infinite bonus is none',
       all(kitchen.connection_bonus(
           post('1', 'a'), {'a'}, Modifier(type='connection', bonus_score=v))
-          is None for v in (None, 0, -5, 'fifty', math.inf, math.nan)))
+          is None for v in (None, 0, -5, 'fifty', True, math.inf,
+                            math.nan)))
+check('a numeric string is scaled, and a million is the cap',
+      kitchen.connection_bonus(
+          post('1', 'a'), {'a'},
+          Modifier(type='connection', bonus_score='50')) == 2.0
+      and kitchen.connection_bonus(
+          post('1', 'a'), {'a'},
+          Modifier(type='connection', bonus_score=1e9)) == 1_000_000 / 25)
 check('a boost counts for the author of the post it shows, like reach',
       kitchen.connection_bonus(
-          boost, {'inner'}, FOLLOW_BONUS) == 50.0
+          boost, {'inner'}, FOLLOW_BONUS) == 2.0
       and kitchen.connection_bonus(
           boost, {'booster'}, FOLLOW_BONUS) is None)
 
@@ -97,14 +103,15 @@ second_then_first = kitchen.score_statuses(
     [old, companion], recipe(Modifier(type='freshness', decay_minutes=360),
                              FOLLOW_BONUS),
     now=NOW, following_ids={'a'})[1]['old']
-check('the bonus is additive and comes after every multiplier, whatever '
-      'the recipe order says (an expired followed post at base 0: 50 '
-      'both ways)',
-      first_then_second == 50.0 and second_then_first == 50.0)
-check('no date, no engagement: the bonus alone still scores the post',
-      kitchen.score_statuses(
+check('the bonus sits inside the log and fades, whatever the order '
+      '(an old followed post, base 0, scores under ln(3)+0.5 both ways)',
+      first_then_second == second_then_first
+      and 0 < first_then_second < math.log(3) + 0.5)
+check('no date, no engagement: the bonus alone is ln(1 + 2) + 0.5',
+      abs(kitchen.score_statuses(
           [{'id': 'x', 'account': {'id': 'a'}}], recipe(FOLLOW_BONUS),
-          now=NOW, following_ids={'a'})[1]['x'] == 50.0)
+          now=NOW, following_ids={'a'})[1]['x']
+          - (math.log(3) + 0.5)) < 1e-9)
 
 
 # --- the stage hands the follow list in -------------------------------------
@@ -140,6 +147,6 @@ check('the kitchen stage reads the reach cache and applies the bonus',
       [str(status['id']) for status in ordered] == ['f', 's'])
 check('the audit records the bonus once, summed over its modifiers',
       [row for row in audit.factors if row[1] == 'connection']
-      == [('f', 'connection', 75.0)])
+      == [('f', 'connection', 3.0)])
 
 sys.exit(1 if failures else 0)

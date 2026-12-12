@@ -222,6 +222,9 @@ def _posts(rec, build) -> tuple[list[dict], dict[str, int]]:
                      'sent': row.get('sent', 1.0),
                      'trend': row.get('trend', 1.0),
                      'final': rec.score_map.get(sid)}
+            if 'engagement' in row:
+                # ln(1 + base + connection) + 0.5. Absent on older records.
+                score['engagement'] = row['engagement']
             if 'connection' in row:
                 # The flat bonus "Connections" added (an additive step,
                 # not a factor; absent from recipes that do not use it).

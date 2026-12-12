@@ -112,9 +112,8 @@ fresh_mod = Modifier(type='freshness', decay_minutes=60)
 old = status('old', fav=10,
              created=(datetime.now(timezone.utc) - timedelta(hours=2)
                       ).isoformat())
-check('freshness zeros after decay',
-      freshness_factor(old, fresh_mod, floor=False) == 0.0)
-
+check('freshness stays positive past the fade-out',
+      0 < freshness_factor(old, fresh_mod) < 0.5)
 # --- proof: malformed counts and unbounded stored modifiers ---
 from src.feedchef import kitchen as kitchenmod
 from src.feedchef.textutil import parse_count as _parse_count
@@ -134,7 +133,7 @@ _nan_trend = Modifier(type='trending', growth_threshold=float('nan'))
 check('proof: trending multiplier caps; non-finite threshold never fires',
       kitchenmod.trending_factor(_hot, {'hot': 500.0},
                                  kitchenmod.EMPTY_TRENDS, _trend)
-      == kitchenmod.TRENDING_FACTOR_CAP
+      == kitchenmod.TREND_CAP
       and kitchenmod.trending_factor(_hot, {'hot': 500.0},
                                      kitchenmod.EMPTY_TRENDS,
                                      _nan_trend) is None)
@@ -145,11 +144,12 @@ from src.feedchef.recipe import FeedRecipe, KitchenConfig
 _dup = FeedRecipe(kitchen=KitchenConfig(modifiers=[
     Modifier(type='freshness', decay_minutes=60),
     Modifier(type='freshness', decay_minutes=6000)]))
-_dup_scores = score_statuses(
-    [_mid], _dup, now=_t0 + timedelta(minutes=30))[1]
+_once = _dup.kitchen.modifiers[0]
 check('proof: a duplicated freshness modifier applies once (the '
       'first), it does not square the fade',
-      abs(_dup_scores['mid'] - 5.0) < 1e-9)
+      score_statuses([_mid], _dup, now=_t0 + timedelta(minutes=30))[1][
+          'mid'] == score_statuses([_mid], FeedRecipe(kitchen=KitchenConfig(
+              modifiers=[_once])), now=_t0 + timedelta(minutes=30))[1]['mid'])
 _heat_now = _t0 + timedelta(hours=12)
 _heat_posts = [
     status('h1', author='same', tags=['x'], created=_t0.isoformat()),
