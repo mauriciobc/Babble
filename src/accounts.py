@@ -29,7 +29,6 @@ from .i18n import gettext as _
 
 from gi.repository import Adw, GLib, GObject, Gtk
 
-from .catchup import store as catchupstore
 from .postcache import forget_account as forget_cached_posts
 from .weakconnect import connect_weak
 
@@ -176,7 +175,9 @@ def forget_account(settings, account_id, instance=None):
         len(stored), len(keep), settings.get_string('active-account')))
     settings.set_strv('accounts', [json.dumps(a) for a in keep])
     # The Catch Up snapshots hold the account's posts: they go with the
-    # login.
+    # login. Imported here, not at module level: nothing of Catch Up
+    # loads at start-up (decision 2 -- off means not loaded at all).
+    from .catchup import store as catchupstore
     for account in stored:
         if matches(account):
             catchupstore.delete_account(account_key(account))

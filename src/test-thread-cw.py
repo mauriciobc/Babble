@@ -9,11 +9,19 @@ in their real parent, not in main. Deterministic: `thread profile
 render` only hit this when the live thread it sampled had a warning.
 Runs under G_DEBUG=fatal-criticals, so the bug is an abort.
 
-Exits 77 (skip) without a display."""
+Converted to the unittest base (plan B1); the display guard now comes
+from testkit.base (needs_display), so a display-free run still exits
+77 and reports SKIP."""
 
 import os
-os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 import sys
+import unittest
+
+srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
+sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
+sys.path.insert(0, srcdir)
+
+from testkit.base import BabbleTestCase
 
 import gi
 
@@ -22,24 +30,7 @@ gi.require_version('Adw', '1')
 
 from gi.repository import Adw, Gtk  # noqa: F401
 
-if not os.environ.get('DISPLAY') \
-        and not os.environ.get('WAYLAND_DISPLAY'):
-    print('SKIP - no display available')
-    sys.exit(77)
-
-srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
-sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
-sys.path.insert(0, srcdir)
-
 from src import thread, timelinedata
-
-failures = []
-
-
-def check(name, condition):
-    print(('ok - ' if condition else 'FAIL - ') + name)
-    if not condition:
-        failures.append(name)
 
 
 class _Client:
@@ -54,25 +45,38 @@ def status(n, spoiler=''):
             'media_attachments': []}
 
 
-for focused in (False, True):
-    label = 'focused' if focused else 'unfocused'
-    row = thread._thread_row(
-        timelinedata.StatusItem(status(1, 'Food')), _Client(),
-        focused=focused)
-    check('%s: CW bar is in the post column' % label,
-          row.cw_box is not None
-          and row.cw_box.get_parent() is row.column)
-    check('%s: body sits in the revealer, in the column' % label,
-          row.guarded.get_parent() is row.guarded_revealer
-          and row.guarded_revealer.get_parent() is row.column)
-    check('%s: CW bar precedes the revealer' % label,
-          row.cw_box.get_next_sibling() is row.guarded_revealer)
+class ThreadCw(BabbleTestCase):
+    needs_display = True
 
-plain = thread._thread_row(timelinedata.StatusItem(status(2)), _Client())
-check('a post without a warning keeps its body in the column',
-      plain.guarded.get_parent() is plain.column
-      and plain.cw_box is None)
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        Adw.init()
 
-if failures:
-    print('%d failure(s)' % len(failures))
-    sys.exit(1)
+    def test_cw_bar_placement(self):
+        for focused in (False, True):
+            label = 'focused' if focused else 'unfocused'
+            row = thread._thread_row(
+                timelinedata.StatusItem(status(1, 'Food')), _Client(),
+                focused=focused)
+            self.check('%s: CW bar is in the post column' % label,
+                       row.cw_box is not None
+                       and row.cw_box.get_parent() is row.column)
+            self.check('%s: body sits in the revealer, in the column'
+                       % label,
+                       row.guarded.get_parent() is row.guarded_revealer
+                       and row.guarded_revealer.get_parent() is row.column)
+            self.check('%s: CW bar precedes the revealer' % label,
+                       row.cw_box.get_next_sibling()
+                       is row.guarded_revealer)
+
+    def test_no_warning_keeps_body_in_column(self):
+        plain = thread._thread_row(timelinedata.StatusItem(status(2)),
+                                   _Client())
+        self.check('a post without a warning keeps its body in the column',
+                   plain.guarded.get_parent() is plain.column
+                   and plain.cw_box is None)
+
+
+if __name__ == '__main__':
+    unittest.main()

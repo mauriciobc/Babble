@@ -26,13 +26,13 @@ selection ranks by the cook's modified scores instead of raw engagement
 the additive connection bonus and the freshness floor moved out of the
 recipe order and the page-wide fallback (12), the heat step-down counts
 protected posts toward the page minimum and a server-trending tag needs
-one real author (13), the score is ``(ln(1+b+bonus)+0.5)·F·T·sent``
-with a hyperbolic fade, a trending cap of 2 and the bonus inside the log
-(14), the heat cut is an exact clamped count, the Popular badge reads
-scores above 0, and the pantry keeps one wrapper per content id (15),
-and fuzzy relevance matches a whole word by trigram Jaccard instead of a
-bag of character trigrams, counting a focus as matched only at relevance
-0.05 or more (16).
+one real author (13), the score is
+``(ln(1+b+bonus)+0.5)·F·min(T·sent, 2.386)`` with a hyperbolic fade, a
+trending cap of 2 and the bonus inside the log (14), the heat cut is a
+clamped count, the Popular badge reads scores above 0, and the pantry
+keeps one wrapper per content id (15), and fuzzy relevance matches a
+whole word by trigram Jaccard instead of a bag of character trigrams,
+counting a focus as matched only at relevance 0.05 or more (16).
 Each can rank differently, and a record of another revision is refused by
 the audit tools rather than replayed under new math.
 """

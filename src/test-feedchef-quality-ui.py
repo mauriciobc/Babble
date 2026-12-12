@@ -24,6 +24,11 @@ from src.testkit.feedchefkit import bootstrap, finish
 
 bootstrap('babble-feedchef-quality-ui-')
 
+# The shipped default is off (decision 1); this test drives the
+# Feed-Chef-on screens, so turn it on explicitly.
+from src import appsettings as _appsettings
+_appsettings.settings().set_boolean('feed-chef-enabled', True)
+
 from feedchefaudit.uikit import *
 
 # Experiments are paused in the app; these cases run with proposals on.

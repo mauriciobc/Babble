@@ -1,13 +1,13 @@
 # 6 — Catch Up: recovering what you missed
 
-> **Document:** `BABBLE-MAN-001` — chapter 6 — v1.0 — approved
-> **Software described:** Babble 0.4.0 · **Date:** 2026-11-24 · **Parent:** [The Babble User Manual](README.md)
+> **Document:** `BABBLE-MAN-001` — chapter 6 — v1.1 — approved
+> **Software described:** Babble 0.4.0 · **Date:** 2026-12-08 · **Parent:** [The Babble User Manual](README.md)
 
-`Catch Up` is Babble's answer to the question every social network leaves behind: *what did I miss?*
+`Catch Up` is a one-off digest of what you missed in your `Home` timeline since a moment you choose, saved as a snapshot that never changes afterwards. It is Babble's answer to the question every social network leaves behind: *what did I miss?*
 
 ## 6.1 What it is
 
-`Catch Up` is a **separate timeline**, not your `Home`. The difference lies in two decisions it takes on your behalf:
+It is a **separate timeline**, not your `Home`. The difference lies in two decisions it takes on your behalf:
 
 1. **It goes back in time.** You choose a window — the last hour, the last 6 hours, since your last catch-up — and Babble walks your `Home` backwards until it reaches it.
 2. **It ranks.** What it finds does not come in chronological order: it comes sorted by how much it is worth your attention.
@@ -16,7 +16,7 @@ The result is stored as a **snapshot**: a local file, per account, that never ch
 
 Everything is computed on your computer. Babble talks to the server only through the client API — the same path it uses to read `Home`.
 
-The `Catch Up` place sits right after `Home` in the sidebar. If you do not want it in sight, Preferences → Timelines → Sidebar → `Catch Up` hides it.
+The `Catch Up` place sits right after `Home` in the sidebar. Catch Up is **optional**. Preferences → Timelines → Sidebar → `Catch Up` turns it on or off. When it is off, Babble does not load it at all: no sidebar entry, no fetching and no prewarming. Turning it off closes its open page at once; the memory of its code is freed after a restart.
 
 ## 6.2 Running a catch-up
 

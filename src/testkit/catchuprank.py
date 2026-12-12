@@ -9,7 +9,8 @@ installed.
 
 import datetime
 import types
-import unittest
+
+from testkit.base import BabbleTestCase
 
 from src.catchup import rank as _rank
 from src.catchup import rank_model as _model
@@ -20,7 +21,8 @@ cr = types.SimpleNamespace(**{
 
 ACTION_KEYS = list(cr.X_WEIGHTS)
 
-class Base(unittest.TestCase):
+class Base(BabbleTestCase):
+    """The rank tests' base (plan B1): unittest through testkit.base."""
     def assertClose(self, a, b, places=10):
         self.assertAlmostEqual(a, b, places=places)
 

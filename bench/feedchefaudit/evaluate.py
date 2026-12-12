@@ -478,6 +478,20 @@ def _check_kitchen(tally, rebuilt, selected):
     _check_instance_cap(tally, rebuilt, selected)
 
 
+def _as_float(score):
+    """*score* as a finite float, or None when it is not a number or is
+    too large to become one (``float`` of a huge integer raises)."""
+    if isinstance(score, bool) or not isinstance(score, (int, float)):
+        return None
+    try:
+        number = float(score)
+    except (OverflowError, ValueError):
+        return None
+    if not math.isfinite(number):
+        return None
+    return number
+
+
 def _page_percentile(values, percent):
     ordered = sorted(values)
     rank = percent / 100.0 * (len(ordered) - 1)
@@ -499,10 +513,11 @@ def _check_fire(tally, selected, engine_rev=None):
     modern = engine_rev is None or (
         isinstance(engine_rev, int) and engine_rev >= 15)
     if modern:
-        finals = [score for score in raw
-                  if isinstance(score, (int, float))
-                  and not isinstance(score, bool) and math.isfinite(score)
-                  and score > 0]
+        finals = []
+        for score in raw:
+            number = _as_float(score)
+            if number is not None and number > 0:
+                finals.append(number)
         threshold = (None if not finals or min(finals) == max(finals)
                      else _page_percentile(finals, 90))
     else:
@@ -512,7 +527,14 @@ def _check_fire(tally, selected, engine_rev=None):
                      else _page_percentile(finals, 90))
     for entry in selected:
         flag = entry['score'].get('fire')
-        wanted = threshold is not None and entry['score']['final'] > threshold
+        final = entry['score']['final']
+        try:
+            above = threshold is not None and final > threshold
+        except OverflowError:
+            # An integer too large to become a float is above any finite
+            # threshold. The comparison itself raises.
+            above = threshold is not None
+        wanted = above
         tally.add('fire', 1, flag is not wanted,
                   '%s %s the Hot badge, its score is %s the 90th percentile'
                   % (_tail(entry['id']),

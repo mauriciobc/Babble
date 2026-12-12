@@ -199,6 +199,34 @@ check('a page that scored no post has nothing for the floor check to '
       'judge, with or without Favor Fresh Posts',
       silent.verdict('floor') == 'n/a'
       and bare_tally.verdict('floor') == 'n/a')
+_old = post('1', 600, fav=10)
+_raw = {'id': '1', 'score': {'fresh': 0.0}}
+_rev11 = SimpleNamespace(
+    recipe=plain(mods=[Modifier(type='freshness', decay_minutes=60)]),
+    statuses={'1': _old}, entries=lambda: [_raw],
+    record={'engine_rev': 11, 'clock': {'now_utc': NOW.isoformat()},
+            'posts': [_raw]})
+_rev12 = SimpleNamespace(
+    recipe=_rev11.recipe, statuses={'1': _old}, entries=lambda: [_raw],
+    record={'engine_rev': 12, 'clock': {'now_utc': NOW.isoformat()},
+            'posts': [_raw]})
+_t11, _t12 = evalmod.Tally(), evalmod.Tally()
+floorevalmod.check_floor(_t11, _rev11)
+floorevalmod.check_floor(_t12, _rev12)
+check('revision 11 without the conditional floor keeps a raw 0, and '
+      'revision 12 still requires the 0.2 floor',
+      _t11.verdict('floor') == 'PASS' and _t12.verdict('floor') == 'FAIL')
+_lifted = {'id': '1', 'score': {'fresh': 0.2, 'fresh_floor': True}}
+_trended = SimpleNamespace(
+    recipe=plain(mods=[Modifier(type='freshness', decay_minutes=60),
+                       Modifier(type='trending')]),
+    statuses={'1': _old}, entries=lambda: [_lifted],
+    record={'engine_rev': 11, 'clock': {'now_utc': NOW.isoformat()},
+            'posts': [_lifted], 'fresh_fallback': False})
+_trend_tally = evalmod.Tally()
+floorevalmod.check_floor(_trend_tally, _trended)
+check('revision 11 with a trending modifier still expects the floor',
+      _trend_tally.verdict('floor') == 'PASS')
 
 # --- the CLI: bench/feedchef_audit.py quality, and the section of collect -----------
 

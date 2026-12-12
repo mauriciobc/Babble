@@ -36,7 +36,7 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src import accounts
+from src import accounts, appsettings
 from src.catchup import store as catchupstore
 
 from testkit import catchuppage as kit
@@ -59,6 +59,12 @@ def refuse(_snapshot):
 
 page4, host4 = make_page(FakeClient(), dict(ACCOUNT, id='77'))
 settle(lambda: page4.state == 'first-run')
+appsettings.settings().set_boolean('feed-chef-enabled', False)
+check('first run offers Feed Chef (decisions 1-2 link)',
+      page4.feedchef_button.get_label() == 'Build feeds with Feed Chef')
+page4.feedchef_button.emit('clicked')
+check('the offer turns Feed Chef on',
+      appsettings.settings().get_boolean('feed-chef-enabled'))
 catchupstore.write_snapshot = refuse
 try:
     page4.catch_up_button.emit('clicked')

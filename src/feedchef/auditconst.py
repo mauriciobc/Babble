@@ -23,15 +23,17 @@ SCHEMA = 2
 # saying why. 13: the heat step-down counts the protected posts of a
 # recomposition toward the page minimum, and a server-trending tag needs
 # one real author to enter the tag heat. 14: score is
-# (ln(1+b+bonus)+0.5)·F·T·sent; F is hyperbolic (γ=1.5) with no floor;
-# T is at most 2; the connection bonus sits inside the log; hot_lift is
-# gone. 15: the heat cut hides an exact clamped count (no step-down)
-# and says when the page floor trimmed it; the Popular badge is strictly
-# above the 90th percentile of scores above 0; the pantry keeps the
-# newest wrapper of each content id. 16: fuzzy relevance matches a whole
-# word by trigram Jaccard (at least 0.5, weight 0.5 * similarity * score)
-# instead of a bag of character trigrams, and a focus counts as matched
-# only when some post reaches relevance 0.05.
+# (ln(1+b+bonus)+0.5)·F·min(T·sent, 2.386); F is hyperbolic (γ=1.5)
+# with no floor; T is at most 2; the connection bonus sits inside the
+# log; hot_lift is gone; the heat cut reads its percent as an exact
+# decimal (18.4 % of 375 hides 69, not 68). 15: the heat cut hides a
+# clamped count (no step-down) and says when the page floor trimmed it;
+# the Popular badge is strictly above the 90th percentile of scores
+# above 0; the pantry keeps the newest wrapper of each content id.
+# 16: fuzzy relevance matches a whole word by trigram Jaccard (at least
+# 0.5, weight 0.5 * similarity * score) instead of a bag of character
+# trigrams, and a focus counts as matched only when some post reaches
+# relevance 0.05.
 ENGINE_REV = 16
 # The stripped text kept per post in the sidecar.
 TEXT_CAP = 2000
