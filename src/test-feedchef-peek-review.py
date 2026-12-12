@@ -28,13 +28,15 @@ _TMP = bootstrap('babble-feedchef-peek-review-')
 import copy
 import threading
 from datetime import timedelta
+from types import SimpleNamespace
 
 from gi.repository import Adw, Gtk
 
 from feedchefaudit import evaluate as evalmod
 from feedchefaudit import fuzz
 from feedchefaudit.records import Loaded, expand, load
-from src import (appsettings, feedback, feedchefpeek, sysstate)
+from src import (appsettings, feedback, feedchefpeek, feedchefsource,
+                 sysstate)
 from src.statusrun import StatusRunRow
 from src.testkit import peekkit
 from src.testkit.peekkit import FakeMonitor, status
@@ -166,7 +168,7 @@ check('rows: the shells under the list are found (%d)' % len(rows),
       rows and all(isinstance(r, StatusRunRow) for r in rows)
       and any(r.get_mapped() for r in rows))
 check('rows: the viewport statistics read their posts',
-      len(page.peek.visible_scores()) >= 1)
+      len(page.peek.visible_quality()) >= 1)
 
 # QA4: a page pushed over the recipe covers it.
 page, engine, view = make_page()
@@ -335,9 +337,11 @@ for label, rows in (
         ('an infinite score', [['1', float('inf'), None]]),
         ('a NaN relevance', [['1', 1.0, float('nan')]]),
         ('a text relevance', [['1', 1.0, 'high']]),
-        ('a bool relevance', [['1', 1.0, True]])):
+        ('a bool relevance', [['1', 1.0, True]]),
+        ('a NaN created time', [['1', 1.0, float('nan'), None, 360]]),
+        ('a text fade', [['1', 1.0, None, None, 'fast']])):
     kept = smartmerge.ScoreCache()
-    kept.put('keep', 2.0, 0.5)
+    kept.put('keep', 2.0, relevance=0.5)
     try:
         kept.restore(rows)
         check('restore refuses ' + label, False)
@@ -346,8 +350,51 @@ for label, rows in (
               kept.ids() == ['keep'])
 good_cache = smartmerge.ScoreCache()
 good_cache.restore([['1', 1.5, None], ['2', 2, 0.25]])
-check('restore keeps finite rows', good_cache.ids() == ['1', '2']
-      and good_cache.relevance('2') == 0.25)
+check('restore keeps a legacy 3-field row, with no date and no fade',
+      good_cache.ids() == ['1', '2'] and good_cache.relevance('2') == 0.25
+      and good_cache.created('1') is None and good_cache.decay('2') is None
+      and good_cache.scores(0)['1'] == 1.5
+      and good_cache.scores(2_000_000_000)['2'] == 2.0)
+round_trip = smartmerge.ScoreCache()
+round_trip.put('a', 1.25, 1_700_000_000.0, 0.5, 360.0)
+copied = smartmerge.ScoreCache()
+copied.restore(round_trip.entries())
+check('restore keeps a five-field row',
+      len(round_trip.entries()[0]) == 5 and copied.get('a') == 1.25
+      and copied.created('a') == 1_700_000_000.0
+      and copied.relevance('a') == 0.5 and copied.decay('a') == 360.0)
+mixed = smartmerge.ScoreCache()
+mixed.restore([['old', 1.0, None],
+               ['odd', 1.0, 2.0, 3.0],
+               ['new', 2.0, 100.0, 0.1, 360.0]])
+check('restore drops a row whose shape is neither 3 nor 5 fields',
+      mixed.ids() == ['old', 'new'] and mixed.relevance('new') == 0.1)
+
+# The persisted snapshot drops a cache with no score_model (the old scale)
+# and still reads a marked three-field row.
+held_recipe = default_recipe('Snapshot')
+unmarked = feedchefsource.FeedChefSource(SimpleNamespace(), held_recipe)
+unmarked.restore_state({'cursor': '9', 'scores': [['00001', 9.0, 0.5]]})
+marked = feedchefsource.FeedChefSource(SimpleNamespace(), held_recipe)
+marked.restore_state({
+    'score_model': smartmerge.SCORE_MODEL, 'cursor': '9',
+    'scores': [['00001', 1.5, 0.25],
+               ['00002', 2.0, 1_700_000_000.0, None, 360.0]]})
+check('snapshot: no score_model discards the old score cache',
+      unmarked.cursor == '9' and unmarked.scores.ids() == [])
+check('snapshot: a marked cache restores a 3-field row and a 5-field row',
+      marked.scores.get('00001') == 1.5
+      and marked.scores.relevance('00001') == 0.25
+      and marked.scores.created('00002') == 1_700_000_000.0
+      and marked.scores.decay('00002') == 360.0)
+fresh = feedchefsource.FeedChefSource(SimpleNamespace(), held_recipe)
+fresh.scores.put('stay', 4.0)
+state = fresh.snapshot_state()
+back = feedchefsource.FeedChefSource(SimpleNamespace(), held_recipe)
+back.restore_state(state)
+check('snapshot: a saved cache carries the score model and comes back',
+      state.get('score_model') == smartmerge.SCORE_MODEL
+      and len(state['scores'][0]) == 5 and back.scores.get('stay') == 4.0)
 
 release_widgets(globals())
 print()
