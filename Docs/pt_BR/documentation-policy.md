@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Título** | Política de documentação do Babble — o que é documentado, quem escreve, quem aprova e quando muda |
-| **Identificador / versão** | `BABBLE-POL-001` — v1.3 — aprovado |
+| **Identificador / versão** | `BABBLE-POL-001` — v1.4 — aprovado |
 | **Data de emissão** | 2026-11-22 |
 | **Autoria** | Os mantenedores do Babble |
 | **Aprovado por** | O mantenedor, na fusão do [PR #109](https://github.com/mauriciobc/Babble/pull/109) (2026-11-11). O pull request é o registro: contém o diff, a revisão, a execução da CI e a fusão. |
@@ -15,7 +15,7 @@
 
 ## 1. Por que este documento existe
 
-O projeto escreve muita documentação: um manual do usuário, duas línguas de ajuda no aplicativo, vinte e oito arquivos sob `Docs/`, três documentos de referência na raiz do repositório e quatro catálogos de tradução. Esse volume tem um modo de falha, e não é "pouca documentação" — é **documentação que divergiu do software**. Uma funcionalidade é lançada, a página de ajuda não a menciona, um rótulo muda e o manual continua a nomear o antigo, um documento de plano descreve uma arquitetura que foi descartada há dois versões estáveis. Nada quebra; a documentação apenas deixa de ser verdadeira.
+O projeto escreve muita documentação: um manual do usuário, duas línguas de ajuda no aplicativo, quarenta e dois arquivos sob `Docs/`, três documentos de referência na raiz do repositório e quatro catálogos de tradução. Esse volume tem um modo de falha, e não é "pouca documentação" — é **documentação que divergiu do software**. Uma funcionalidade é lançada, a página de ajuda não a menciona, um rótulo muda e o manual continua a nomear o antigo, um documento de plano descreve uma arquitetura que foi descartada há dois versões estáveis. Nada quebra; a documentação apenas deixa de ser verdadeira.
 
 Esta política existe para tornar essa falha visível e barata de prevenir. Segue as seis atividades da ISO/IEC/IEEE 12207 — planejar, produzir, revisar e aprovar, gerir a configuração, distribuir, manter — mapeadas para um projeto pequeno em que uma pessoa mantém o código e assistentes de IA escrevem grande parte do texto.
 
@@ -393,3 +393,4 @@ O primeiro é imposto pela suíte. O segundo e o terceiro são buscas baratas; o
 | 1.1 | 2026-11-11 | Os mantenedores do Babble | A documentação é escrita duas vezes: uma nova secção sobre as duas árvores de idiomas, a regra de nomenclatura de uma tradução, e a verificação mecânica que mantém as duas edições em passo. |. Approved in the merge of PR #108.
 | 1.2 | 2026-11-11 | Os mantenedores do Babble | Uma correção de conteúdo nos termos da seção 4.2 (MINOR): o inventário (seção 3.2) lista `Docs/glossary.md`, uma nota de trabalho para contribuidores (os termos de domínio em que o código se apoia; fica em inglês, como a seção 3.5 diz das notas de trabalho), e a seção 1 conta vinte e oito arquivos sob `Docs/` em vez de vinte e sete. O que a política diz não muda. Aprovada na fusão do PR #109. |
 | 1.3 | 2026-11-22 | Os mantenedores do Babble | Uma correção de conteúdo nos termos da seção 4.2 (MINOR): a seção 3.2 marca `Docs/hashtag-links-plan.md` e `Docs/pip-plan.md` como Histórico sob a seção 14.2 (notas de trabalho concluídas). O que a política diz não muda. |
+| 1.4 | 2026-12-08 | Os mantenedores do Babble | Uma correção de conteúdo nos termos da seção 4.2 (MINOR): a seção 1 conta quarenta e dois arquivos sob `Docs/` em vez de vinte e oito, pois a contagem ficou defasada à medida que planos foram acrescentados; o mais recente é `Docs/maintenance-plan.md`, uma nota de trabalho coberta pela linha `Docs/*-plan.md` da seção 3.2. O que a política diz não muda. |

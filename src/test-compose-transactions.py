@@ -344,6 +344,36 @@ def thread_tracker(server, client, window):
         check('cancelling the reply restores the thread title and preview',
               title() == 'Thread · Post 2' and preview() == 'thread opener'
               and view.in_reply_to_id == opener_id)
+
+        # Plan A5: abandoning the composer while a thread post is in
+        # flight and the server refuses it keeps the saved draft,
+        # still pointing at the thread's last post.
+        from src import appsettings as _appsettings
+        from src.drafts import Draft as _Draft
+        toasts = []
+        window.add_toast = lambda toast: toasts.append(toast.get_title())
+        _appsettings.settings().set_strv('local-drafts', [])
+        server.post_status = 403
+        server.post_gate = threading.Event()
+        server.post_entered.clear()
+        view.buffer.set_text('second thread post')
+        view.on_post_clicked(None)
+        until(lambda: server.post_entered.is_set())
+        dialog.abandon_session(window)
+        until(lambda: dialog.get_parent() is None)
+        server.post_gate.set()
+        settle(0.6)
+        server.post_gate = None
+        server.post_status = 200
+        saved = [_Draft.parse_raw(raw) for raw in
+                 _appsettings.settings().get_strv('local-drafts')]
+        check('abandoned thread post keeps its draft on refusal',
+              [d.text for d in saved if d is not None]
+              == ['second thread post']
+              and saved[0].in_reply_to_id == opener_id
+              and len(toasts) == 1
+              and toasts[0].startswith('Post failed. Saved as a draft'))
+        del window.add_toast
     finally:
         mastodon.REST_BACKOFF_START = saved_backoff
         server.context_gate = None

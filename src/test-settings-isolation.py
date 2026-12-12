@@ -28,6 +28,15 @@ for path in sorted(glob.glob(os.path.join(srcdir, 'test-*.py'))):
     backend = re.search(
         r"os\.environ(\.setdefault\(|\[)\s*'GSETTINGS_BACKEND'", text)
     gi_import = re.search(r'^(import gi|from gi)', text, re.M)
+    # The unittest base sets the backend at import (testkit/base.py,
+    # plan B1): importing it before gi is the preamble, in place of the
+    # textual setdefault line.
+    base_import = re.search(
+        r'^(from testkit\.base import|from testkit import [^\n]*\bbase\b'
+        r'|import testkit\.base)', text, re.M)
+    if base_import is not None and gi_import \
+            and base_import.start() < gi_import.start():
+        continue
     if backend is None:
         failures.append('%s never sets GSETTINGS_BACKEND' % name)
     elif gi_import and gi_import.start() < backend.start():

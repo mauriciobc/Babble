@@ -14,7 +14,7 @@ from ..i18n import gettext as _
 
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
-from .. import feedback, uihelpers
+from .. import appsettings, feedback, pagenav, uihelpers
 from ..weakconnect import connect_weak, weak_method
 from . import store as catchupstore
 from ..accounts import plain_name as _plain_name
@@ -41,10 +41,30 @@ class PageControls:
         button.add_css_class('pill')
         connect_weak(button, 'clicked', self._on_first_run_clicked)
         box.append(button)
+        # Decisions 1-2: the natural-moment offer and the link into
+        # Feed Chef, from the page where there is nothing to show yet.
+        # Turns Feed Chef on first when it is off (the Turn On offer),
+        # then opens its place.
+        feed_button = Gtk.Button(
+            label=_('Build feeds with Feed Chef'),
+            halign=Gtk.Align.CENTER)
+        feed_button.add_css_class('pill')
+        connect_weak(feed_button, 'clicked', self._on_feedchef_clicked)
+        box.append(feed_button)
         page.set_child(box)
         self.first_run_page = page
         self.catch_up_button = button
+        self.feedchef_button = feed_button
         return page
+
+    def _on_feedchef_clicked(self, _button):
+        settings = appsettings.settings()
+        if not settings.get_boolean('feed-chef-enabled'):
+            settings.set_boolean('feed-chef-enabled', True)
+        window = pagenav.window_of(self)
+        if window is not None:
+            window.activate_action(
+                'win.goto-place', GLib.Variant('s', 'feed-chef'))
 
     def _build_scanning(self):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18,

@@ -142,3 +142,16 @@ def in_step(lst):
     boxed = children(lst)
     extra = [lst.placeholder] if lst.placeholder is not None else []
     return boxed == lst.rows + extra or boxed == extra + lst.rows
+
+
+def superseded_ok(cls):
+    client = FakeClient()
+    lst = cls(client, '/things', make_row)
+    first = client.sent[0]
+    lst.refresh()
+    second = client.sent[1]
+    client.answer([item(1)], request=first)
+    stale_dropped = page_name(lst) == 'loading' and lst.rows == []
+    client.answer([item(2), item(3)], request=second)
+    return (stale_dropped and texts(lst) == ['row 2', 'row 3']
+            and page_name(lst) == 'list' and in_step(lst))

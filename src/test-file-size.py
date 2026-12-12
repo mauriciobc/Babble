@@ -108,8 +108,6 @@ testkit_files = [name for name in every_python
 # entry whose file is already under the limit is stale and fails below, so
 # the list cannot outlive the work.
 PENDING_TEST_SPLITS = frozenset((
-    'test-home-filters.py',
-    'test-paged-list.py',
     'test-feedchef-refresh.py',
 ))
 sized = [os.path.join(srcdir, name) for name in modules + testkit_files]
@@ -180,6 +178,40 @@ check('every module over the limit declares why (%d undeclared)'
 build_path = os.path.join(srcdir, 'meson.build')
 with open(build_path, encoding='utf-8') as build_file:
     build_source = build_file.read()
+
+# Plan F3: --write-install-data maintains the main list between
+# delimited markers: missing top-level modules are added (sorted,
+# before the end marker) and stale .py lines removed; every other
+# line -- grouping, comments, non-.py entries -- is preserved. No
+# configure-time globbing: the list in meson.build stays explicit.
+INSTALL_START = '# install-data:start'
+INSTALL_END = '# install-data:end'
+check('install_data markers delimit the main list',
+      INSTALL_START in build_source and INSTALL_END in build_source)
+if '--write-install-data' in sys.argv:
+    expected_main = {name for name in modules if '/' not in name}
+    lines = build_source.splitlines(keepends=True)
+    start = next(i for i, line in enumerate(lines)
+                 if INSTALL_START in line)
+    end = next(i for i, line in enumerate(lines) if INSTALL_END in line)
+    kept = []
+    present = set()
+    for line in lines[start + 1:end]:
+        entry = re.match(r"\s*'([^']+)'\s*,\s*$", line)
+        if entry and entry.group(1).endswith('.py') \
+                and '/' not in entry.group(1):
+            if entry.group(1) not in expected_main:
+                print('    removed stale %s' % entry.group(1))
+                continue
+            present.add(entry.group(1))
+        kept.append(line)
+    for name in sorted(expected_main - present):
+        kept.append("  '%s',\n" % name)
+        print('    added %s' % name)
+    build_source = ''.join(lines[:start + 1] + kept + lines[end:])
+    with open(build_path, 'w', encoding='utf-8') as build_file:
+        build_file.write(build_source)
+    print('install_data list updated')
 installed = set(re.findall(r"'([a-z0-9_/]+\.py)'", build_source))
 missing = sorted(name for name in modules
                  if name not in installed and name != '__init__.py')

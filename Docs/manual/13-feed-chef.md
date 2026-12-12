@@ -3,7 +3,7 @@
 > **Document:** `BABBLE-MAN-001` — chapter 13 — v1.2 — approved
 > **Software described:** Babble 0.4.0 · **Date:** 2026-12-12 · **Parent:** [The Babble User Manual](README.md)
 
-`Feed Chef` is a timeline you design yourself. Where `Catch Up` looks back over what you already follow, Feed Chef keeps cooking a live feed from a *recipe* you control.
+`Feed Chef` is an ongoing timeline built from recipes you design, kept up to date and ordered your way. Unlike `Catch Up`, which looks back over what you already follow, it keeps cooking new posts through a *recipe* you control.
 
 ## 13.1 What it is
 

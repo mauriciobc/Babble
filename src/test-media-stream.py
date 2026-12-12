@@ -316,6 +316,46 @@ wait(lambda: False, 2.5)
 check('a looping GIFV outlives the clip',
       gifv.get_playing() and not gifv.get_ended())
 
+# Plan A8: the inline GIFV path -- Engine(gl=False), as mediainline
+# builds it -- looping over an unseekable source. The loop seek in
+# _on_end_of_stream is not gated on seekability; this pins it directly
+# on the gl=False engine (media progressive (g) covers the viewer's).
+import tempfile
+webm_path = fixture.write_webm_clip(
+    tempfile.mkdtemp(prefix='babble-test-loop-'), seconds=1)
+if webm_path is None:
+    print('note - no vp8enc/webmmux: the gl=False unseekable loop check '
+          'is skipped')
+else:
+    loop_server = fixture.MediaServer(URI[7:], webm=webm_path)
+    ends = []
+    engine = mediaengine.Engine(gl=False)
+    stream = mediastream.EngineStream(engine)
+    live.append((engine, stream))
+    original_end = stream._on_end_of_stream
+
+    def counted_end():
+        ends.append(time.monotonic())
+        original_end()
+
+    stream._on_end_of_stream = counted_end
+    stream.set_loop(True)
+    stream.set_muted(True)
+    engine.load(loop_server.base + '/loop.webm')
+    check('gl=False over an unseekable source prepares',
+          wait(stream.is_prepared), repr(stream.get_error()))
+    check('... and is not seekable', not stream.is_seekable())
+    stream.play()
+    check('... and plays', wait(stream.get_playing))
+    check('... and loops: a second end of stream arrives',
+          wait(lambda: len(ends) >= 2, 15), '%d ends' % len(ends))
+    check('... replaying the clip (gap near its 1 s length)',
+          len(ends) >= 2 and 1.0 < ends[1] - ends[0] < 6.0, repr(ends))
+    check('... with no error',
+          stream.get_error() is None and not stream._failed,
+          repr(stream.get_error()))
+    loop_server.stop()
+
 # Audio: the stream under Gtk.MediaControls.
 engine, audio = make()
 controls = Gtk.MediaControls(media_stream=audio)

@@ -10852,6 +10852,10 @@ msgstr "Sua senha é usada uma vez para entrar e não é armazenada"
 #~ msgstr "uma pontuação de receita melhor"
 
 #, python-format
+#: src/catchup/page_controls.py:46
+msgid "Build feeds with Feed Chef"
+msgstr "Crie feeds com o Feed Chef"
+
 #~ msgid "%d"
 #~ msgstr "%d"
 
