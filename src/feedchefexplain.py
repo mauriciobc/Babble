@@ -185,9 +185,9 @@ class KitchenReportDialog(feedback.ToastDialog):
     def _on_clear(self, _row):
         self.alert = feedback.confirm(
             self.clear_row, _('Clear Audit Logs?'),
-            _('This deletes the audit history Feed Chef keeps on this '
-              'computer, for all your recipes. Your recipes and '
-              'timelines are not affected.'),
+            _('This deletes the audit history and the timeline activity '
+              'counts Feed Chef keeps on this computer, for all your '
+              'recipes. Your recipes and timelines are not affected.'),
             _('_Clear Logs'), weak_method(self._clear_confirmed))
 
     def _clear_confirmed(self):

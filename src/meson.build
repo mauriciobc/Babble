@@ -277,6 +277,7 @@ install_data(
   'feedchef/network_reach.py',
   'feedchef/optimizer.py',
   'feedchef/pantry.py',
+  'feedchef/pulse.py',
   'feedchef/qrcode.py',
   'feedchef/quality.py',
   'feedchef/readerrate.py',
@@ -1065,6 +1066,11 @@ test('feedchef bridge review', python,
 )
 test('feedchef refresh', python,
   args: [files('test-feedchef-refresh.py')],
+  env: test_env,
+  timeout: 120,
+)
+test('feedchef pulse', python,
+  args: [files('test-feedchef-pulse.py')],
   env: test_env,
   timeout: 120,
 )

@@ -71,6 +71,13 @@ O inventário completo de recursos. O [README](../README.md) traz a versão curt
   versão. Suas reações ficam neste dispositivo, e *Limpar logs de auditoria*
   as remove; limpá-los durante um experimento o encerra sem um resultado
   claro, e a sua receita continua como estava.
+- O Feed Chef também guarda neste dispositivo um pequeno registro da
+  atividade das suas timelines: quantas publicações chegaram, quão antigas
+  eram, quão quentes estavam as hashtags e quais palavras várias pessoas
+  usaram, contado a cada recarga. Ele ainda não muda nada na ordenação; mede
+  se um limite que se adapta à sua timeline ajudaria. Mensagens diretas e o
+  texto de menções e links ficam de fora, o registro nunca é enviado nem
+  exportado, e *Limpar logs de auditoria* o remove.
 - *Mais parecidas com esta*, em uma publicação, foca a timeline nas hashtags e
   palavras dela.
 - Recarregar uma receita mantém as publicações já buscadas, busca o que é mais

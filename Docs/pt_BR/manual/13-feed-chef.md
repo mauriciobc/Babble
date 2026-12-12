@@ -46,7 +46,7 @@ Abra uma receita na lista do Feed Chef, ou no lugar fixado na barra lateral.
 - `More _Like This` em uma publicação foca a timeline nas hashtags e palavras dela (`Showing more like %s`).
 - Abrir uma receita de novo mostra a lista que você viu por último, a partir de uma cópia que o Babble guarda no seu computador por até seis horas.
 
-Tudo o que o Feed Chef registra para essas explicações fica **no seu computador**. Você pode limpar esse histórico de auditoria no Feed Chef sem apagar as receitas.
+Tudo o que o Feed Chef registra para essas explicações fica **no seu computador**. Você pode limpar esse histórico de auditoria no Feed Chef sem apagar as receitas. O mesmo vale para as contagens de atividade que o Feed Chef guarda sobre as suas timelines (quantas publicações chegam e quão quentes estão as hashtags); limpar o histórico de auditoria também as remove.
 
 ## 13.4 Recarregar uma timeline de receita
 

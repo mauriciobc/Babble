@@ -65,6 +65,13 @@ The full feature inventory. The [README](../README.md) has the short version.
   on this device, and *Clear Audit Logs* removes them; clearing them during
   an experiment ends it without a clear result, and your recipe stays as it
   was.
+- Feed Chef also keeps a small activity log of your timelines on this
+  device: how many posts arrived, how old they were, how hot the hashtags
+  ran and which words several people used, counted per refresh. It changes
+  nothing in the ranking yet; it measures whether a threshold that adapts to
+  your timeline would help. Direct messages and the text of mentions and
+  links are left out, the log is never sent or exported, and *Clear Audit
+  Logs* removes it.
 - *More Like This* on a post focuses the timeline on its hashtags and words.
 - Refreshing a recipe keeps the posts already fetched, fetches what is newer,
   and orders the combined set again. Posts already on screen stay through

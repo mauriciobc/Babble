@@ -26,6 +26,7 @@ from functools import partial
 from gi.repository import Gio, GLib
 
 from .feedchef import candidates as candmod
+from .feedchef import pulse as pulsemod
 from .feedchef.engine import ScopeFetchError
 from .feedchef.network_reach import (FollowListError, graph_depth,
                                     reads_follow_graph)
@@ -420,6 +421,7 @@ class FeedChefSource(SourceRefresh, SourcePeek):
             author_counts=dict(cook.counts), hide=viewer_hides,
             cook_id=cook.cook_id, page_index=cook.page_index, hop=hops,
             instance_counts=dict(cook.servers),
+            mode=None if hops else cook.mode,
             # Only a cook of the A/B optimizer says which arm it is.
             **({'variant': cook.tag} if cook.tag else {}))
 
@@ -721,6 +723,7 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         held against the counts the page replaced."""
         if ingest:
             self._ingest_candidates(result)
+        pulsemod.commit(self.engine, result)
         self._canonical_result(result)
         self.cache_page(result)
         self.fire_ids.update(

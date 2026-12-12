@@ -41,6 +41,7 @@ from typing import Any, Callable
 from . import candidates as candmod
 from . import kitchen as kitchenmod
 from . import pantry as pantrymod
+from . import pulse as pulsemod
 from . import stages
 from .audit import origin_labels
 from .stages import CookMode, ScopeFetchError
@@ -527,7 +528,7 @@ def recomposition_metadata(statuses, origins, *, retained=0, deltas=None,
 
 def _rank_union(engine, recipe, statuses, *, origins, metadata, count,
                 hide, cook_id, page_index, variant, on_stage,
-                cancel, before_finish=None) -> stages.FeedResult:
+                cancel, before_finish=None, delta=None) -> stages.FeedResult:
     """Run the shared stages over a union whose provenance is *origins*.
 
     Both a live refresh and a replay use this tail; neither fetches here.
@@ -549,7 +550,7 @@ def _rank_union(engine, recipe, statuses, *, origins, metadata, count,
     return stages.recompose(
         ctx, list(statuses), cursor=metadata.get('cursor'),
         has_more=bool(metadata.get('has_more')), recomposition=metadata,
-        origins=origins, before_finish=before_finish)
+        origins=origins, before_finish=before_finish, delta=delta)
 
 
 def recompose(engine, recipe, candidates: candmod.CandidatePool, *,
@@ -635,6 +636,7 @@ def recompose(engine, recipe, candidates: candmod.CandidatePool, *,
                   progress.get('hashtag_truncated') or 0)}
     new = updated = 0
     new_ids: set[str] = set()
+    scope_new: set[str] = set()
     evictions: list[str] = []
 
     def merge(batch, origin, soft_origin=False):
@@ -653,6 +655,8 @@ def recompose(engine, recipe, candidates: candmod.CandidatePool, *,
         new += added
         updated += changed
         new_ids.update(fresh)
+        if origin == 'scope':
+            scope_new.update(fresh)
         evictions.extend(evicted)
 
     merge(scope, 'scope')
@@ -712,7 +716,9 @@ def recompose(engine, recipe, candidates: candmod.CandidatePool, *,
         engine, recipe, statuses, origins=origins, metadata=metadata,
         count=count, hide=hide, cook_id=cook_id, page_index=page_index,
         variant=variant, on_stage=on_stage, cancel=cancel,
-        before_finish=before_finish)
+        before_finish=before_finish, delta=pulsemod.Delta(
+            frozenset(new_ids), frozenset(scope_new),
+            bool(deltas['scope_truncated'])))
     committed_count = committed.get('count', len(working))
     overflow = committed.get('overflow', committed_count > committed_cap)
     persistable = committed.get('persistable', committed_count <= disk_cap)
