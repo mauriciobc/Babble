@@ -118,7 +118,8 @@ This manual is the complete reference: it explains the *why* behind each behavio
 | See the shortcuts | `Keyboard Shortcuts`, in the main menu |
 | Go to `Home` | **Ctrl+1** |
 | Go to `Notifications` | **Ctrl+2** or **Ctrl+Shift+N** |
-| Go to `Search` | **Ctrl+F** or **Ctrl+K** |
+| Go to `Search` | **Ctrl+F** |
+| Open the `Command Palette` | **Ctrl+K** |
 | Close the window | **Ctrl+W** |
 | Quit the application | **Ctrl+Q** |
 

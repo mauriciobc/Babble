@@ -146,7 +146,7 @@
 | Media description | [5.2](05-media.md#52-the-media-description) |
 | Emoji | [4.7](04-writing.md#47-emoji) |
 | Poll | [4.9](04-writing.md#49-polls) |
-| Hiding a sidebar place | [8.4](08-preferences.md#84-the-timelines-page) |
+| Hiding a sidebar place | [8.5](08-preferences.md#85-the-timelines-page) |
 | Explore | [2.12](02-reading.md#212-explore) |
 | Server filters | [2.7](02-reading.md#27-server-filters), [8.3](08-preferences.md#83-the-reading-page) |
 | Thread | [2.3](02-reading.md#23-opening-a-thread) |
@@ -158,7 +158,7 @@
 | Interface language | [8.2](08-preferences.md#82-the-appearance-page) |
 | Installing the application | `Docs/building.md` |
 | Lists | [2.10](02-reading.md#210-lists) |
-| Live updates | [2.2](02-reading.md#22-the-home-timeline), [8.4](08-preferences.md#84-the-timelines-page) |
+| Live updates | [2.2](02-reading.md#22-the-home-timeline), [8.5](08-preferences.md#85-the-timelines-page) |
 | Local and Federated | [2.14](02-reading.md#214-favorites-bookmarks-local-and-federated) |
 | Login | [1.2](01-getting-started.md#12-signing-in-for-the-first-time) |
 | Mentions | [4.5](04-writing.md#45-mentions) |

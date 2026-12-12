@@ -239,7 +239,7 @@ def run(seeds: int = 12, field_shaped: bool = False) -> int:
         if _mean(totals['heat-90'], 'shown') == _mean(
                 totals['heat-75'], 'shown'):
             print('heat-90 steps down to heat-75 at this page size '
-                  '(at least 5 posts must remain), so the two rows match')
+                  '(at least 4 posts must remain), so the two rows match')
     print('\nmeanEng is biased toward hiding configurations (heat '
           'raises it by construction); DCG is an unnormalised sum and '
           'penalises hiding configurations the other way; matched-'

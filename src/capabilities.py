@@ -9,6 +9,16 @@ call site, not a scattered comparison. Callers still ask
 # Collections (Mastodon 4.6.0, api_versions 10).
 COLLECTIONS_API_VERSION = 10
 
+# Mastodon 5.0 (api_versions 12) features without a version gate in the
+# code: Announcement.reactions_allowed and configuration.collections read
+# the announcement or configuration answer itself, so an older server's
+# missing key falls back instead of needing is_supported, and
+# prompt=create is an unknown parameter an older /oauth/authorize ignores.
+# The constants stay to name the threshold (test-mastodon-5 pins them).
+ANNOUNCEMENT_REACTIONS_API_VERSION = 12
+HOME_EXCLUDE_API_VERSION = 12
+SIGNUP_PROMPT_API_VERSION = 12
+
 # Trending-link timeline (Mastodon 4.3.0, api_versions 2).
 LINK_TIMELINE_API_VERSION = 2
 

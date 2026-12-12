@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Feed Chef's freshness fallback (a page whose scores freshness zeroed uses
-the 0.2 floor, and says so) through the kitchen, the contract, the audit,
-replay and evaluate, and the quality section of the audit CLI
+"""Feed Chef's freshness floor (always 0.2, post by post, whatever the
+page's scores) through the kitchen, the contract, the audit, replay and
+evaluate, and the quality section of the audit CLI
 (bench/feedchef_audit.py quality), whose JSON carries numbers, ids, hashes
 and dates only. No display, no network."""
 
@@ -66,73 +66,65 @@ faded = plain(scope='home', mods=[Modifier(type='freshness',
                                            decay_minutes=60)])
 old = [post('1', 120), post('2', 300, fav=9), post('3', 600, fav=2)]
 ordered, scores, meta = kitchen.score_statuses(old, faded, now=NOW)
-check('every post faded to zero: the page uses the floor of 0.2 (and '
-      'says so), so the scores are 0.2 x engagement and the order is '
-      'by them',
-      meta['fresh_fallback'] is True
-      and all(f == 0.2 and lifted for f, lifted in meta['fresh'].values())
+check('every post past the fade-out keeps the 0.2 floor: the scores are '
+      '0.2 x engagement and the order is by them',
+      all(f == 0.2 and lifted for f, lifted in meta['fresh'].values())
       and abs(scores['2'] - 1.8) < 1e-12 and abs(scores['1'] - 1.0) < 1e-12
       and [p['id'] for p in ordered] == ['2', '1', '3'])
 ordered, scores, meta = kitchen.score_statuses(
     old + [post('4', 10)], faded, now=NOW)
-check('one fresh post: not every score is zero, so no fallback, and the '
-      'old ones stay at zero',
-      meta['fresh_fallback'] is False and scores['1'] == 0.0
-      and scores['4'] > 0
-      and not any(lifted for _f, lifted in meta['fresh'].values()))
+check('one fresh post: the old ones are floored all the same, and the '
+      'fresh one keeps its real fade',
+      all(f == 0.2 for sid, (f, _l) in meta['fresh'].items()
+          if sid != '4')
+      and abs(meta['fresh']['4'][0] - (1 - 10 / 60)) < 1e-12
+      and meta['fresh']['4'][1] is False
+      and scores['1'] == 1.0
+      and abs(scores['4'] - 5 * (1 - 10 / 60)) < 1e-12)
+check('an old engaged post past its decay keeps 0.2 x engagement, not '
+      'zero (30 favourites, ages past a 6 h fade-out: 6)',
+      kitchen.score_statuses(
+          [post('1', 500, fav=30)],
+          plain(scope='home', mods=[Modifier(type='freshness',
+                                             decay_minutes=360)]),
+          now=NOW)[1]['1'] == 6.0)
 ordered, scores, meta = kitchen.score_statuses(
     [post('1', 120, fav=0), post('2', 300, fav=0)], faded, now=NOW)
-check('nobody has any engagement: freshness is not why the scores are '
-      'zero, so no fallback',
-      meta['fresh_fallback'] is False and set(scores.values()) == {0.0})
+check('nobody has any engagement: the floor keeps every score at zero',
+      set(scores.values()) == {0.0})
 trending = plain(scope='home', mods=[
     Modifier(type='freshness', decay_minutes=60),
-    Modifier(type='trending', growth_threshold=0.3)])
+    Modifier(type='trending', growth_threshold=2.2)])
 ordered, scores, meta = kitchen.score_statuses(old, trending, now=NOW)
-check('with Boost Trending Topics the floor is already there: no fallback, '
-      'and the scores are the floor\'s',
-      meta['fresh_fallback'] is False and abs(scores['2'] - 1.8) < 1e-12)
-check('no Favor Fresh Posts, no posts: never a fallback',
-      kitchen.score_statuses(old, plain(scope='home'), now=NOW)[2][
-          'fresh_fallback'] is False
-      and kitchen.score_statuses([], faded, now=NOW)[2][
-          'fresh_fallback'] is False)
-r = faded
-check('the rule is the contract\'s: freshness, no trending, some '
-      'engagement, every score zero',
-      contract.fresh_fallback_wanted(r, [(5, 0.0), (3, 0.0)])
-      and not contract.fresh_fallback_wanted(r, [(5, 0.0), (3, 0.4)])
-      and not contract.fresh_fallback_wanted(r, [(0, 0.0)])
-      and not contract.fresh_fallback_wanted(r, [(5, 0.5), (3, 0.0)])
-      and not contract.fresh_fallback_wanted(r, [(5, None)])
-      and not contract.fresh_fallback_wanted(r, [])
-      and not contract.fresh_fallback_wanted(trending, [(5, 0.0)])
-      and not contract.fresh_fallback_wanted(plain(), [(5, 0.0)]))
-check('a page that says it used the fallback when the recipe cannot have '
-      'needed it breaks fresh_fallback; one that did not say, or needed '
-      'it, does not',
-      contract.fresh_fallback_violations(plain(), True)
-      == ['fresh_fallback']
-      and contract.fresh_fallback_violations(trending, True)
-      == ['fresh_fallback']
-      and contract.fresh_fallback_violations(faded, True) == []
-      and contract.fresh_fallback_violations(plain(), False) == []
-      and 'fresh_fallback' in contract.PAGE_IDS)
+check('with Boost Trending Topics the scores are the floor\'s, as '
+      'without it',
+      abs(scores['2'] - 1.8) < 1e-12
+      and all(f >= contract.FRESHNESS_FLOOR
+              for f, _l in meta['fresh'].values()))
+check('the heat half of moshidon\'s auto_fallback stays heat.py\'s: the '
+      'step down to a page of 4 posts (no second rule)',
+      not hasattr(kitchen, 'reduce_heat_threshold')
+      and heat.used(90, 40) == 90 and heat.used(90, 30) == 75
+      and heat.MIN_LEFT == 4)
+check('the page promises no freshness fallback of its own: the floor '
+      'holds post by post (the page rule is the heat cut\'s)',
+      'fresh_fallback' not in meta
+      and 'fresh_fallback' not in contract.PAGE_IDS
+      and not hasattr(contract, 'fresh_fallback_wanted')
+      and not hasattr(contract, 'fresh_fallback_violations'))
 one = post('1', 600)
 facts = dict(fresh={'1': (0.2, True)}, now=NOW)
-check('the guard\'s freshness check allows the floor on a fallback page and '
-      'only there',
+check('the guard\'s freshness check expects the floor always: the '
+      'floored factor is right, an unfaded one is not',
       contract.list_violations(faded, [one], contract.ListFacts(
-          fresh_fallback=True, **facts)) == {}
+          **facts)) == {}
       and contract.list_violations(faded, [one], contract.ListFacts(
-          **facts)) == {'1': ['fresh_floor']}
-      and contract.list_violations(faded, [one], contract.ListFacts(
-          fresh={'1': (0.0, False)}, now=NOW, fresh_fallback=True))
-      == {'1': ['fresh_floor']})
-check('the heat half of moshidon\'s auto_fallback stays heat.py\'s: the '
-      'step down to a page of 5 posts (no second rule)',
-      not hasattr(kitchen, 'reduce_heat_threshold')
-      and heat.used(90, 40) == 75 and heat.MIN_LEFT == 5)
+          fresh={'1': (0.0, False)}, now=NOW)) == {'1': ['fresh_floor']})
+check('the contract writes the floor out itself, at or over it',
+      contract.floor_holds(0.2) and contract.floor_holds(0.5)
+      and not contract.floor_holds(0.1999)
+      and contract.expected_freshness(post('1', 600), 360, NOW) == 0.2
+      and contract.expected_freshness(post('1', 0), 360, NOW) == 1.0)
 
 # Through the real engine: the record, the guard, the audit's checks.
 fresh_logs('fallback')
@@ -141,17 +133,18 @@ fade = selfcases.fade_recipe()
 results = fuzz.cook(fuzz.World(rng, fade), fade, 1, pages=2, now=NOW)
 page = results[0]
 record = page.logger.record
-check('a real page of one-minute fade-out: the fallback is in the kitchen '
-      'meta and the record, and every shown post has a score above zero',
-      page.kitchen_meta['fresh_fallback'] is True
-      and record['fresh_fallback'] is True and len(page.items) > 5
+check('a real page of one-minute fade-out: no page-wide fallback flag, '
+      'and every shown post with engagement scores above zero (its '
+      'factor is floored)',
+      'fresh_fallback' not in record and len(page.items) > 5
       and page.guard['dropped'] == {}
       and all(page.score_map[i['id']] > 0 for i in page.items
               if kitchen.base_score(i) > 0)
+      and all((e['score'] or {}).get('fresh', 1.0) >= 0.2
+              for e in record['posts'] if e['score'])
       and record['engine_rev'] == auditmod.ENGINE_REV)
-# One undated post must not suppress the fallback for the dated posts
-# the fade zeroed (its engagement is unfaded, but it is not evidence
-# that any dated post was rescued).
+# An undated post keeps its engagement unfaded; the dated posts are
+# floored all the same (one page, one floor).
 _undated_recipe = plain(mods=[Modifier(type='freshness', decay_minutes=60)])
 
 
@@ -167,10 +160,8 @@ _fb_posts = [_fb_status('dated', (NOW - timedelta(days=30)).isoformat(), 100),
              _fb_status('undated', 'not-a-date', 1)]
 _fb_kept, _fb_scores, _fb_meta = kitchen.score_statuses(
     _fb_posts, _undated_recipe, now=NOW)
-check('proof: one undated post no longer suppresses the freshness '
-      'fallback for every dated post on the page',
-      _fb_meta.get('fresh_fallback') is True
-      and _fb_scores['dated'] == 20.0 and _fb_scores['undated'] == 1.0)
+check('one undated post does not change the floor the dated posts get',
+      _fb_scores['dated'] == 20.0 and _fb_scores['undated'] == 1.0)
 
 
 class Collect:
@@ -189,46 +180,24 @@ class Collect:
 collector = Collect()
 selfcases.fresh_cases(collector, fresh_logs('selfcheck-fresh'))
 selfcases.variant_cases(collector, fresh_logs('selfcheck-variant'))
-# A kitchen that claims the fallback for a recipe without freshness: the
-# guard records it and evaluate fails it.
-saved = kitchen._fallback_needed
-kitchen._fallback_needed = lambda page: True
-try:
-    bad_recipe_ = plain(scope='home')
-    fresh_logs('lying')
-    bad = fuzz.cook(fuzz.World(random.Random(5), bad_recipe_), bad_recipe_,
-                    2, pages=1, now=NOW)[0]
-finally:
-    kitchen._fallback_needed = saved
-check('a stage that claims the fallback for a recipe that cannot need it '
-      'is caught by the guard (recorded in its stats) and fails evaluate',
-      bad.guard['dropped'].get('fresh_fallback') == 1
-      and bad.logger.record['fresh_fallback'] is True
-      and evalmod.evaluate_record(load(expand([logmod.log_dir()])[0])
-                                  ).verdict('floor') == 'FAIL')
 
-# --- a claim of the fallback with nothing scored ------------------------------------
+# --- a floored factor that is not recorded fails the floor check -----
 
 from types import SimpleNamespace
 
 empty_page = SimpleNamespace(
     recipe=selfcases.fade_recipe(), statuses={}, entries=lambda: [],
-    record={'fresh_fallback': True, 'clock': {'now_utc': NOW.isoformat()}})
-claimed = evalmod.Tally()
-floorevalmod.check_floor(claimed, empty_page)
+    record={'clock': {'now_utc': NOW.isoformat()}})
 silent = evalmod.Tally()
-empty_page.record = {'clock': {'now_utc': NOW.isoformat()}}
 floorevalmod.check_floor(silent, empty_page)
 bare = SimpleNamespace(recipe=plain(), statuses={}, entries=lambda: [],
-                       record={'fresh_fallback': True,
-                               'clock': {'now_utc': NOW.isoformat()}})
+                       record={'clock': {'now_utc': NOW.isoformat()}})
 bare_tally = evalmod.Tally()
 floorevalmod.check_floor(bare_tally, bare)
-check('a page that says it used the freshness fallback and scored no post '
-      'fails the floor check (a recipe without Favor Fresh Posts does too); '
-      'one that says nothing has nothing to judge',
-      claimed.verdict('floor') == 'FAIL' and silent.verdict('floor') == 'n/a'
-      and bare_tally.verdict('floor') == 'FAIL')
+check('a page that scored no post has nothing for the floor check to '
+      'judge, with or without Favor Fresh Posts',
+      silent.verdict('floor') == 'n/a'
+      and bare_tally.verdict('floor') == 'n/a')
 
 # --- the CLI: bench/feedchef_audit.py quality, and the section of collect -----------
 
@@ -346,8 +315,10 @@ for index in range(6):
     exp_state, plan = optimizer.next_cook(exp_state, exp_recipe)
     fuzz.cook(fuzz.World(random.Random(index), plan.recipe), plan.recipe,
               800 + index, pages=1, now=NOW, variant=plan.tag)
-    exp_state = optimizer.record_result(exp_state, plan.tag,
-                                        0.7 if plan.arm == 'B' else 0.3)
+    exp_state = optimizer.record_result(
+        exp_state, plan.tag, optimizer.Sample(
+            optimizer.THIN, plan.arm, 'c%d' % index, NOW.timestamp()),
+        now=NOW.timestamp())
 lines = []
 exp_json = os.path.join(TMP, 'experiment.json')
 code = qualityreport.run([experiment_logs], json_path=exp_json,

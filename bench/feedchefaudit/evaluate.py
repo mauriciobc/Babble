@@ -106,32 +106,46 @@ def _hidden(percent, total):
     return max(0, min(int(math.floor(percent * total / 100.0)), total - 1))
 
 
-def _heat_step(requested, total):
-    """The percent a page of *total* posts is cut at: the first of the
-    requested one and then Fire (90), Hot (75) and Warm (50) below it that
-    leaves at least 5 posts, else Cool (0). Written out here, not read from
-    the engine."""
+def _heat_step(requested, total, min_left, spared=0):
+    """The percent a page is cut at: the first of the requested one and
+    then Fire (90), Hot (75) and Warm (50) below it that leaves at least
+    *min_left* posts on the page (the *total* posts judged, less those the
+    cut hides, plus *spared* posts on the page it did not judge), else
+    Cool (0). Written out here, not read from the engine."""
     if requested <= 0:
         return 0
     for percent in [requested] + [s for s in (90, 75, 50)
                                   if s < requested]:
-        if total - _hidden(percent, total) >= 5:
+        if spared + total - _hidden(percent, total) >= min_left:
             return percent
     return 0
 
 
-def _heat_expected(recipe, scored, rows=None):
+def _heat_expected(recipe, scored, rows=None, protected=0, engine_rev=None):
     """(posts the heat cut must hide, why the record's steps are wrong or
     ''): each heat modifier cuts what is left at the step the fallback
     picks. Without the record's own rows (a record from before the
     fallback) each modifier cuts at the percent it asks for.
 
-    A protected recomposition hides no protected post: the row's
-    ``protected_kept`` is how many of the expected weakest were spared,
-    so the cut must hide the rest and the next modifier sees the posts
+    A row is keyed by its shape. One with a ``judged`` count (the current
+    engine) judged only the unprotected posts of a recomposition: its
+    step and its hidden count are of that population, the cut hides
+    exactly what it says of them, and it claims nothing spared. That
+    count is anchored to the population the record actually has
+    (*protected* is how many ids the recomposition protects, D6): with
+    none the row must have judged the whole page, and with some the
+    posts it did not judge are protected posts still there — never more
+    of them than the record protects. Some protected posts may be gone
+    before the cut (hard diet, reach, viewer-hide), so the bound is
+    one-sided. An older row (heat-level ``protected_kept``, no
+    ``judged``) judged the whole page: its ``protected_kept`` is how many
+    of the expected weakest were spared, and the floor it stepped down to
+    was 5 posts — the rule the engine that wrote it used — so stored
+    history keeps its own rule, and the next modifier sees the posts
     that actually remain."""
     total = 0
     left = scored
+    legacy = isinstance(engine_rev, int) and engine_rev < 13
     mods = _mods(recipe, 'heat')
     wrong = ''
     if rows is not None and len(rows) != len(mods):
@@ -147,34 +161,69 @@ def _heat_expected(recipe, scored, rows=None):
         # One reading of a stored percent: finite, between 0 and 100.
         requested = (max(0.0, min(100.0, requested))
                      if math.isfinite(requested) else 0.0)
-        used = _heat_step(requested, left) if rows is not None \
-            else requested
-        expected = _hidden(used, left)
+        if rows is None:
+            expected = _hidden(requested, left)
+            total += expected
+            left -= expected
+            continue
+        row = rows[index]
+        judged = row.get('judged')
+        if 'judged' in row and (isinstance(judged, bool)
+                                or not isinstance(judged, int)
+                                or judged < 0 or judged > left):
+            wrong = wrong or (
+                'a heat row has a judged count that is not a count of the '
+                'page it judged')
+            judged = None
+        elif 'judged' in row and not protected and judged != left:
+            wrong = wrong or (
+                'an ordinary page protects nobody, so the row judged %d '
+                'of its %d posts' % (judged, left))
+        elif 'judged' in row and protected \
+                and judged < left - protected:
+            wrong = wrong or (
+                'the row did not judge %d posts, the recomposition '
+                'protects %d' % (left - judged, protected))
+        # The current rows judged the unprotected posts and their floor is
+        # 4 posts; the rows written before that judged the whole page and
+        # its floor was 5.
+        newer = 'judged' in row and judged is not None
+        population = judged if newer else left
+        min_left = 4 if newer else 5
+        # Revision 13 counts the posts the cut did not judge (protected,
+        # still on the page) toward the minimum; up to 12 the judged
+        # posts stood alone. Computed from the row and the page here, and
+        # pinned to the literal 13.
+        spared = left - judged if newer and not legacy else 0
+        used = _heat_step(requested, population, min_left, spared)
+        expected = _hidden(used, population)
+        if float(row['requested']) != requested \
+                or float(row['used']) != used \
+                or row['before'] != left:
+            wrong = wrong or (
+                'heat asked for %s, used %s of %d posts; the first step '
+                'that leaves %d is %s' % (
+                    row['requested'], row['used'], left, min_left, used))
         spared = 0
-        if rows is not None:
-            row = rows[index]
-            if float(row['requested']) != requested \
-                    or float(row['used']) != used \
-                    or row['before'] != left:
-                wrong = wrong or (
-                    'heat asked for %s, used %s of %d posts; the first '
-                    'step that leaves 5 is %s' % (
-                        row['requested'], row['used'], left, used))
+        if newer:
             if 'protected_kept' in row:
-                found = row['protected_kept']
-                if isinstance(found, bool) or not isinstance(found, int) \
-                        or found < 0:
-                    wrong = wrong or (
-                        'a heat row has a protected count that is not a '
-                        'non-negative integer')
-                elif found > expected:
-                    wrong = wrong or (
-                        'a heat row spared %d posts, the cut hides at most '
-                        '%d' % (found, expected))
-                else:
-                    spared = found
+                wrong = wrong or (
+                    'a heat row of the judged shape claims a spared count')
+        elif 'protected_kept' in row:
+            found = row['protected_kept']
+            if isinstance(found, bool) or not isinstance(found, int) \
+                    or found < 0:
+                wrong = wrong or (
+                    'a heat row has a protected count that is not a '
+                    'non-negative integer')
+            elif found > expected:
+                wrong = wrong or (
+                    'a heat row spared %d posts, the cut hides at most '
+                    '%d' % (found, expected))
+            else:
+                spared = found
         hide = expected - spared
-        if rows is not None and row['after'] != left - hide:
+        if row['after'] != left - hide:
             wrong = wrong or (
                 'a heat row says %d posts left, the cut leaves %d'
                 % (row['after'], left - hide))
@@ -484,7 +533,10 @@ def _check_cluster(tally, rebuilt):
 def _check_language(tally, rebuilt):
     """A post with no declared language that was judged was judged on a
     guess of 'en' (VADER) or 'pt' (LeIA) with a probability of at least
-    ``langguess.MIN_P`` and at least ``MIN_CHARS`` characters of text."""
+    ``langguess.MIN_P`` and at least ``MIN_CHARS`` characters of the
+    text the gate reads (content and content warning, cleaned); when the
+    sidecar cannot say that text, the length is unverifiable, not a
+    FAIL."""
     engines = {'en': 'vader', 'pt': 'leia'}
     for entry in rebuilt.entries():
         sent = entry['sent']
@@ -494,12 +546,15 @@ def _check_language(tally, rebuilt):
         found = facts.get('lang_guess')
         bad = found is None or found['p'] < langguess.MIN_P \
             or engines.get(found['lang']) != sent['engine']
-        if not bad:
-            if entry['id'] in rebuilt.unreliable:
-                bad = facts['text_len'] < langguess.MIN_CHARS
-            else:
-                bad = len(langguess.visible_text(
-                    rebuilt.statuses[entry['id']])) < langguess.MIN_CHARS
+        status = rebuilt.statuses.get(entry['id'])
+        # A rebuilt post whose recorded sidecar text is missing/not whole is
+        # in ``unreliable``: its rebuilt text is empty or a guess, so the
+        # length gate is unverifiable and must be skipped, not failed. For a
+        # reliable (whole) post, measure the same spoiler-aware visible text
+        # the language guess read (content + content warning).
+        if not bad and entry['id'] not in rebuilt.unreliable \
+                and status is not None:
+            bad = len(langguess.visible_text(status)) < langguess.MIN_CHARS
         tally.add('language', 1, bad, '%s judged on a guess that does not '
                   'pass the gates' % _tail(entry['id']))
 
@@ -515,7 +570,9 @@ def _check_kitchen(tally, rebuilt, selected):
         cut = sum(1 for e in scored if _removed_by(e, 'heat_cut'))
         # The grouping runs before heat: heat judges what is left of it.
         left = sum(1 for e in scored if not _removed_by(e, 'cluster_cap'))
-        want, wrong = _heat_expected(recipe, left, record.get('heat'))
+        want, wrong = _heat_expected(recipe, left, record.get('heat'),
+                                     len(protected_ids(rebuilt)),
+                                     record.get('engine_rev'))
         tally.add('heat', 1, cut != want or bool(wrong),
                   wrong or 'heat removed %d, floor(P_used*n/100) is %d'
                   % (cut, want))

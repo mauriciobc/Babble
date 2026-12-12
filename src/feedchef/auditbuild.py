@@ -228,6 +228,8 @@ def _posts(rec, build) -> tuple[list[dict], dict[str, int]]:
                 score['connection'] = row['connection']
             if sid in rec.floored:
                 score['fresh_floor'] = True
+            if sid in rec.trend_lifted:
+                score['trend_lift'] = True
             if rec.relevance_of is not None \
                     and sid in rec.relevance_of:
                 score['relevance'] = rec.relevance_of[sid]
@@ -317,7 +319,6 @@ def build_record(rec) -> tuple[dict, dict[str, dict]]:
            if rec.grouping is not None else {}),
         **({'focus_unmatched': True} if rec.unmatched else {}),
         **({'heat': rec.heat_rows} if rec.heat_rows else {}),
-        **({'fresh_fallback': True} if rec.fallback_fresh else {}),
         **({'connection_fallback': True}
            if rec.connection_fallback_flag else {}),
         **({'soft_failures': list(rec.soft_failures)}

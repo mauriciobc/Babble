@@ -40,15 +40,21 @@ from src import statusactions
 from src import statusviews
 
 @scenario
-def quote_card_resolves_the_quoted_post(rec):
+def quote_card_opens_the_quoted_post(rec):
+    """The card opens the quoted post in-app: no request of its own."""
     real = pagenav.open_status
-    pagenav.open_status = lambda *args: None
+    opened = []
+    pagenav.open_status = lambda *args: opened.append(args)
     try:
         card = statusactions.QuoteCard(
-            {'state': 'accepted', 'quoted_status_id': '55'}, rec.client())
+            {'state': 'accepted',
+             'quoted_status': {'id': '55', 'content': '<p>Quoted</p>',
+                               'account': {'acct': 'ada'}}},
+            rec.client())
         card.emit('clicked')
     finally:
         pagenav.open_status = real
+    assert opened, 'the quote card did not open the quoted post'
 
 @scenario
 def profile_load_extras_for_another_account(rec):

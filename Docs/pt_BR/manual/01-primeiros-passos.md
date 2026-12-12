@@ -118,7 +118,8 @@ Este manual é a referência completa: ele explica o *porquê* de cada comportam
 | Ver os atalhos | `Keyboard Shortcuts`, no menu principal |
 | Ir para `Home` | **Ctrl+1** |
 | Ir para `Notifications` | **Ctrl+2** ou **Ctrl+Shift+N** |
-| Ir para `Search` | **Ctrl+F** ou **Ctrl+K** |
+| Ir para `Search` | **Ctrl+F** |
+| Abrir a `Paleta de Comandos` | **Ctrl+K** |
 | Fechar a janela | **Ctrl+W** |
 | Sair do aplicativo | **Ctrl+Q** |
 

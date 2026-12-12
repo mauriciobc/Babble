@@ -41,7 +41,7 @@ from .capabilities import (PROFILE_ALT_TEXT_API_VERSION as PROFILE_ALT_TEXT_VERS
 
 VISIBILITIES = (
     ('public', _('Public')),
-    ('unlisted', _('Quiet public')),
+    ('unlisted', _('Public, hidden from search')),
     ('private', _('Followers only')),
     ('direct', _('Mentioned people only')),
 )

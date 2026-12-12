@@ -45,6 +45,8 @@ failures = []
 
 ALLOW_NO_REQUESTS = {
     'menu delete undone': 'Undo cancels the delete before it is sent',
+    'quote card opens the quoted post':
+        'the card opens the quoted post in-app; it asks for nothing',
 }
 
 def check(name, condition, detail=''):

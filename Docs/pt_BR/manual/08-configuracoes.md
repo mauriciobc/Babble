@@ -11,7 +11,7 @@ Abra com **Ctrl+,** ou pelo item `Preferences` do menu principal.
 
 A janela de Preferências tem uma **caixa de busca**: digite e as páginas se filtram. Isso é a maneira mais rápida de achar uma preferência cujo nome você não lembra.
 
-As páginas são `Appearance`, `Reading`, `Timelines`, `Posting` e `Notifications`. A página `Posting` só existe quando há uma conta conectada.
+As páginas são `Appearance`, `Reading`, `Home`, `Timelines`, `Posting` e `Notifications`. A página `Posting` só existe quando há uma conta conectada.
 
 ## 8.2 Página `Appearance`
 
@@ -59,14 +59,6 @@ As páginas são `Appearance`, `Reading`, `Timelines`, `Posting` e `Notification
 | `Play Animated GIFs in Timelines` | Plays one at a time. Uses more memory | Interruptor (desligado) | O GIF mais visível da timeline toca, um de cada vez. |
 | `Load Media Automatically` | For video, audio and animated GIFs. Images always load | Lista: `Always`, `Not on Metered Connections`, `Never` | Quando a mídia pesada é baixada. |
 
-### Grupo `Home Timeline`
-
-| Preferência | Subtítulo | Controle | Efeito |
-|---|---|---|---|
-| `Hidden Replies From Non-Follows` | On the home timeline, hide posts that are replies from accounts you do not follow | Interruptor | Esconde respostas de quem você não segue, na `Home`. |
-| `Hidden Boosts on Home` | On the home timeline, show only posts and replies by the people you follow, without their boosts | Interruptor | Esconde os impulsos, na `Home`. |
-| `Remembered Reading Position` | Reopen the home timeline at the post you were reading, with a button for newer posts | Interruptor (ligado) | A `Home` reabre onde você parou. |
-
 ### Grupo `Links`
 
 | Preferência | Subtítulo | Controle | Efeito |
@@ -85,7 +77,23 @@ Aparece quando há uma conta conectada, com a descrição *"Hide or warn about p
 |---|---|
 | `Manage Filters` | Abre o diálogo `Filters`, onde você cria, edita e apaga filtros. Ver [2.7](02-leitura.md#27-filtros-do-servidor). |
 
-## 8.4 Página `Timelines`
+## 8.4 Página `Home`
+
+O que a linha do tempo `Home` mostra, e onde ela reabre.
+
+### Grupo `Home Timeline`
+
+| Preferência | Subtítulo | Controle | Efeito |
+|---|---|---|---|
+| `Hidden Replies From Non-Follows` | On the home timeline, hide posts that are replies from accounts you do not follow | Interruptor | Esconde respostas de quem você não segue, na `Home`. |
+| `Hidden Boosts on Home` | On the home timeline, show only posts and replies by the people you follow, without their boosts | Interruptor | Esconde os impulsos, na `Home`. |
+| `Hide Direct Messages on Home` | Do not show direct messages in the home timeline | Interruptor | Mensagens diretas ficam só em `Conversations`. |
+| `Hide Quote Posts on Home` | Do not show quote posts in the home timeline | Interruptor | Posts com citação saem da `Home`. |
+| `Hide All Replies on Home` | Do not show any replies in the home timeline | Interruptor | Toda resposta sai da `Home`, não só as de quem você não segue. |
+| `Remembered Reading Position` | Reopen the home timeline at the post you were reading, with a button for newer posts | Interruptor (ligado) | A `Home` reabre onde você parou. |
+| `Sync Reading Position` | Also store the home position on the server, so another device can resume there. Off by default; a local position is never moved backwards | Interruptor (desligado) | A posição viaja com a conta, pelo servidor. |
+
+## 8.5 Página `Timelines`
 
 ### Grupo `Live Updates`
 
@@ -122,7 +130,7 @@ A descrição do grupo é *"Choose which timelines the sidebar offers"*.
 | `Boosts Carousel` | When a page of posts is mostly boosts, fold them into a horizontal carousel instead of one row each. Applies to timelines opened afterwards | Interruptor (ligado) | Agrupa os impulsos num carrossel horizontal. |
 | `Single Boost per Post` | Show only the first boost of a post that several people boosted. Applies to timelines opened afterwards | Interruptor (ligado) | Mostra só o primeiro impulso de cada publicação. |
 
-## 8.5 Página `Posting`
+## 8.6 Página `Posting`
 
 Só existe com uma conta conectada. O grupo `Defaults for New Posts` tem a descrição *"Changes are also saved to your server preferences"*.
 
@@ -148,7 +156,7 @@ Só existe com uma conta conectada. O grupo `Defaults for New Posts` tem a descr
 
 O item `Server Preferences`, no fim da página, abre `https://{seu-servidor}/settings/preferences` no navegador. É lá que o servidor guarda as próprias preferências de publicação — as mesmas que o Babble escreve quando você muda o valor padrão de visibilidade, idioma ou política de citação.
 
-## 8.6 Página `Notifications`
+## 8.7 Página `Notifications`
 
 ### Grupo `Desktop Notifications`
 
@@ -185,7 +193,7 @@ Só aparece em Mastodon 4.3 ou posteriores.
 | `Background Mode` | Keep running after the window is closed to deliver notifications | O aplicativo continua rodando com a janela fechada. |
 | `Quick Post Shortcut` | Open the composer from anywhere with a system-wide shortcut, which can be changed in the system settings | Registra um atalho global do sistema que abre o compositor. A linha só aparece se o portal de atalhos globais existir. |
 
-## 8.7 Preferências que não têm botão
+## 8.8 Preferências que não têm botão
 
 Algumas opções do aplicativo não têm um interruptor na janela de Preferências, porque são ajustadas por outro caminho:
 

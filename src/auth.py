@@ -60,6 +60,38 @@ MAX_CONSUMED_CODES = 32
 # What an authorization in flight is for.
 AUTH_LOGIN = 'login'
 AUTH_ADMIN = 'admin'
+AUTH_SIGNUP = 'signup'
+
+
+def account_state_message(account):
+    """Why a just-authorized account is not fully usable, or None.
+
+    Mastodon 5.0 ``AccountState`` (CredentialAccount ``state`` on
+    verify_credentials): ``functional`` / ``confirmed`` / ``approved``
+    booleans plus a localized ``error`` and an ``error_code`` such as
+    ``pending_confirmation``. Absent state reads as an ordinary active
+    account, so older servers are untouched."""
+    account = account or {}
+    state = account.get('state') or {}
+    if not isinstance(state, dict):
+        return None
+    functional = state.get('functional')
+    if functional is not False and state.get('error_code') is None \
+            and state.get('confirmed') is not False \
+            and state.get('approved') is not False:
+        return None
+    if state.get('error'):
+        return str(state['error'])
+    code = state.get('error_code') or ''
+    if code == 'pending_confirmation' or state.get('confirmed') is False:
+        return _('Account created. Check your email to confirm it '
+                 'before every feature is available.')
+    if code == 'pending_approval' or state.get('approved') is False:
+        return _('Account created. It is waiting for moderator '
+                 'approval before every feature is available.')
+    if code:
+        return _('This account is not fully usable yet. Its state: %s') % code
+    return _('This account is not fully usable yet.')
 
 
 def _close_loopback(_msg, server):
@@ -190,6 +222,11 @@ class LoginFlow(GObject.Object):
         """Whether the authorization in flight asks for admin scopes."""
         return self._mode == AUTH_ADMIN
 
+    @GObject.Property(type=bool, default=False)
+    def signup(self):
+        """Whether the authorization in flight creates an account."""
+        return self._mode == AUTH_SIGNUP
+
     @property
     def loopback(self):
         """The open :class:`Soup.Server`, or None."""
@@ -264,6 +301,18 @@ class LoginFlow(GObject.Object):
             loopback=self.start_loopback(), callback=self._on_app_registered,
             cancellable=self._cancellable)
 
+    def start_signup(self, instance_url):
+        """Create an account on *instance_url* through OAuth
+        ``prompt=create`` (Mastodon 5.0), then authorize as that new
+        account. Servers without it answer the plain sign-up page."""
+        self._client = MastodonClient(instance_url)
+        self._mode = AUTH_SIGNUP
+        self.begin()
+        self.emit('changed')
+        self._client.register_app_async(
+            loopback=self.start_loopback(), callback=self._on_app_registered,
+            cancellable=self._cancellable)
+
     def start_admin(self, instance_url, owner, callback=None):
         """Authorize the admin scopes on top of the signed-in session.
 
@@ -297,11 +346,15 @@ class LoginFlow(GObject.Object):
         redirect = OOB_REDIRECT if self._fallback \
             else self._loopback_uri or OAUTH_REDIRECT
         scopes = ADMIN_SCOPES if self.admin else OAUTH_SCOPES
-        self.emit('browser', client.get_authorize_url(redirect, scopes))
+        prompt = 'create' if self.signup else None
+        self.emit('browser', client.get_authorize_url(
+            redirect, scopes, prompt=prompt))
         if not self._fallback:
             self.emit('message',
                       _('Finish authorizing moderation in the web browser')
                       if self.admin
+                      else _('Finish signing up in the web browser')
+                      if self.signup
                       else _('Finish logging in with the web browser'))
 
     # The redirect
@@ -346,7 +399,8 @@ class LoginFlow(GObject.Object):
             # authorization as having succeeded.
             self.emit('browser', self._client.get_authorize_url(
                 OOB_REDIRECT,
-                ADMIN_SCOPES if self.admin else OAUTH_SCOPES))
+                ADMIN_SCOPES if self.admin else OAUTH_SCOPES,
+                prompt='create' if self.signup else None))
             return True
         return False
 
@@ -544,7 +598,8 @@ class LoginFlow(GObject.Object):
         client.token = token
         api_accounts.verify_credentials_async(
             client, _replying(self._on_credentials_verified, attempt),
-            cancellable=self._cancellable)
+            cancellable=self._cancellable,
+            allow_nonfunctional=self.signup)
 
     def _on_credentials_verified(self, client, result, attempt):
         if attempt != self._attempt:
@@ -598,7 +653,11 @@ class LoginFlow(GObject.Object):
             self._report_keyring_failure(attempt, account, error)
             return
         # Emitted with the client still on the flow: the window needs it
-        # to adopt the session the account just authorized.
+        # to adopt the session the account just authorized. The settle
+        # message carries any pending AccountState note, so it is the
+        # toast the user actually sees (a separate message toast would
+        # be dismissed by this one at once).
+        note = account_state_message(account)
         self.emit('succeeded', account)
         pending, self._admin_callback = self._admin_callback, None
         self._client = None
@@ -607,9 +666,9 @@ class LoginFlow(GObject.Object):
         self.emit('changed')
         if pending is not None:
             pending(False)
-        self.settle(attempt, message=_('Logged in as @%s')
-                    % account.get('acct', ''))
-
+        self.settle(attempt,
+                    message=note or (_('Logged in as @%s')
+                                     % account.get('acct', '')))
     def _report_keyring_failure(self, attempt, account, error=None):
         if keyring_problem(error) == 'missing':
             self.settle(

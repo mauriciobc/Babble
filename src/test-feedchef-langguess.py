@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
@@ -31,7 +32,7 @@ from feedchefaudit import fuzz
 from feedchefaudit import langbench
 from feedchefaudit import replay as replaymod
 from feedchefaudit.records import expand, load
-from src.feedchef import contract, deps, langguess
+from src.feedchef import auditreport, contract, deps, langguess
 from src.feedchef import decisionlog as logmod
 from src.feedchef import network_reach as reachmod
 from src.feedchef import sentiment
@@ -88,6 +89,37 @@ check('acted(): only en and pt, only at 0.63 or more',
       and langguess.acted(('es', 0.99)) is None
       and langguess.acted(None) is None)
 
+
+# --- the spoiler is visible text, and neutral is not negative ----------------
+
+check('visible_text prepends the cleaned spoiler to the content, the '
+      'text sentiment scores',
+      'terrible' in langguess.visible_text(
+          post('read https://example.com/very/long/link/that/pads', None,
+               spoiler_text='terrible awful hate'))
+      and 'terrible' not in langguess.visible_text(
+          post('read https://example.com/very/long/link/that/pads')))
+
+
+def keeps(judge):
+    """Only Positive Posts' predicate with a stubbed sentiment judge."""
+    only = default_recipe()
+    only.kitchen.modifiers = []
+    only.diet.hard_filters.positive_only = True
+    return contract._positive(only, post('some words here', 'en'),
+                              SimpleNamespace(sentiment=lambda _s: judge))
+
+
+check('only positive keeps a score of -0.04: neutral is not negative; '
+      '-0.06 is removed',
+      keeps(-0.04) is True and keeps(0.0) is True
+      and keeps(-0.06) is False)
+check('the tone labels share the band with the keep line',
+      sentiment.NEUTRAL_BAND == auditreport.NEUTRAL_BAND == 0.05
+      and auditreport._tone(-0.04, auditreport.ENGLISH) == 'Neutral'
+      and auditreport._tone(-0.06, auditreport.ENGLISH) == 'Negative'
+      and auditreport._tone(0.0, auditreport.ENGLISH) == 'Neutral')
+
 # --- the engine worker (first, before anything guesses on the main thread) ----
 
 if HAVE:
@@ -122,6 +154,15 @@ if HAVE:
     check('and Only Positive Posts hid the negative undeclared post',
           box and not isinstance(box[0], BaseException)
           and [i['id'] for i in box[0].items] == ['1'])
+
+    link_only = post('see https://example.com/very/long/link/path/here',
+                     None, spoiler_text=PT)
+    found = langguess.guess(link_only)
+    check('a Portuguese spoiler over a link-only body is guessed pt and '
+          'the post is judged (%r)' % (found,),
+          found is not None and found[0] == 'pt' and found[1] >= 0.63
+          and langguess.acted(found) == 'pt'
+          and sentiment.score_status(link_only) is not None)
 
 # --- unavailable: said, and nothing is judged -------------------------------------
 
@@ -369,6 +410,43 @@ if HAVE:
     check('every record with guessed posts replays identically, with no '
           'drift', all(r.status == 'identical' and not r.drift
                        for r in results))
+    # A post whose spoiler is the language evidence: the audit's length
+    # gate reads the same spoiler-aware visible text, so a short body
+    # over a long content warning is judged without a language FAIL,
+    # and a post with genuinely too little visible text still is.
+    from feedchefaudit import evaluate as evalmod
+    spoiler_logs = os.path.join(TMP, 'spoiler-logs')
+    logmod.set_root(spoiler_logs)
+    spoiler_recipe = default_recipe('spoiler-guess')
+    spoiler_recipe.kitchen.modifiers = []
+    spoiler_recipe.diet.hard_filters.positive_only = True
+    world = fuzz.World(random.Random(9), spoiler_recipe)
+    world.pool = [post('see https://example.com/very/long/link/path',
+                       None, sid='9', spoiler_text=PT)]
+    world.tag_pool = {}
+    world.focus_pool = []
+    fuzz.cook(world, spoiler_recipe, 9, pages=1, now=fuzz.NOW)
+    case = load(expand([spoiler_logs])[0])
+    judged = [e for e in case.record['posts']
+              if e.get('sent') and e['sent'].get('score') is not None]
+    tally = evalmod.evaluate_record(case)
+    check('a short body over a long Portuguese spoiler is judged on the '
+          'spoiler it was guessed from, and the audit agrees (%d judged, '
+          '%s)' % (len(judged), tally.verdict('language')),
+          judged and tally.verdict('language') == 'PASS')
+    world2 = fuzz.World(random.Random(9), spoiler_recipe)
+    world2.pool = [post('hi', None, sid='10')]
+    world2.tag_pool = {}
+    world2.focus_pool = []
+    fuzz.cook(world2, spoiler_recipe, 10, pages=1, now=fuzz.NOW)
+    case2 = load(expand([spoiler_logs])[-1])
+    judged2 = [e for e in case2.record['posts']
+               if e.get('sent') and e['sent'].get('score') is not None]
+    tally2 = evalmod.evaluate_record(case2)
+    check('genuinely insufficient visible text is not judged, so no '
+          'language gate is involved (%s)' % tally2.verdict('language'),
+          not judged2)
+    logmod.set_root(os.path.join(TMP, 'logs'))
     # A guesser that now answers otherwise is a drift warning, not a
     # mismatch: the replay feeds the recorded guess back.
     langguess._classify = lambda text: ('en', 0.99)

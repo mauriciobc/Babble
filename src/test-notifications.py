@@ -298,6 +298,30 @@ collection_model = NotificationModel()
 collection_model.append_page([COLLECTION_ADD, COLLECTION_UPDATE])
 check('collection notifications stay separate rows',
       collection_model.get_n_items() == 2)
+
+# A severed-relationships notification carries the event under the key
+# `event` (REST::NotificationSerializer: `belongs_to
+# :account_relationship_severance_event, key: :event`), and the entity
+# page documents the same attribute under that name.
+SEVERED = make_notification('87', 'severed_relationships', ACTOR,
+                            '2026-10-05T06:00:00.000Z')
+SEVERED['event'] = {'id': '5', 'type': 'domain_block',
+                     'target_name': 'evil.example',
+                     'followers_count': 3, 'following_count': 2,
+                     'purged': False, 'created_at':
+                     '2026-10-05T06:00:00.000Z'}
+check('severed relationships names the target',
+      notification_title(NotificationItem(SEVERED))
+      == 'Relationships severed with evil.example')
+_severed_detail = notification_detail(NotificationItem(SEVERED), '')
+check('severed relationships counts both sides', '5' in _severed_detail)
+# The older spelling is read too, so a payload of either shape renders.
+SEVERED_OLD = dict(SEVERED)
+SEVERED_OLD['relationship_severance_event'] = SEVERED.pop('event')
+check('severed relationships reads the older key too',
+      notification_title(NotificationItem(SEVERED_OLD))
+      == 'Relationships severed with evil.example')
+
 check('timestamp rendered',
       NotificationItem(FAV_A).timestamp != '')
 
@@ -505,7 +529,7 @@ check('standalone row has no stamped section',
           long_item, 'section_weekday'))
 
 
-if kit.failures:
-    print('%d checks failed' % len(kit.failures))
+if kit.failures or failures:
+    print('%d checks failed' % (len(kit.failures) + len(failures)))
     sys.exit(1)
 print('all notifications render checks passed')

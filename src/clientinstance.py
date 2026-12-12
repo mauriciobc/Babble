@@ -28,6 +28,11 @@ DEFAULT_MAX_POLL_OPTIONS = 4
 DEFAULT_DESCRIPTION_LIMIT = 420
 # Characters a link counts for (``characters_reserved_per_url``).
 DEFAULT_URL_CHARACTERS = 23
+# Collections defaults when ``configuration.collections`` is unsaid:
+# the values the editor enforced before 5.0 advertised them.
+DEFAULT_COLLECTION_MAX_ITEMS = 25
+DEFAULT_COLLECTION_MAX_NAME_LENGTH = 40
+DEFAULT_COLLECTION_MAX_DESCRIPTION_LENGTH = 100
 
 
 class InstanceMixin:
@@ -160,6 +165,31 @@ class InstanceMixin:
                 or value <= 0:
             return DEFAULT_DESCRIPTION_LIMIT
         return value
+
+    def collection_limits(self):
+        """``configuration.collections`` (Mastodon 5.0) as a dict:
+        ``max_items``, ``max_name_length`` and
+        ``max_description_length``. Each falls back to the pre-5.0
+        editor default when unsaid or junk, so an older server keeps
+        the limits it already answered 422 beyond."""
+        collections = (((self.instance_info or {}).get('configuration')
+                        or {}).get('collections') or {})
+
+        def positive(name, default):
+            value = collections.get(name)
+            if isinstance(value, bool) or not isinstance(value, int) \
+                    or value <= 0:
+                return default
+            return value
+        return {
+            'max_items': positive('max_items',
+                                  DEFAULT_COLLECTION_MAX_ITEMS),
+            'max_name_length': positive(
+                'max_name_length', DEFAULT_COLLECTION_MAX_NAME_LENGTH),
+            'max_description_length': positive(
+                'max_description_length',
+                DEFAULT_COLLECTION_MAX_DESCRIPTION_LENGTH),
+        }
 
     def characters_reserved_per_url(self):
         """How many characters a link counts for in a post

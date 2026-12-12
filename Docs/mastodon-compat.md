@@ -2,16 +2,53 @@
 
 *Where Babble gates on the server's capabilities, and why.*
 
-Verified against Mastodon **4.7.3** (stable) and `mastodon/mastodon@main`
-(4.8.0-alpha.3, `api_versions.mastodon` **12**). The published docs at
-docs.joinmastodon.org document up to API version 11; individual pages
-annotate the version a feature was added in.
+Verified against Mastodon **5.0.0** (released 2026-12) and every release
+from 4.3.0 up to it. The published docs at docs.joinmastodon.org
+annotate the version a feature was added in, and the `api_versions`
+numbers below are read off `lib/mastodon/version.rb` at each release tag
+(2 at v4.3.x, 6 at v4.4.0, 7 at v4.5.0, 10 at v4.6.0, 11 at v4.6.1 and
+v4.7.x, **12** at v5.0.0).
 
 The rules from `docs.joinmastodon.org/api/guidelines/`: prefer
 `api_versions.mastodon` from `GET /api/v2/instance` over parsing version
 strings, treat ids as opaque strings, follow the `Link` header for
 paging, and honour the `Deprecation` header (RFC 9745, sent since
 Mastodon 4.4.0). Babble does all four.
+
+## The Mastodon 5.0 surface
+
+Mastodon 5.0 raises `api_versions.mastodon` to **12** and changes the
+REST surface in five places. Babble implements all five.
+
+| Change | Where Babble uses it |
+|---|---|
+| `GET /timelines/home` gained `exclude_direct`, `exclude_reblogs`, `exclude_quotes` and `exclude_replies` | `api.timelines.home_exclude_params`, sent by the Home page only when `is_supported(HOME_EXCLUDE_API_VERSION)`; the client-side filter in `homefilters.py` stays the fallback for older servers and for the stream |
+| `Announcement#reactions_allowed` | `announcements.ReactionsBar`: only an explicit `false` hides the add control, so an older server (no key) keeps the reactions |
+| `configuration.collections` (`max_items`, `max_name_length`, `max_description_length`) | `clientinstance.collection_limits()`, read by the collection editor, with the pre-5.0 defaults 25/40/100 when the server says nothing |
+| `GET /oauth/authorize` gained `prompt=create` (and `invite_code`) | `auth.LoginFlow.start_signup` sends `prompt=create`; `clientoauth.get_authorize_url` carries it |
+| `CredentialAccount#state` (`AccountState`: `functional`, `confirmed`, `approved`, `error`, `error_code`) | `auth.account_state_message`: an account that is not usable yet is reported instead of being taken for an ordinary one. `GET /accounts/verify_credentials` gained `allow_nonfunctional`, sent only during the sign-up flow (`api.accounts.verify_credentials_async(allow_nonfunctional=True)`) |
+
+Mastodon 5.0 also removed `vapid_key` from the `Application` entity
+(the key lives in `configuration.vapid.public_key` since 4.3), removed
+the `/api/v1_alpha` collection routes, deprecated
+`POST /api/v1/accounts` in favour of the OAuth sign-up flow, and removed
+the old profile-update routes. Babble uses none of the removed things.
+
+`configuration.registrations[oauth]` (5.0) says whether the server
+supports the `prompt=create` flow. Babble does not read it: the sign-up
+link opens the OAuth flow either way, and a server without the flow
+answers the plain sign-up page, which the browser shows as it is.
+
+Two things the 5.0 docs and blog get wrong, where the server is the authority:
+
+- `DELETE /admin/ip_blocks/:id` is documented with the scope
+  `admin:write:domain_blocks`. The controller requires
+  `admin:write:ip_blocks` (`authorize_if_got_token! :'admin:write',
+  :'admin:write:ip_blocks'`), which is what Babble declares.
+- The `allow_nonfunctional` parameter of `verify_credentials` is called
+  `allow_functional` in the 5.0 blog post. The docs and the controller
+  both say `allow_nonfunctional`, which is what Babble sends.
+
 
 ## Capability gates
 
@@ -152,6 +189,7 @@ for the endpoint (blank when they name none).
 | GET | `/annual_reports` | `read:accounts` | 4.3.0 |  | [docs](https://docs.joinmastodon.org/methods/annual_reports/#get) |
 | GET | `/annual_reports/%d` | `read:accounts` | 4.4.0 |  | [docs](https://docs.joinmastodon.org/methods/annual_reports/#get-one) |
 | POST | `/annual_reports/%d/generate` | `write:accounts` | 4.6.0 |  | [docs](https://docs.joinmastodon.org/methods/annual_reports/#generate) |
+| POST | `/annual_reports/%d/read` | `write:accounts` | 4.3.0 |  | [docs](https://docs.joinmastodon.org/methods/annual_reports/#read) |
 | GET | `/annual_reports/%d/state` | `read:accounts` | 4.6.0 |  | [docs](https://docs.joinmastodon.org/methods/annual_reports/#state) |
 | GET | `/api/v2/admin/accounts` | `admin:read:accounts` | 3.5.0 |  | [docs](https://docs.joinmastodon.org/methods/admin/accounts/#v2) |
 | GET | `/api/v2/filters` | `read:filters` | 4.0.0 |  | [docs](https://docs.joinmastodon.org/methods/filters/#get) |
@@ -293,6 +331,26 @@ integration points:
 - **Account handle** — `Account#invalid_handle` (4.7.0) shows a warning
   icon on account rows and an "Unverified Handle" chip on the profile.
 
+## Quotes (4.4+, API v7)
+
+A post's `Status#quote` is a `Quote`, which carries two attributes and
+no more: `state` and `quoted_status`. There is no `quoted_status_id`
+on it — that name belongs to the *nested* quote of a quoted post
+(`REST::ShallowQuoteSerializer`, used when the quoted post itself
+carries a quote), which the server sends as the quoted post's own
+`quote` object.
+
+The card in `statusactions.QuoteCard` therefore opens the post the
+server sent (`quoted_status`), and a quote whose post the server
+withheld (state `accepted`, `quoted_status` null) shows the notice
+"Quoted Post Unavailable" instead of a dead link.
+
+The states the server sends are `pending`, `accepted`, `rejected`,
+`revoked`, `deleted`, `unauthorized`, `blocked_account`,
+`blocked_domain` and `muted_account`; the entity page says an unknown
+state should be read as `unauthorized`, which is what the card's
+fall-back notice does.
+
 ## Deliberately not deprecated
 
 - **Media upload** uses `POST /api/v2/media` (v1 was deprecated in
@@ -340,6 +398,29 @@ Dismissing one notification is `POST /api/v1/notifications/:id/dismiss`
 the older `POST /notifications/dismiss` with an `id` parameter was removed in
 3.0, and the docs list no `DELETE` form. A grouped row sends one request per
 notification it holds.
+
+The payload keys of the types that carry an extra object are the
+serializer's, and the Notification entity names them the same way:
+
+| Type | Key in the payload | Object |
+|---|---|---|
+| `admin.report` | `report` | Report |
+| `severed_relationships` | `event` | RelationshipSeveranceEvent |
+| `moderation_warning` | `moderation_warning` | AccountWarning |
+| `added_to_collection`, `collection_update` | `collection` | Collection |
+| `annual_report` | `annual_report` | AnnualReport (grouped notifications only) |
+
+`severed_relationships` is the one to get right: the attribute is called
+`event`, not `relationship_severance_event` (the entity page's anchor
+for it is the latter, which is what makes the mistake easy). The event
+carries `followers_count` and `following_count`; the number of severed
+relationships is their sum. `notificationmodel._severance_event` reads
+`event` and falls back to the longer spelling, so a payload of either
+shape renders.
+
+`annual_report` is a real type the server sends (`Notification::PROPERTIES`
+lists it) although the Notification entity's enumeration does not name
+it. Babble renders it.
 
 ## Paging by an id near the one you hold
 

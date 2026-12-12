@@ -14,8 +14,16 @@ from .recipe import FeedRecipe, recipe_to_dict
 
 SCHEMA = 2
 # Bumped by hand whenever the meaning of a stage changes; a replay refuses
-# a record made by another revision unless it is forced.
-ENGINE_REV = 10
+# a record made by another revision unless it is forced. 11: the heat cut
+# reads the unprotected posts of a recomposition (``judged`` rows) and its
+# floor is four posts. 12: the connection bonus is added after every
+# multiplier (the recipe order cannot change it) and the freshness floor
+# of 0.2 is unconditional (no page-wide all-zero fallback); a replay of an
+# older log would re-cook it with the new math and mismatch instead of
+# saying why. 13: the heat step-down counts the protected posts of a
+# recomposition toward the page minimum, and a server-trending tag needs
+# one real author to enter the tag heat.
+ENGINE_REV = 13
 # The stripped text kept per post in the sidecar.
 TEXT_CAP = 2000
 

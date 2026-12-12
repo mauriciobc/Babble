@@ -72,13 +72,17 @@ class _Server:
     instance_info = None
     instance = 'https://example.org'
 
-    def __init__(self, numbers):
+    def __init__(self, numbers, api_version=0):
         self.posts = [status(n) for n in numbers]      # ascending ids
         self.params = []
+        self.api_version = api_version
         # With hold set, an answer is worked out when asked but delivered
         # by release(), so a post can stream in while a request is out.
         self.hold = False
         self.pending = []
+
+    def is_supported(self, minimum):
+        return self.api_version >= minimum
 
     def rate_limited(self):
         return False
@@ -126,8 +130,11 @@ def ids(page):
 def reset():
     settings.reset('home-reading-position')
     settings.reset('resume-reading-position')
+    for key in ('hide-boosts-home', 'hide-replies-non-follows',
+                'hide-direct-home', 'hide-quotes-home',
+                'hide-all-replies-home'):
+        settings.reset(key)
     settings.set_string('active-account', ACCOUNT)
-
 
 def home(server):
     page = timelinepage.TimelinePage(server, mode='home', autoload=False)
@@ -167,6 +174,23 @@ server = _Server(range(1, 101))
 page = home(server)
 check('the first page asks for the remembered post, inclusive',
       server.params[0].get('max_id') == '51')
+
+# Server-side Home exclusions compose with the local resume cursor.
+reset()
+for key in ('hide-boosts-home', 'hide-direct-home',
+            'hide-quotes-home', 'hide-all-replies-home'):
+    settings.set_boolean(key, True)
+readingposition.set_position(settings, ACCOUNT, '00050')
+_filtered_server = _Server(range(1, 101), api_version=12)
+_filtered_page = home(_filtered_server)
+_first_params = _filtered_server.params[0]
+check('API 12 exclusions preserve the remembered-post cursor',
+      _first_params.get('max_id') == '51'
+      and all(_first_params.get(key) == 'true' for key in (
+          'exclude_reblogs', 'exclude_direct', 'exclude_quotes',
+          'exclude_replies')))
+reset()
+
 check('the newer posts are fetched at once, contiguously, with min_id',
       server.params[1].get('min_id') == '00050'
       and all('since_id' not in p for p in server.params))

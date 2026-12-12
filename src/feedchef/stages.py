@@ -561,7 +561,6 @@ def guard(ctx: CookContext, pantry, ordered, score_map, kitchen_meta,
             instance_counts=ctx.args.instance_counts, now=now,
             heat=kitchen_meta.get('heat_steps'), scores=score_map,
             fire=kitchen_meta.get('fire'),
-            fresh_fallback=bool(kitchen_meta.get('fresh_fallback')),
             protected=(frozenset(ctx.args.protected)
                        if ctx.args.protected else None)))
     audit.judged_scores(judge, pantry.items)
@@ -765,24 +764,10 @@ def _guard_list(recipe, kept, facts, logger, audit, dropped):
         logger.add_error('contract:%s' % promise_id)
         log.warning('feedchef: contract %s broken by the heat cut of '
                     'the page', promise_id)
-    if protected and facts.heat:
-        # The overrun a recomposition is allowed: a row may say it spared
-        # heat victims, but no more than the protected posts still here.
-        kept_protected = sum(
-            1 for status in kept
-            if str(status.get('id') or '') in protected)
-        if any(int(row.get('protected_kept') or 0) > kept_protected
-               for row in facts.heat):
-            dropped['heat_count'] = dropped.get('heat_count', 0) + 1
-            logger.add_error('contract:heat_count')
-            log.warning('feedchef: contract heat_count broken by a '
-                        'protected count the page does not hold')
-    for promise_id in contract.fresh_fallback_violations(
-            recipe, facts.fresh_fallback):
-        dropped[promise_id] = dropped.get(promise_id, 0) + 1
-        logger.add_error('contract:%s' % promise_id)
-        log.warning('feedchef: contract %s broken by the page: the '
-                    'freshness fallback was not needed', promise_id)
+    # No overrun to police: the cut judges the unprotected posts only
+    # (``apply_heat``), so a protected post is never hidden by heat — a
+    # protected post that is absent was removed by a hard diet, reach or
+    # viewer-hide rule, which the heat promises say nothing about (D6).
     broken = contract.list_violations(recipe, kept, facts)
     if not broken:
         return kept

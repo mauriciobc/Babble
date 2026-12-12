@@ -85,6 +85,44 @@ def default_year(now=None):
     return now.get_year() if now.get_month() == 12 else now.get_year() - 1
 
 
+def _coerce_year(value):
+    """*value* as a year int, or None when it carries no year."""
+    try:
+        year = int(value)
+    except (TypeError, ValueError):
+        return None
+    return year or None
+
+
+def campaign_year(client):
+    """The active Wrapstodon campaign year the instance advertises.
+
+    ``GET /api/v2/instance`` carries ``wrapstodon``: the campaign year
+    (an int, or defensively a mapping/string spelling of it) while the
+    Dec 10-31 window is open, else nothing. This is the signal Mastodon
+    itself proactively announces availability from; a server that says
+    nothing about it has no campaign to announce."""
+    info = getattr(client, 'instance_info', None) or {}
+    wrap = info.get('wrapstodon')
+    if isinstance(wrap, dict):
+        wrap = wrap.get('year')
+    return _coerce_year(wrap)
+
+
+def notification_year(client, payload):
+    """The year an ``annual_report`` notification is about.
+
+    The grouped (v2) serializer embeds ``annual_report: {year}`` (a
+    string), but the flat v1 serializer and the streaming renderer emit
+    the notification bare. Fall back to the advertised campaign year,
+    then the calendar default."""
+    embedded = (payload or {}).get('annual_report') or {}
+    year = _coerce_year(embedded.get('year'))
+    if year:
+        return year
+    return campaign_year(client) or default_year()
+
+
 def _draw_chart(area, cr, width, height):
     # Module-level draw func: a bound one would pin the chart through
     # itself.
@@ -191,12 +229,13 @@ class WrappedDialog(feedback.ToastDialog):
         super().__init__(_('Wrapped'), 560, 760, **kwargs)
         self.parent = parent
         self.client = client
-        self.year = year
+        self.year = _coerce_year(year)
         self.data = None
         self.report = None
         self.style = 'window'
         self._scope = RequestScope()
         self._state_year = None
+        self._read_years = set()
 
         self.stack = Gtk.Stack()
         self.set_content(self.stack)
@@ -270,14 +309,16 @@ class WrappedDialog(feedback.ToastDialog):
             data = api_annual_reports.get_finish(client, result)
         except GLib.Error as error:
             if error.code in (404, 410):
-                self._check_state(self.year or default_year())
+                self._check_state(self.year or campaign_year(self.client)
+                                  or default_year())
                 return
             self.error_page.set_description(
                 summarize_error_markup(error))
             self.stack.set_visible_child_name('error')
             return
         if not (data or {}).get('annual_reports'):
-            self._check_state(self.year or default_year())
+            self._check_state(self.year or campaign_year(self.client)
+                              or default_year())
             return
         self.data = data
         self._select(self.year)
@@ -422,6 +463,27 @@ class WrappedDialog(feedback.ToastDialog):
         self._set_chrome(True)
         self._apply_style()
         self.set_title(_('%d Wrapped') % report['year'])
+        self._mark_read(report['year'])
+
+    def _mark_read(self, year):
+        """Mark *year*'s report viewed, once per dialog.
+
+        The write goes through ``pages.send_api`` (never a scope ticket:
+        the server may already act). A failure only forgets the mark
+        locally, so a later render can retry; it never interrupts the
+        reader."""
+        year = _coerce_year(year)
+        if year is None or year in self._read_years:
+            return
+        self._read_years.add(year)
+
+        def failed(_error):
+            self._read_years.discard(year)
+
+        pages.send_api(
+            self.client, lambda cb: api_annual_reports.read_async(
+                self.client, year, callback=cb),
+            api_annual_reports.read_finish, lambda _data: None, failed)
 
     def _account(self, account_id):
         for account in self.data.get('accounts') or []:

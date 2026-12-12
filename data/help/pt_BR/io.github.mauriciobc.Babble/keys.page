@@ -18,8 +18,9 @@
     <link xref="reading">Ctrl+1</link> até
     <link xref="reading">Ctrl+9</link> saltam entre os lugares,
     <link xref="reading">Alt+Left</link> volta e
-    <link xref="reading">Ctrl+R</link> recarrega. Aperte <key>F1</key>
-    para esta ajuda, ou <key>Ctrl+?</key> para ver todos os atalhos.
+    <link xref="reading">Ctrl+R</link> recarrega. <link xref="desktop">Ctrl+K</link>
+    abre a Paleta de Comandos, que salta entre lugares e executa ações. Aperte
+    <key>F1</key> para esta ajuda, ou <key>Ctrl+?</key> para ver todos os atalhos.
   </p>
   <p>
     Com o foco numa página da coluna web, <key>Ctrl+R</key> e
@@ -37,6 +38,7 @@
     <list>
       <item><key>Ctrl+N</key> abre o compositor</item>
       <item><key>Ctrl+F</key> pesquisa</item>
+      <item><key>Ctrl+K</key> abre a Paleta de Comandos</item>
       <item><key>Ctrl+R</key> recarrega a timeline</item>
       <item><key>Ctrl+1</key>–<key>Ctrl+9</key> saltam entre os lugares da barra lateral</item>
       <item><key>Alt+Left</key> volta, <key>Alt+Right</key> avança</item>

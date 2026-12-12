@@ -137,8 +137,8 @@ mods = {m.type: m for m in after.kitchen.modifiers}
 check('builder: positive_only is written', after.diet.hard_filters.positive_only)
 check('builder: the sentiment strength maps to 0.1-1.0',
       mods['sentiment_boost'].sentiment_boost == 0.7)
-check('builder: the trending percent maps to growth_threshold',
-      mods['trending'].growth_threshold == 0.6)
+check('builder: the trending buzz maps to heat units',
+      mods['trending'].growth_threshold == 3.4)
 dialog = open_builder(after, False)
 check('builder: a stored sentiment modifier is read back as percent',
       [e for e in dialog.editors if e.kind == 'sentiment_boost'][0]
@@ -323,7 +323,7 @@ header_button(dialog, '_Save').emit('clicked')
 pump()
 check('builder: a changed growth_threshold is written',
       store.get_recipe_by_id(wild.id).kitchen.modifiers[0]
-      .growth_threshold == 0.5)
+      .growth_threshold == 3.0)
 
 # The grouping and the server dimension of the person cap.
 grouping = default_recipe('Grouping')

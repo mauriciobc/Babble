@@ -22,6 +22,7 @@ formal set lives in [`pt_BR/`](pt_BR/README.md): [português (pt-BR)](pt_BR/READ
 |---|---|
 | [Localization](localization.md) | Languages, translation status, and how to add one | 
 | [Mastodon API compatibility](mastodon-compat.md) | Where Babble gates on server capabilities, and why |
+| [Mastodon 5.0 compliance audit](mastodon-5-compliance-audit.md) | A check of every endpoint, parameter, entity field, configuration key, stream event and capability gate against Mastodon up to 5.0, with the deviations it found and their fixes |
 | [Improvement register](IMPROVEMENTS.md) | Open findings, decisions, and what was deferred |
 | [Glossary of domain terms](glossary.md) | The domain terms the code and the tests are built around, so module and test names stay consistent; the manual's glossary is the one for users |
 | [Profiling the running app](performance-profiling.md) | The scripted-UI baseline on `main`, how to record a comparison, and every finding so far |

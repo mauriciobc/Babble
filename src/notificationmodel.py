@@ -109,6 +109,38 @@ def _subject(actors):
     return ngettext('%d person', '%d people', count) % count
 
 
+def _severance_event(payload):
+    """The relationship-severance event of a notification.
+
+    Mastodon names the payload key ``event``
+    (``REST::NotificationSerializer``: ``belongs_to
+    :account_relationship_severance_event, key: :event``), and the
+    Notification entity documents the same attribute under the name
+    ``event``. A server that answers the older spelling is read too, so
+    a payload from either shape still renders."""
+    payload = payload or {}
+    event = payload.get('event')
+    if not isinstance(event, dict):
+        event = payload.get('relationship_severance_event')
+    return event if isinstance(event, dict) else {}
+
+
+def _severance_count(event):
+    """How many relationships the event severed.
+
+    The event carries two counts, one for each side: ``followers_count``
+    (accounts that stopped following the reader) and ``following_count``
+    (accounts the reader stopped following). Their sum is how many
+    relationships were severed."""
+    total = 0
+    for name in ('followers_count', 'following_count'):
+        value = event.get(name)
+        if isinstance(value, bool) or not isinstance(value, int):
+            continue
+        total += value
+    return total
+
+
 def _special_title(item):
     """Wording for the types that do not follow '<actors> <verb>'."""
     payload = item.payload
@@ -121,15 +153,17 @@ def _special_title(item):
                 'target': _clean_name(target)}
         return _('%s filed a report') % _subject(item.actors)
     if kind == 'severed_relationships':
-        name = (payload.get('relationship_severance_event') or {}) \
-            .get('target_name')
+        name = _severance_event(payload).get('target_name')
         if name:
             return _('Relationships severed with %s') % name
         return _('Relationships severed')
     if kind == 'moderation_warning':
         return _('Moderation warning')
     if kind == 'annual_report':
-        year = (payload.get('annual_report') or {}).get('year')
+        try:
+            year = int((payload.get('annual_report') or {}).get('year'))
+        except (TypeError, ValueError):
+            year = None
         if year:
             return _('Your %s #Wrapstodon is here!') % year
         return _('Your #Wrapstodon is here!')
@@ -184,10 +218,10 @@ def notification_detail(item, instance=None):
             lines.append(comment)
         return '\n'.join(lines) or None
     if kind == 'severed_relationships':
-        event = payload.get('relationship_severance_event') or {}
+        event = _severance_event(payload)
         data = {'instance': _instance_domain(instance),
                 'target': event.get('target_name') or '?',
-                'count': event.get('relationships_count') or 0}
+                'count': _severance_count(event)}
         kind_of_event = event.get('type')
         if kind_of_event == 'account_suspension':
             return _('An admin of %(instance)s suspended %(target)s. You '

@@ -97,6 +97,8 @@ src/notificationpost.py
 src/notificationrow.py
 src/notifications.py
 src/pages.py
+src/palette.py
+src/reader.py
 src/plugin.py
 src/plugincontext.py
 src/pluginhost.py

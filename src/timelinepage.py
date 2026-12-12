@@ -20,6 +20,7 @@ _log = logging.getLogger(__name__)
 
 from . import filterrules
 from . import appsettings, feedback, uihelpers
+from .capabilities import HOME_EXCLUDE_API_VERSION
 from .api import timelines as api_timelines
 from .pages import PagedPosts
 from .requestscope import RequestScope
@@ -139,6 +140,12 @@ class TimelinePage(ReadingPosition, HomeFilters, FollowedTags, PagedPosts,
             home and settings.get_boolean('hide-replies-non-follows'))
         self._hide_boosts = (
             home and settings.get_boolean('hide-boosts-home'))
+        self._hide_direct_home = (
+            home and settings.get_boolean('hide-direct-home'))
+        self._hide_quotes_home = (
+            home and settings.get_boolean('hide-quotes-home'))
+        self._hide_all_replies_home = (
+            home and settings.get_boolean('hide-all-replies-home'))
         self._following_ids = {}
         # Streamed posts waiting for the server to say whether the viewer
         # follows their author, and the ones its lookup is out for. The
@@ -395,8 +402,36 @@ class TimelinePage(ReadingPosition, HomeFilters, FollowedTags, PagedPosts,
                 callback=callback, cancellable=cancellable)
         else:
             api_timelines.home_async(
-                self.client, params=params,
+                self.client, params=self._home_params(params),
                 callback=callback, cancellable=cancellable)
+
+    def _home_params(self, params):
+        """Add enabled Home-only server exclusions on API 12.
+
+        Client-side filters remain active for older servers and streams.
+        """
+        if not isinstance(params, dict) or not any((
+                self._hide_boosts, self._hide_direct_home,
+                self._hide_quotes_home, self._hide_all_replies_home)):
+            return params
+        supported = getattr(self.client, 'is_supported', None)
+        try:
+            api12 = bool(supported(HOME_EXCLUDE_API_VERSION)) \
+                if callable(supported) else False
+        except Exception:
+            api12 = False
+        if not api12:
+            return params
+        exclusions = api_timelines.home_exclude_params(
+            exclude_reblogs=self._hide_boosts,
+            exclude_replies=self._hide_all_replies_home,
+            exclude_quotes=self._hide_quotes_home,
+            exclude_direct=self._hide_direct_home)
+        if not exclusions:
+            return params
+        merged = dict(params)
+        merged.update(exclusions)
+        return merged
 
     def _finish(self, result):
         if self.source is not None:
@@ -682,7 +717,7 @@ class TimelinePage(ReadingPosition, HomeFilters, FollowedTags, PagedPosts,
         """Insert one streamed post at the top, the way a refresh would:
         filters apply and a scrolled-away reader gets the new-posts
         pill instead of a jump."""
-        if self._hide_boosts and status.get('reblog'):
+        if self._home_status_hidden(status):
             return
         if self._resume_pending or self._resumed or self._catching:
             # Inserted before the catch-up reaches it, it would move the

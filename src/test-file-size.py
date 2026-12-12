@@ -107,7 +107,9 @@ testkit_files = [name for name in every_python
 # PENDING_TEST_SPLITS until a stacked split brings each under LIMIT. An
 # entry whose file is already under the limit is stale and fails below, so
 # the list cannot outlive the work.
-PENDING_TEST_SPLITS = frozenset()
+PENDING_TEST_SPLITS = frozenset((
+    'test-feedchef-refresh.py',
+))
 sized = [os.path.join(srcdir, name) for name in modules + testkit_files]
 sized += [os.path.join(srcdir, name)
           for name in sorted(os.listdir(srcdir))

@@ -702,7 +702,8 @@ base = [status(n) for n in range(1, 21)]
 held_page, source, adjustment, token = hold_one('00050')
 check('window done: the emission is held', held_page.has_window_pending)
 source._on_window_done(
-    token, SimpleNamespace(cursor='00050', has_more=True), False)
+    token, SimpleNamespace(cursor='00050', has_more=True,
+                           stopped_reason='max_pages'), False)
 check('window done: a held emission keeps the cursor, the snapshot and the '
       'facts back',
       source.cursor == '00001'
@@ -717,7 +718,8 @@ held_page = source = None
 
 held_page, source, adjustment, token = hold_one('00050')
 source._on_window_done(
-    token, SimpleNamespace(cursor='00050', has_more=True), False)
+    token, SimpleNamespace(cursor='00050', has_more=True,
+                           stopped_reason='max_pages'), False)
 before = len(source.engine.calls)
 source.fetch({'max_id': source.cursor}, lambda *_args: None)
 pump()

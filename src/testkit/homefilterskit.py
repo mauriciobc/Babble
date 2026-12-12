@@ -54,9 +54,13 @@ class _Client:
     instance_info = None
     instance = 'https://example.org'
 
-    def __init__(self, pages_):
+    def __init__(self, pages_, api_version=0):
         self.pages = list(pages_)
         self.params = []
+        self.api_version = api_version
+
+    def is_supported(self, minimum):
+        return self.api_version >= minimum
 
     def rate_limited(self):
         return False
@@ -73,8 +77,13 @@ class _Client:
 
     def __getattr__(self, _name):
         return lambda *_args, **_kwargs: None
-def home_page(client, hide_boosts):
-    appsettings.settings().set_boolean('hide-boosts-home', hide_boosts)
+def home_page(client, hide_boosts, hide_direct=False, hide_quotes=False,
+              hide_replies=False):
+    settings = appsettings.settings()
+    settings.set_boolean('hide-boosts-home', hide_boosts)
+    settings.set_boolean('hide-direct-home', hide_direct)
+    settings.set_boolean('hide-quotes-home', hide_quotes)
+    settings.set_boolean('hide-all-replies-home', hide_replies)
     page = timelinepage.TimelinePage(client, mode='home', autoload=False)
     page.ensure_loaded()
     return page

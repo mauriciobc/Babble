@@ -604,7 +604,7 @@ fuzz runs 240 seeded cases over three pages.
 | Only People I Follow: plus your own posts, boosts judged by the original author | reach (after the wait for the follow list) | `network_reach` (unknown list fails closed) | loading, error, timeout, retry, empty, no-source, stale-disk and include_unknown cases; fuzz: only people I follow |
 | Order: Newest first | kitchen order | (list level) | fuzz: order newest first; tie-by-id case |
 | Order: Most engaging | kitchen order | (list level) | fuzz: order most engaging; order with focus |
-| Hide the Least Engaging: Warm, Hot or Fire (50, 75, 90 percent of each batch; off is the switch; an imported percent is kept and said); engagement is replies, boosts and favorites, weighted, after freshness and trending. A page never keeps fewer than 5 posts: the cut steps down to the first level that leaves them, or to every post, and the page says which | kitchen heat | `heat_count` and `heat_fallback` (page level, guard: recorded, no post to drop) | fuzz: heat (exact count at the level used, fallback, imported percents); `feedchef contract`: a stage that skips or overdoes the fallback, a wrong count; `feedchef steps`; the audit's `heat` rule; `feedchef regressions` |
+| Hide the Least Engaging: Warm, Hot or Fire (50, 75, 90 percent of each batch; off is the switch; an imported percent is kept and said); engagement is replies, boosts and favorites, weighted, after freshness and trending. A page never keeps fewer than 4 posts: the cut steps down to the first level that leaves them, or to every post, and the page says which | kitchen heat | `heat_count` and `heat_fallback` (page level, guard: recorded, no post to drop) | fuzz: heat (exact count at the level used, fallback, imported percents); `feedchef contract`: a stage that skips or overdoes the fallback, a wrong count; `feedchef steps`; the audit's `heat` rule; `feedchef regressions` |
 | Popular badge: a post whose score is above the 90th percentile of the page's scores (none when every score is equal) | kitchen (after the cap) | `fire_badge` (list level, guard, both directions, against the kitchen's own threshold) | fuzz: hot badge; `feedchef contract`: a badge on a post that is not above, none on one that is, a threshold that is not the percentile; the audit's `fire` rule; `feedchef experience` |
 | When freshness gives every post a score of zero (and the recipe has no "Boost Trending Topics", which already has the floor), the page raises its freshness factors to the 0.2 floor, for that page only, and says so | kitchen (scoring) | `fresh_fallback` (page level, guard: recorded, no post to drop; `fresh_floor` expects the floor on that page and only there) | fuzz: freshness fallback (used exactly when the scores say it is due); `feedchef fallback`; the audit's `floor` rule (works out from the record's base scores and dates whether it was due) |
 | Favor Fresh Posts: newer posts rank higher; older than the fade-out score zero | kitchen score | (list level) | 300 equal pairs |
@@ -617,13 +617,20 @@ fuzz runs 240 seeded cases over three pages.
 | Favor Fresh Posts with Boost Trending Topics: a factor under 0.2 is raised to 0.2, and only then | kitchen score | `fresh_floor` (list level, guard) | fuzz: freshness floor, both directions; `feedchef relevance`; the audit's `floor` rule |
 | New posts worth seeing, merged into the top of the list: no post twice, every inserted post from a recorded peek page, only the first 50 posts ordered again and by the recipe's order rule, the rest of the list untouched | page (`smartmerge.merge_violations`, before the model is touched) | `merge_duplicate`, `merge_foreign`, `merge_members`, `merge_window`, `merge_tail`, `merge_order` (merge level: a merge that breaks one is refused, nothing is inserted; the audit's `merge` rule judges the record of a shown peek) | `feedchef peek`; the audit self-test |
 
+2026-12 (PR #193): the heat floor moved from 5 to 4 posts, so Fire (90%) runs
+on a 40-post page and leaves 4; on a recomposition the cut judges only the
+unprotected posts (the row records `judged`) and never hides or counts a
+protected one. Audit rows written before that (heat-level `protected_kept`,
+no `judged`) keep the floor-5/whole-page rule, and the audit's engine
+revision is 11.
+
 The two promises about the heat cut name no post (a cut that hid the wrong
 number of posts cannot be undone): `contract.PAGE_IDS`
 (`heat_count`, `heat_fallback`, `contract.heat_violations`) are recorded by
 the guard in `guard.dropped`, with a `contract:<id>` error in the log, and
 nothing is dropped for them. `heat_fallback` is "the step asked for is the
 recipe's, and the step used is the first, from it down, that leaves at least
-`heat.MIN_LEFT` (5) posts, or Cool"; `heat_count` is "the cut hid exactly
+`heat.MIN_LEFT` (4) posts, or Cool"; `heat_count` is "the cut hid exactly
 floor(P_used x n / 100) of the n posts, never all of them". The audit records
 one row per heat modifier (`heat`: requested, used, before, after).
 `fresh_fallback` (`contract.fresh_fallback_violations`) is also a page promise:
@@ -800,7 +807,7 @@ weights and words, and `score.relevance` must be the cosine), the grouping
 kept what its strategy says from the recorded groups (`cluster`: the selection is checked against the groups the record
 names; it is the replay that runs the clustering again and compares it), the
 freshness factor and its floor are what the recipe says (`floor`, in both directions: raised with trending and only then), heat
-removed exactly floor(P_used x n / 100) of what the grouping left, with P_used the first step from the requested one down that leaves 5 posts (or Cool), the Popular badge is on exactly the posts above the 90th percentile of the page's scores (`fire`, both directions; none when all scores are equal), the cap per
+removed exactly floor(P_used x n / 100) of what the grouping left, with P_used the first step from the requested one down that leaves 4 posts (or Cool), the Popular badge is on exactly the posts above the 90th percentile of the page's scores (`fire`, both directions; none when all scores are equal), the cap per
 person and per server holds across the pages of a cook, the hashtags and the follow setting are respected, no post
 was dropped by the guard (a stage let a violator through), and each removal is
 justified by the recipe. `viewer_hide` is the one reason it cannot judge.
@@ -891,9 +898,9 @@ a slider; the PRD asks for named levels and for a page that does not run dry.
   (`heat.clean`: a number from 0 to 100, 0 when missing); an import with one
   outside 0 to 100 is refused (`validate_for_import`).
 - **Fallback (the maintainer chose to show it).** When the cut would leave a
-  page fewer than 5 posts, it steps down Fire, Hot, Warm, then to every post
-  (an imported percent steps to the next lower level) until at least 5 remain.
-  A page of fewer than 5 posts is therefore never cut. The page says so in a
+  page fewer than 4 posts, it steps down Fire, Hot, Warm, then to every post
+  (an imported percent steps to the next lower level) until at least 4 remain.
+  A page of fewer than 4 posts is therefore never cut. The page says so in a
   toast ("Too few posts for Fire. Showing Hot."), once per cook session. This
   replaces the parity port of `auto_fallback`'s heat rule. The live count of
   the builder falls back the same way.
@@ -1140,7 +1147,7 @@ can be under 100%: it shows what the diet then removed.
 - **Where Babble's own promise wins.** moshidon's `auto_fallback` lowers a
   heat threshold by 15 when fewer than 5 posts are left. Babble has a stricter
   promise already: `heat.used` steps a page down Fire -> Hot -> Warm -> Cool
-  to the first step that leaves 5 posts, recorded and judged by `heat_count`
+  to the first step that leaves 4 posts, recorded and judged by `heat_count`
   and `heat_fallback`. It is reused and not duplicated: advice never suggests a
   step the page would fall back from. Moshidon's third fallback ("raise the
   heat when over 85% of posts are Low") is a suggestion here (`heat_up`), not
@@ -1209,14 +1216,18 @@ rule (consistently a FAIL, whatever the recipe). `ENGINE_REV` is 5; the audit re
 
 ### The A/B optimizer: permission and restore rules
 
-**What it measures: engagement of the posts shown, not the quality of the
-recipe.** The reward is the recipe score of a cook (`quality.py`), which is
-validity (100% by construction), the engagement of the shown posts and their
-relevance. A change that hides more of the least engaging posts (a hotter
-heat step) raises that by construction, so **a proposal that is only a heat
-change is never made** (`optimizer.testable`): it stays one-click advice. The
-experiment says which of two recipes got more engagement on the posts it
-showed, and the UI must say that, not "better".
+**What it measures: the reader's own reactions to the new posts each recipe
+showed, not the quality of the recipe.** Optimizer v3 (WP4) counts the
+reader's favorites, boosts and bookmarks (the outcome journal) on the posts
+a trial cook showed that were not already on screen, credited to the arm that
+showed each post first; a post both arms showed counts for neither
+(`readerrate`). Public engagement counts are not used: the kitchen's own
+modifiers are functions of them, so any measure built from them is decided
+by the direction of the change (the rejected v1 score and the rejected nDCG
+design both were). The verdict is a one-sided exact binomial test on B's
+share of the reactions, weighted by each arm's exposure. A heat-only change
+is still never proposed (`optimizer.testable`): it stays one-click advice.
+The UI says which recipe the reader reacted to more, never "better".
 
 - **Permission.** `propose` builds a state in the phase `proposed` from a
   recommendation that has edits and is not heat-only; nothing is cooked
@@ -1237,19 +1248,22 @@ showed, and the UI must say that, not "better".
   `restore` then refuses (nothing of the reader's is overwritten). The audit
   record's own recipe hash is of the whole recipe of that cook, and the tag
   names both A's and B's hash for that cook.
-- **Trials.** Variant B alternates with A on refreshes, chosen by seeded
-  Thompson sampling: a Beta(1 + wins, 1 + losses) draw per arm through
-  `random.Random('seed:n')`, so the choice is a pure function of the state and
-  survives a restart. Each arm is guaranteed 2 cooks within the trials
-  (moshidon's "after 10 uses"). The reward is a cook's recipe score of at
-  least 0.6, and a score that is not a finite number is no result.
+- **Trials.** Variant B alternates with A on refreshes, strictly A, B, A, B
+  (rewards arrive late, so a bandit could not use them, and alternation keeps
+  the arms comparable; moshidon's "after 10 uses"). The measure is the
+  reader's own favourites, boosts and bookmarks on the new posts each arm
+  showed (`readerrate`), never the recipe score, which the recipe's own
+  modifiers inflate.
 - **Only a refresh's first page is a trial.** The engine records no variant
-  for a peek (Smart New Posts) or for a page past the first, and the reward is
-  `optimizer.score_of(records, tag)`: the score of the page-0, hop-0, shown
-  record that carries the tag, never a peek's or a load-more's.
-- **Verdict.** After the trials B is kept only if its reward rate is strictly
-  higher than A's; a tie keeps what the reader had. The stored recipe is never
-  changed while it runs; a kept B is saved by the caller.
+  for a peek (Smart New Posts) or for a page past the first, and the sample is
+  `optimizer.sample_of(records, tag)` (in `readerrate`): the new posts of the
+  page-0, hop-0, shown record that carries the tag, never a peek's or a
+  load-more's. A post both arms showed counts for neither.
+- **Verdict.** After the trials and the action window, B is kept only on a
+  one-sided exact binomial test of the credited actions (alpha 0.10, at least
+  6 actions and 30 new posts shown per arm); otherwise it is reverted, and
+  `inconclusive` when too few. The stored recipe is never changed while it
+  runs; a kept B is saved by the caller.
 - **Off and restore.** `turn_off` ends it in any phase. `restore` applies the
   undo to the current recipe when it is the kept variant, returns the
   current recipe when it is the original, and returns nothing otherwise. With
@@ -1318,14 +1332,20 @@ recipe that never reaches the quality layer never starts it.
   says nothing).
 - **The experiment** is offered in the Quality section as Try a Change (the
   first `optimizer.testable` suggestion). The confirmation dialog says what
-  changes, that it alternates over the next N refreshes, and that it can be
-  stopped any time and restores the recipe. Only then `optimizer.accept`. A
+  changes, that it alternates over the next N refreshes, that it is kept only
+  if the reader favourites, boosts or bookmarks clearly more of the new posts
+  it shows, and that it can be stopped any time and restores the recipe. Only
+  then `optimizer.accept`. A
   refresh asks `optimizer.next_cook` what to cook and passes the plan's tag as
   `variant` for the first page; after it lands the worker computes
-  `optimizer.score_of` and the page records the result. State lives in the
-  sidecar (written on the worker). A banner "Experiment running (3 of 10)" has
+  `optimizer.sample_of` and the page records the result. State lives in the
+  sidecar (written on the worker). A banner "Experiment running (3 of 20)" has
   Stop, which turns it off and restores. A kept change is saved with a toast and
-  an Undo that restores it exactly; a reverted one only says so; editing the
+  an Undo that restores it exactly; every other end (not better, inconclusive,
+  expired, an earlier version's) says so in its own words, held until the page
+  has a window; the Kitchen Report shows each arm's reactions and new posts;
+  Clear Audit Logs during an experiment empties the reaction journal, so its
+  verdict is inconclusive and the recipe stays as it was; editing the
   recipe ends the experiment. A peek and a load-more never carry a variant, and
   both cook the recipe the page on screen was cooked from (the experiment's
   arm), so a list never changes recipe in the middle.

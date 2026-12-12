@@ -16,8 +16,7 @@ from .i18n import gettext as _, ngettext
 from gi.repository import (Adw, GLib, GObject, Gtk, Pango)
 
 from .entities import (STATUS_MERGE_KEYS as MERGE_KEYS)
-from . import (appsettings, feedback, linkrouting, pagenav,
-               pages, uihelpers)
+from . import (appsettings, feedback, linkrouting, pagenav, uihelpers)
 from .api import statuses as api_statuses
 from .weakconnect import connect_weak
 from .textemoji import (InlineEmojiText, emoji_bank)
@@ -46,6 +45,10 @@ class QuoteCard(Gtk.Button):
     # thread's collection, off the main thread.
     __gtype_name__ = 'BabbleQuoteCard'
 
+    # The states the server sends (``Quote#state``; the entity page lists
+    # them all). ``accepted`` with no quoted post in the payload is the
+    # one case the card cannot open: the quote is live, but the server
+    # withheld the post it names.
     NOTICES = {
         'pending': _('Quote Pending'),
         'rejected': _('Quote Not Approved'),
@@ -55,6 +58,7 @@ class QuoteCard(Gtk.Button):
         'blocked_account': _('Quote Hidden: You Blocked the Author'),
         'blocked_domain': _('Quote Hidden: You Blocked the Server'),
         'muted_account': _('Quote Hidden: You Muted the Author'),
+        'accepted': _('Quoted Post Unavailable'),
     }
 
     def __init__(self, quote, client):
@@ -73,13 +77,6 @@ class QuoteCard(Gtk.Button):
             connect_weak(self, 'clicked', self._open_quoted, quoted)
             return
         state = quote.get('state') or ''
-        if state == 'accepted' and quote.get('quoted_status_id'):
-            row = Gtk.Box(spacing=8)
-            row.append(Gtk.Image(icon_name='format-indent-more-symbolic'))
-            row.append(Gtk.Label(label=_('Quoted a Post'), xalign=0.0))
-            box.append(row)
-            connect_weak(self, 'clicked', self._resolve_quoted)
-            return
         text = self.NOTICES.get(state, _('Quote Unavailable'))
         row = Gtk.Box(spacing=8)
         row.append(Gtk.Image(icon_name='dialog-warning-symbolic'))
@@ -134,14 +131,6 @@ class QuoteCard(Gtk.Button):
 
     def _open_quoted(self, _button, quoted):
         pagenav.open_status(self, self.client, quoted)
-
-    def _resolve_quoted(self, _button):
-        pages.call_api(
-            self, self.client,
-            lambda cb: api_statuses.get_async(
-                self.client, self.quote['quoted_status_id'], callback=cb),
-            lambda data: pagenav.open_status(self, self.client, data),
-            _('Could not open quoted post'))
 
 
 class CollectionCard(Gtk.Button):

@@ -16,7 +16,8 @@ from gi.repository import Adw, GObject, Gtk
 from .feedchef import heat as heatmod
 from .feedchef.cluster import (MAX_GROUPS, MIN_POSTS,
                                 STRATEGIES, strategy_of)
-from .feedchef.recipe import Modifier
+from .feedchef.recipe import (Modifier, buzz_from_setting, buzz_setting,
+                              buzz_threshold)
 from .feedchef.templates import BALANCED
 from .i18n import gettext as _, ngettext
 from .uihelpers import set_accessible_label
@@ -383,21 +384,25 @@ def modifier_editors():
             'trending', _('Boost Trending Topics'),
             _('Posts on hashtags many people are using now, and posts '
               'trending on the server, rank higher'),
-            # Not a growth rate and not a percent of anything: the
-            # stored number is an absolute heat threshold (recent
-            # posts by different people about one hashtag, decayed
-            # over 12 hours, from this page and the server's trending
-            # list), shown on a 10-100 scale where 30 ≈ one recent
-            # distinct author. The row says that, because "growing, in
-            # percent" promised a measurement the modifier never makes.
+            # Not a growth rate and not a percent of anything: the stored
+            # number is an absolute heat threshold (recent posts by
+            # different people about one hashtag, decayed over 12 hours,
+            # from this page and the server's trending list). The row uses
+            # a 10-100 buzz scale of heat units 1.4 to 5.0 (recipe.buzz_*):
+            # 30 is the default position (heat 2.2), 100 a busy tag (5.0).
+            # Two fresh authors make heat ~1.99, below that 2.2 default; the
+            # noise gate and this threshold decide what trends, so the
+            # slider actually discriminates instead of the old percent
+            # measurement the modifier never made.
             spin_row(_('Minimum Buzz'), _('How much a hashtag must be '
                                          'used by different people '
                                          'lately; 10 is very little, '
                                          '100 is a lot'),
                   30, 10, 100, 10),
-            lambda m: clamp(round(num(m.growth_threshold, 0.3) * 100),
-                            10, 100),
-            lambda m, v: setattr(m, 'growth_threshold', round(v / 100.0, 2)),
+            # A recipe object that never went through a load still holds
+            # the old slider scale: migrate before showing (idempotent).
+            lambda m: buzz_setting(buzz_threshold(m.growth_threshold)),
+            lambda m, v: setattr(m, 'growth_threshold', buzz_from_setting(v)),
             buzz),
         ModifierEditor(
             'sentiment_boost', _('Favor Positive Posts'),
@@ -411,8 +416,8 @@ def modifier_editors():
         ModifierEditor(
             'connection', _('Boost People You Follow'),
             _('Posts from people you follow rank higher'),
-            spin_row(_('Bonus'), _('Added to the score at this '
-                                  'modifier’s place in the recipe'),
+            spin_row(_('Bonus'), _('Added to the score after the other '
+                                  'modifiers'),
                   50, 0, 100, 5),
             lambda m: bonus(m.bonus_score),
             lambda m, v: setattr(m, 'bonus_score', int(round(v))),

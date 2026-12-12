@@ -39,6 +39,11 @@ GENERATE = core.declare('annual_reports.generate', 'POST',
                              'Generate button only follows a /state answer',
                         mastodon_version='4.6.0')
 
+READ = core.declare('annual_reports.read', 'POST',
+                    '/annual_reports/%d/read', 'write:accounts', None,
+                    DOCS + '#read',
+                    mastodon_version='4.3.0')
+
 
 def get_async(client, year=None, callback=None, cancellable=None):
     """The latest report, or the one of *year*."""
@@ -68,4 +73,13 @@ def generate_async(client, year, callback=None, cancellable=None):
 
 
 def generate_finish(client, result):
+    return core.finish(client, result)
+
+
+def read_async(client, year, callback=None, cancellable=None):
+    return core.send(client, READ, year, callback=callback,
+                     cancellable=cancellable)
+
+
+def read_finish(client, result):
     return core.finish(client, result)

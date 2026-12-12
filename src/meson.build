@@ -151,6 +151,8 @@ install_data(
   'notificationrow.py',
   'notifications.py',
   'pagenav.py',
+  'palette.py',
+  'reader.py',
   'pages.py',
   'pins.py',
   'plugin.py',
@@ -277,6 +279,7 @@ install_data(
   'feedchef/pantry.py',
   'feedchef/qrcode.py',
   'feedchef/quality.py',
+  'feedchef/readerrate.py',
   'feedchef/recipe.py',
   'feedchef/recipeschema.py',
   'feedchef/recipeedit.py',
@@ -457,6 +460,12 @@ test('timeline render', python,
   args: [files('test-timeline.py')],
   env: test_env,
   timeout: 120,
+)
+
+test('palette', python,
+  args: [files('test-palette.py')],
+  env: fatal_test_env,
+  timeout: 60,
 )
 
 # 'timeline memory' and 'compose widgets' wait on GTK frames and the
@@ -702,6 +711,11 @@ test('avatar cache', python,
 )
 test('instance limits', python,
   args: [files('test-instance-limits.py')],
+  env: test_env,
+  timeout: 60,
+)
+test('mastodon 5.0', python,
+  args: [files('test-mastodon-5.py')],
   env: test_env,
   timeout: 60,
 )
@@ -1126,6 +1140,13 @@ test('feedchef contract', python,
   env: test_env,
   timeout: 120,
 )
+# Needs no display: the heat step-down counts the protected posts on the
+# page (engine revision 13); a revision 12 record keeps the old rule.
+test('feedchef heat step', python,
+  args: [files('test-feedchef-heatstep.py')],
+  env: test_env,
+  timeout: 60,
+)
 # Needs no display: the audit record the engine writes beside each decision
 # log. The same world with the audit on and off gives the same posts, order
 # and scores; every fuzz record replays identically; retention, the size
@@ -1292,7 +1313,7 @@ test('feedchef templates', python,
   env: test_env,
   timeout: 60,
 )
-# Needs no display: the A/B optimizer (permission, seeded Thompson sampling,
+# Needs no display: the A/B optimizer (permission, strict alternation,
 # keep or revert, exact restore, the sidecar) and a real experiment through the
 # engine, each cook recording its variant.
 test('feedchef optimizer', python,
@@ -1300,7 +1321,15 @@ test('feedchef optimizer', python,
   env: test_env,
   timeout: 120,
 )
-# Needs no display: the freshness fallback (kitchen, contract, audit, replay,
+# Needs no display: the A/B optimizer judged by the reader's own actions
+# (exposure, first-shown attribution, the action window, the pooled verdict,
+# alternation, the version 3 state and its migration from version 2).
+test('feedchef optimizer reader', python,
+  args: [files('test-feedchef-optimizer-reader.py')],
+  env: test_env,
+  timeout: 120,
+)
+# Needs no display: the freshness floor (kitchen, contract, audit, replay,
 # evaluate) and the quality section of the audit CLI with its privacy-checked
 # JSON.
 test('feedchef fallback', python,
@@ -1362,6 +1391,23 @@ test('feedchef quality ui', python,
 test('feedchef experiment ui', python,
   args: [files('test-feedchef-experiment-ui.py')],
   is_parallel: false,
+  env: fatal_test_env,
+  timeout: 120,
+)
+# Needs a display (headless mutter at 1280x1024); the same fake engine.
+# Experiments are paused: no offer, a stored running one ends as aborted,
+# a kept one can still be undone, and forcing the gate on brings the offer back.
+test('feedchef experiment paused', python,
+  args: [files('test-feedchef-experiment-paused.py')],
+  env: fatal_test_env,
+  timeout: 120,
+)
+# Needs a display (headless mutter at 1280x1024); the same fake engine. What
+# the reader is told when an experiment ends (one message per outcome, held
+# until the page has a window), the finishing banner and the Kitchen Report's
+# per-arm figures.
+test('feedchef experiment outcomes', python,
+  args: [files('test-feedchef-experiment-outcomes.py')],
   env: fatal_test_env,
   timeout: 120,
 )

@@ -25,7 +25,7 @@ from feedchefaudit import fuzz
 from feedchefaudit.qualitykit import metrics, plain, stored  # noqa: F401
 from src import (accounts, feedback, feedchefbuilder,  # noqa: F401
                  feedchefbuilderlive, feedchefexplain, feedcheflist,
-                 feedchefpages, feedchefquality)
+                 feedchefpages, feedchefquality, pagenav)
 from src.feedchef import advice, contract, health, history
 from src.feedchef import optimizer, quality, recipeedit  # noqa: F401
 from src.feedchef import templates  # noqa: F401
@@ -108,6 +108,12 @@ def make_record(cook, kind='real', tag=None, minutes=None):
     for entry in record['posts']:
         if kind == 'good':
             entry['facts']['fav'] = 500
+        elif kind == 'zero' and not entry.get('removal'):
+            # Every post of the cook scores zero: the relative
+            # zero_scores/mostly_low health reasons, not the score.
+            entry['facts']['fav'] = 0
+            entry['facts']['reblog'] = 0
+            entry['facts']['reply'] = 0
         elif not entry.get('removal'):
             entry['rules'] = dict(entry.get('rules') or {})
             entry['rules'][RULE] = 'fail'
@@ -185,12 +191,16 @@ def fake_toast(_widget, text, undo=None, undo_label=None, dismissed=None):
 
 install_ui_stubs(engine=None, lists=False, toasts=False)
 feedback.show_toast = fake_toast
+# The test window has no navigation_view, so the real window_of is always
+# None here: a page "has a window" when it sits in the test's own.
+pagenav.window_of = lambda widget: window \
+    if widget is not None and widget.get_root() is window else None
 feedchefpages.make_engine = lambda *_args: FakeEngine()
 
 # The analysis and the health run on the worker: note where.
 THREADS = {'analyze': [], 'health_map': [], 'health_of': [], 'score': []}
 real_analyze, real_map = history.analyze, history.health_map
-real_of, real_score = history.health_of, optimizer.score_of
+real_of, real_score = history.health_of, optimizer.sample_of
 
 
 def watch(name, fn):
@@ -203,7 +213,7 @@ def watch(name, fn):
 history.analyze = watch('analyze', real_analyze)
 history.health_map = watch('health_map', real_map)
 history.health_of = watch('health_of', real_of)
-optimizer.score_of = watch('score', real_score)
+optimizer.sample_of = watch('score', real_score)
 
 account = {'id': '1', 'acct': 'me', 'instance': 'https://example.org'}
 # The account the pages of these tests belong to, and its folder of logs.
@@ -230,7 +240,6 @@ def open_page(recipe, brain=None):
 
 def reset():
     feedchefquality.HEALTH.clear()
-    feedchefquality.ALERTED.clear()
     del TOASTS[:]
 
 

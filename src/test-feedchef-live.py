@@ -116,9 +116,9 @@ check('heat: the percent slider is a toggle group of three levels, coolest '
 check('heat: a new heat modifier is Warm, which is 50 percent',
       group.get_active_name() == 'warm' and row.get_value() == 50.0)
 hint = ' '.join(w.get_label() for w in find(row, Gtk.Label))
-check('heat: the row says what each level hides and that a page keeps 5',
+check('heat: the row says what each level hides and that a page keeps 4',
       'Warm hides half of the posts, Hot three in four, Fire nine in ten'
-      in hint and 'never keeps fewer than 5 posts' in hint)
+      in hint and 'never keeps fewer than 4 posts' in hint)
 check('heat: the expander subtitle is short',
       heat_editor.row.get_subtitle() == 'Hides the least engaging posts')
 heat_editor.row.set_enable_expansion(True)

@@ -60,6 +60,9 @@ Gio.Resource.load(bundle)._register()
 
 from src import (collectionedit, lists, main as babble_main,
                  notificationpolicy, profileedit, search, wrapped)
+from src.clientinstance import (DEFAULT_COLLECTION_MAX_DESCRIPTION_LENGTH,
+                                DEFAULT_COLLECTION_MAX_ITEMS,
+                                DEFAULT_COLLECTION_MAX_NAME_LENGTH)
 from src.window import BabbleWindow
 
 failures = []
@@ -96,6 +99,12 @@ class _Client:
     token = None
     instance_info = None
     instance = 'https://example.org'
+
+    def collection_limits(self):
+        return {'max_items': DEFAULT_COLLECTION_MAX_ITEMS,
+                'max_name_length': DEFAULT_COLLECTION_MAX_NAME_LENGTH,
+                'max_description_length':
+                    DEFAULT_COLLECTION_MAX_DESCRIPTION_LENGTH}
 
     def __init__(self):
         self.requests = []
@@ -204,13 +213,13 @@ def _setting_rows(widget):
 check('the first page is Appearance, no longer a 30-row General',
       prefs.get_visible_page_name() == 'appearance')
 _counts = {}
-for _name in ('appearance', 'reading', 'timelines'):
+for _name in ('appearance', 'reading', 'home', 'timelines'):
     prefs.set_visible_page_name(_name)
     pump()
     _counts[_name] = len(_setting_rows(prefs.get_visible_page()))
 check('each split page holds a manageable number of settings',
       all(0 < n <= 20 for n in _counts.values()), _counts)
-for _name in ('appearance', 'reading', 'timelines', 'notifications'):
+for _name in ('appearance', 'reading', 'home', 'timelines', 'notifications'):
     prefs.set_visible_page_name(_name)
     pump()
     _keys = [k.lower() for row in _setting_rows(prefs.get_visible_page())

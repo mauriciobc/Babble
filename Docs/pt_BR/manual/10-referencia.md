@@ -28,7 +28,8 @@ A lista completa, atualizada pelo próprio aplicativo, abre com **Ctrl+?** (item
 | `Reload` | **Ctrl+R**, **F5** |
 | `Toggle Sidebar` | **F9** |
 | `Go Back` | **Alt+Left** |
-| `Search` | **Ctrl+F**, **Ctrl+K** |
+| `Search` | **Ctrl+F** |
+| `Paleta de Comandos` | **Ctrl+K** |
 | `Go to Home` | **Ctrl+1**, **Alt+Home** |
 | `Go to Notifications` | **Ctrl+2**, **Ctrl+Shift+N** |
 | `Go to Conversations` | **Ctrl+3** |

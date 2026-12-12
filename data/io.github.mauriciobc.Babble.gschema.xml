@@ -243,9 +243,26 @@
       <default>false</default>
       <summary>Hide boosts on the home timeline</summary>
     </key>
+    <key name="hide-direct-home" type="b">
+      <default>false</default>
+      <summary>Hide direct messages on the home timeline</summary>
+    </key>
+    <key name="hide-quotes-home" type="b">
+      <default>false</default>
+      <summary>Hide quote posts on the home timeline</summary>
+    </key>
+    <key name="hide-all-replies-home" type="b">
+      <default>false</default>
+      <summary>Hide all replies on the home timeline</summary>
+    </key>
     <key name="resume-reading-position" type="b">
       <default>true</default>
       <summary>Reopen the home timeline at the post you were reading</summary>
+    </key>
+    <key name="sync-home-reading-position" type="b">
+      <default>false</default>
+      <summary>Sync the home reading position with the server (marker)</summary>
+      <description>When on, Babble reads the home marker only to seed a cold cache and writes it, debounced, as you read. Other clients are untouched when off.</description>
     </key>
     <key name="home-reading-position" type="a{ss}">
       <default>{}</default>
@@ -319,7 +336,7 @@
       <summary>Mark new posts sensitive in the composer and on your server</summary>
     </key>
     <key name="desktop-notification-types" type="as">
-      <default>['mention', 'follow', 'follow_request', 'favourite', 'reblog', 'poll', 'status', 'update', 'quote', 'quoted_update', 'admin.sign_up', 'admin.report']</default>
+      <default>['mention', 'follow', 'follow_request', 'favourite', 'reblog', 'poll', 'status', 'update', 'quote', 'quoted_update', 'admin.sign_up', 'admin.report', 'annual_report']</default>
       <summary>Notification types announced on the desktop</summary>
     </key>
     <key name="group-desktop-notifications" type="b">

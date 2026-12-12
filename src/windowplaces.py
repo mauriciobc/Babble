@@ -302,6 +302,12 @@ class WindowPlaces:
         if entry is not None:
             entry.grab_focus()
 
+    def open_palette(self):
+        if self.client is None:
+            return
+        from .palette import open_palette
+        open_palette(self)
+
     def _push_secondary(self, name, title):
         """Open one of the pages of the main menu on top of the current
         one (or back to it when it is already open)."""

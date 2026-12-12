@@ -16,7 +16,9 @@ import locale
 from datetime import datetime, timezone
 from typing import Any, Callable, NamedTuple
 
+from . import heat as heatmod
 from .audit import SHOWN
+from .sentiment import NEUTRAL_BAND  # shared with the keep line
 from .words import ENGLISH, Words, _plural  # noqa: F401 - re-exported
 
 
@@ -29,10 +31,6 @@ class Row(NamedTuple):
 class Section(NamedTuple):
     title: str
     rows: list
-
-
-# A tone is neutral inside this band around zero (the VADER convention).
-NEUTRAL_BAND = 0.05
 
 
 def number(value: Any, digits: int = 1) -> str:
@@ -322,18 +320,16 @@ def _rank_rows(entry: dict, record: dict, snapshot: dict,
              _('Posts on rising topics count for more'))):
         factor = score.get(key)
         if kind in types or (factor is not None and factor != 1.0):
-            if kind == 'freshness' and factor == 0:
-                hint = _('Older than the fade-out time')
-            elif kind == 'freshness' and record.get('fresh_fallback'):
-                # The page's all-zero fallback raised the factor: every
-                # post on it was older than its fade-out. Naming
-                # trending here (the floor's other cause) would be a
-                # false explanation on exactly those pages.
-                hint = _('Kept from scoring zero because every post on '
-                         'this page was older than the fade-out time')
-            elif kind == 'freshness' and score.get('fresh_floor'):
-                hint = _('Kept from scoring zero because the recipe also '
-                         'boosts trending posts')
+            if kind == 'freshness' and score.get('fresh_floor'):
+                # The floor is unconditional: a post past its fade-out
+                # keeps a minimum, so it can still rank by engagement.
+                hint = _('Kept from scoring zero: posts past the '
+                         'fade-out keep a minimum')
+            if kind == 'trending' and score.get('trend_lift'):
+                # The post had no engagement; the hot topic raised its
+                # base to the scoring floor before the trend multiplier.
+                hint = _('Raised from zero engagement: a hot topic '
+                         'lifts a fresh post to the scoring floor')
             rows.append(Row(title, hint, _factor(factor, words)))
     if record.get('focus_unmatched'):
         rows.append(Row(
@@ -621,18 +617,30 @@ def cook_report(records: list[dict], words: Words = ENGLISH,
                              'so nothing was removed for similarity')
         last_rows.append(Row(_('Similar Posts Not Grouped'),
                              cluster_text))
-    stepped = sum(1 for record in usable for row in record.get('heat') or []
-                  if row.get('used') != row.get('requested'))
+    stepped_rows = [row for record in usable
+                    for row in record.get('heat') or []
+                    if row.get('used') != row.get('requested')]
+    stepped = len(stepped_rows)
     if stepped:
-        # The heat cut the page used is the first step down that left
-        # five posts; the report says when that happened instead of
+        # The heat cut the page used is the first step down that left the
+        # heat minimum; the report says when that happened instead of
         # leaving the requested level to speak for a page it did not fit.
+        # The minimum is the one the rows were written under: four since
+        # the cut judged the unprotected posts (a row with a ``judged``
+        # count), five before that. Four is a true weaker bound for an
+        # older cut, which left at least five.
+        minimum = heatmod.MIN_LEFT if any(
+            'judged' in row for row in stepped_rows) else 5
+        # The two numbers are named: a translation may order them either
+        # way.
         last_rows.append(Row(
             _('Heat Level Stepped Down'),
             words.ngettext(
-                '%d page hid less than asked, so at least 5 posts '
-                'remained', '%d pages hid less than asked, so at least '
-                '5 posts remained', stepped) % stepped))
+                '%(pages)d page hid less than asked, so at least '
+                '%(min)d posts remained',
+                '%(pages)d pages hid less than asked, so at least '
+                '%(min)d posts remained', stepped)
+            % {'pages': stepped, 'min': minimum}))
     if any(record.get('connection_fallback') for record in usable):
         last_rows.append(Row(
             _('Connections Bonus Not Applied'),
