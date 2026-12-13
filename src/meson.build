@@ -1224,6 +1224,13 @@ test('feedchef regressions', python,
   env: test_env,
   timeout: 120,
 )
+# Needs no display: a scope page shorter than the limit is not the end of
+# the timeline (only an empty page is), in the pantry and the source.
+test('feedchef paging', python,
+  args: [files('test-feedchef-paging.py')],
+  env: test_env,
+  timeout: 120,
+)
 # Needs no display: the time window's backfill (PRD §5.4.1) — the page
 # cap, the stop conditions in the PRD's order (empty page, cutoff, cap,
 # timeout, error), the emissions cooked over everything fetched, the
