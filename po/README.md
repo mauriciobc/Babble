@@ -29,7 +29,11 @@ Check your work before sending it:
 msgfmt --check --check-format -o /dev/null po/<lang>.po
 ```
 
-That is the same check CI runs, as the `po check <lang>` test. It catches a
+That is the same check CI runs, as the `po check <lang>` test. CI also
+runs `po sync`, which fails when `babble.pot` is not what the source
+extracts or a catalogue is missing, adding, or leaving fuzzy any
+message; the fix is always `babble-pot`, then `babble-update-po`, then
+translating what is empty. Never paste a string into one `.po` by hand. It catches a
 translation whose format specifiers (`%s`, `%d`, …) do not match the
 original — a mistake that would otherwise only surface as a runtime error.
 
