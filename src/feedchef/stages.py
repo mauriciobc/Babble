@@ -374,7 +374,6 @@ def gather(ctx: CookContext) -> pantrymod.PantryResult:
         hashtag_posts=hashtag_posts,
         more_like_this=mlt_posts,
         max_id=args.max_id,
-        count=args.count,
         origins=audit.trace,
     )
     return _pantry_ready(ctx, pantry, timed_out)
@@ -386,7 +385,8 @@ def preset_pantry(ctx: CookContext, scope_posts, hashtag_posts=(),
     """The pantry of a cook over posts that were fetched earlier (the
     time window's emissions cook everything its pages fetched so far,
     plus the fast path's hashtags and More Like This). *has_more* is the
-    window's own: whether the last scope page it fetched was full."""
+    window's own: whether the scope may go on below its last page
+    (``pantry.scope_has_more``)."""
     if ctx.cancel.is_set():
         raise InterruptedError('cancelled')
     pantry = pantrymod.build_pantry(
@@ -395,7 +395,6 @@ def preset_pantry(ctx: CookContext, scope_posts, hashtag_posts=(),
         hashtag_posts=list(hashtag_posts),
         more_like_this=list(more_like_this),
         max_id=None,
-        count=ctx.args.count,
         origins=ctx.audit.trace,
     )
     if has_more is not None:

@@ -543,9 +543,8 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         has_more = bool(result.has_more and self._cursor)
         # Token before submit: a sync ui_idle (tests) or a fast first
         # page must not land before the guard is armed, or every
-        # emission is dropped and has_more stays the fast path's
-        # (False when that page was short) — the reader then cannot
-        # page on below the window.
+        # emission is dropped and the window's pages never reach the
+        # source.
         token = self._window_token = object()
         self._window_running = True
         # A fetch in flight is not the completed one: what it ends as

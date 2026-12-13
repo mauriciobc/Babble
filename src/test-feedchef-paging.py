@@ -121,9 +121,9 @@ def run_fetch(source, params):
 
 page = short_page(37, 1)
 check('pantry: a page shorter than the limit still has more below it',
-      build_pantry(pulse_home(), scope_posts=page, count=40).has_more)
+      build_pantry(pulse_home(), scope_posts=page).has_more)
 check('pantry: an empty page is the end',
-      not build_pantry(pulse_home(), scope_posts=[], count=40).has_more)
+      not build_pantry(pulse_home(), scope_posts=[]).has_more)
 oldest = min(page, key=lambda p: int(p['id']))['id']
 check('pantry: a page that does not move the cursor is the end',
       not scope_has_more([p for p in page if p['id'] == oldest], oldest)

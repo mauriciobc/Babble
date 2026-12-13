@@ -410,7 +410,6 @@ def build_pantry(
     hashtag_posts: list[dict[str, Any]] | None = None,
     more_like_this: list[dict[str, Any]] | None = None,
     max_id: str | None = None,
-    count: int = 80,
     origins=None,
 ) -> PantryResult:
     includes = recipe.pantry.hashtags_include
@@ -431,8 +430,8 @@ def build_pantry(
     # Pagination follows the scope page (Babble cursor = scope's smallest
     # wrapper id).
     # Hashtag/MLT enrichment on page 1 must not hide further scope pages.
-    # *count* is the limit the page was asked with; a page shorter than it
-    # still has more below it (``scope_has_more``).
+    # A page shorter than the limit asked for still has more below it
+    # (``scope_has_more``).
     return PantryResult(
         items=merged,
         scope_items=list(scope_posts),

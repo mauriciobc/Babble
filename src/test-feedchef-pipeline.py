@@ -238,12 +238,12 @@ check('oldest id prefers older created',
 
 pantry = build_pantry(
     recipe, scope_posts=scope, hashtag_posts=[], more_like_this=[],
-    max_id=None, count=2)
+    max_id=None)
 check('has_more when scope page full', pantry.has_more)
 with_tags = build_pantry(
     recipe, scope_posts=scope,
     hashtag_posts=[status('t2', tags=['coffee'])],
-    more_like_this=[], max_id=None, count=2)
+    more_like_this=[], max_id=None)
 check('has_more still true with hashtag enrichment', with_tags.has_more)
 
 # --- reach ---
@@ -511,7 +511,7 @@ check('scope cursor: non-digit ids use the last item',
       scope_cursor([status('a'), status('b')]) == 'b')
 check('scope cursor: empty is None', scope_cursor([]) is None)
 check('pantry scope_oldest_id uses the cursor', build_pantry(
-    default_recipe(), scope_posts=page, count=3).scope_oldest_id == '105')
+    default_recipe(), scope_posts=page).scope_oldest_id == '105')
 
 # --- parallel pantry with enforced timeout ---
 def hashtag_recipe(tags):
