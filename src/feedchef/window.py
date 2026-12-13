@@ -29,7 +29,7 @@ from datetime import datetime, timedelta
 from typing import Any, Callable
 
 from . import stages
-from .pantry import scope_cursor
+from .pantry import scope_cursor, scope_has_more
 from .recipe import FeedRecipe
 from .stages import _Judge
 from .textutil import parse_created_at
@@ -95,8 +95,9 @@ class WindowFetcher:
         # The posts of the scope the window has fetched so far, in fetch
         # order (the kitchen orders; the merge dedups).
         self.scope_posts: list[dict[str, Any]] = []
-        # Whether the last page fetched was full: the has_more the
-        # emissions carry (the reader pages on from the window's end).
+        # Whether the scope may go on below the last page fetched: the
+        # has_more the emissions carry (the reader pages on from the
+        # window's end).
         self.has_more = False
         self.facts = WindowFacts(hours=recipe.pantry.time_window_hours)
         # The fast path's non-scope posts, cooked again with every
@@ -157,13 +158,16 @@ class WindowFetcher:
                 self.facts.stopped_reason = 'error'
                 engine.ui_idle(lambda err=error: on_error(err))
                 break
-            if not page:
-                # The scope has nothing older than the cursor: the reader
-                # is at the end, not paused for the window.
+            if not scope_has_more(page, cursor):
+                # The scope has nothing older than the cursor (an empty
+                # page, or one that did not move it): the reader is at
+                # the end, not paused for the window.
                 self.has_more = False
                 self.facts.stopped_reason = 'empty_page'
                 break
-            self.has_more = len(page) >= count
+            # A short page is not the end (``scope_has_more``): only an
+            # empty one is, and the next page says so.
+            self.has_more = True
             self.scope_posts.extend(page)
             self.facts.pages_fetched += 1
             self.facts.oldest_post_timestamp = (

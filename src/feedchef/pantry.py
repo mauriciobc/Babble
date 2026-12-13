@@ -123,6 +123,20 @@ def scope_cursor(statuses: list[dict[str, Any]]) -> str | None:
     return ids[-1]
 
 
+def scope_has_more(page: list[dict[str, Any]],
+                   max_id: str | None = None) -> bool:
+    """Whether the scope may have older posts below *page*.
+
+    Only an empty page ends a timeline. A page shorter than the limit
+    asked for is not the end: Mastodon drops what it cannot show after
+    it picks the page (a deleted post, a boost undone, a post a filter
+    hides), so a home page of 40 often comes back with 37. A page whose
+    cursor did not move past *max_id* is the end too, so a server that
+    answers the same page again cannot keep the reader paging on it."""
+    cursor = scope_cursor(page)
+    return cursor is not None and cursor != max_id
+
+
 def _content_id(status: dict[str, Any]) -> str:
     """The post a wrapper shows: the boosted post's id, or the wrapper's
     own when it is not a boost or the boosted post has none."""
@@ -396,7 +410,6 @@ def build_pantry(
     hashtag_posts: list[dict[str, Any]] | None = None,
     more_like_this: list[dict[str, Any]] | None = None,
     max_id: str | None = None,
-    count: int = 80,
     origins=None,
 ) -> PantryResult:
     includes = recipe.pantry.hashtags_include
@@ -417,13 +430,15 @@ def build_pantry(
     # Pagination follows the scope page (Babble cursor = scope's smallest
     # wrapper id).
     # Hashtag/MLT enrichment on page 1 must not hide further scope pages.
+    # A page shorter than the limit asked for still has more below it
+    # (``scope_has_more``).
     return PantryResult(
         items=merged,
         scope_items=list(scope_posts),
         hashtag_posts=list(tags),
         more_like_this=list(mlt),
         scope_oldest_id=scope_cursor(scope_posts),
-        has_more=len(scope_posts) >= count,
+        has_more=scope_has_more(scope_posts, max_id),
         fetched_count=len(scope_posts) + len(tags) + len(mlt),
         deduplicated_count=len(merged),
     )

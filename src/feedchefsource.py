@@ -173,6 +173,9 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         state = {
             'cursor': self._cursor,
             'has_more': bool(self._has_more),
+            # Only an empty page ends the scope (``pantry.scope_has_more``);
+            # a snapshot without this key may have stopped at a short one.
+            'end_by': 'empty_page',
             'stalled': bool(self.stalled),
             'author_counts': dict(self._author_counts),
             'instance_counts': dict(self._instance_counts),
@@ -234,7 +237,10 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         # The candidate part validates before anything is set (SourceRefresh).
         self.restore_candidate_state(state, visible_statuses)
         self._cursor = cursor
-        self._has_more = bool(state.get('has_more'))
+        # An older snapshot read a short page as the end: with a cursor,
+        # its list asks once more, and an empty page settles it.
+        self._has_more = bool(state.get('has_more')) or (
+            cursor is not None and state.get('end_by') != 'empty_page')
         self.stalled = bool(state.get('stalled'))
         self._author_counts = author_counts
         self._instance_counts = instance_counts
@@ -537,9 +543,8 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         has_more = bool(result.has_more and self._cursor)
         # Token before submit: a sync ui_idle (tests) or a fast first
         # page must not land before the guard is armed, or every
-        # emission is dropped and has_more stays the fast path's
-        # (False when that page was short) — the reader then cannot
-        # page on below the window.
+        # emission is dropped and the window's pages never reach the
+        # source.
         token = self._window_token = object()
         self._window_running = True
         # A fetch in flight is not the completed one: what it ends as

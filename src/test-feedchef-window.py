@@ -554,7 +554,7 @@ check('window: an emission keeps the fast path under a diversity cap',
       and sum(1 for p in first if p['account']['id'] == same) == 3)
 
 # --- 7. after the window the reader can page on (short fast path) -------
-# A sparse newest page leaves has_more False; the window then hits the
+# A sparse newest page (fewer posts than asked); the window then hits the
 # cutoff. Paging on below the window must still work.
 below = [post(minutes=100), post(minutes=110)]
 older_supply = [

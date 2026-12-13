@@ -213,7 +213,7 @@ class CacheController(PageController):
         finally:
             self._quiet = False
         page.model.exhausted = not bool(
-            page.source.cursor and state.get('has_more'))
+            page.source.cursor and page.source.has_more)
         page.model.loading = False
         page._load_started = True
         self._saved_at = snapshot['saved_at']
