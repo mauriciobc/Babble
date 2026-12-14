@@ -1,45 +1,72 @@
 #!/usr/bin/env bash
-# Timeline performance/memory benchmark: see bench/timeline_bench.py.
-# Runs the end-to-end workload BENCH_RUNS times (default 5; single runs
-# spread about ±14%) in fresh processes under a private Xvfb with the
-# cairo renderer and in-memory GSettings, and reports the median of each
-# figure: process CPU (cpu_ms), main-thread dispatch CPU and stalls
-# (main_ms, stall_max_ms, stall_p99_ms, stalls_over_16ms), painted frames
-# and frames showing an empty run shell, phases, and memory.
-# BENCH_JSON=<path> also writes {"median": {...}, "runs": [{...}, ...]} there
-# for bench/compare.py; the printed output is the same with or without it.
+# Feed Chef feature benchmark: see bench/feedchef_feature_bench.py.
+#
+# Runs the deterministic reader-outcome workload BENCH_RUNS times (default
+# 3) in fresh processes and reports the median of each figure. The
+# workload is the project's own outcome harness: 12 seeded synthetic
+# worlds x the fixed recipe configurations, cooked through the real
+# engine. The primary figure is ndcg10_full (nDCG@10 of the `full` recipe
+# against the pantry page's ideal engagement order); the rest are the
+# other configurations, the `full` row's gate columns, and the engine's
+# CPU time per cook.
+#
+# All state goes to a temporary directory: in-memory GSettings, no
+# decision logs, no network, no display.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-RUNS=${BENCH_RUNS:-5}
+RUNS=${BENCH_RUNS:-3}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-cp data/io.github.mauriciobc.Babble.gschema.xml "$work/"
-glib-compile-schemas "$work"
-
 for i in $(seq "$RUNS"); do
-    env -u WAYLAND_DISPLAY -u DISPLAY \
-        GDK_BACKEND=x11 GSK_RENDERER=cairo GSETTINGS_BACKEND=memory \
-        GSETTINGS_SCHEMA_DIR="$work" NO_AT_BRIDGE=1 GTK_A11Y=none \
-        PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 \
-        xvfb-run -a -s "-screen 0 1280x1024x24" \
-        python3 bench/timeline_bench.py >"$work/run$i.json" 2>"$work/run$i.err" || {
-            cat "$work/run$i.err" >&2; exit 1; }
-    grep -q '^{' "$work/run$i.json" || { cat "$work/run$i.err" >&2; exit 1; }
+    env XDG_STATE_HOME="$work/state" XDG_DATA_HOME="$work/data" \
+        XDG_CACHE_HOME="$work/cache" GSETTINGS_BACKEND=memory \
+        PYTHONHASHSEED=0 PYTHONDONTWRITEBYTECODE=1 \
+        NO_AT_BRIDGE=1 GTK_A11Y=none \
+        python3 bench/feedchef_feature_bench.py >"$work/run$i.json" \
+        2>"$work/run$i.err" || {
+            cat "$work/run$i.err" >&2
+            exit 1
+        }
+    grep -q '^{' "$work/run$i.json" || {
+        cat "$work/run$i.err" >&2
+        exit 1
+    }
 done
 
-python3 - "$work" "$RUNS" "${BENCH_JSON:-}" <<'EOF'
-import json, statistics, sys
-work, runs, out = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-results = [json.loads(open('%s/run%d.json' % (work, i)).read().strip().splitlines()[-1])
+python3 - "$work" "$RUNS" <<'EOF'
+import json
+import statistics
+import sys
+
+work, runs = sys.argv[1], int(sys.argv[2])
+results = [json.loads(open('%s/run%d.json' % (work, i)).read().strip())
            for i in range(1, runs + 1)]
-print('runs cpu_ms: %s' % [r['cpu_ms'] for r in results], file=sys.stderr)
-for key in results[0]:
-    print('METRIC %s=%s' % (key, statistics.median(r[key] for r in results)))
-if out:
-    with open(out, 'w') as f:
-        json.dump({'median': {k: statistics.median(r[k] for r in results)
-                              for k in results[0]},
-                   'runs': results}, f, indent=1)
+
+# Primary first, then the rest in a stable order.
+FIELDS = (
+    ('ndcg10_full', lambda r: r['configs']['full']['ndcg10']),
+    ('ndcg10_mean', lambda r: r['ndcg10_mean']),
+    ('ndcg10_engagement', lambda r: r['configs']['engagement']['ndcg10']),
+    ('ndcg10_freshness_6h', lambda r: r['configs']['freshness-6h']['ndcg10']),
+    ('ndcg10_cluster', lambda r: r['configs'].get('cluster', {}).get('ndcg10', 0.0)),
+    ('ndcg10_heat_75', lambda r: r['configs']['heat-75']['ndcg10']),
+    ('full_top10_engagement', lambda r: r['configs']['full']['top10_engagement']),
+    ('full_recall_top_decile', lambda r: r['configs']['full']['recall_top_decile']),
+    ('full_author_diversity', lambda r: r['configs']['full']['author_diversity']),
+    ('full_fresh_share', lambda r: r['configs']['full']['fresh_share']),
+    ('full_shown', lambda r: r['configs']['full']['shown']),
+    ('cook_cpu_ms', lambda r: r['cook_cpu_ms']),
+)
+
+for name, field in FIELDS:
+    values = [float(field(result)) for result in results]
+    print('runs %s: %s' % (name, values), file=sys.stderr)
+    print('METRIC %s=%r' % (name, statistics.median(values)))
+
+print('engine_rev: %s' % results[0]['engine_rev'], file=sys.stderr)
+skipped = sorted({name for result in results for name in result['skipped']})
+if skipped:
+    print('skipped configurations: %s' % ', '.join(skipped), file=sys.stderr)
 EOF
