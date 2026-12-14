@@ -35,8 +35,10 @@ SCHEMA = 2
 # trigrams, and a focus counts as matched only when some post reaches
 # relevance 0.05. 17: grouping starts at two posts; k is
 # clamp((n + 5) // 10, 1, 5); the round-robin keeps at least four posts
-# when the page has them, and cluster_cap allows that spill.
-ENGINE_REV = 17
+# when the page has them, and cluster_cap allows that spill. 18: the
+# freshness fade is the plain hyperbola (γ=1.0, same half-life, heavier
+# tail); revisions 14 through 17 re-read with γ=1.5.
+ENGINE_REV = 18
 
 # Where a stored record's meaning changes. Readers of old records compare
 # against these names, never a bare number: the live path uses ENGINE_REV,
@@ -47,6 +49,7 @@ REV_HEAT_JUDGED = 13          # the heat cut judges unprotected posts
 REV_LOG_SCORE = 14            # log engagement, hyperbolic fade, no floor
 REV_HEAT_CLAMP = 15           # clamped exact heat cut
 REV_CLUSTER_SMOOTH = 17       # two-post grouping and the keep floor
+REV_FRESH_PLAIN = 18          # γ=1 freshness fade (14-17: γ=1.5)
 
 # The stripped text kept per post in the sidecar.
 TEXT_CAP = 2000

@@ -375,10 +375,10 @@ def _grouping(recipe: FeedRecipe):
 def expected_freshness(status: dict[str, Any], decay_minutes: Any,
                        now) -> float | None:
     """The freshness factor, written out here and not read from the
-    kitchen: ``(1 + age/τ)^(-1.5)`` with ``τ = h / (2^(2/3) - 1)`` and
-    ``h`` half the fade-out. A future or missing date is age 0 (factor
-    1). None only when the fade-out is not a positive finite number,
-    or *now* is missing. The factor stays above 0."""
+    kitchen: the plain hyperbola ``(1 + age/τ)^(-1)`` with ``τ = h``
+    and ``h`` half the fade-out. A future or missing date is age 0
+    (factor 1). None only when the fade-out is not a positive finite
+    number, or *now* is missing. The factor stays above 0."""
     try:
         decay = float(decay_minutes or 360)
     except (TypeError, ValueError, OverflowError):
@@ -389,16 +389,17 @@ def expected_freshness(status: dict[str, Any], decay_minutes: Any,
     age = 0.0 if created is None else (now - created).total_seconds() / 60.0
     if not math.isfinite(age) or age < 0:
         age = 0.0
-    # Own literals, not the kitchen's names: 2/3 is 1/1.5. A subnormal
-    # fade can halve to a tau of 0, which must not divide.
+    # Own literals, not the kitchen's names: the plain hyperbola, with
+    # τ the half-life. A subnormal fade can halve to a tau of 0, which
+    # must not divide.
     half = decay / 2.0
-    tau = half / (2.0 ** (2.0 / 3.0) - 1.0) if half > 0.0 else 0.0
+    tau = half if half > 0.0 else 0.0
     if not tau > 0.0:
         return 1.0 if age == 0.0 else math.ldexp(1.0, -1022)
     ratio = age / tau
     if not math.isfinite(ratio) or ratio < 0:
         ratio = math.inf
-    factor = math.exp(-1.5 * math.log1p(min(ratio, 1e300)))
+    factor = math.exp(-1.0 * math.log1p(min(ratio, 1e300)))
     if not factor > 0.0 or not math.isfinite(factor):
         return math.ldexp(1.0, -1022)
     return factor
