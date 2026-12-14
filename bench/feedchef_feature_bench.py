@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The Feed Chef feature benchmark: what a reader gets, on known worlds.
 
-Autoresearch harness (see ``autoresearch.sh``). The unit of work is the
-project's own outcome harness: the same 12 seeded synthetic worlds and
-the same fixed recipe configurations that ``bench/feedchef_audit.py
-outcome`` and the committed outcome gate (``feedchefaudit/outcomegate.py``,
-``outcome-baseline.json``) use, cooked through the real engine
-(``fuzz.cook``: pantry, diet, kitchen, audit off, no log files).
+Autoresearch harness (see ``bench/feedchef_autoresearch.sh``). The
+unit of work is the project's own outcome harness: the same 12 seeded
+synthetic worlds and the same fixed recipe configurations that
+``bench/feedchef_audit.py outcome`` and the committed outcome gate
+(``feedchefaudit/outcomegate.py``, ``outcome-baseline.json``) use,
+cooked through the real engine (``fuzz.cook``: pantry, diet, kitchen,
+audit off, no log files).
 
 The primary figure is ``ndcg10_full``: nDCG@10 of the ``full`` recipe's
 shown order against the ideal order of the same pantry page, measured by
