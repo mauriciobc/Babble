@@ -26,6 +26,9 @@ then translate what is empty or fuzzy.
 
 import ast
 import os
+# Never the user's real dconf (the settings isolation test asks it of
+# every test, even one that reads no settings).
+os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 import subprocess
 import sys
 import tempfile
