@@ -228,6 +228,36 @@ floorevalmod.check_floor(_trend_tally, _trended)
 check('revision 11 with a trending modifier still expects the floor',
       _trend_tally.verdict('floor') == 'PASS')
 
+# Each hyperbolic revision is judged on its own curve: a post six hours
+# old under a six-hour fade-out recorded 0.3118 at revision 17 (γ=1.5),
+# 1/3 at 18 (τ=decay/2) and 1/2 at 19 (τ=decay). Literals, not the
+# kitchen's names.
+_six = post('1', 360, fav=10)
+_curves = {17: (1 + 360 / (180 / (2 ** (2 / 3) - 1))) ** -1.5,
+           18: 1 / 3, 19: 0.5}
+
+
+def _floor_verdict(revision, fresh):
+    entry = {'id': '1', 'score': {'fresh': fresh}}
+    page = SimpleNamespace(
+        recipe=plain(mods=[Modifier(type='freshness', decay_minutes=360)]),
+        statuses={'1': _six}, entries=lambda: [entry],
+        record={'engine_rev': revision,
+                'clock': {'now_utc': NOW.isoformat()}, 'posts': [entry]})
+    tally = evalmod.Tally()
+    floorevalmod.check_floor(tally, page)
+    return tally.verdict('floor')
+
+
+check('a stored record of revision 14 to 19 passes the floor check with '
+      'the fade its own revision recorded',
+      all(_floor_verdict(rev, _curves[rev]) == 'PASS' for rev in (17, 18, 19))
+      and _floor_verdict(14, _curves[17]) == 'PASS')
+check('and fails with another revision\'s fade',
+      _floor_verdict(17, _curves[19]) == 'FAIL'
+      and _floor_verdict(19, _curves[17]) == 'FAIL'
+      and _floor_verdict(18, _curves[19]) == 'FAIL')
+
 # --- the CLI: bench/feedchef_audit.py quality, and the section of collect -----------
 
 cli_logs = fresh_logs('cli')

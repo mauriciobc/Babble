@@ -3,7 +3,8 @@
 
 Split out of ``evaluate.py`` to keep it under the project's file-size
 limit. Revision 14 and later record the hyperbolic fade and no floor
-flag. Revision 12 and 13 record the linear fade raised to 0.2. Before
+flag, each with its own curve (14-17 γ=1.5, 18 τ=decay/2, 19 τ=decay).
+Revision 12 and 13 record the linear fade raised to 0.2. Before
 that the floor was on only when the recipe trended, the page-wide
 fallback tripped, or a post records the lift. Those branches are pinned
 here so a later kitchen cannot rewrite them.
@@ -92,7 +93,8 @@ def check_floor(tally, rebuilt):
             bad = (score['fresh'] != wanted
                    or bool(score.get('fresh_floor')) != lifted)
         else:
-            wanted = contract.expected_freshness(status, decay, now)
+            wanted = contract.expected_freshness(status, decay, now,
+                                                 revision)
             wanted = 1.0 if wanted is None else wanted
             bad = (abs(score['fresh'] - wanted) > 1e-9
                    or bool(score.get('fresh_floor')))
