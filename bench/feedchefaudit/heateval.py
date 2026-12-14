@@ -15,6 +15,7 @@ import math
 from fractions import Fraction
 
 from feedchefaudit.flooreval import mods as _mods
+from src.feedchef.auditconst import REV_HEAT_CLAMP, REV_HEAT_JUDGED
 
 
 def _hidden(percent, total):
@@ -79,9 +80,9 @@ def heat_expected(recipe, scored, rows=None, protected=0, engine_rev=None):
     so the bound is one-sided."""
     total = 0
     left = scored
-    legacy = isinstance(engine_rev, int) and engine_rev < 13
+    legacy = isinstance(engine_rev, int) and engine_rev < REV_HEAT_JUDGED
     modern = engine_rev is None or (
-        isinstance(engine_rev, int) and engine_rev >= 15)
+        isinstance(engine_rev, int) and engine_rev >= REV_HEAT_CLAMP)
     found = _mods(recipe, 'heat')
     wrong = ''
     if rows is not None and len(rows) != len(found):

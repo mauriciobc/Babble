@@ -9,7 +9,7 @@ from feedchefaudit import validate
 from feedchefaudit.records import (LogError, check_replayable, load,
                                    text_of)
 from src.feedchef import audit as auditmod
-from src.feedchef import auditreport
+from src.feedchef import auditlayout, auditreport
 
 
 def _factor(value):
@@ -42,7 +42,7 @@ def _text(loaded, entry):
 def _post(entry, record, loaded, text, out):
     out('post %s' % entry['id'])
     # The words of the app's Why This Post? dialog, in English.
-    auditreport.render(auditreport.explain_post(entry, record), out)
+    auditlayout.render(auditreport.explain_post(entry, record), out)
     removal = entry['removal']
     if removal:
         out('  removed at %s: %s%s' % (
@@ -105,7 +105,7 @@ def show(path, post=None, text=False, out=print):
             _post(entry, record, loaded, text, out)
         return 0
     # The words of the app's Kitchen Report, in English.
-    auditreport.render(auditreport.cook_report([record]).sections, out)
+    auditlayout.render(auditreport.cook_report([record]).sections, out)
     out('removed, by reason:')
     for reason, count in sorted(summary['by_reason'].items(),
                                 key=lambda item: -item[1]):

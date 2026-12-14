@@ -37,6 +37,17 @@ SCHEMA = 2
 # clamp((n + 5) // 10, 1, 5); the round-robin keeps at least four posts
 # when the page has them, and cluster_cap allows that spill.
 ENGINE_REV = 17
+
+# Where a stored record's meaning changes. Readers of old records compare
+# against these names, never a bare number: the live path uses ENGINE_REV,
+# and a boundary is a compatibility contract, not a tuning knob. The comment
+# above names the behaviour at each revision.
+REV_FLOOR_UNCONDITIONAL = 12  # linear fade, the 0.2 floor every time
+REV_HEAT_JUDGED = 13          # the heat cut judges unprotected posts
+REV_LOG_SCORE = 14            # log engagement, hyperbolic fade, no floor
+REV_HEAT_CLAMP = 15           # clamped exact heat cut
+REV_CLUSTER_SMOOTH = 17       # two-post grouping and the keep floor
+
 # The stripped text kept per post in the sidecar.
 TEXT_CAP = 2000
 

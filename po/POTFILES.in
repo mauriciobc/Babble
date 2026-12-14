@@ -45,6 +45,7 @@ src/collectionedit.py
 src/collectionpage.py
 src/feedback.py
 src/feedchef/advice.py
+src/feedchef/auditlayout.py
 src/feedchef/auditreport.py
 src/feedchef/health.py
 src/feedchef/quality.py

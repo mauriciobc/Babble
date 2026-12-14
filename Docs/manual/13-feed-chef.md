@@ -108,7 +108,7 @@ A recipe ranks each post as a product of four weights.
 
 **Popular.** The badge goes to a post whose score is strictly above the 90th percentile of the positive scores on that page. When about a tenth of the page ties for the highest score, nobody is badged.
 
-**New posts worth seeing.** Every five minutes, while the timeline is on screen, a new post is offered behind the pill when it scores above the mean plus one standard deviation of the posts on screen.
+**New posts worth seeing.** Every five minutes, while the timeline is on screen, a new post is offered behind the pill when its age-free quality is strictly above the 90th percentile of the posts on screen. With no scored post on screen, or when every score is equal, nothing is offered unless a new post is strictly greater.
 
 **A focus.** `More Like This` matches a word of the post to a focus term when the Jaccard overlap of their character-trigram sets is at least one half. A shared ending such as “ing”, by itself, is not a match.
 

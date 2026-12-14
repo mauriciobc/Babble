@@ -257,6 +257,7 @@ install_data(
   'feedchef/advice.py',
   'feedchef/audit.py',
   'feedchef/auditconst.py',
+  'feedchef/auditlayout.py',
   'feedchef/auditbuild.py',
   'feedchef/auditreport.py',
   'feedchef/candidates.py',
@@ -272,6 +273,7 @@ install_data(
   'feedchef/history.py',
   'feedchef/icons.py',
   'feedchef/kitchen.py',
+  'feedchef/kitchenfactors.py',
   'feedchef/langguess.py',
   'feedchef/livecook.py',
   'feedchef/network_reach.py',
@@ -292,6 +294,7 @@ install_data(
   'feedchef/sharecodec.py',
   'feedchef/smartmerge.py',
   'feedchef/stages.py',
+  'feedchef/stagesguard.py',
   'feedchef/storage.py',
   'feedchef/templates.py',
   'feedchef/textutil.py',
@@ -1181,6 +1184,30 @@ test('feedchef audit privacy', python,
   env: test_env,
   timeout: 60,
 )
+# Needs no display: the cook-level cap counts appended pages and skips a
+# window emission, which re-cooks the fast path and replaces the list; summing
+# those emissions turned a three-per-emission cap into sixty.
+test('feedchef audit cap', python,
+  args: [files('test-feedchef-audit-cap.py')],
+  env: test_env,
+  timeout: 60,
+)
+# Needs no display: a stricter ratchet on the Feed Chef core. Modules over
+# 760 lines must be split or pinned at their current size; the pinned ones
+# may not grow until they are split.
+test('feedchef size', python,
+  args: [files('test-feedchef-size.py')],
+  env: test_env,
+  timeout: 60,
+)
+# Needs no display: the legacy revision gates live in auditconst, and no
+# package or bench module compares a record revision with a bare number. The
+# scanner is proved on the shape it replaced.
+test('feedchef legacy', python,
+  args: [files('test-feedchef-legacy.py')],
+  env: test_env,
+  timeout: 60,
+)
 # Needs no display: Java's relevance sort (TF-IDF, cosine, the reference
 # vector of a focus), the freshness floor of 0.2 under trending, and the
 # fading focus, ported from Java's tests; the relevance runs on the worker.
@@ -1316,6 +1343,14 @@ test('feedchef scoremodel', python,
   args: [files('test-feedchef-scoremodel.py')],
   env: test_env,
   timeout: 60,
+)
+# Needs no display: the committed reader-outcome baseline. A ranking change
+# or metric movement beyond tolerance fails until the baseline is regenerated
+# and its old -> new diff is part of the change.
+test('feedchef outcome gate', python,
+  args: [files('test-feedchef-outcome-gate.py')],
+  env: test_env,
+  timeout: 120,
 )
 # Needs no display: the heat steps and their fallback, the Hot badge's
 # percentile, the recipe in one sentence, the chef a share fills in, Relax

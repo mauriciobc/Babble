@@ -333,6 +333,50 @@ for path, sentence in DEFINITIONS:
           % os.path.relpath(path, root),
           sentence in read(path))
 
+# --- the pill's math matches the engine ---------------------------------
+#
+# The documentation gate passed while chapter 13 said the pill used
+# mean + 1 SD and the code used the 90th percentile. That is a promise
+# about ranking, not copy: read the constant and make both editions and
+# the ADR say the same thing.
+
+PILL_CODE = os.path.join(root, 'src', 'feedchef', 'smartmerge.py')
+pill_code = read(PILL_CODE)
+pill_percent = re.search(r'^INTERRUPT_PERCENTILE\s*=\s*(\d+)\s*$',
+                         pill_code, re.MULTILINE)
+check('smartmerge.py declares the pill percentile',
+      pill_percent is not None)
+if pill_percent:
+    percent = pill_percent.group(1)
+
+    def pill_wording_ok(text, good, bad):
+        folded = text.lower()
+        return good.lower() in folded and bad.lower() not in folded
+
+    for path, good, bad in (
+            (os.path.join(manual_dir, '13-feed-chef.md'),
+             'strictly above the %sth percentile' % percent,
+             'mean plus one standard deviation'),
+            (os.path.join(manual_pt, '13-feed-chef.md'),
+             'estritamente acima do percentil %s' % percent,
+             'média mais um desvio padrão')):
+        text = read(path)
+        check('%s states the pill percentile that smartmerge.py uses (%s)'
+              % (os.path.relpath(path, root), percent),
+              pill_wording_ok(text, good, bad))
+    adr = read(os.path.join(root, 'Docs', 'feed-chef-adr.md'))
+    check('the ADR states the pill percentile that smartmerge.py uses (%s)'
+          % percent,
+          'strict %sth percentile' % percent in adr.lower()
+          and 'mean + 1 sd' not in adr.lower())
+    # A check that cannot fail is not a check: the exact sentence this
+    # test was written for must be rejected.
+    check('the pill check rejects the stale mean + 1 SD sentence',
+          not pill_wording_ok(
+              'the pill shows above the mean plus one standard deviation',
+              'strictly above the 90th percentile',
+              'mean plus one standard deviation'))
+
 # --- the manual's label table, generated from the catalogue ------------
 
 TABLE_START = '<!-- label-table:start -->'

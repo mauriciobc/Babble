@@ -32,6 +32,7 @@ from gi.repository import Gio, GLib, GObject
 from src.feedchef import contract
 from src.feedchef import decisionlog as logmod
 from src.feedchef import kitchen as kitchenmod
+from src.feedchef import kitchenfactors as factormod
 from src.feedchef import network_reach as reachmod
 from src.feedchef import pantry as pantrymod
 from src.feedchef import textutil
@@ -264,18 +265,18 @@ check('buzz: a server-trending tag with one real author among them enters '
       'it, boosted',
       kitchenmod.local_tag_heat(unattributed + lone, server_trends,
                                 BUZZ_NOW).get('coffee', 0.0)
-      > kitchenmod._SERVER_TAG_BOOST)
+      > factormod._SERVER_TAG_BOOST)
 check('buzz: a server-trending status gets the factor 1.35, capped at 2',
       kitchenmod.trending_factor(
           lone[0], {}, kitchenmod.ServerTrendContext(
               trending_status_ids={'3'}),
           Modifier(type='trending', growth_threshold=1.4))
-      == kitchenmod.SERVER_TREND
+      == factormod.SERVER_TREND
       and kitchenmod.trending_factor(
           lone[0], {'coffee': 100.0}, kitchenmod.ServerTrendContext(
               trending_status_ids={'3'}),
           Modifier(type='trending', growth_threshold=1.4))
-      == kitchenmod.TREND_CAP)
+      == factormod.TREND_CAP)
 buzz_recipe = default_recipe('buzz')
 buzz_recipe.kitchen.modifiers = [
     Modifier(type='trending', growth_threshold=LOW_BUZZ)]
@@ -286,7 +287,7 @@ _buzz_scores = kitchenmod.score_statuses(
 check('buzz: a fresh zero-engagement post on a hot tag ranks above one '
       'with no hot tag, and the untagged one is just the log floor',
       _buzz_scores['9'] > _buzz_scores['10']
-      and abs(_buzz_scores['10'] - kitchenmod.EPSILON) < 1e-9
+      and abs(_buzz_scores['10'] - factormod.EPSILON) < 1e-9
       and _buzz_scores['9'] < _buzz_scores['1'])
 # Trending multiplies only once heat reaches the slider. A tag under it
 # leaves a zero-engagement post at the log floor, and a server-trending
@@ -299,7 +300,7 @@ _under_scores = kitchenmod.score_statuses(
     _under_recipe, now=BUZZ_NOW)[1]
 check('buzz: a tag under the Minimum Buzz threshold does not multiply '
       'a zero-engagement post (the slider can turn the boost off)',
-      abs(_under_scores['11'] - kitchenmod.EPSILON) < 1e-9)
+      abs(_under_scores['11'] - factormod.EPSILON) < 1e-9)
 _server_status_recipe = default_recipe('buzz-server-status')
 _server_status_recipe.kitchen.modifiers = [
     Modifier(type='trending', growth_threshold=LOW_BUZZ)]
@@ -309,14 +310,14 @@ _server_status_scores = kitchenmod.score_statuses(
     server=kitchenmod.ServerTrendContext(trending_status_ids={'12'}))[1]
 check('buzz: a server-trending status with no local tag heat still '
       'multiplies a zero-engagement post (factor 1.35)',
-      _server_status_scores['12'] > kitchenmod.EPSILON)
+      _server_status_scores['12'] > factormod.EPSILON)
 check('buzz: an unset, None or 0 threshold cooks at the shared default '
       '(the slider\'s buzz-30 position, 2.2): two-author heat 1.99 does '
       'not pass it, a busier tag does, and explicit 2.2 is identical',
       all(kitchenmod.trending_factor(
               two_authors[0], heat_two, trends,
               Modifier(type='trending', growth_threshold=value)) is None
-          for value in (None, 0, kitchenmod.BUZZ_DEFAULT))
+          for value in (None, 0, factormod.BUZZ_DEFAULT))
       and kitchenmod.trending_factor(
           two_authors[0], {'coffee': 4.0}, trends,
           Modifier(type='trending', growth_threshold=None)) is not None
@@ -340,8 +341,8 @@ check('buzz: both modifier orders score the old zero-engagement hot '
       'post identically (%.4f), faded under the log floor, while a '
       'plain recipe leaves it at that floor' % _order_scores[0],
       _order_scores[0] == _order_scores[1]
-      and 0.0 < _order_scores[0] < kitchenmod.EPSILON
-      and _plain_scores == kitchenmod.EPSILON)
+      and 0.0 < _order_scores[0] < factormod.EPSILON
+      and _plain_scores == factormod.EPSILON)
 
 
 # --- shared pager for the source cases -----------------------------------

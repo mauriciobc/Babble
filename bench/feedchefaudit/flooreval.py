@@ -13,6 +13,7 @@ import math
 from datetime import datetime
 
 from src.feedchef import contract
+from src.feedchef.auditconst import REV_FLOOR_UNCONDITIONAL, REV_LOG_SCORE
 from src.feedchef.textutil import status_created_at
 
 
@@ -55,7 +56,8 @@ def legacy_floor_on(rebuilt, revision):
 
     12 and 13 always did. Earlier cooks did when the recipe trended,
     the page-wide fallback tripped, or any post records the lift."""
-    if not isinstance(revision, int) or revision >= 12:
+    if not isinstance(revision, int) \
+            or revision >= REV_FLOOR_UNCONDITIONAL:
         return True
     record = rebuilt.record
     if record.get('fresh_fallback'):
@@ -76,7 +78,7 @@ def check_floor(tally, rebuilt):
         return
     now = datetime.fromisoformat(rebuilt.record['clock']['now_utc'])
     revision = rebuilt.record.get('engine_rev')
-    legacy = isinstance(revision, int) and revision < 14
+    legacy = isinstance(revision, int) and revision < REV_LOG_SCORE
     decay = fresh[0].decay_minutes
     for entry in rebuilt.entries():
         if entry['score'] is None:

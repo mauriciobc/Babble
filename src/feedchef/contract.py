@@ -26,6 +26,7 @@ from .. import quoteline
 from . import cluster as clustermod
 from . import heat as heatmod
 from . import relevance as relevancemod
+from .auditconst import REV_HEAT_CLAMP, REV_HEAT_JUDGED
 from .recipe import FeedRecipe, NetworkReachConfig, max_per
 from .textutil import (account_of, content_of, host_of_account, squash_space,
                        status_created_at, strip_html)
@@ -574,13 +575,14 @@ def heat_violations(recipe: FeedRecipe,
     post is neither counted nor hidden."""
     if rows is None:
         return []
-    # Pinned to the literals 13 and 15, not ENGINE_REV. None is the
-    # current engine (the clamped count). A row with no ``judged`` count
-    # is the shape written before that count existed, and keeps the
-    # step-down even when the record around it was rewritten.
-    pre_protected = isinstance(engine_rev, int) and engine_rev < 13
+    # Pinned to the boundary names, not ENGINE_REV. None is the current
+    # engine (the clamped count). A row with no ``judged`` count is the
+    # shape written before that count existed, and keeps the step-down
+    # even when the record around it was rewritten.
+    pre_protected = isinstance(engine_rev, int) \
+        and engine_rev < REV_HEAT_JUDGED
     modern = engine_rev is None or (
-        isinstance(engine_rev, int) and engine_rev >= 15)
+        isinstance(engine_rev, int) and engine_rev >= REV_HEAT_CLAMP)
     mods = [mod for mod in recipe.kitchen.modifiers if mod.type == 'heat']
     protected = protected or frozenset()
     found: list[str] = []
