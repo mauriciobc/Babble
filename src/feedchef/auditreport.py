@@ -12,62 +12,15 @@ and dates only.
 
 from __future__ import annotations
 
-import locale
 from datetime import datetime, timezone
-from typing import Any, Callable, NamedTuple
+from typing import Any, NamedTuple
 
 from . import heat as heatmod
 from .audit import SHOWN
+from .auditconst import REV_LOG_SCORE
+from .auditlayout import Row, Section, _factor, number, whole
 from .sentiment import NEUTRAL_BAND  # shared with the keep line
 from .words import ENGLISH, Words, _plural  # noqa: F401 - re-exported
-
-
-class Row(NamedTuple):
-    title: str
-    subtitle: str = ''
-    value: str = ''
-
-
-class Section(NamedTuple):
-    title: str
-    rows: list
-
-
-def number(value: Any, digits: int = 1) -> str:
-    """*value* with the reader's decimal separator."""
-    try:
-        return locale.format_string('%.*f', (digits, float(value)),
-                                    grouping=True)
-    except (TypeError, ValueError):
-        return ''
-
-
-def whole(value: Any) -> str:
-    try:
-        return locale.format_string('%d', int(value), grouping=True)
-    except (TypeError, ValueError):
-        return ''
-
-
-def _factor(value: Any, words: Words) -> str:
-    """A multiplier that never rounds a small factor down to zero."""
-    _ = words.gettext
-    try:
-        number_ = float(value)
-    except (TypeError, ValueError):
-        return ''
-    if number_ == 0:
-        shown = '0'
-    elif abs(number_) < 0.001:
-        # Translators: a multiplier too small to write out, for example
-        # "× less than 0.001".
-        return _('× less than 0.001')
-    elif abs(number_) < 0.1:
-        shown = locale.format_string('%.2g', number_)
-    else:
-        shown = locale.format_string('%.3g', number_)
-    # Translators: a multiplier, for example "× 1.3"; %s is the number.
-    return _('× %s') % shown
 
 
 def _scope_name(scope: Any, words: Words) -> str:
@@ -326,7 +279,8 @@ def _rank_rows(entry: dict, record: dict, snapshot: dict,
             # records from before revision 14. A record that names no
             # revision is one of those.
             revision = record.get('engine_rev')
-            legacy = not isinstance(revision, int) or revision < 14
+            legacy = not isinstance(revision, int) \
+                or revision < REV_LOG_SCORE
             if legacy and kind == 'freshness' and score.get('fresh_floor'):
                 # The floor is unconditional: a post past its fade-out
                 # keeps a minimum, so it can still rank by engagement.
@@ -780,18 +734,3 @@ def cook_report(records: list[dict], words: Words = ENGLISH,
         'selected': selected, 'guard': guard, 'removed': removed}
     return Report(len(usable), gathered, selected, guard, removed,
                   settings, sections, _text(facts))
-
-
-def render(sections: list[Section], out: Callable[[str], None],
-           indent: str = '  ') -> None:
-    """Lay *sections* out as lines (the command line's version of the
-    dialogs): a heading, then a row each as ``title  subtitle  value``."""
-    for section in sections:
-        out('%s:' % section.title)
-        for row in section.rows:
-            parts = [row.title]
-            if row.subtitle:
-                parts.append('(%s)' % row.subtitle)
-            if row.value:
-                parts.append(row.value)
-            out(indent + '  '.join(parts))

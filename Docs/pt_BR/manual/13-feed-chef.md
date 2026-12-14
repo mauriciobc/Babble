@@ -108,7 +108,7 @@ Uma receita ranqueia cada publicação como o produto de quatro pesos.
 
 **Popular.** O selo vai para uma publicação cuja nota fica estritamente acima do 90º percentil das notas positivas daquela página. Quando cerca de um décimo da página empata na nota mais alta, ninguém recebe o selo.
 
-**Publicações novas que valem a pena.** A cada cinco minutos, com a timeline na tela, uma publicação nova é oferecida atrás da pílula quando a nota dela passa da média mais um desvio padrão das publicações na tela.
+**Publicações novas que valem a pena.** A cada cinco minutos, com a timeline na tela, uma publicação nova é oferecida atrás da pílula quando a qualidade dela sem atualidade fica estritamente acima do percentil 90 das publicações na tela. Sem publicação com nota na tela, ou quando todas as notas são iguais, nada é oferecido a menos que uma publicação nova seja estritamente maior.
 
 **Um foco.** `More Like This` casa uma palavra da publicação com um termo do foco quando a sobreposição de Jaccard dos conjuntos de trigrama de caracteres é de pelo menos um meio. Um final compartilhado como “ing”, sozinho, não é um casamento.
 

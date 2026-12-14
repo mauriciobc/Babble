@@ -18,6 +18,7 @@ from src.feedchef import langguess
 from src.feedchef import contract, kitchen as kitchenmod
 from src.feedchef import relevance as relevancemod
 from src.feedchef import smartmerge
+from src.feedchef.auditconst import REV_CLUSTER_SMOOTH, REV_HEAT_CLAMP
 from src.feedchef.recipe import max_per
 from src.feedchef.textutil import parse_created_at
 from feedchefaudit import validate
@@ -370,7 +371,7 @@ def _check_cluster(tally, rebuilt):
     # None is the current engine. A recorded revision below 17 keeps the
     # old floor of ten posts and the old k (n // 10).
     rev = rebuilt.record.get('engine_rev')
-    modern = not isinstance(rev, int) or rev >= 17
+    modern = not isinstance(rev, int) or rev >= REV_CLUSTER_SMOOTH
     if page['status'] != 'ok':
         # Nothing may have been cut, and "too few" must be true. A post
         # outside a D4 subset is never grouped, so it cannot be cut.
@@ -531,7 +532,7 @@ def _check_fire(tally, selected, engine_rev=None):
         return
     raw = [e['score']['final'] for e in selected]
     modern = engine_rev is None or (
-        isinstance(engine_rev, int) and engine_rev >= 15)
+        isinstance(engine_rev, int) and engine_rev >= REV_HEAT_CLAMP)
     if modern:
         finals = []
         for score in raw:
@@ -626,18 +627,50 @@ def dedupe_pages(pages):
         p.record['page_index'], p.record['hop']))
 
 
-def evaluate_cook(pages):
-    """Add the check that spans a cook: the cap holds over all of its
-    pages together. *pages* are the loaded logs of one cook (a page cooked
-    twice counts once, by its latest log). A cook whose record cannot be
-    read is a FAIL of the ``record`` rule; one that was cancelled is no
-    page of the cook."""
-    tally = Tally()
-    recipe = None
+def _cook_cap_counts(records):
+    """The shown posts the cook-level cap counts, per person and server.
+
+    A time-window emission re-cooks the fast path's posts and starts its
+    own cap baselines empty on purpose (``src/feedchef/window.py``): it
+    replaces the list rather than appending to it, so carrying the earlier
+    counts would double-count the visible rows. Counting every emission
+    again here would report the same post twice and a fresh three-per-
+    emission cap as a sixty-post cap violation. The emission's own page
+    check still enforces its cap; this cook-level rule covers the appended
+    pages (older pages, refresh suffixes) where the counts do travel.
+    """
     per_person = {}
     per_host = {}
     per_spared = {}
     per_host_spared = {}
+    for record in records:
+        if record.get('window'):
+            continue
+        for entry in record['posts']:
+            if entry['removal'] is not None:
+                continue
+            person = _person(entry)
+            per_person[person] = per_person.get(person, 0) + 1
+            if entry['id'] in _protected(record):
+                per_spared[person] = per_spared.get(person, 0) + 1
+            host = _host(entry)
+            if host:
+                per_host[host] = per_host.get(host, 0) + 1
+                if entry['id'] in _protected(record):
+                    per_host_spared[host] = per_host_spared.get(host, 0) + 1
+    return per_person, per_host, per_spared, per_host_spared
+
+
+def evaluate_cook(pages):
+    """Add the check that spans a cook: the cap holds over all of its
+    appended pages together. *pages* are the loaded logs of one cook (a
+    page cooked twice counts once, by its latest log). A cook whose record
+    cannot be read is a FAIL of the ``record`` rule; one that was cancelled
+    is no page of the cook. Window emissions are checked per page, never
+    summed (see ``_cook_cap_counts``)."""
+    tally = Tally()
+    recipe = None
+    shown_records = []
     for loaded in dedupe_pages(pages):
         mine = evaluate_record(loaded)
         tally.merge(mine)
@@ -649,18 +682,9 @@ def evaluate_cook(pages):
             recipe = recipe or recipe_of(record)
         except LogError:
             continue
-        for entry in record['posts']:
-            if entry['removal'] is None:
-                person = _person(entry)
-                per_person[person] = per_person.get(person, 0) + 1
-                if entry['id'] in _protected(record):
-                    per_spared[person] = per_spared.get(person, 0) + 1
-                if _host(entry):
-                    per_host[_host(entry)] = per_host.get(
-                        _host(entry), 0) + 1
-                if entry['id'] in _protected(record) and _host(entry):
-                    per_host_spared[_host(entry)] = per_host_spared.get(
-                        _host(entry), 0) + 1
+        shown_records.append(record)
+    per_person, per_host, per_spared, per_host_spared = \
+        _cook_cap_counts(shown_records)
     _note_unmarked_peeks(tally, dedupe_pages(pages))
     caps = _caps(recipe) if recipe else []
     for person, count in per_person.items():

@@ -3,6 +3,7 @@
 ``evaluate``, ``collect``, ``quality``, ``langbench`` and ``self-test``."""
 
 import argparse
+import json
 import sys
 
 from feedchefaudit import evaluate as evalmod
@@ -80,6 +81,11 @@ def build_parser():
     outcome.add_argument('--field-shaped', action='store_true',
                          help='reshape each world toward the field '
                               'aggregates from real audit logs')
+    outcome.add_argument('--json', dest='json_path',
+                         help='write the means the outcome gate compares')
+    outcome.add_argument('--write-baseline', action='store_true',
+                         help='regenerate the committed outcome gate '
+                              'baseline (numbers only)')
     commands.add_parser(
         'field',
         help='counterfactual orderings over the posts in the real '
@@ -159,6 +165,23 @@ def main(argv=None):
     if args.command == 'langbench':
         return langbench(args.paths, with_simplemma=args.simplemma)
     if args.command == 'outcome':
+        if args.write_baseline:
+            from feedchefaudit import outcomegate
+            baseline = outcomegate.write(seeds=args.seeds,
+                                         field_shaped=args.field_shaped)
+            print('wrote %s (engine revision %d, %d configurations)'
+                  % (outcomegate.DEFAULT_PATH, baseline['engine_rev'],
+                     len(baseline['configs'])))
+            return 0
+        if args.json_path:
+            from feedchefaudit import outcomeeval
+            with open(args.json_path, 'w', encoding='utf-8') as handle:
+                json.dump(outcomeeval.snapshot(
+                    args.seeds, args.field_shaped), handle,
+                    indent=2, sort_keys=True)
+                handle.write('\n')
+            print('wrote %s' % args.json_path)
+            return 0
         return outcome_run(args.seeds, field_shaped=args.field_shaped)
     if args.command == 'field':
         return field_run()

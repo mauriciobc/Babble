@@ -57,6 +57,7 @@ from typing import Any
 
 from . import contract
 from .audit import SHOWN
+from .auditconst import REV_FLOOR_UNCONDITIONAL, REV_LOG_SCORE
 from .words import ENGLISH, Words
 from .textutil import parse_count, parse_created_at
 
@@ -162,7 +163,7 @@ def _fresh_factor(age: float, decay: float, revision: int,
     module's own literals (``2**(2/3)``, not the kitchen's names)."""
     if not decay > 0:
         return 1.0
-    if isinstance(revision, int) and revision >= 14:
+    if isinstance(revision, int) and revision >= REV_LOG_SCORE:
         half = decay / 2.0
         tau = half / (2.0 ** (2.0 / 3.0) - 1.0) if half else 0.0
         if not tau > 0.0:
@@ -177,7 +178,8 @@ def _fresh_factor(age: float, decay: float, revision: int,
     factor = max(0.0, min(1.0, 1.0 - age / decay))
     # 12 and 13 always raise a factor under 0.2. Older cooks do so
     # only when the record says the floor was on. Pinned literals.
-    if ((isinstance(revision, int) and revision >= 12) or legacy_floor) \
+    if ((isinstance(revision, int) and revision >= REV_FLOOR_UNCONDITIONAL)
+            or legacy_floor) \
             and factor < 0.2:
         return 0.2
     return factor
@@ -364,7 +366,7 @@ def _assess_stages(record: dict[str, Any]) -> dict[str, list[dict]]:
     if not isinstance(revision, int):
         revision = 0
     legacy_floor = False
-    if revision < 12:
+    if revision < REV_FLOOR_UNCONDITIONAL:
         # Old conditional-floor cooks: the floor was on when the recipe
         # trended or the page-wide fallback tripped. Preserve that even
         # if the only explicit lift flags sit on posts since removed.

@@ -196,15 +196,30 @@ def _field_shape(world, rng):
             shape(status)
 
 
-def run(seeds: int = 12, field_shaped: bool = False) -> int:
-    """Cook each configuration over *seeds* worlds and print the means
-    (with the top-10 engagement spread across seeds)."""
+# The gate compares these means. Keep the list in one place so a new
+# metric is either gated deliberately or is visibly not.
+METRICS = ('shown', 'mean_engagement', 'top10_engagement',
+           'top10_fresh_share', 'recall_top_decile', 'dcg',
+           'mean_top_rank', 'fresh_share', 'author_diversity',
+           'coffee_share', 'followed_share')
+HARNESS_VERSION = 1
+
+
+def _configs():
+    """The configurations that can run here, and the skipped names."""
     from src.feedchef import deps as _deps
     configs = CONFIGS
+    skipped = []
     if _deps.unavailable_reason('numpy', 'kmedoids'):
-        print('outcomeeval: numpy/kmedoids unavailable here; the '
-              'cluster configuration is skipped\n')
         configs = tuple(c for c in CONFIGS if c[0] != 'cluster')
+        skipped.append('cluster')
+    return configs, skipped
+
+
+def _collect(seeds: int = 12, field_shaped: bool = False):
+    """Run every configuration over the seeded worlds and return the
+    per-configuration rows plus the skipped configuration names."""
+    configs, skipped = _configs()
     totals = {name: [] for name, _make in configs}
     for seed in range(seeds):
         world = fuzz.World(random.Random(9100 + seed),
@@ -217,6 +232,43 @@ def run(seeds: int = 12, field_shaped: bool = False) -> int:
                                 persist=False)
             shown = list(results[0].items) if results else []
             totals[name].append(_metrics(world, shown))
+    return totals, skipped
+
+
+def snapshot(seeds: int = 12, field_shaped: bool = False) -> dict:
+    """The gate's committed form: means per configuration, the engine
+    revision and the harness identity. No post id, handle or text."""
+    totals, skipped = _collect(seeds, field_shaped)
+    configs = {}
+    for name, rows in totals.items():
+        configs[name] = {
+            'shown': statistics.mean(r['shown'] for r in rows),
+            'top10_engagement_sd': (
+                statistics.pstdev([r['top10_engagement'] for r in rows])
+                if len(rows) > 1 else 0.0),
+        }
+        for key in METRICS:
+            if key == 'shown':
+                continue
+            configs[name][key] = statistics.mean(r[key] for r in rows)
+    from src.feedchef import auditconst
+    return {
+        'format': HARNESS_VERSION,
+        'engine_rev': auditconst.ENGINE_REV,
+        'seeds': seeds,
+        'field_shaped': bool(field_shaped),
+        'skipped': skipped,
+        'configs': configs,
+    }
+
+
+def run(seeds: int = 12, field_shaped: bool = False) -> int:
+    """Cook each configuration over *seeds* worlds and print the means
+    (with the top-10 engagement spread across seeds)."""
+    totals, skipped = _collect(seeds, field_shaped)
+    if skipped:
+        print('outcomeeval: %s unavailable here; %s skipped\n'
+              % ('/'.join(skipped), ', '.join(skipped)))
     print('outcomeeval%s: %d synthetic worlds of 110 posts, one 40-post '
           'pantry page each, real engine\n' % (
               ' (field-shaped marginals)' if field_shaped else '', seeds))
