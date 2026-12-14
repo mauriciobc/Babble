@@ -375,10 +375,10 @@ for case in range(CASES):
             count_seen('per group', len(items))
         if 'freshness' in kinds:
             # Written here, not read from contract: the plain
-            # hyperbola (1 + age/τ)^(-1), τ = h, h half the fade-out.
-            # Age under 0 or a missing date is 0.
+            # hyperbola (1 + age/τ)^(-1), τ = h, h the fade-out
+            # (the half-life). Age under 0 or a missing date is 0.
             decay = float(kinds['freshness'].decay_minutes or 360)
-            tau = decay / 2.0
+            tau = decay
             for sid, factor in meta['fresh'].items():
                 created = content_of(by_id[sid]).get('created_at')
                 try:

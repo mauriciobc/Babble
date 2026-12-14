@@ -57,8 +57,8 @@ from typing import Any
 
 from . import contract
 from .audit import SHOWN
-from .auditconst import (REV_FLOOR_UNCONDITIONAL, REV_FRESH_PLAIN,
-                         REV_LOG_SCORE)
+from .auditconst import (REV_FLOOR_UNCONDITIONAL, REV_FRESH_HALF,
+                         REV_FRESH_PLAIN, REV_LOG_SCORE)
 from .words import ENGLISH, Words
 from .textutil import parse_count, parse_created_at
 
@@ -161,13 +161,16 @@ def quality_score(facts: dict[str, Any], decays: list[float],
 def _fresh_factor(age: float, decay: float, revision: int,
                   legacy_floor: bool) -> float:
     """The fade for one decay. Revision 14+ is hyperbolic, with this
-    module's own literals (not the kitchen's names): revision 18 is the
-    plain hyperbola, 14 through 17 the γ=1.5 curve."""
+    module's own literals (not the kitchen's names): revision 19 has the
+    fade-out as the half-life (τ=decay), 18 has τ=decay/2, and 14 through
+    17 use the γ=1.5 curve."""
     if not decay > 0:
         return 1.0
     if isinstance(revision, int) and revision >= REV_LOG_SCORE:
         half = decay / 2.0
-        if isinstance(revision, int) and revision >= REV_FRESH_PLAIN:
+        if isinstance(revision, int) and revision >= REV_FRESH_HALF:
+            gamma, tau = 1.0, decay
+        elif isinstance(revision, int) and revision >= REV_FRESH_PLAIN:
             gamma, tau = 1.0, half
         else:
             gamma = 1.5

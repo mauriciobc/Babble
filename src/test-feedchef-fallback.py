@@ -120,12 +120,12 @@ check('the guard expects the formula: that factor is right, 0.0 is not',
           fresh={'1': _wanted}, now=NOW)) == {}
       and contract.list_violations(faded, [one], contract.ListFacts(
           fresh={'1': 0.0}, now=NOW)) == {'1': ['fresh_floor']})
-check('a future or missing date is factor 1, and half the fade-out is '
+check('a future or missing date is factor 1, and the fade-out is '
       'one half',
       contract.expected_freshness(post('1', -5), 360, NOW) == 1.0
       and contract.expected_freshness(
           {'id': '1', 'content': 'x'}, 360, NOW) == 1.0
-      and abs(contract.expected_freshness(post('1', 180), 360, NOW)
+      and abs(contract.expected_freshness(post('1', 360), 360, NOW)
               - 0.5) < 1e-9)
 
 # Through the real engine: the record, the guard, the audit's checks.
@@ -135,7 +135,7 @@ fade = selfcases.fade_recipe()
 results = fuzz.cook(fuzz.World(rng, fade), fade, 1, pages=2, now=NOW)
 page = results[0]
 record = page.logger.record
-check('a real page of one-minute fade-out: no floor flag, revision 18, '
+check('a real page of one-minute fade-out: no floor flag, revision 19, '
       'and every shown score above zero',
       'fresh_fallback' not in record and len(page.items) > 5
       and page.guard['dropped'] == {}
@@ -143,7 +143,7 @@ check('a real page of one-minute fade-out: no floor flag, revision 18, '
       and all(not (e['score'] or {}).get('fresh_floor')
               and (e['score'] or {}).get('fresh', 0) > 0
               for e in record['posts'] if e['score'])
-      and record['engine_rev'] == auditmod.ENGINE_REV == 18)
+      and record['engine_rev'] == auditmod.ENGINE_REV == 19)
 # An undated post is unfaded and outranks a month-old dated one.
 _undated_recipe = plain(mods=[Modifier(type='freshness', decay_minutes=60)])
 

@@ -376,9 +376,10 @@ def expected_freshness(status: dict[str, Any], decay_minutes: Any,
                        now) -> float | None:
     """The freshness factor, written out here and not read from the
     kitchen: the plain hyperbola ``(1 + age/τ)^(-1)`` with ``τ = h``
-    and ``h`` half the fade-out. A future or missing date is age 0
-    (factor 1). None only when the fade-out is not a positive finite
-    number, or *now* is missing. The factor stays above 0."""
+    and ``h`` the fade-out, which is also the half-life. A future or
+    missing date is age 0 (factor 1). None only when the fade-out is
+    not a positive finite number, or *now* is missing. The factor
+    stays above 0."""
     try:
         decay = float(decay_minutes or 360)
     except (TypeError, ValueError, OverflowError):
@@ -390,10 +391,9 @@ def expected_freshness(status: dict[str, Any], decay_minutes: Any,
     if not math.isfinite(age) or age < 0:
         age = 0.0
     # Own literals, not the kitchen's names: the plain hyperbola, with
-    # τ the half-life. A subnormal fade can halve to a tau of 0, which
-    # must not divide.
-    half = decay / 2.0
-    tau = half if half > 0.0 else 0.0
+    # τ the fade-out (the half-life). A subnormal fade can round to a
+    # tau of 0, which must not divide.
+    tau = decay if decay > 0.0 else 0.0
     if not tau > 0.0:
         return 1.0 if age == 0.0 else math.ldexp(1.0, -1022)
     ratio = age / tau

@@ -68,13 +68,13 @@ def factor_of(minutes, decay=360):
 
 # --- golden anchors -------------------------------------------------------
 
-check('half-life scale: τ is one half-life for the plain hyperbola',
+check('half-life scale: τ is the fade-out for the plain hyperbola',
       near(FRESH_TAU_PER_H, 1.0) and FRESH_GAMMA == 1.0
       and near(FRESH_TAU_PER_H * 180, 180.0))
 check('F(h) is one half for a 1 h, 6 h and 24 h fade-out',
-      all(near(factor_of(h, h * 2), 0.5, 1e-9) for h in (30, 180, 720)))
-anchors = {0: 1.0000, 60: 0.7500, 180: 0.5000, 360: 0.3333,
-           720: 0.2000, 1440: 0.1111}
+      all(near(factor_of(h, h), 0.5, 1e-9) for h in (30, 180, 720)))
+anchors = {0: 1.0000, 60: 0.8571, 180: 0.6667, 360: 0.5000,
+           720: 0.3333, 1440: 0.2000}
 check('F at h = 180 minutes matches the anchors',
       all(near(factor_of(age), want) for age, want in anchors.items()))
 check('a future date and a missing date are unfaded',
@@ -283,7 +283,7 @@ check('the quality report reads a record with no revision as the oldest '
       and quality.assess_pages([dict(_no_rev, engine_rev=14)])
       ['kitchen']['avg_quality_score'] > 0.0)
 
-check('the engine revision is 18',
-      ENGINE_REV == REV_CONST == 18)
+check('the engine revision is 19',
+      ENGINE_REV == REV_CONST == 19)
 
 sys.exit(1 if failures else 0)

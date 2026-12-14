@@ -142,7 +142,7 @@ check('threshold: with no visible quality it is 0.0, but nothing is worth '
 def fade_of(age_minutes, decay=360.0):
     """Plain hyperbolic fade, written out here: (1 + age/τ)^(-1)."""
     gamma = 1.0
-    tau = (1.0 / (2.0 ** (1.0 / gamma) - 1.0)) * (decay / 2.0)
+    tau = (1.0 / (2.0 ** (1.0 / gamma) - 1.0)) * decay
     return (1.0 + age_minutes / tau) ** (-gamma)
 
 
