@@ -1761,6 +1761,16 @@ test('ui strings', python,
   env: test_env,
   timeout: 60,
 )
+# The catalogues against the source: babble.pot is what xgettext extracts,
+# and every po/*.po has exactly its messages, all translated. Without
+# xgettext the test still checks the Python strings, so it never vanishes.
+xgettext = find_program('xgettext', required: false)
+test('po sync', python,
+  args: [files('test-po-sync.py')]
+    + (xgettext.found() ? [xgettext.full_path()] : []),
+  env: test_env,
+  timeout: 60,
+)
 # The test collects GtkCssProvider's parsing-error signal, which is what
 # catches a malformed rule. Fatal warnings are the second net, for the
 # warnings GTK raises outside that signal.

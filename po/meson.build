@@ -4,8 +4,13 @@
 # the field a translator reads when a message is wrong, so it has to
 # come from the build. (Meson's own msgid_bugs_address would say this
 # more directly; it is not in the i18n module before 1.13.)
+#
+# --add-location=file keeps the file a message comes from but not its
+# line: with line numbers every edit above a string rewrote its reference
+# in all five catalogues, which buried each real change in a large diff.
 i18n.gettext('babble', preset: 'glib',
-  args: ['--msgid-bugs-address=https://github.com/mauriciobc/Babble/issues'],
+  args: ['--msgid-bugs-address=https://github.com/mauriciobc/Babble/issues',
+         '--add-location=file'],
 )
 
 # A msgstr whose format specifiers do not match its msgid raises at
