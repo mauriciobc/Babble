@@ -24,8 +24,11 @@ _DECAY = math.log(2) / _HALF_LIFE_HOURS
 _SERVER_TAG_BOOST = 1.5
 _MAX_CONNECTION_BONUS = 1_000_000.0  # stored points, before /25
 EPSILON = 0.5
-FRESH_GAMMA = 1.5
-# τ/h so F(h) = 0.5: 1 / (2^(1/γ) - 1).
+# The fade is the plain hyperbola (γ = 1): a heavy tail keeps an old
+# engaged post visible, and the fade-out is the half-life.
+FRESH_GAMMA = 1.0
+# τ/h so F(h) = 0.5: 1 / (2^(1/γ) - 1); 1.0 for the plain hyperbola,
+# whose half-life is the stored fade-out.
 FRESH_TAU_PER_H = 1.0 / (2.0 ** (1.0 / FRESH_GAMMA) - 1.0)
 TREND_CAP = 2.0
 # T times sentiment stays under one reaction over none.
@@ -61,10 +64,11 @@ def _age_minutes(status: dict[str, Any],
 
 def freshness_factor(status: dict[str, Any], mod: Modifier,
                      now: datetime | None = None) -> float | None:
-    """Hyperbolic fade ``(1 + age/τ)^(-γ)``; None when decay is not a
-    positive finite number. Age is minutes since the content's date
-    (a boost keeps the boosted post's); a future or missing date is 0.
-    No floor: the factor shrinks toward 0 and stays above it."""
+    """Plain hyperbolic fade ``(1 + age/τ)^(-1)`` with ``τ = decay``:
+    the fade-out is the half-life. None when decay is not a positive
+    finite number. Age is minutes since the content's date (a boost
+    keeps the boosted post's); a future or missing date is 0. No floor:
+    the factor shrinks toward 0 and stays above it."""
     try:
         decay = float(mod.decay_minutes or 360)
     except (TypeError, ValueError, OverflowError):
@@ -74,8 +78,8 @@ def freshness_factor(status: dict[str, Any], mod: Modifier,
     age = _age_minutes(status, now)
     if not math.isfinite(age) or age < 0:
         age = 0.0
-    # h = decay/2 is the half-life. A subnormal fade can halve to 0.
-    tau = FRESH_TAU_PER_H * (decay / 2.0)
+    # The fade-out is the half-life. A subnormal fade can round to 0.
+    tau = FRESH_TAU_PER_H * decay
     if not tau > 0.0:
         return 1.0 if age == 0.0 else math.ldexp(1.0, -1022)
     ratio = age / tau

@@ -243,7 +243,9 @@ for record in shown:
         decays = quality.fresh_mods(record['recipe']['snapshot'])
         fades += bool(decays)
         base_ok += all(
-            abs(quality.assess_entry(e, decays, now)['quality_score']
+            abs(quality.assess_entry(
+                e, decays, now,
+                revision=record['engine_rev'])['quality_score']
                 - e['score']['base'] * e['score']['fresh']) < 1e-9
             for e in entries)
     else:

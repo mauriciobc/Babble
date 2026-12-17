@@ -416,7 +416,7 @@ check('an old viral post still outranks a recent reply of 1',
 check('the factor is the hyperbolic fade, a plain number',
       abs(meta['fresh']['viral'] - contract.expected_freshness(
           viral, 120, NOW)) < 1e-9
-      and abs(meta['fresh']['recent'] - 0.5) < 1e-9)
+      and abs(meta['fresh']['recent'] - 2.0 / 3.0) < 1e-9)
 plain = default_recipe()
 plain.kitchen.modifiers = [fresh]
 ordered, _s, meta = kitchenmod.score_statuses([recent, viral], plain,
@@ -426,9 +426,9 @@ check('without trending the same fade holds, and the viral post still '
       ordered[0]['id'] == 'viral'
       and abs(meta['fresh']['viral'] - contract.expected_freshness(
           viral, 120, NOW)) < 1e-9)
-check('half the fade-out is a factor of one half, and a future date is 1',
+check('the fade-out is a factor of one half, and a future date is 1',
       abs(kitchenmod.freshness_factor(
-          post('n', 'now', age_min=60), fresh, NOW) - 0.5) < 1e-9
+          post('n', 'now', age_min=120), fresh, NOW) - 0.5) < 1e-9
       and kitchenmod.freshness_factor(
           post('n', 'now', age_min=-5), fresh, NOW) == 1.0)
 
