@@ -111,6 +111,75 @@ class TestParseContent(unittest.TestCase):
         self.assertEqual(parse_content(''), [])
         self.assertEqual(parse_content(None), [])
 
+    def test_inline_markdown_becomes_styled_segments(self):
+        segments = parse_content(
+            '<p>text **bold** *italic* ~~del~~ `code`</p>')
+        styled = {s['text']: s for s in segments if s['text'] != 'text'}
+        self.assertEqual(text_of(segments).replace(' ', ''),
+                         'textbolditalicdelcode')
+        self.assertTrue(styled['bold'].get('bold'))
+        self.assertTrue(styled['italic'].get('italic'))
+        self.assertTrue(styled['del'].get('strike'))
+        self.assertTrue(styled['code'].get('code'))
+        self.assertNotIn('**', text_of(segments))
+        self.assertNotIn('~~', text_of(segments))
+
+    def test_markdown_emphasis_and_nesting_combine(self):
+        both = next(s for s in parse_content('<p>***both***</p>')
+                    if s['text'] == 'both')
+        self.assertTrue(both.get('bold') and both.get('italic'))
+        segments = parse_content('<p>**a *b* c**</p>')
+        inner = next(s for s in segments if s['text'] == 'b')
+        self.assertTrue(inner.get('bold') and inner.get('italic'))
+
+    def test_server_html_formatting_becomes_styled_segments(self):
+        segments = parse_content(
+            '<p><strong>bold</strong> <em>it</em> <del>gone</del> '
+            '<code>x**y**</code></p>')
+        styled = {s['text']: s for s in segments}
+        self.assertTrue(styled['bold'].get('bold'))
+        self.assertTrue(styled['it'].get('italic'))
+        self.assertTrue(styled['gone'].get('strike'))
+        self.assertTrue(styled['x**y**'].get('code'))
+        self.assertFalse(styled['x**y**'].get('bold'))
+
+    def test_fenced_code_block_keeps_lines_and_protects_markdown(self):
+        segments = parse_content(
+            '<p>before</p><p>```ts<br />let x = 1<br />**not bold**<br />'
+            '```</p>')
+        block = next(s for s in segments if s.get('code_block'))
+        self.assertEqual(block['text'], 'let x = 1\n**not bold**')
+        self.assertFalse(block.get('bold'))
+        self.assertNotIn('```', text_of(segments))
+
+    def test_fenced_code_block_without_tags_and_with_tildes(self):
+        blocks = [s['text'] for s in parse_content(
+            '```\na < b\n```\n~~~js\nc\n~~~') if s.get('code_block')]
+        self.assertEqual(blocks, ['a < b', 'c'])
+
+    def test_inline_code_protects_markup_and_entities(self):
+        segments = parse_content('<p>`a &lt; b **x**`</p>')
+        code = next(s for s in segments if s.get('code'))
+        self.assertEqual(code['text'], 'a < b **x**')
+        self.assertFalse(code.get('bold'))
+
+    def test_styled_link_keeps_href_and_its_style(self):
+        segments = parse_content(
+            '<a href="https://x.test/a"><strong>bold link</strong></a>')
+        link = next(s for s in segments if s['href'])
+        self.assertEqual(link['text'], 'bold link')
+        self.assertTrue(link.get('bold'))
+        # Adjacent pieces with the same href but another style must not merge.
+        segments = parse_content(
+            '<a href="https://x.test/a"><strong>a</strong>b</a>')
+        self.assertEqual([s['text'] for s in segments], ['a', 'b'])
+
+    def test_unclosed_markdown_stays_literal(self):
+        segments = parse_content('<p>**unclosed and *also</p>')
+        self.assertEqual(text_of(segments), '**unclosed and *also')
+        self.assertFalse(any(s.get('bold') or s.get('italic')
+                             for s in segments))
+
 
 class TestHashtag(unittest.TestCase):
     def test_a_tag_link_is_a_hashtag(self):

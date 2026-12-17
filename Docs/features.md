@@ -24,6 +24,8 @@ The full feature inventory. The [README](../README.md) has the short version.
   The web column does the same for web pages: `Minimize to Picture-in-Picture`
   moves the page — with the video it is playing — into a floating card you
   keep on screen while you read.
+- Inline Markdown styling in posts (**bold**, *italic*, ~~strike~~, `code`
+  and fenced code blocks), alongside the HTML formatting servers send.
 - Instance announcements, with reactions.
 - Your yearly #Wrapstodon, if your server has one for you.
 

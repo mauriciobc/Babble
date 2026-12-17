@@ -102,7 +102,10 @@ class NotificationPost(MediaOpener, Gtk.Box):
             if remaining <= 0:
                 break
             if segment['href'] is None and len(text) > remaining:
-                preview.append({'text': text[:remaining], 'href': None})
+                clipped = dict(segment)
+                clipped['text'] = text[:remaining]
+                clipped['href'] = None
+                preview.append(clipped)
                 break
             preview.append(segment)
             used += len(text)
@@ -135,6 +138,14 @@ class NotificationPost(MediaOpener, Gtk.Box):
                 lambda m: '' if m.group(1) in self._bank else m.group(0),
                 shorten_url_text(text) if segment['href'] else text)
             text = GLib.markup_escape_text(text)
+            if segment.get('code') or segment.get('code_block'):
+                text = '<tt>%s</tt>' % text
+            if segment.get('strike'):
+                text = '<s>%s</s>' % text
+            if segment.get('italic'):
+                text = '<i>%s</i>' % text
+            if segment.get('bold'):
+                text = '<b>%s</b>' % text
             if segment['href']:
                 text = '<a href="%s">%s</a>' % (
                     GLib.markup_escape_text(segment['href']), text)

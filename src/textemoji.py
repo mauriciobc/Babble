@@ -230,6 +230,16 @@ class InlineEmojiText(Gtk.TextView):
         self.set_pixels_below_lines(0)
         self._buffer = Gtk.TextBuffer()
         self.set_buffer(self._buffer)
+        self._style_tags = {
+            'bold': self._buffer.create_tag(
+                'markdown-bold', weight=Pango.Weight.BOLD),
+            'italic': self._buffer.create_tag(
+                'markdown-italic', style=Pango.Style.ITALIC),
+            'strike': self._buffer.create_tag(
+                'markdown-strike', strikethrough=True),
+            'code': self._buffer.create_tag(
+                'markdown-code', family='monospace'),
+        }
         self.add_css_class('inline')
         self.add_css_class('inline-emoji-text')
 
@@ -420,15 +430,19 @@ class InlineEmojiText(Gtk.TextView):
                 self._link_tags[href] = tag
             return tag
 
-        def put(text, tag=None):
+        def put(text, tag=None, style_tags=()):
             start = buf.get_char_count()
             buf.insert(buf.get_end_iter(), text, -1)
             plain.append(text)
-            if tag is not None:
+            if tag is not None or style_tags:
                 end = buf.get_char_count()
-                buf.apply_tag(tag, buf.get_iter_at_offset(start),
-                              buf.get_iter_at_offset(end))
-                self._links.append((start, end, tag.babble_href))
+                begin_it = buf.get_iter_at_offset(start)
+                end_it = buf.get_iter_at_offset(end)
+                if tag is not None:
+                    buf.apply_tag(tag, begin_it, end_it)
+                    self._links.append((start, end, tag.babble_href))
+                for style_tag in style_tags:
+                    buf.apply_tag(style_tag, begin_it, end_it)
 
         def emoji_anchor(url, shortcode):
             image = emojianim.EmojiImage(
@@ -470,21 +484,29 @@ class InlineEmojiText(Gtk.TextView):
                 if name:
                     self._link_hashtags[segment['href']] = name
             tag = link_tag(segment['href']) if segment['href'] else None
+            style_tags = [self._style_tags[key]
+                          for key in ('bold', 'italic', 'strike')
+                          if segment.get(key)]
+            if segment.get('code') or segment.get('code_block'):
+                style_tags.append(self._style_tags['code'])
+            if segment.get('code') or segment.get('code_block'):
+                put(text, tag, style_tags)
+                continue
             if self._shorten_links and segment['href']:
                 text = helpers.shorten_url_text(text)
             position = 0
             for match in EMOJI_RE.finditer(text):
                 if match.start() > position:
-                    put(text[position:match.start()], tag)
+                    put(text[position:match.start()], tag, style_tags)
                 url = lookup_emoji(emojis, match.group(1))
                 if url:
                     emoji_anchor(url, match.group(1))
                     plain.append(match.group(0))
                 else:
-                    put(match.group(0), tag)
+                    put(match.group(0), tag, style_tags)
                 position = match.end()
             if position < len(text):
-                put(text[position:], tag)
+                put(text[position:], tag, style_tags)
 
         self._raw = ''.join(plain).strip()
         self.update_property([Gtk.AccessibleProperty.LABEL], [self._raw])

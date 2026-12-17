@@ -903,6 +903,12 @@ test('status text', python,
   env: test_env,
   timeout: 60,
 )
+# Needs a display: markdown formatting reaches the post widgets.
+test('markdown styling', python,
+  args: [files('test-markdown.py')],
+  env: fatal_test_env,
+  timeout: 60,
+)
 # Needs no display and no network: Bluesky URL forms, the card, facets.
 test('bluesky text', python,
   args: [files('test-bskytext.py')],
