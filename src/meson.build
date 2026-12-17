@@ -191,6 +191,7 @@ install_data(
   'blueskycard.py',
   'blueskythread.py',
   'bskytext.py',
+  'statusmarkdown.py',
   'statustext.py',
   'statusviews.py',
   'streaming.py',
