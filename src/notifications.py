@@ -29,7 +29,7 @@ from .notificationpolicy import (
     present_notification_policy)
 from .pages import PagedList, PagedPosts
 from .weakconnect import connect_weak
-from .statustext import parse_content
+from .statustext import parse_content, segments_text
 from .timelinebase import COLUMN_WIDTH, status_filter
 from .timelinepage import _RefreshGesture
 
@@ -407,9 +407,8 @@ class NotificationRequestRow(Adw.ActionRow):
             return _('Filtered: %s') % rule[1] if rule[1] else _('Filtered')
         if status.get('spoiler_text'):
             return _('CW: %s') % status['spoiler_text']
-        text = ' '.join(s['text'] for s in
-                        parse_content(status.get('content') or '')
-                        if s['text'] != '\n')
+        text = segments_text(parse_content(status.get('content') or ''),
+                             newline=' ')
         return text.strip()
 
     def on_activate(self):

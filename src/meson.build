@@ -191,6 +191,7 @@ install_data(
   'blueskycard.py',
   'blueskythread.py',
   'bskytext.py',
+  'statusmarkdown.py',
   'statustext.py',
   'statusviews.py',
   'streaming.py',
@@ -901,6 +902,12 @@ test('hashtag links', python,
 test('status text', python,
   args: [files('test-statustext.py')],
   env: test_env,
+  timeout: 60,
+)
+# Needs a display: markdown formatting reaches the post widgets.
+test('markdown styling', python,
+  args: [files('test-markdown.py')],
+  env: fatal_test_env,
   timeout: 60,
 )
 # Needs no display and no network: Bluesky URL forms, the card, facets.

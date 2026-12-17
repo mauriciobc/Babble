@@ -28,7 +28,7 @@ from .accounts import plain_name, strip_shortcodes
 from .weakconnect import connect_weak
 from .notificationcopy import (DESKTOP_TITLE_DEFAULT,
                                DESKTOP_TITLES)
-from .statustext import parse_content
+from .statustext import parse_content, segments_text
 
 POLL_SECONDS = 60
 BODY_LIMIT = 200
@@ -52,7 +52,7 @@ def html_to_text(markup):
     except Exception:  # a malformed body must not silence the notify
         return html.unescape(re.sub(r'<[^>]+>', ' ', markup or ''))
     return re.sub(r'[ \t]*\n[ \t\n]*', '\n',
-                  ''.join(s['text'] for s in segments)).strip()
+                  segments_text(segments)).strip()
 
 
 def notification_body(notification):

@@ -22,7 +22,7 @@ from .entities import (QUOTE_POLICIES as QUOTE_POLICY_CODES,
 from . import appsettings, pagenav, pages
 from . import statustext
 from .statustext import (format_time, is_hashtag, parse_content,
-                         shorten_url_text)
+                         segments_text, shorten_url_text)
 
 """Shared timeline constants and the small helpers every seam uses."""
 
@@ -249,16 +249,8 @@ def can_quote(status):
 
 def plain_text(html_text, limit=None):
     """Readable plain text of status HTML, optionally truncated."""
-    parts = []
-    for segment in parse_content(html_text):
-        if segment['text'] == '\n':
-            parts.append('\n')
-        else:
-            if parts and parts[-1] != '\n':
-                parts.append(' ')
-            parts.append(shorten_url_text(segment['text'])
-                         if segment['href'] else segment['text'])
-    text = ''.join(parts).strip()
+    text = segments_text(parse_content(html_text),
+                         link_text=shorten_url_text).strip()
     if limit and len(text) > limit:
         text = text[:limit].rsplit(' ', 1)[0] + '…'
     return text

@@ -96,10 +96,10 @@ def account_domain(account):
 
 def status_excerpt(status):
     """One-line plain text of a post for the selection list."""
-    from .statustext import parse_content
-    parts = [segment['text'] for segment in
-             parse_content(status.get('content') or '')]
-    text = re.sub(r'\s+', ' ', ' '.join(parts)).strip()
+    from .statustext import parse_content, segments_text
+    text = segments_text(parse_content(status.get('content') or ''),
+                         newline=' ')
+    text = re.sub(r'\s+', ' ', text).strip()
     if len(text) > EXCERPT_MAX:
         text = text[:EXCERPT_MAX].rstrip() + '…'
     return text

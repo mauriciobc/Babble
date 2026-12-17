@@ -27,9 +27,13 @@ gi.require_version('Gio', '2.0')
 try:
     from .i18n import gettext as _
     from .portals import session_bus as _session_bus_async
+    from .statusmarkdown import (_STYLE_KEYS, _STYLE_TAGS, _markdown_parts,
+                                 _preprocess_code)
 except ImportError:  # loaded as a top-level module by the standalone tests
     from i18n import gettext as _
     from portals import session_bus as _session_bus_async
+    from statusmarkdown import (_STYLE_KEYS, _STYLE_TAGS, _markdown_parts,
+                                _preprocess_code)
 
 from gi.repository import Gio, GLib
 
@@ -63,6 +67,7 @@ class _ContentParser(HTMLParser):
         self._hashtag = False
         self._buffer = []
         self._unprintable = 0
+        self._style_counts = dict.fromkeys(_STYLE_KEYS, 0)
 
     def handle_starttag(self, tag, attrs):
         if self._quote_depth:
@@ -88,6 +93,14 @@ class _ContentParser(HTMLParser):
             # payload is normalized (casefolded, transliterated), so it
             # cannot be matched against the href.
             self._hashtag = 'hashtag' in (attrs.get('class') or '').split()
+        elif tag == 'pre':
+            self._flush()
+            self._style_counts['code_block'] += 1
+            if self.segments:
+                self.segments.append({'text': '\n', 'href': None})
+        elif tag in _STYLE_TAGS:
+            self._flush()
+            self._style_counts[_STYLE_TAGS[tag]] += 1
         elif tag in self.BLOCK_TAGS:
             self._flush()
             if self.segments:
@@ -123,6 +136,14 @@ class _ContentParser(HTMLParser):
             self._flush()
             self._href = None
             self._hashtag = False
+        elif tag == 'pre':
+            self._flush()
+            self._style_counts['code_block'] = max(
+                0, self._style_counts['code_block'] - 1)
+        elif tag in _STYLE_TAGS:
+            self._flush()
+            self._style_counts[_STYLE_TAGS[tag]] = max(
+                0, self._style_counts[_STYLE_TAGS[tag]] - 1)
         elif tag in self.BLOCK_TAGS or tag in self.LINE_TAGS:
             self._flush()
 
@@ -136,10 +157,58 @@ class _ContentParser(HTMLParser):
         self._buffer = []
         if not text:
             return
-        segment = {'text': text, 'href': self._href}
-        if self._hashtag:
-            segment['hashtag'] = True
-        self.segments.append(segment)
+        styles = {key for key in _STYLE_KEYS
+                  if self._style_counts[key]}
+        if 'code' in styles or 'code_block' in styles or self._href:
+            # A link's text is an address or a name, not prose: a ``~~``
+            # or ``*`` in a URL must not restyle or split the link.
+            pieces = [(text, styles)]
+        else:
+            pieces = _markdown_parts(text, styles)
+        for piece, piece_styles in pieces:
+            if not piece:
+                continue
+            segment = {'text': piece, 'href': self._href}
+            if self._hashtag:
+                segment['hashtag'] = True
+            for key in _STYLE_KEYS:
+                if key in piece_styles:
+                    segment[key] = True
+            self.segments.append(segment)
+
+
+def segments_text(segments, newline='\n', link_text=None):
+    """Plain text of :func:`parse_content` segments.
+
+    A space goes between two pieces only where the source had one
+    (``sp_before`` / ``sp_after``), so styled words keep their place:
+    ``**Note**: x`` reads ``Note: x`` and ``a**b**c`` reads ``abc``. A
+    segment without the flags is spaced as before. Paragraph and line
+    breaks become *newline*; *link_text*, when given, rewrites the text
+    of a linked segment (for instance to shorten a URL)."""
+    parts = []
+    after_break = True
+    space_after = False
+    for segment in segments:
+        text = segment.get('text') or ''
+        if text == '\n':
+            if parts:
+                parts.append(newline)
+            after_break = True
+            continue
+        if link_text is not None and segment.get('href'):
+            text = link_text(text)
+        if newline != '\n':
+            # A one-line caller also wants a code block's lines joined.
+            text = text.replace('\n', newline)
+        if not after_break and parts[-1][-1:] \
+                and not parts[-1][-1:].isspace() \
+                and (segment.get('sp_before', True) or space_after):
+            parts.append(' ')
+        parts.append(text)
+        after_break = False
+        space_after = segment.get('sp_after', True)
+    return ''.join(parts)
 
 
 class _QuoteInlineParser(HTMLParser):
@@ -196,14 +265,17 @@ def parse_content(html_text, drop_quote_inline=False):
     flags record whether the source had whitespace around the text, so
     punctuation after a link does not get a stray space). A segment
     rendered from an ``<a class="hashtag">`` also carries ``hashtag:
-    True``. A line break is a ``'newline'`` segment flagged ``br`` and a
-    paragraph break the same segment without the flag.
+    True``. Formatting adds ``bold``, ``italic``, ``strike``, ``code``
+    (inline) or ``code_block`` (preformatted, newlines kept). A line
+    break is a ``'newline'`` segment flagged ``br`` and a paragraph
+    break the same segment without the flag.
 
     *drop_quote_inline* skips ``<span class="quote-inline">``, the "RE:
     <link>" line a server appends to a quote post for clients that cannot
     show the quote; the caller asks for it when it shows the quote itself."""
     if not html_text:
         return []
+    html_text = _preprocess_code(html_text)
     parser = _ContentParser(drop_quote_inline)
     try:
         parser.feed(html_text)
@@ -227,6 +299,15 @@ def parse_content(html_text, drop_quote_inline=False):
                 continue
             segments.append(segment)
             continue
+        if segment.get('code_block'):
+            text = segment['text'].strip('\n')
+            if not text:
+                continue
+            segments.append({'text': text, 'href': None,
+                             'sp_before': False, 'sp_after': False,
+                             'code_block': True})
+            pending_space = False
+            continue
         raw = segment['text'].replace('\n', ' ')
         text = raw.strip()
         if not text:
@@ -236,9 +317,12 @@ def parse_content(html_text, drop_quote_inline=False):
         sp_before = raw[0].isspace() or pending_space
         sp_after = raw[-1].isspace()
         pending_space = False
+        same_style = all(
+            bool(segments[-1].get(key)) == bool(segment.get(key))
+            for key in _STYLE_KEYS) if segments else False
         if segments and segments[-1]['href'] == segment['href'] \
-                and segment['href'] is not None \
-                and segments[-1]['text'] != '\n':
+                and segments[-1]['href'] is not None \
+                and segments[-1]['text'] != '\n' and same_style:
             segments[-1]['text'] += ' ' + text
             segments[-1]['sp_after'] = sp_after
             if segment.get('hashtag'):
@@ -248,6 +332,9 @@ def parse_content(html_text, drop_quote_inline=False):
                      'sp_before': sp_before, 'sp_after': sp_after}
             if segment.get('hashtag'):
                 entry['hashtag'] = True
+            for key in _STYLE_KEYS:
+                if segment.get(key):
+                    entry[key] = True
             segments.append(entry)
     while segments and segments[-1]['text'] == '\n':
         segments.pop()
