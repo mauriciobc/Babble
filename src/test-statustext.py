@@ -200,6 +200,24 @@ class TestParseContent(unittest.TestCase):
         self.assertTrue(styled['b'].get('bold') and styled['b'].get('italic'))
         self.assertTrue(styled['c'].get('italic'))
 
+    def test_closing_run_may_carry_an_extra_star(self):
+        for html, text, flag in (
+                ('<p>**bold***</p>', 'bold', 'bold'),
+                ('<p>*italic**</p>', 'italic', 'italic')):
+            segments = parse_content(html)
+            styled = next(s for s in segments if s['text'] == text)
+            self.assertTrue(styled.get(flag), html)
+            self.assertEqual(text_of(segments), text + '*', html)
+            self.assertEqual(segments[-1]['text'], '*', html)
+            self.assertFalse(segments[-1].get(flag), html)
+
+    def test_extra_closing_star_closes_the_outer_emphasis_too(self):
+        segments = parse_content('<p>*a **b***</p>')
+        styled = {s['text']: s for s in segments}
+        self.assertTrue(styled['a'].get('italic'))
+        self.assertTrue(styled['b'].get('bold') and styled['b'].get('italic'))
+        self.assertEqual(segments_text(segments), 'a b')
+
     def test_markdown_does_not_restyle_or_split_link_text(self):
         segments = parse_content(
             '<p><a href="https://ex.test/a~~b~~c">ex.test/a~~b~~c</a></p>')

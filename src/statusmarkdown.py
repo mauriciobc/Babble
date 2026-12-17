@@ -26,7 +26,6 @@ _STYLE_TAGS = {
 _FENCE_OPEN_RE = re.compile(
     r'(?P<prefix>^|>|\n)(?P<fence>```|~~~)(?P<lang>[^\s<]*)(?=[<\s])')
 _INLINE_CODE_RE = re.compile(r'`([^`\n]*)`')
-_MAX_MARKDOWN_DEPTH = 12
 
 
 class _FragmentText(HTMLParser):
@@ -103,104 +102,145 @@ def _preprocess_code(html_text):
     return _INLINE_CODE_RE.sub(inline_code, html_text)
 
 
-def _find_markdown_close(text, marker, start):
-    """A closing marker on the same line, as JS ``.*?`` would find.
-
-    For ``*`` and ``~`` markers the closer must touch the text it closes
-    (no whitespace before it) and stand alone (not inside a longer run of
-    the same character), so ``*.py and *.txt`` or ``f(*args, **kwargs)``
-    stay literal."""
-    line_end = text.find('\n', start)
-    stop = line_end if line_end != -1 else len(text)
-    if marker[0] == '`':
-        return text.find(marker, start, stop)
-    char = marker[0]
-    pos = text.find(marker, start, stop)
-    while pos != -1:
-        before = text[pos - 1] if pos > 0 else ''
-        after = text[pos + len(marker):pos + len(marker) + 1]
-        if before and not before.isspace() and before != char \
-                and after != char:
-            return pos
-        pos = text.find(marker, pos + 1, stop)
-    return -1
-
-
-def _opens_markdown(text, end):
-    """An opening marker ending at *end* must touch the text it opens."""
-    return end < len(text) and not text[end].isspace()
-
-
-def _markdown_parts(text, styles, depth=0):
-    """Split *text* into ``(text, styles)`` runs, following Elk's inline
-    replacements: ``***`` bold-italic, ``**`` bold, ``*`` italic, ``~~``
-    strike and backtick code. Unclosed markers stay literal."""
-    if depth > _MAX_MARKDOWN_DEPTH \
-            or not any(char in text for char in '*~`'):
-        return [(text, styles)]
-    out = []
-    start = 0
+def _code_spans(text):
+    """Paired backtick spans on one line: ``(open, close)`` indexes."""
+    spans = []
     index = 0
     length = len(text)
     while index < length:
-        char = text[index]
-        if char == '`':
-            end = _find_markdown_close(text, '`', index + 1)
-            if end > index + 1:
-                if index > start:
-                    out.append((text[start:index], styles))
-                out.append((text[index + 1:end], styles | {'code'}))
+        if text[index] == '`':
+            end = text.find('`', index + 1)
+            line_end = text.find('\n', index + 1)
+            if end != -1 and (line_end == -1 or end < line_end) \
+                    and end > index + 1:
+                spans.append((index, end))
                 index = end + 1
-                start = index
                 continue
+        index += 1
+    return spans
+
+
+def _protected(pos, spans):
+    return any(start <= pos <= end for start, end in spans)
+
+
+def _delimiter_runs(text, spans):
+    """Runs of emphasis markers, with whether they can open or close."""
+    runs = []
+    index = 0
+    line = 0
+    length = len(text)
+    while index < length:
+        char = text[index]
+        if char == '\n':
+            line += 1
             index += 1
-        elif char == '*':
-            run = 1
-            while index + run < length and text[index + run] == '*':
-                run += 1
-            width = 0
-            if not _opens_markdown(text, index + run):
-                index += run
+            continue
+        if char not in '*~' or _protected(index, spans):
+            index += 1
+            continue
+        end = index + 1
+        while end < length and text[end] == char:
+            end += 1
+        count = end - index
+        if char == '*' or count == 2:
+            before = text[index - 1] if index > 0 else ''
+            after = text[end] if end < length else ''
+            runs.append({
+                'char': char, 'start': index, 'end': end,
+                'count': count, 'line': line,
+                'can_open': bool(after) and not after.isspace(),
+                'can_close': bool(before) and not before.isspace(),
+            })
+        index = end
+    return runs
+
+
+def _run_style(char, need):
+    if char == '~':
+        return {'strike'}
+    if need == 1:
+        return {'italic'}
+    if need == 2:
+        return {'bold'}
+    return {'bold', 'italic'}
+
+
+def _emphasis_parts(text, spans):
+    runs = _delimiter_runs(text, spans)
+    stack = []
+    markup = []
+    styled = []
+    for run in runs:
+        remaining = run['count']
+        used = 0
+        matched = False
+        if run['can_close']:
+            while stack and stack[-1]['char'] == run['char'] \
+                    and stack[-1]['line'] == run['line'] \
+                    and stack[-1]['need'] <= remaining:
+                opener = stack.pop()
+                need = opener['need']
+                styled.append(
+                    (opener['end'], run['start'] + used,
+                     _run_style(opener['char'], need)))
+                markup.append((opener['start'], opener['end']))
+                used += need
+                remaining -= need
+                matched = True
+        if used:
+            markup.append((run['start'], run['start'] + used))
+        if matched:
+            continue
+        if not run['can_open']:
+            continue
+        need = run['count']
+        if run['char'] == '~':
+            if need != 2:
                 continue
-            for size in (3, 2, 1):
-                if run < size:
-                    continue
-                marker = '*' * size
-                begin = index + size
-                end = _find_markdown_close(text, marker, begin)
-                if end > begin:
-                    if index > start:
-                        out.append((text[start:index], styles))
-                    add = {'bold', 'italic'} if size == 3 \
-                        else {'bold'} if size == 2 else {'italic'}
-                    out.extend(_markdown_parts(
-                        text[begin:end], styles | add, depth + 1))
-                    index = end + size
-                    start = index
-                    width = size
-                    break
-            if width:
-                continue
-            index += run
-        elif char == '~':
-            if not text.startswith('~~', index):
-                index += 1
-                continue
-            begin = index + 2
-            end = _find_markdown_close(text, '~~', begin) \
-                if _opens_markdown(text, begin) \
-                and not text.startswith('~', begin) else -1
-            if end > begin:
-                if index > start:
-                    out.append((text[start:index], styles))
-                out.extend(_markdown_parts(
-                    text[begin:end], styles | {'strike'}, depth + 1))
-                index = end + 2
-                start = index
-                continue
-            index += 2
+        elif need > 3:
+            continue
+        stack.append(dict(run, need=need))
+    return markup, styled
+
+
+def _markdown_parts(text, styles):
+    """Split *text* into ``(text, styles)`` runs.
+
+    Follows Elk's inline replacements: ``***`` bold-italic, ``**`` bold,
+    ``*`` italic, ``~~`` strike and backtick code. A marker must touch
+    the text it wraps, so globs, ``**kwargs`` and arithmetic stay
+    literal. A closing run may carry extra stars (``**bold***``,
+    ``*italic**``); they stay literal after the styled text.
+    """
+    if not any(char in text for char in '*~`'):
+        return [(text, set(styles))]
+    spans = _code_spans(text)
+    markup, styled = _emphasis_parts(text, spans)
+    for start, end in spans:
+        markup.append((start, start + 1))
+        markup.append((end, end + 1))
+        styled.append((start + 1, end, {'code'}))
+    if not styled:
+        return [(text, set(styles))]
+    points = {0, len(text)}
+    for start, end in markup:
+        points.add(start)
+        points.add(end)
+    for start, end, _run_styles in styled:
+        points.add(start)
+        points.add(end)
+    points = sorted(point for point in points if 0 <= point <= len(text))
+    parts = []
+    for start, end in zip(points, points[1:], strict=False):
+        if start == end or any(lo <= start < hi for lo, hi in markup):
+            continue
+        active = set(styles)
+        for lo, hi, run_styles in styled:
+            if lo <= start and end <= hi:
+                active |= run_styles
+        if parts and parts[-1][1] == active:
+            parts[-1] = (parts[-1][0] + text[start:end], active)
         else:
-            index += 1
-    if start < length or not out:
-        out.append((text[start:], styles))
-    return [(piece, piece_styles) for piece, piece_styles in out if piece]
+            parts.append((text[start:end], active))
+    return parts
