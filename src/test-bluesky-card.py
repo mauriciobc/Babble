@@ -312,6 +312,16 @@ off_row, _ = bind(fx.STATUS)
 off_card = off_row.card_box.get_first_child()
 check('setting off gives a CardPreview',
       isinstance(off_card, CardPreview), type(off_card))
+# A preview card's remote text can have a line longer than the column
+# (a crawled quote's emoji run, a long URL). It wraps inside the column
+# instead of setting the card's minimum width past COLUMN_WIDTH.
+long_card = CardPreview({
+    'title': 'x' * 200,
+    'description': ' '.join([':blobcatdance:'] * 12),
+    'url': 'https://example.org/post'})
+card_min = long_card.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+check('a long preview card line keeps the card within the column',
+      card_min < 100, card_min)
 check('setting off keeps the RE: line', 'RE:' in text_of(off_row.content))
 off_card.emit('clicked')
 check('setting off opens the link',

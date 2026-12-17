@@ -116,11 +116,13 @@ class CardPreview(Gtk.Button):
         self._href = card.get('url') or card.get('uri') or ''
         title = Gtk.Label(label=card.get('title') or '', xalign=0.0,
                           wrap=True, lines=2,
-                          ellipsize=Pango.EllipsizeMode.END)
+                          ellipsize=Pango.EllipsizeMode.END,
+                          wrap_mode=Pango.WrapMode.WORD_CHAR)
         title.add_css_class('heading')
         description = Gtk.Label(label=card.get('description') or '',
                                 xalign=0.0, wrap=True, lines=2,
-                                ellipsize=Pango.EllipsizeMode.END)
+                                ellipsize=Pango.EllipsizeMode.END,
+                                wrap_mode=Pango.WrapMode.WORD_CHAR)
         description.add_css_class('caption')
         description.add_css_class('dimmed')
         parts = split_url(self._href)
