@@ -22,7 +22,7 @@ from . import feedback, pagenav
 from .pages import PagedList
 from .uihelpers import set_accessible_label
 from .weakconnect import connect_weak
-from .statustext import parse_content, relative_time
+from .statustext import parse_content, relative_time, segments_text
 from .mediacache import AvatarCache
 
 MAX_AVATARS = 3
@@ -50,9 +50,8 @@ def last_status_preview(conversation):
         # Translators: one-line inbox preview; the message body is
         # hidden behind this content warning
         return _('CW: %s') % status['spoiler_text']
-    text = ' '.join(s['text'] for s in parse_content(status.get('content')
-                                                      or '')
-                    if s['text'] != '\n').strip()
+    text = segments_text(parse_content(status.get('content') or ''),
+                         newline=' ').strip()
     if text:
         return text
     count = len(status.get('media_attachments') or [])

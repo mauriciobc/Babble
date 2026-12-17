@@ -29,7 +29,7 @@ sys.path.insert(0, srcdir)
 
 os.environ.setdefault('GSETTINGS_SCHEMA_DIR', os.path.join(builddir, 'data'))
 
-from src import notificationpost, statustext, textemoji
+from src import desktopnotify, notificationpost, statustext, textemoji
 
 Adw.init()
 Gtk.init()
@@ -102,6 +102,13 @@ markup = post.content.get_label()
 check('notification preview draws bold, italic, strike and code markup',
       all(tag in markup for tag in ('<b>bold</b>', '<i>italic</i>',
                                     '<s>del</s>', '<tt>code</tt>')))
+
+post._show(statustext.parse_content('<p>**Note**: x, a**b**c</p>'))
+check('styled words in the preview keep their punctuation',
+      post.content.get_label() == '<b>Note</b>: x, a<b>b</b>c')
+check('a desktop notification keeps the spaces around styled words',
+      desktopnotify.html_to_text('<p>hello **bold** world</p>')
+      == 'hello bold world')
 
 long_segments = statustext.parse_content('<p>**%s**</p>' % ('x' * 300))
 preview = post._preview(long_segments)

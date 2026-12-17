@@ -123,10 +123,31 @@ def _preprocess_code(html_text):
 
 
 def _find_markdown_close(text, marker, start):
-    """A closing marker on the same line, as JS ``.*?`` would find."""
+    """A closing marker on the same line, as JS ``.*?`` would find.
+
+    For ``*`` and ``~`` markers the closer must touch the text it closes
+    (no whitespace before it) and stand alone (not inside a longer run of
+    the same character), so ``*.py and *.txt`` or ``f(*args, **kwargs)``
+    stay literal."""
     line_end = text.find('\n', start)
-    return text.find(marker, start,
-                     line_end if line_end != -1 else len(text))
+    stop = line_end if line_end != -1 else len(text)
+    if marker[0] == '`':
+        return text.find(marker, start, stop)
+    char = marker[0]
+    pos = text.find(marker, start, stop)
+    while pos != -1:
+        before = text[pos - 1] if pos > 0 else ''
+        after = text[pos + len(marker):pos + len(marker) + 1]
+        if before and not before.isspace() and before != char \
+                and after != char:
+            return pos
+        pos = text.find(marker, pos + 1, stop)
+    return -1
+
+
+def _opens_markdown(text, end):
+    """An opening marker ending at *end* must touch the text it opens."""
+    return end < len(text) and not text[end].isspace()
 
 
 def _markdown_parts(text, styles, depth=0):
@@ -157,6 +178,9 @@ def _markdown_parts(text, styles, depth=0):
             while index + run < length and text[index + run] == '*':
                 run += 1
             width = 0
+            if not _opens_markdown(text, index + run):
+                index += run
+                continue
             for size in (3, 2, 1):
                 if run < size:
                     continue
@@ -182,7 +206,9 @@ def _markdown_parts(text, styles, depth=0):
                 index += 1
                 continue
             begin = index + 2
-            end = _find_markdown_close(text, '~~', begin)
+            end = _find_markdown_close(text, '~~', begin) \
+                if _opens_markdown(text, begin) \
+                and not text.startswith('~', begin) else -1
             if end > begin:
                 if index > start:
                     out.append((text[start:index], styles))
@@ -320,7 +346,9 @@ class _ContentParser(HTMLParser):
             return
         styles = {key for key in _STYLE_KEYS
                   if self._style_counts[key]}
-        if 'code' in styles or 'code_block' in styles:
+        if 'code' in styles or 'code_block' in styles or self._href:
+            # A link's text is an address or a name, not prose: a ``~~``
+            # or ``*`` in a URL must not restyle or split the link.
             pieces = [(text, styles)]
         else:
             pieces = _markdown_parts(text, styles)
@@ -334,6 +362,40 @@ class _ContentParser(HTMLParser):
                 if key in piece_styles:
                     segment[key] = True
             self.segments.append(segment)
+
+
+def segments_text(segments, newline='\n', link_text=None):
+    """Plain text of :func:`parse_content` segments.
+
+    A space goes between two pieces only where the source had one
+    (``sp_before`` / ``sp_after``), so styled words keep their place:
+    ``**Note**: x`` reads ``Note: x`` and ``a**b**c`` reads ``abc``. A
+    segment without the flags is spaced as before. Paragraph and line
+    breaks become *newline*; *link_text*, when given, rewrites the text
+    of a linked segment (for instance to shorten a URL)."""
+    parts = []
+    after_break = True
+    space_after = False
+    for segment in segments:
+        text = segment.get('text') or ''
+        if text == '\n':
+            if parts:
+                parts.append(newline)
+            after_break = True
+            continue
+        if link_text is not None and segment.get('href'):
+            text = link_text(text)
+        if newline != '\n':
+            # A one-line caller also wants a code block's lines joined.
+            text = text.replace('\n', newline)
+        if not after_break and parts[-1][-1:] \
+                and not parts[-1][-1:].isspace() \
+                and (segment.get('sp_before', True) or space_after):
+            parts.append(' ')
+        parts.append(text)
+        after_break = False
+        space_after = segment.get('sp_after', True)
+    return ''.join(parts)
 
 
 class _QuoteInlineParser(HTMLParser):

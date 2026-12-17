@@ -28,7 +28,7 @@ from src import statustext
 from src.statustext import (STATS_DAYS, clock_format,
                             compact_count, format_time, history_totals,
                             is_hashtag, is_launchable_uri, is_web_link,
-                            parse_content, relative_time,
+                            parse_content, relative_time, segments_text,
                             shorten_url_text)
 
 from gi.repository import Gio, GLib
@@ -179,6 +179,61 @@ class TestParseContent(unittest.TestCase):
         self.assertEqual(text_of(segments), '**unclosed and *also')
         self.assertFalse(any(s.get('bold') or s.get('italic')
                              for s in segments))
+
+    def test_asterisks_that_do_not_touch_a_word_stay_literal(self):
+        for html, text in (
+                ('<p>rename *.py and *.txt</p>', 'rename *.py and *.txt'),
+                ('<p>def f(*args, **kwargs): pass</p>',
+                 'def f(*args, **kwargs): pass'),
+                ('<p>2 * 3 * 4 = 24</p>', '2 * 3 * 4 = 24'),
+                ('<p>a ~~ b ~~ c</p>', 'a ~~ b ~~ c')):
+            segments = parse_content(html)
+            self.assertEqual(text_of(segments), text, html)
+            self.assertFalse(any(s.get('italic') or s.get('bold')
+                                 or s.get('strike') for s in segments),
+                             html)
+
+    def test_nested_emphasis_still_closes_on_its_own_marker(self):
+        segments = parse_content('<p>*a **b** c*</p>')
+        styled = {s['text']: s for s in segments}
+        self.assertTrue(styled['a'].get('italic'))
+        self.assertTrue(styled['b'].get('bold') and styled['b'].get('italic'))
+        self.assertTrue(styled['c'].get('italic'))
+
+    def test_markdown_does_not_restyle_or_split_link_text(self):
+        segments = parse_content(
+            '<p><a href="https://ex.test/a~~b~~c">ex.test/a~~b~~c</a></p>')
+        self.assertEqual([s['text'] for s in segments], ['ex.test/a~~b~~c'])
+        self.assertFalse(segments[0].get('strike'))
+
+
+class TestSegmentsText(unittest.TestCase):
+    def text(self, html, **kwargs):
+        return segments_text(parse_content(html), **kwargs)
+
+    def test_styled_words_keep_their_spacing_and_punctuation(self):
+        self.assertEqual(self.text('<p>hello **bold** world</p>'),
+                         'hello bold world')
+        self.assertEqual(self.text('<p>hello <strong>bold</strong> world</p>'),
+                         'hello bold world')
+        self.assertEqual(self.text('<p>**Note**: x, a**b**c</p>'),
+                         'Note: x, abc')
+
+    def test_links_are_spaced_and_can_be_rewritten(self):
+        html = '<p>see <a href="https://x.test/a">x.test/a</a>.</p>'
+        self.assertEqual(self.text(html), 'see x.test/a.')
+        self.assertEqual(self.text(html, link_text=str.upper),
+                         'see X.TEST/A.')
+
+    def test_breaks_become_the_newline_text(self):
+        html = '<p>one</p><p>two<br>three</p><p>```<br>a<br>b<br>```</p>'
+        self.assertEqual(self.text(html), 'one\ntwo\nthree\na\nb')
+        self.assertEqual(self.text(html, newline=' '), 'one two three a b')
+
+    def test_segments_without_flags_are_spaced(self):
+        self.assertEqual(segments_text([{'text': 'a', 'href': None},
+                                        {'text': 'b', 'href': None}]),
+                         'a b')
 
 
 class TestHashtag(unittest.TestCase):

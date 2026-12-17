@@ -124,6 +124,7 @@ class NotificationPost(MediaOpener, Gtk.Box):
         activatable, custom emoji shortcodes are dropped."""
         self._tag_by_href = {}
         parts = []
+        space_after = False
         for segment in segments:
             text = segment['text']
             if text == '\n':
@@ -149,9 +150,13 @@ class NotificationPost(MediaOpener, Gtk.Box):
             if segment['href']:
                 text = '<a href="%s">%s</a>' % (
                     GLib.markup_escape_text(segment['href']), text)
-            if parts and not parts[-1].endswith(('\n', ' ')):
+            # Space only where the source had one, so a styled word keeps
+            # its punctuation: "<b>Note</b>: x", not "<b>Note</b> : x".
+            if parts and not parts[-1].endswith(('\n', ' ')) and (
+                    segment.get('sp_before', True) or space_after):
                 parts.append(' ')
             parts.append(text)
+            space_after = segment.get('sp_after', True)
         self.content.set_markup(''.join(parts).strip())
 
     def _set_poll(self, poll):
