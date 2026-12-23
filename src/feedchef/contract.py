@@ -430,6 +430,99 @@ def instance_cap(recipe: FeedRecipe) -> int | None:
     return min(caps) if caps else None
 
 
+def _fire_badge_breaks(ordered, facts):
+    # The threshold is the one the kitchen made from the scores of its
+    # whole page (a post the guard drops later cannot move it); it must
+    # be the page's 90th percentile of those scores, and the badge goes
+    # exactly to the posts above it.
+    if facts.fire is None or facts.scores is None:
+        return
+    flagged = set(facts.fire.get('ids') or ())
+    threshold = facts.fire.get('threshold')
+    page = facts.fire.get('scores')
+    sound = page is None or threshold == heatmod.fire_threshold(page)
+    for status in ordered:
+        score = facts.scores.get(_sid(status), 0.0)
+        wanted = threshold is not None and score > threshold
+        if not sound or (_sid(status) in flagged) != wanted:
+            yield _sid(status)
+
+
+def _relevance_breaks(recipe, ordered, facts):
+    if facts.relevance is None \
+            or not relevancemod.focus_keywords(recipe.kitchen):
+        return
+    last = None
+    for status in ordered:
+        score = facts.relevance.get(_sid(status), 0.0)
+        if score != score or (last is not None and score > last):
+            yield _sid(status)
+        else:
+            last = score
+
+
+def _spill_allowance(facts, per):
+    """How many posts may go past *per* in their group on this page."""
+    sizes = Counter(facts.groups.values())
+    allowance = clustermod.spill_slots(
+        len(facts.groups), len(sizes), per, sizes.values())
+    claimed = facts.cluster_spill
+    if isinstance(claimed, int) and not isinstance(claimed, bool) \
+            and claimed >= 0:
+        # The record may claim fewer slots than the groups justify
+        # (a revision that did not spill). It cannot claim more.
+        allowance = min(allowance, claimed)
+    return allowance
+
+
+def _cluster_breaks(recipe, ordered, facts, protected):
+    grouping = _grouping(recipe)
+    if facts.groups is None or grouping is None:
+        return
+    per = clustermod.max_per_cluster(grouping.max_per_cluster)
+    allowance = _spill_allowance(facts, per)
+    seen: Counter[int] = Counter()
+    for status in ordered:
+        group = facts.groups.get(_sid(status))
+        if group is None:
+            continue
+        seen[group] += 1
+        if seen[group] <= per:
+            continue
+        if allowance > 0:
+            allowance -= 1
+        elif _sid(status) not in protected:
+            yield _sid(status)
+
+
+def _fresh_breaks(recipe, ordered, facts):
+    if facts.fresh is None or not any(
+            mod.type == 'freshness' for mod in recipe.kitchen.modifiers):
+        return
+    # The recorded factor must be the formula's, within 1e-9.
+    for status in ordered:
+        recorded = facts.fresh.get(_sid(status))
+        if recorded is None:
+            continue
+        wanted = expected_fresh_factor(status, recipe, facts.now)
+        number = recorded if isinstance(recorded, (int, float)) \
+            and not isinstance(recorded, bool) else None
+        if (wanted is None or number is None
+                or not abs(number - wanted) <= 1e-9):
+            yield _sid(status)
+
+
+def _instance_breaks(cap, ordered, facts, protected):
+    counts = dict(facts.instance_counts or {})
+    for status in ordered:
+        server = host_of_account(account_of(status, wrapper=True))
+        if not server:
+            continue
+        counts[server] = counts.get(server, 0) + 1
+        if counts[server] > cap and _sid(status) not in protected:
+            yield _sid(status)
+
+
 def list_violations(recipe: FeedRecipe, ordered: list[dict[str, Any]],
                     facts: ListFacts) -> dict[str, list[str]]:
     """The posts of *ordered* that break a promise about the page, with the
@@ -459,87 +552,77 @@ def list_violations(recipe: FeedRecipe, ordered: list[dict[str, Any]],
     drop: only unprotected posts are reported. It breaks every other
     promise (the hard filters ran earlier, and ordering and freshness are
     not cuts)."""
-    found: dict[str, list[str]] = {}
     protected = facts.protected or frozenset()
-
-    def add(status, promise):
-        found.setdefault(_sid(status), []).append(promise)
-
-    if facts.fire is not None and facts.scores is not None:
-        # The threshold is the one the kitchen made from the scores of its
-        # whole page (a post the guard drops later cannot move it); it must
-        # be the page's 90th percentile of those scores, and the badge goes
-        # exactly to the posts above it.
-        flagged = set(facts.fire.get('ids') or ())
-        threshold = facts.fire.get('threshold')
-        page = facts.fire.get('scores')
-        sound = page is None or threshold == heatmod.fire_threshold(page)
-        for status in ordered:
-            score = facts.scores.get(_sid(status), 0.0)
-            wanted = threshold is not None and score > threshold
-            if not sound or (_sid(status) in flagged) != wanted:
-                add(status, 'fire_badge')
-
-    if facts.relevance is not None \
-            and relevancemod.focus_keywords(recipe.kitchen):
-        last = None
-        for status in ordered:
-            score = facts.relevance.get(_sid(status), 0.0)
-            if score != score or (last is not None and score > last):
-                add(status, 'relevance_order')
-            else:
-                last = score
-    grouping = _grouping(recipe)
-    if facts.groups is not None and grouping is not None:
-        per = clustermod.max_per_cluster(grouping.max_per_cluster)
-        sizes: dict[int, int] = {}
-        for group in facts.groups.values():
-            sizes[group] = sizes.get(group, 0) + 1
-        allowance = clustermod.spill_slots(
-            len(facts.groups), len(sizes), per, sizes.values())
-        claimed = facts.cluster_spill
-        if isinstance(claimed, int) and not isinstance(claimed, bool) \
-                and claimed >= 0:
-            # The record may claim fewer slots than the groups justify
-            # (a revision that did not spill). It cannot claim more.
-            allowance = min(allowance, claimed)
-        seen: Counter[int] = Counter()
-        for status in ordered:
-            group = facts.groups.get(_sid(status))
-            if group is None:
-                continue
-            seen[group] += 1
-            if seen[group] <= per:
-                continue
-            if allowance > 0:
-                allowance -= 1
-                continue
-            if _sid(status) not in protected:
-                add(status, 'cluster_cap')
-    if facts.fresh is not None and any(
-            mod.type == 'freshness' for mod in recipe.kitchen.modifiers):
-        # The recorded factor must be the formula's, within 1e-9.
-        for status in ordered:
-            recorded = facts.fresh.get(_sid(status))
-            if recorded is None:
-                continue
-            wanted = expected_fresh_factor(status, recipe, facts.now)
-            number = recorded if isinstance(recorded, (int, float)) \
-                and not isinstance(recorded, bool) else None
-            if (wanted is None or number is None
-                    or not abs(number - wanted) <= 1e-9):
-                add(status, 'fresh_floor')
-    for cap in instance_caps(recipe):
-        counts = dict(facts.instance_counts or {})
-        for status in ordered:
-            server = host_of_account(account_of(status, wrapper=True))
-            if not server:
-                continue
-            counts[server] = counts.get(server, 0) + 1
-            if counts[server] > cap and _sid(status) not in protected \
-                    and 'instance_cap' not in found.get(_sid(status), ()):
-                add(status, 'instance_cap')
+    over_cap = dict.fromkeys(
+        sid for cap in instance_caps(recipe)
+        for sid in _instance_breaks(cap, ordered, facts, protected))
+    found: dict[str, list[str]] = {}
+    for promise, broken in (
+            ('fire_badge', _fire_badge_breaks(ordered, facts)),
+            ('relevance_order', _relevance_breaks(recipe, ordered, facts)),
+            ('cluster_cap',
+             _cluster_breaks(recipe, ordered, facts, protected)),
+            ('fresh_floor', _fresh_breaks(recipe, ordered, facts)),
+            ('instance_cap', over_cap)):
+        for sid in broken:
+            found.setdefault(sid, []).append(promise)
     return found
+
+
+def _judged_count(row, protected):
+    """The posts *row*'s cut judged, and whether the count it gives is
+    one a page protecting *protected* posts can have."""
+    before = row['before']
+    if 'judged' not in row:
+        return before, True
+    judged = row['judged']
+    if isinstance(judged, bool) or not isinstance(judged, int) \
+            or judged < 0 or judged > before:
+        return before, False
+    if not protected:
+        # An ordinary page protects nobody: the cut judges all of it, and
+        # the row must say so.
+        return judged, judged == before
+    # The posts the cut did not judge are the protected posts still there
+    # (D6): never more of them than the recomposition protects. Some
+    # protected posts may be gone before the cut (hard diet, reach,
+    # viewer-hide), so the bound is one-sided.
+    return judged, judged >= before - protected
+
+
+def _clamped_row(row, wanted, judged):
+    """Whether *row* kept the step, and cut the count, of revision 15."""
+    spared = row['before'] - judged
+    step = row['requested'] == wanted and row['used'] == row['requested']
+    if step and 'trimmed' in row:
+        step = bool(row['trimmed']) == heatmod.trimmed(
+            row['used'], judged, spared)
+    # The cut judges the unprotected posts only and claims nothing
+    # spared: a protected post is never a candidate.
+    count = not int(row.get('protected_kept') or 0) \
+        and row['before'] - row['after'] == heatmod.hidden_count(
+            row['used'], judged, spared)
+    return step, count
+
+
+def _stepped_row(row, wanted, judged, protected, pre_protected):
+    """:func:`_clamped_row` for the step-down through revision 14."""
+    # Revision 13 counts the protected posts the cut did not judge
+    # toward the page minimum; up to 12 the judged posts stood alone.
+    # A row with no judged count judged the whole page (spared 0 here;
+    # its protected_kept is checked below).
+    spared = 0 if pre_protected or 'judged' not in row \
+        else row['before'] - judged
+    step = row['requested'] == wanted and row['used'] == heatmod.legacy_used(
+        row['requested'], judged, spared)
+    claimed = int(row.get('protected_kept') or 0)
+    hidden = row['before'] - row['after']
+    if 'judged' in row:
+        return step, not claimed and hidden == heatmod.legacy_hidden_count(
+            row['used'], judged)
+    return step, claimed >= 0 and (protected or not claimed) \
+        and hidden + claimed == heatmod.legacy_hidden_count(
+            row['used'], row['before'])
 
 
 def heat_violations(recipe: FeedRecipe,
@@ -584,67 +667,22 @@ def heat_violations(recipe: FeedRecipe,
     modern = engine_rev is None or (
         isinstance(engine_rev, int) and engine_rev >= REV_HEAT_CLAMP)
     mods = [mod for mod in recipe.kitchen.modifiers if mod.type == 'heat']
-    protected = protected or frozenset()
+    kept = len(protected or ())
     found: list[str] = []
-    add = found.append
-
     if len(rows) != len(mods):
-        add('heat_fallback')
+        found.append('heat_fallback')
     for mod, row in zip(mods, rows, strict=False):
         wanted = heatmod.whole(heatmod.clean(mod.percentile_threshold))
-        if 'judged' in row:
-            judged = row['judged']
-            if isinstance(judged, bool) or not isinstance(judged, int) \
-                    or judged < 0 or judged > row['before']:
-                add('heat_count')
-                judged = row['before']
-            elif not len(protected) and judged != row['before']:
-                # An ordinary page protects nobody: the cut judges all of
-                # it, and the row must say so.
-                add('heat_count')
-            elif len(protected) \
-                    and judged < row['before'] - len(protected):
-                # The posts the cut did not judge are the protected posts
-                # still there (D6): never more of them than the
-                # recomposition protects. Some protected posts may be
-                # gone before the cut (hard diet, reach, viewer-hide), so
-                # the bound is one-sided.
-                add('heat_count')
-        else:
-            judged = row['before']
-        hidden = row['before'] - row['after']
+        judged, sound = _judged_count(row, kept)
         if modern and 'judged' in row:
-            spared = row['before'] - judged
-            if row['requested'] != wanted or row['used'] != row['requested']:
-                add('heat_fallback')
-            elif 'trimmed' in row and bool(row['trimmed']) != heatmod.trimmed(
-                    row['used'], judged, spared):
-                add('heat_fallback')
-            # The cut judges the unprotected posts only and claims
-            # nothing spared: a protected post is never a candidate.
-            if int(row.get('protected_kept') or 0) \
-                    or hidden != heatmod.hidden_count(
-                        row['used'], judged, spared):
-                add('heat_count')
-            continue
-        # Revision 13 counts the protected posts the cut did not judge
-        # toward the page minimum; up to 12 the judged posts stood alone.
-        # A row with no judged count judged the whole page (spared 0 here;
-        # its protected_kept is checked below).
-        spared = 0 if pre_protected or 'judged' not in row \
-            else row['before'] - judged
-        if row['requested'] != wanted or row['used'] != heatmod.legacy_used(
-                row['requested'], judged, spared):
-            add('heat_fallback')
-        if 'judged' in row:
-            if int(row.get('protected_kept') or 0) \
-                    or hidden != heatmod.legacy_hidden_count(
-                        row['used'], judged):
-                add('heat_count')
+            step, count = _clamped_row(row, wanted, judged)
         else:
-            claimed = int(row.get('protected_kept') or 0)
-            if claimed < 0 or hidden + claimed != heatmod.legacy_hidden_count(
-                    row['used'], row['before']) or (claimed
-                                                    and not protected):
-                add('heat_count')
+            step, count = _stepped_row(row, wanted, judged, kept,
+                                       pre_protected)
+        if not sound:
+            found.append('heat_count')
+        if not step:
+            found.append('heat_fallback')
+        if not count:
+            found.append('heat_count')
     return list(dict.fromkeys(found))
