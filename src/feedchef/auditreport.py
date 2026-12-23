@@ -503,6 +503,190 @@ def _text(report_facts: dict) -> str:
     return '\n'.join(lines) + '\n'
 
 
+def _left_out_rows(removed: dict[str, int], duplicates: int,
+                   words: Words) -> list[Row]:
+    """Why posts were removed, the commonest reason first."""
+    _ = words.gettext
+    merged: dict[str, int] = {}
+    for reason, count in removed.items():
+        text = reason_text(reason, words)
+        merged[text] = merged.get(text, 0) + count
+    rows = [Row(text, '', whole(count)) for text, count in
+            sorted(merged.items(), key=lambda item: (-item[1], item[0]))]
+    if duplicates:
+        rows.append(Row(_('Seen more than once'), '', whole(duplicates)))
+    if not rows:
+        rows.append(Row(_('Nothing was left out')))
+    return rows
+
+
+def _heat_rows(usable: list[dict], words: Words) -> list[Row]:
+    """The pages whose heat cut hid less than the recipe asked."""
+    _ = words.gettext
+    rows = []
+    heat_rows = [row for record in usable for row in record.get('heat') or []]
+    # Revision 15 records ``trimmed`` and keeps the step it was asked.
+    # An older row has no such key: it stepped down, and the report says
+    # that in the words it was written under.
+    trimmed_rows = [row for row in heat_rows if row.get('trimmed') is True]
+    stepped_rows = [row for row in heat_rows
+                    if 'trimmed' not in row
+                    and row.get('used') != row.get('requested')]
+    if trimmed_rows:
+        trimmed = len(trimmed_rows)
+        rows.append(Row(
+            _('Heat Level Trimmed'),
+            words.ngettext(
+                '%(pages)d page hid less than asked, so at least '
+                '%(min)d posts remained',
+                '%(pages)d pages hid less than asked, so at least '
+                '%(min)d posts remained', trimmed)
+            % {'pages': trimmed, 'min': heatmod.MIN_LEFT}))
+    stepped = len(stepped_rows)
+    if stepped:
+        # The heat cut the page used is the first step down that left the
+        # heat minimum; the report says when that happened instead of
+        # leaving the requested level to speak for a page it did not fit.
+        # The minimum is the one the rows were written under: four since
+        # the cut judged the unprotected posts (a row with a ``judged``
+        # count), five before that. Four is a true weaker bound for an
+        # older cut, which left at least five.
+        minimum = heatmod.MIN_LEFT if any(
+            'judged' in row for row in stepped_rows) else 5
+        # The two numbers are named: a translation may order them either
+        # way.
+        rows.append(Row(
+            _('Heat Level Stepped Down'),
+            words.ngettext(
+                '%(pages)d page hid less than asked, so at least '
+                '%(min)d posts remained',
+                '%(pages)d pages hid less than asked, so at least '
+                '%(min)d posts remained', stepped)
+            % {'pages': stepped, 'min': minimum}))
+    return rows
+
+
+def _partly_loaded_rows(usable: list[dict], words: Words) -> list[Row]:
+    """The sources that failed while the page was still made."""
+    _ = words.gettext
+    rows = []
+    _soft_kinds = []
+    for _record in usable:
+        for _kind in _record.get('soft_failures') or ():
+            if _kind not in _soft_kinds:
+                _soft_kinds.append(_kind)
+    for kind in _soft_kinds:
+        text = {
+            'hashtag': _('A hashtag timeline could not be loaded, so '
+                         'its posts are missing from this page'),
+            'more_like_this': _('The More Like This search failed, so '
+                                'its posts are missing from this page'),
+            'trends': _('Trending topics could not be loaded, so '
+                        'nothing was boosted for them'),
+        }.get(str(kind))
+        if text:
+            rows.append(Row(_('Partly Loaded'), text))
+    if any((r.get('recomposition') or {}).get('soft_errors')
+           for r in usable):
+        rows.append(Row(
+            _('Partly Loaded'),
+            _('Some sources could not be loaded during the refresh, '
+              'so this page may be missing posts')))
+    return rows
+
+
+def _shown_order(usable: list[dict]) -> list[str]:
+    """The content ids of the shown posts, in the order they were shown."""
+    shown_order = []
+    for record in sorted(usable,
+                         key=lambda r: r.get('page_index') or 0):
+        # Rank -1 is "not ranked" (a removed post's marker), never
+        # shown: it must not enter the shown or top-10 denominators.
+        shown = [e for e in record.get('posts') or []
+                 if e.get('rank') is not None and e.get('rank') >= 0
+                 and e.get('removal') is None
+                 and e.get('score') is not None]
+        for entry in sorted(shown, key=lambda e: e.get('rank') or 0):
+            # Keyed by content id (cid): that is what a reader action
+            # journals (StatusItem.status_id is the boosted post's
+            # id for a boost row, while the entry id is the wrapper).
+            sid = str(entry.get('cid') or entry.get('id') or '')
+            if sid and sid not in shown_order:
+                shown_order.append(sid)
+    return shown_order
+
+
+def _cook_start(usable: list[dict]) -> float | None:
+    """The epoch the cook's first page was made at, None when unrecorded."""
+    cook_starts = []
+    for record in usable:
+        try:
+            parsed = datetime.fromisoformat(
+                str((record.get('clock') or {}).get('now_utc') or '')
+                .replace('Z', '+00:00'))
+        except ValueError:
+            continue
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        cook_starts.append(parsed.timestamp())
+    return min(cook_starts) if cook_starts else None
+
+
+def _reader_rows(usable: list[dict], actions: list[dict],
+                 words: Words) -> list[Row]:
+    """What the reader did with the shown posts."""
+    _ = words.gettext
+    # Reader outcomes: distinct shown posts the reader then
+    # favourited, bookmarked or boosted (the journal records only
+    # actions toggled on, attributed to the cook that showed
+    # them), overall and among the first ten shown.
+    shown_order = _shown_order(usable)
+    # Only actions from this cook onward count: an action
+    # journalled under an earlier cook that reshows the same post
+    # here is not this cook's outcome. Entries without a usable
+    # epoch count (they were journalled under this cook's era).
+    cook_start = _cook_start(usable)
+
+    def _after_cook(action):
+        epoch = action.get('epoch')
+        return cook_start is None \
+            or not isinstance(epoch, (int, float)) \
+            or isinstance(epoch, bool) or epoch >= cook_start
+
+    # Attributed to this recipe: an action journalled under another
+    # recipe that reshows the same post is not this cook's outcome
+    # (entries without a recipe_id, from before the field existed,
+    # still count).
+    _recipe_id = str((usable[-1].get('recipe') or {}).get('id') or '') \
+        if usable else ''
+    acted = {str(a.get('post_id') or '') for a in actions
+             if a.get('action') in ('favourite', 'bookmark', 'reblog')
+             and _after_cook(a)
+             and a.get('recipe_id') in (None, _recipe_id)}
+    rows = []
+    if shown_order:
+        acted_shown = [sid for sid in shown_order if sid in acted]
+        subtitle = _('Shown posts favourited, bookmarked or boosted '
+                     'after this cook') if actions else _(
+                         'No reader actions journalled yet for '
+                         'these posts')
+        # Translators: "%(acted)s of %(total)s", such as "3 of 42".
+        rows.append(Row(
+            _('Reader Actions'),
+            subtitle,
+            _('%(acted)s of %(total)s') % {
+                'acted': whole(len(acted_shown)),
+                'total': whole(len(shown_order))}))
+        head = shown_order[:10]
+        rows.append(Row(
+            _('Reader Actions (Top 10)'),
+            _('Of the first 10 shown posts'),
+            _('%(acted)s of %(total)s') % {
+                'acted': whole(sum(1 for sid in head if sid in acted)),
+                'total': whole(len(head))}))
+    return rows
+
+
 def cook_report(records: list[dict], words: Words = ENGLISH,
                 actions: list[dict] | None = None) -> Report:
     """What one cook did, summed over its pages: posts gathered, each
@@ -531,16 +715,6 @@ def cook_report(records: list[dict], words: Words = ENGLISH,
                             for record in usable)
     settings = settings_line(snapshot, words, _conn_applied)
 
-    merged: dict[str, int] = {}
-    for reason, count in removed.items():
-        text = reason_text(reason, words)
-        merged[text] = merged.get(text, 0) + count
-    left_out = [Row(text, '', whole(count)) for text, count in
-                sorted(merged.items(), key=lambda item: (-item[1], item[0]))]
-    if duplicates:
-        left_out.append(Row(_('Seen more than once'), '', whole(duplicates)))
-    if not left_out:
-        left_out.append(Row(_('Nothing was left out')))
     last_rows = [Row(_('Posts gathered'), '', whole(gathered)),
                  Row(_('Posts shown'), '', whole(selected))]
     if any(((r.get('env') or {}).get('lang_guess') or {})
@@ -580,148 +754,18 @@ def cook_report(records: list[dict], words: Words = ENGLISH,
                              'so nothing was removed for similarity')
         last_rows.append(Row(_('Similar Posts Not Grouped'),
                              cluster_text))
-    heat_rows = [row for record in usable for row in record.get('heat') or []]
-    # Revision 15 records ``trimmed`` and keeps the step it was asked.
-    # An older row has no such key: it stepped down, and the report says
-    # that in the words it was written under.
-    trimmed_rows = [row for row in heat_rows if row.get('trimmed') is True]
-    stepped_rows = [row for row in heat_rows
-                    if 'trimmed' not in row
-                    and row.get('used') != row.get('requested')]
-    if trimmed_rows:
-        trimmed = len(trimmed_rows)
-        last_rows.append(Row(
-            _('Heat Level Trimmed'),
-            words.ngettext(
-                '%(pages)d page hid less than asked, so at least '
-                '%(min)d posts remained',
-                '%(pages)d pages hid less than asked, so at least '
-                '%(min)d posts remained', trimmed)
-            % {'pages': trimmed, 'min': heatmod.MIN_LEFT}))
-    stepped = len(stepped_rows)
-    if stepped:
-        # The heat cut the page used is the first step down that left the
-        # heat minimum; the report says when that happened instead of
-        # leaving the requested level to speak for a page it did not fit.
-        # The minimum is the one the rows were written under: four since
-        # the cut judged the unprotected posts (a row with a ``judged``
-        # count), five before that. Four is a true weaker bound for an
-        # older cut, which left at least five.
-        minimum = heatmod.MIN_LEFT if any(
-            'judged' in row for row in stepped_rows) else 5
-        # The two numbers are named: a translation may order them either
-        # way.
-        last_rows.append(Row(
-            _('Heat Level Stepped Down'),
-            words.ngettext(
-                '%(pages)d page hid less than asked, so at least '
-                '%(min)d posts remained',
-                '%(pages)d pages hid less than asked, so at least '
-                '%(min)d posts remained', stepped)
-            % {'pages': stepped, 'min': minimum}))
+    last_rows += _heat_rows(usable, words)
     if any(record.get('connection_fallback') for record in usable):
         last_rows.append(Row(
             _('Connections Bonus Not Applied'),
             _('Your follow list was not available, so people you follow '
               'got no bonus')))
-    _soft_kinds = []
-    for _record in usable:
-        for _kind in _record.get('soft_failures') or ():
-            if _kind not in _soft_kinds:
-                _soft_kinds.append(_kind)
-    for kind in _soft_kinds:
-        text = {
-            'hashtag': _('A hashtag timeline could not be loaded, so '
-                         'its posts are missing from this page'),
-            'more_like_this': _('The More Like This search failed, so '
-                                'its posts are missing from this page'),
-            'trends': _('Trending topics could not be loaded, so '
-                        'nothing was boosted for them'),
-        }.get(str(kind))
-        if text:
-            last_rows.append(Row(_('Partly Loaded'), text))
-    if any((r.get('recomposition') or {}).get('soft_errors')
-           for r in usable):
-        last_rows.append(Row(
-            _('Partly Loaded'),
-            _('Some sources could not be loaded during the refresh, '
-              'so this page may be missing posts')))
+    last_rows += _partly_loaded_rows(usable, words)
     if actions is not None:
-        # Reader outcomes: distinct shown posts the reader then
-        # favourited, bookmarked or boosted (the journal records only
-        # actions toggled on, attributed to the cook that showed
-        # them), overall and among the first ten shown.
-        shown_order = []
-        for record in sorted(usable,
-                             key=lambda r: r.get('page_index') or 0):
-            # Rank -1 is "not ranked" (a removed post's marker), never
-            # shown: it must not enter the shown or top-10 denominators.
-            shown = [e for e in record.get('posts') or []
-                     if e.get('rank') is not None and e.get('rank') >= 0
-                     and e.get('removal') is None
-                     and e.get('score') is not None]
-            for entry in sorted(shown, key=lambda e: e.get('rank') or 0):
-                # Keyed by content id (cid): that is what a reader action
-                # journals (StatusItem.status_id is the boosted post's
-                # id for a boost row, while the entry id is the wrapper).
-                sid = str(entry.get('cid') or entry.get('id') or '')
-                if sid and sid not in shown_order:
-                    shown_order.append(sid)
-        # Only actions from this cook onward count: an action
-        # journalled under an earlier cook that reshows the same post
-        # here is not this cook's outcome. Entries without a usable
-        # epoch count (they were journalled under this cook's era).
-        cook_starts = []
-        for record in usable:
-            try:
-                parsed = datetime.fromisoformat(
-                    str((record.get('clock') or {}).get('now_utc') or '')
-                    .replace('Z', '+00:00'))
-            except ValueError:
-                continue
-            if parsed.tzinfo is None:
-                parsed = parsed.replace(tzinfo=timezone.utc)
-            cook_starts.append(parsed.timestamp())
-        cook_start = min(cook_starts) if cook_starts else None
-
-        def _after_cook(action):
-            epoch = action.get('epoch')
-            return cook_start is None \
-                or not isinstance(epoch, (int, float)) \
-                or isinstance(epoch, bool) or epoch >= cook_start
-
-        # Attributed to this recipe: an action journalled under another
-        # recipe that reshows the same post is not this cook's outcome
-        # (entries without a recipe_id, from before the field existed,
-        # still count).
-        _recipe_id = str((last.get('recipe') or {}).get('id') or '')
-        acted = {str(a.get('post_id') or '') for a in actions
-                 if a.get('action') in ('favourite', 'bookmark', 'reblog')
-                 and _after_cook(a)
-                 and a.get('recipe_id') in (None, _recipe_id)}
-        if shown_order:
-            acted_shown = [sid for sid in shown_order if sid in acted]
-            subtitle = _('Shown posts favourited, bookmarked or boosted '
-                         'after this cook') if actions else _(
-                             'No reader actions journalled yet for '
-                             'these posts')
-            # Translators: "%(acted)s of %(total)s", such as "3 of 42".
-            last_rows.append(Row(
-                _('Reader Actions'),
-                subtitle,
-                _('%(acted)s of %(total)s') % {
-                    'acted': whole(len(acted_shown)),
-                    'total': whole(len(shown_order))}))
-            head = shown_order[:10]
-            last_rows.append(Row(
-                _('Reader Actions (Top 10)'),
-                _('Of the first 10 shown posts'),
-                _('%(acted)s of %(total)s') % {
-                    'acted': whole(sum(1 for sid in head if sid in acted)),
-                    'total': whole(len(head))}))
+        last_rows += _reader_rows(usable, actions, words)
     sections = [
         Section(_('Last Cook'), last_rows),
-        Section(_('Left Out'), left_out)]
+        Section(_('Left Out'), _left_out_rows(removed, duplicates, words))]
     dates = [str((record.get('clock') or {}).get('now_utc') or '')
              for record in usable]
     facts = {
