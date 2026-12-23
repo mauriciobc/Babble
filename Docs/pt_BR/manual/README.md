@@ -3,13 +3,13 @@
 | | |
 |---|---|
 | **Título** | Manual do Usuário do Babble — leitura, escrita e integração com o GNOME |
-| **Identificador / versão** | `BABBLE-MAN-001` — v1.1 — aprovado |
-| **Data de emissão** | 2026-11-24 |
+| **Identificador / versão** | `BABBLE-MAN-001` — v1.2 — aprovado |
+| **Data de emissão** | 2026-12-23 |
 | **Autoria** | Equipe do Babble |
 | **Aprovação** | Aprovada na fusão do [PR #106](https://github.com/mauriciobc/Babble/pull/106), em 2026-11-11, por mauriciobc. O rito que rege esta aprovação está em [a política de documentação](../documentation-policy.md), e o verificador que a aplica é `src/test-docs.py`. |
-| **Software descrito** | Babble 0.4.0 (`io.github.mauriciobc.Babble`) |
+| **Software descrito** | Babble 0.5.0 (`io.github.mauriciobc.Babble`) |
 | **Normas de referência** | ISO/IEC 26514 (documentação de usuário); ISO/IEC/IEEE 15289 (identificação do item de informação); ISO/IEC/IEEE 12207 (governança do processo de documentação, pela [política de documentação](../documentation-policy.md)) |
-| **Escopo** | Cobre o uso do Babble 0.4.0 como cliente Mastodon para GNOME: entrar na conta, ler, interagir, publicar, tratar mídia, instalar e configurar plugins, e integrar o aplicativo ao ambiente de trabalho. **Não cobre** a instalação a partir do código-fonte, o desenvolvimento, a arquitetura interna, a API do Mastodon, a política de tradução nem o processo de publicação do projeto. A documentação técnica correspondente está em `Docs/building.md`, `Docs/features.md`, `Docs/mastodon-compat.md` e `Docs/desktop-integration.md`. |
+| **Escopo** | Cobre o uso do Babble 0.5.0 como cliente Mastodon para GNOME: entrar na conta, ler, interagir, publicar, tratar mídia, instalar e configurar plugins, e integrar o aplicativo ao ambiente de trabalho. **Não cobre** a instalação a partir do código-fonte, o desenvolvimento, a arquitetura interna, a API do Mastodon, a política de tradução nem o processo de publicação do projeto. A documentação técnica correspondente está em `Docs/building.md`, `Docs/features.md`, `Docs/mastodon-compat.md` e `Docs/desktop-integration.md`. |
 | **Propósito** | Permitir que uma pessoa que usa o Babble pela primeira vez, ou que conhece o aplicativo por alto, execute as tarefas do dia a dia — ler o feed, responder, publicar, recuperar o que perdeu — sem depender de conhecimento não declarado. Destina-se ao usuário final; não é um documento de desenvolvimento. |
 | **Público-alvo** | Pessoas usuárias do Babble em um desktop GNOME 51 ou posterior. |
 | **Idioma** | Português (pt-BR). Os rótulos da interface são citados na forma original em inglês; o capítulo 10 traz o equivalente em português de cada rótulo citado. |
@@ -44,7 +44,7 @@ O manual separa três tipos de informação, como manda a ISO/IEC 26514:
 
 ### Finalidade e público
 
-Este manual acompanha o Babble 0.4.0, um cliente Mastodon para GNOME. Ele foi escrito para a pessoa que usa o aplicativo: quem quer saber *como* fazer alguma coisa com ele, e não como ele foi construído. Nenhum capítulo exige conhecimento de programação, de OAuth ou do protocolo do Mastodon.
+Este manual acompanha o Babble 0.5.0, um cliente Mastodon para GNOME. Ele foi escrito para a pessoa que usa o aplicativo: quem quer saber *como* fazer alguma coisa com ele, e não como ele foi construído. Nenhum capítulo exige conhecimento de programação, de OAuth ou do protocolo do Mastodon.
 
 ### Escopo do produto, em uma página
 
@@ -162,3 +162,4 @@ O ponto que importa: **nada disso é um arquivo de senha**. O Babble não guarda
 |---|---|---|---|
 | 1.0 | 2026-11-11 | Equipe do Babble | Versão inicial, redigida a partir do Babble 0.3.0 (`main` em 2026-11-11). |
 | 1.1 | 2026-11-24 | Equipe do Babble | Babble 0.4.0: capítulo do Feed Chef, preferência e barra lateral; versão do software alinhada ao lançamento. |
+| 1.2 | 2026-12-23 | Equipe do Babble | Babble 0.5.0: fundo translúcido, ações ao lado do post sob o ponteiro; versão do software alinhada ao lançamento. |

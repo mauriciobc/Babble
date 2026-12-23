@@ -238,8 +238,8 @@ msgid "Slightly enlarge custom emojis under the pointer"
 msgstr "Agrandir légèrement les emojis personnalisés sous le pointeur"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:158
-msgid "Blur the desktop behind a translucent sidebar, where the compositor supports it"
-msgstr "Flouter le bureau derrière la barre latérale translucide, si le compositeur le prend en chargeFlouter le bureau derrière la barre latérale. Nécessite un compositeur prenant en charge le flou d’arrière-plan"
+msgid "Blur the desktop behind the window, around the page, where the compositor supports it"
+msgstr "Flouter le bureau derrière la fenêtre, autour de la page, si le compositeur le prend en charge"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:162
 msgid "Sidebar presentation when it is expanded: full labels, or an icon rail"
@@ -319,11 +319,11 @@ msgstr "Afficher les actions de réponse, boost et favori sur chaque message dan
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:226
 msgid "Group bursts of boosts into a horizontal carousel instead of listing each boost in the timeline"
-msgstr "Regrouper les bursts de boosts dans un carrousel horizontal au lieu de lister chaque boost dans la chronologieQuand une page de messages est surtout composée de partages, les regroupe dans un carrousel horizontal au lieu d’une ligne chacun. S’applique aux fils ouverts ensuite"
+msgstr "Regrouper les séries de partages dans un carrousel horizontal au lieu d’afficher chaque partage dans la chronologie"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:230
 msgid "Show only the first boost of a post that several people boosted"
-msgstr "Afficher uniquement le premier boost d’un message boosté par plusieurs personnesN’affiche que le premier partage d’un message partagé par plusieurs personnes. S’applique aux fils ouverts ensuite"
+msgstr "N’afficher que le premier partage d’un message partagé par plusieurs personnes"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:234
 msgid "Hide reply posts on the home timeline from people you do not follow"
@@ -351,7 +351,7 @@ msgstr "Supprimer les paramètres de suivi des liens ouverts"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:275
 msgid "Open links to posts and profiles on other servers inside Babble"
-msgstr "Ouvrir les liens vers des messages et profils sur d’autres serveurs à l’intérieur de BabbleOuvrir dans l’application les liens vers des messages et profils d’autres serveurs"
+msgstr "Ouvrir dans Babble les liens vers des messages et profils d’autres serveurs"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:279
 msgid "Open web links in a column beside the timeline"
@@ -387,7 +387,7 @@ msgstr "Avertir avant de booster un message avec des médias sans texte alternat
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:305
 msgid "Keep running after the window closes to deliver notifications"
-msgstr "Continuer à fonctionner après la fermeture de la fenêtre pour délivrer les notificationsContinuer à fonctionner après la fermeture de la fenêtre pour afficher les notifications"
+msgstr "Continuer à fonctionner après la fermeture de la fenêtre pour afficher les notifications"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:309
 msgid "Bind a system-wide shortcut that opens the composer"
@@ -423,7 +423,7 @@ msgstr "Types de notifications annoncés sur le bureau"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:338
 msgid "Combine desktop notifications of the same type and post"
-msgstr "Regrouper les notifications de bureau du même type et messageRegrouper en une seule les notifications de même type et de même message"
+msgstr "Regrouper les notifications de bureau de même type et de même message"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:342
 msgid "Notification types hidden from the Notifications page"
@@ -652,6 +652,89 @@ msgstr "Traductions : rien de déjà traduit n’a été perdu. Cette version aj
 #: data/io.github.mauriciobc.Babble.metainfo.xml.in:184
 msgid "Initial public release."
 msgstr "Première version publique."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:65
+msgid "Babble has a new look. The sidebar and the page are rounded panes on one background, posts sit on a soft tint and lift under the pointer, and the media viewer keeps its zoom controls below the picture."
+msgstr "Babble a une nouvelle apparence. La barre latérale et la page sont des panneaux arrondis sur un même arrière-plan, les messages reposent sur une teinte douce et se soulèvent sous le pointeur, et la visionneuse de médias place ses commandes de zoom sous l’image."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:71
+msgid "Rest the pointer on a post and its actions slide in beside it. The background around the page can also be translucent; turn that on in Preferences."
+msgstr "Laissez le pointeur sur un message et ses actions apparaissent à côté. L’arrière-plan autour de la page peut aussi être translucide ; activez-le dans les Préférences."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:78
+msgid "The Command Palette, opened with Ctrl+K, finds actions, people, hashtags and posts."
+msgstr "La palette de commandes, ouverte avec Ctrl+K, trouve des actions, des personnes, des hashtags et des messages."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:79
+msgid "Markdown in posts is shown as bold, italic, strikethrough and code."
+msgstr "Le Markdown des messages s’affiche en gras, italique, barré et code."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:80
+msgid "New Home settings hide direct messages, quote posts or all replies, and the reading position can sync with your server."
+msgstr "De nouveaux réglages d’Accueil masquent les messages directs, les publications citées ou toutes les réponses, et la position de lecture peut se synchroniser avec votre serveur."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:81
+msgid "Babble supports Mastodon 5.0."
+msgstr "Babble prend en charge Mastodon 5.0."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:82
+msgid "Feed Chef judges its experiments by your own reactions, and its scoring is more reliable."
+msgstr "Feed Chef juge ses expériences d’après vos propres réactions, et son classement est plus fiable."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:83
+msgid "Adding a second account no longer leaves the first one running, and a login the server revoked can be renewed."
+msgstr "Ajouter un second compte ne laisse plus le premier actif, et une connexion révoquée par le serveur peut être renouvelée."
+
+#: data/io.github.mauriciobc.Babble.gschema.xml:92
+msgid "Deprecated: replaced by catch-up-enabled and kept for one release. At startup a stored true value turns catch-up-enabled off and the key is reset; nothing else reads it."
+msgstr "Obsolète : remplacé par catch-up-enabled et conservé pendant une version. Au démarrage, une valeur vraie enregistrée désactive catch-up-enabled et la clé est réinitialisée ; rien d’autre ne la lit."
+
+#: data/io.github.mauriciobc.Babble.gschema.xml:96
+msgid "Enable Catch Up"
+msgstr "Activer Catch Up"
+
+#: data/io.github.mauriciobc.Babble.gschema.xml:97
+msgid "When off, Catch Up is not loaded at all: no sidebar entry, no fetching and no prewarming. Its open page is closed at once."
+msgstr "Lorsqu’il est désactivé, Catch Up n’est pas chargé du tout : aucune entrée dans la barre latérale, aucune récupération et aucun préchargement. Sa page ouverte est fermée aussitôt."
+
+#: src/feedchef/auditreport.py
+msgid "Same post reached through another boost"
+msgstr "Le même message est arrivé par un autre partage"
+
+#: src/feedchefmodifiers.py
+msgid "In hours; a post loses half of its weight after half this time"
+msgstr "En heures ; un message perd la moitié de son poids après la moitié de ce temps"
+
+#: src/feedchefmodifiers.py
+msgid "Counts as extra reactions on posts from people you follow (25 points = 1 reaction); the effect fades as the post ages"
+msgstr "Compte comme des réactions supplémentaires sur les messages des personnes que vous suivez (25 points = 1 réaction) ; l’effet s’estompe avec l’âge du message"
+
+#: src/feedchefpages.py
+#, python-format
+msgid "Heat trimmed to leave %d posts"
+msgstr "Chaleur ajustée pour laisser %d messages"
+
+#: src/catchup/page_controls.py
+msgid "Build feeds with Feed Chef"
+msgstr "Créez des fils avec Feed Chef"
+
+#: src/feedchef/auditreport.py
+#, python-format
+msgid "Counts as %s extra reactions"
+msgstr "Compte comme %s réactions supplémentaires"
+
+#: src/feedchef/cookreport.py
+msgid "Heat Level Trimmed"
+msgstr "Niveau de chaleur ajusté"
+
+#: src/feedchefmodifiers.py
+#, python-format
+msgid "Warm hides half of the posts, Hot three in four, Fire nine in ten. A page never keeps fewer than %d posts: it hides fewer posts when the page is small."
+msgstr "Tiède masque la moitié des messages, Chaud trois sur quatre, Feu neuf sur dix. Une page ne conserve jamais moins de %d messages : elle en masque moins quand elle est petite."
+
+#: src/feedchefmodifiers.py
+msgid "Posts on hashtags many people are using now, and posts trending on the server, rank higher, up to twice the score"
+msgstr "Les messages sur des hashtags que beaucoup de gens utilisent en ce moment, et ceux en tendance sur le serveur, sont mieux classés, jusqu’à deux fois le score"
 
 #: src/accountrows.py:55
 msgid "This account’s handle could not be verified"
@@ -3469,7 +3552,7 @@ msgstr "Les messages sont si récents qu’ils ont encore peu d’engagement"
 
 #: src/feedchef/advice.py:622
 msgid "None of the shown posts got a reaction"
-msgstr ""
+msgstr "Aucun des messages affichés n’a reçu de réaction"
 
 #: src/feedchef/advice.py:624
 msgid "Favoring fresh posts puts newer posts first"
@@ -5479,19 +5562,19 @@ msgstr "Les messages affichés, selon l’ampleur des réactions"
 
 #: src/feedchefqualityview.py
 msgid "Posts With a Reaction"
-msgstr ""
+msgstr "Messages avec réaction"
 
 #: src/feedchefqualityview.py
 msgid "Share of shown posts that got a favorite, boost, or reply"
-msgstr ""
+msgstr "Part des messages affichés ayant reçu un favori, un partage ou une réponse"
 
 #: src/feedchefqualityview.py
 msgid "Reaction Depth"
-msgstr ""
+msgstr "Profondeur des réactions"
 
 #: src/feedchefqualityview.py
 msgid "How strong those reactions are; full at 50"
-msgstr ""
+msgstr "L’intensité de ces réactions ; pleine à 50"
 
 #: src/feedchefqualityview.py:166
 msgid "Posts at Each Stage"
@@ -7760,12 +7843,12 @@ msgid "Notifications like favorites and boosts will be less visible"
 msgstr "Les notifications telles que les favoris et les partages seront moins visibles"
 
 #: src/preferences.py:344
-msgid "T_ranslucent Sidebar"
-msgstr "_Barre latérale transparente"
+msgid "T_ranslucent Background"
+msgstr "A_rrière-plan translucide"
 
 #: src/preferences.py:345
-msgid "Blur the desktop behind the sidebar. Needs a compositor that supports background blur"
-msgstr "Flouter le bureau derrière la barre latérale. Nécessite un compositeur prenant en charge le flou d’arrière-plan"
+msgid "Blur the desktop behind the window, around the page. Needs a compositor that supports background blur"
+msgstr "Flouter le bureau derrière la fenêtre, autour de la page. Nécessite un compositeur prenant en charge le flou d’arrière-plan"
 
 #: src/preferences.py:349
 msgid "Images and Emojis"
@@ -9369,7 +9452,7 @@ msgstr "Astuces de recherche"
 
 #: src/search.py:370
 msgid "Add operators to narrow posts down. Prefix one with “-” to exclude it, for example -is:reply. Search operators may not work on every server."
-msgstr "Ajoutez des opérateurs pour affiner les messages. Préfixez-en un par “-” pour l’exclure, par exemple -is:reply. Les opérateurs de recherche peuvent ne pas fonctionner sur tous les serveurs.Ajoutez des opérateurs pour affiner les messages. Préfixez-en un par « - » pour l’exclure, par exemple -is:reply. Les opérateurs de recherche peuvent ne pas fonctionner sur tous les serveurs."
+msgstr "Ajoutez des opérateurs pour affiner les messages. Préfixez-en un par « - » pour l’exclure, par exemple -is:reply. Les opérateurs de recherche peuvent ne pas fonctionner sur tous les serveurs."
 
 #: src/search.py:382
 msgid "Advanced Search…"
@@ -9397,7 +9480,7 @@ msgstr "_Rechercher"
 
 #: src/searchadvanced.py:37
 msgid "Advanced search may not work on every server. Invert an option by prefixing it with “-”, for example -is:reply hides replies."
-msgstr "La recherche avancée peut ne pas fonctionner sur tous les serveurs. Inversez une option en la préfixant par “-”, par exemple -is:reply cache les réponses.La recherche avancée peut ne pas fonctionner sur tous les serveurs. Inversez une option en la préfixant par « - », par exemple -is:reply masque les réponses."
+msgstr "La recherche avancée peut ne pas fonctionner sur tous les serveurs. Inversez une option en la préfixant par « - », par exemple -is:reply masque les réponses."
 
 #: src/searchadvanced.py:40
 msgid "Query"

@@ -68,8 +68,9 @@ def make_date_heading():
     weekday."""
     box = ColumnBox(COLUMN_WIDTH - 2 * ROW_MARGIN, spacing=8)
     box.set_halign(Gtk.Align.FILL)
-    box.set_margin_start(ROW_MARGIN)
-    box.set_margin_end(ROW_MARGIN)
+    # The rows' own margin and padding (style.css), so the texts align.
+    box.set_margin_start(ROW_MARGIN + 12)
+    box.set_margin_end(ROW_MARGIN + 12)
     box.set_margin_top(12)
     box.set_margin_bottom(6)
     title = Gtk.Label(xalign=0.0)
@@ -134,7 +135,7 @@ from .notificationpost import NotificationPost
 
 
 class NotificationRow(ColumnBox):
-    """Notification card: actor avatar, type icon, grouped summary line,
+    """Notification row: actor avatar, type icon, grouped summary line,
     relative timestamp, a compact post snapshot for status-bearing types
     and an expander listing the people of merged clusters."""
 
@@ -146,22 +147,16 @@ class NotificationRow(ColumnBox):
                          spacing=0, **kwargs)
         self.set_focusable(True)
         self.add_css_class('notification-row')
-        self.add_css_class('card')
         self.set_halign(Gtk.Align.FILL)
         self.set_valign(Gtk.Align.START)
         self.set_vexpand(False)
-        self.set_margin_start(ROW_MARGIN)
-        self.set_margin_end(ROW_MARGIN)
-        self.set_margin_bottom(ROW_MARGIN)
         self.item = None
         self.client = None
         # Recycle state, cleared by _clear_actions on every rebind.
         self._request_buttons = ()
         self._follow_button = None
 
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
-                          margin_top=12, margin_bottom=12,
-                          margin_start=12, margin_end=12)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
 
         header = Gtk.Box(spacing=12)
         self.avatar = Adw.Avatar(
@@ -178,12 +173,12 @@ class NotificationRow(ColumnBox):
         self.title_label.add_css_class('heading')
         summary.append(self.title_label)
         header.append(summary)
-        self.time_label = Gtk.Label(valign=Gtk.Align.START)
+        self.time_label = Gtk.Label(valign=Gtk.Align.CENTER)
         self.time_label.add_css_class('caption')
         self.time_label.add_css_class('dimmed')
         header.append(self.time_label)
         self.dismiss_button = Gtk.Button(
-            icon_name='window-close-symbolic', valign=Gtk.Align.START,
+            icon_name='window-close-symbolic', valign=Gtk.Align.CENTER,
             tooltip_text=_('Dismiss Notification'))
         self.dismiss_button.add_css_class('flat')
         self.dismiss_button.add_css_class('circular')

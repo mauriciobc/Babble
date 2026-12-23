@@ -243,6 +243,7 @@ class ThreadPage(Adw.Bin):
         if callable(sidebar_control):
             header.pack_start(sidebar_control())
         toolbar.add_top_bar(header)
+        self.stack.set_overflow(Gtk.Overflow.HIDDEN)
         toolbar.set_content(self.stack)
         self.set_child(toolbar)
 

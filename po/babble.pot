@@ -181,8 +181,8 @@ msgstr ""
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:158
 msgid ""
-"Blur the desktop behind a translucent sidebar, where the compositor supports "
-"it"
+"Blur the desktop behind the window, around the page, where the compositor "
+"supports it"
 msgstr ""
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:162
@@ -696,6 +696,89 @@ msgstr ""
 
 #: data/io.github.mauriciobc.Babble.metainfo.xml.in:184
 msgid "Initial public release."
+msgstr ""
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:65
+msgid "Babble has a new look. The sidebar and the page are rounded panes on one background, posts sit on a soft tint and lift under the pointer, and the media viewer keeps its zoom controls below the picture."
+msgstr ""
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:71
+msgid "Rest the pointer on a post and its actions slide in beside it. The background around the page can also be translucent; turn that on in Preferences."
+msgstr ""
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:78
+msgid "The Command Palette, opened with Ctrl+K, finds actions, people, hashtags and posts."
+msgstr ""
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:79
+msgid "Markdown in posts is shown as bold, italic, strikethrough and code."
+msgstr ""
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:80
+msgid "New Home settings hide direct messages, quote posts or all replies, and the reading position can sync with your server."
+msgstr ""
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:81
+msgid "Babble supports Mastodon 5.0."
+msgstr ""
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:82
+msgid "Feed Chef judges its experiments by your own reactions, and its scoring is more reliable."
+msgstr ""
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:83
+msgid "Adding a second account no longer leaves the first one running, and a login the server revoked can be renewed."
+msgstr ""
+
+#: data/io.github.mauriciobc.Babble.gschema.xml:92
+msgid "Deprecated: replaced by catch-up-enabled and kept for one release. At startup a stored true value turns catch-up-enabled off and the key is reset; nothing else reads it."
+msgstr ""
+
+#: data/io.github.mauriciobc.Babble.gschema.xml:96
+msgid "Enable Catch Up"
+msgstr ""
+
+#: data/io.github.mauriciobc.Babble.gschema.xml:97
+msgid "When off, Catch Up is not loaded at all: no sidebar entry, no fetching and no prewarming. Its open page is closed at once."
+msgstr ""
+
+#: src/feedchef/auditreport.py
+msgid "Same post reached through another boost"
+msgstr ""
+
+#: src/feedchefmodifiers.py
+msgid "In hours; a post loses half of its weight after half this time"
+msgstr ""
+
+#: src/feedchefmodifiers.py
+msgid "Counts as extra reactions on posts from people you follow (25 points = 1 reaction); the effect fades as the post ages"
+msgstr ""
+
+#: src/feedchefpages.py
+#, python-format
+msgid "Heat trimmed to leave %d posts"
+msgstr ""
+
+#: src/catchup/page_controls.py
+msgid "Build feeds with Feed Chef"
+msgstr ""
+
+#: src/feedchef/auditreport.py
+#, python-format
+msgid "Counts as %s extra reactions"
+msgstr ""
+
+#: src/feedchef/cookreport.py
+msgid "Heat Level Trimmed"
+msgstr ""
+
+#: src/feedchefmodifiers.py
+#, python-format
+msgid "Warm hides half of the posts, Hot three in four, Fire nine in ten. A page never keeps fewer than %d posts: it hides fewer posts when the page is small."
+msgstr ""
+
+#: src/feedchefmodifiers.py
+msgid "Posts on hashtags many people are using now, and posts trending on the server, rank higher, up to twice the score"
 msgstr ""
 
 #: src/accountrows.py:55
@@ -7975,13 +8058,13 @@ msgid "Notifications like favorites and boosts will be less visible"
 msgstr ""
 
 #: src/preferences.py:344
-msgid "T_ranslucent Sidebar"
+msgid "T_ranslucent Background"
 msgstr ""
 
 #: src/preferences.py:345
 msgid ""
-"Blur the desktop behind the sidebar. Needs a compositor that supports "
-"background blur"
+"Blur the desktop behind the window, around the page. Needs a compositor that "
+"supports background blur"
 msgstr ""
 
 #: src/preferences.py:349

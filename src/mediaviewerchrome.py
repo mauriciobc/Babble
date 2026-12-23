@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """Widget construction for the media viewer: the header bar with its
-buttons and menu, the stage with its zoom controls and navigation, and
-the description and dots below.
+buttons and menu, the stage with its navigation, and the description,
+zoom controls and dots below.
 
 :class:`MediaViewerChrome` is a mixin of :class:`mediaviewer.MediaViewer`
 (it needs the viewer as ``self``: every widget it builds is an attribute
@@ -27,6 +27,8 @@ from .mediazoom import ZoomPicture
 # Below this the box gives its inset back and the photo takes the whole
 # window: the window's own narrow layout starts at the same width.
 VIEWER_COMPACT = 'max-width: 600sp or max-height: 400sp'
+# Too narrow for the description and the zoom controls to share a line.
+VIEWER_NARROW = 'max-width: 600sp'
 
 
 def _label(widget, text):
@@ -197,36 +199,6 @@ class MediaViewerChrome:
         self.overlay.add_overlay(self.previous_button)
         self.overlay.add_overlay(self.next_button)
 
-        self.zoom_controls = Gtk.Box(
-            spacing=2, halign=Gtk.Align.CENTER, valign=Gtk.Align.END,
-            margin_bottom=12)
-        self.zoom_controls.add_css_class('osd')
-        self.zoom_controls.add_css_class('toolbar')
-        self.zoom_controls.add_css_class('media-viewer-zoom')
-        self.zoom_out_button = _icon_button(
-            'zoom-out-symbolic', _('Zoom Out'), ('flat', 'circular'))
-        connect_weak(self.zoom_out_button, 'clicked',
-                           self._on_zoom_out_clicked)
-        self.zoom_label_button = Gtk.Button(
-            label='100%', tooltip_text=_('Toggle Fit and Actual Size'))
-        self.zoom_label_button.add_css_class('flat')
-        self.zoom_label_button.add_css_class('numeric')
-        connect_weak(self.zoom_label_button, 'clicked',
-                           self._on_zoom_label_clicked)
-        self.zoom_in_button = _icon_button(
-            'zoom-in-symbolic', _('Zoom In'), ('flat', 'circular'))
-        connect_weak(self.zoom_in_button, 'clicked',
-                           self._on_zoom_in_clicked)
-        self.zoom_fit_button = _icon_button(
-            'zoom-fit-best-symbolic', _('Fit to Window'),
-            ('flat', 'circular'))
-        connect_weak(self.zoom_fit_button, 'clicked',
-                           self._on_zoom_fit_clicked)
-        for widget in (self.zoom_out_button, self.zoom_label_button,
-                       self.zoom_in_button, self.zoom_fit_button):
-            self.zoom_controls.append(widget)
-        self.overlay.add_overlay(self.zoom_controls)
-
         self.progress = Gtk.ProgressBar(
             valign=Gtk.Align.START, visible=False)
         self.progress.add_css_class('osd')
@@ -271,6 +243,14 @@ class MediaViewerChrome:
         stage_bin = Adw.BreakpointBin(child=self._stage,
                                       width_request=340, height_request=294)
         stage_bin.add_breakpoint(compact)
+        # Only the last matching breakpoint applies, so it is compact too.
+        narrow = Adw.Breakpoint.new(
+            Adw.BreakpointCondition.parse(VIEWER_NARROW))
+        narrow.add_setter(self, 'compact', True)
+        narrow.add_setter(self.bottom_row, 'orientation',
+                          Gtk.Orientation.VERTICAL)
+        narrow.add_setter(self.bottom_row, 'spacing', 0)
+        stage_bin.add_breakpoint(narrow)
         self.set_child(stage_bin)
         connect_weak(self, 'notify::compact',
                            self._on_compact_changed)
@@ -307,7 +287,12 @@ class MediaViewerChrome:
             transition_type=Gtk.RevealerTransitionType.SLIDE_UP,
             child=self.alt_scroll)
         self.alt_box.append(self.alt_revealer)
-        self.bottom.append(self.alt_box)
+        self._build_zoom_controls()
+        # Under the picture rather than over it: nothing covers the image.
+        self.bottom_row = Gtk.Box(spacing=12)
+        self.bottom_row.append(self.alt_box)
+        self.bottom_row.append(self.zoom_controls)
+        self.bottom.append(self.bottom_row)
 
         self.dots = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
         self.dots.add_css_class('media-viewer-dots')
@@ -316,3 +301,32 @@ class MediaViewerChrome:
             dot = Gtk.Box(valign=Gtk.Align.CENTER)
             dot.add_css_class('media-viewer-dot')
             self.dots.append(dot)
+
+    def _build_zoom_controls(self):
+        self.zoom_controls = Gtk.Box(
+            spacing=2, halign=Gtk.Align.END, valign=Gtk.Align.START)
+        self.zoom_controls.add_css_class('media-viewer-zoom')
+        self.zoom_out_button = _icon_button(
+            'zoom-out-symbolic', _('Zoom Out'), ('flat', 'circular'))
+        connect_weak(self.zoom_out_button, 'clicked',
+                           self._on_zoom_out_clicked)
+        self.zoom_label_button = Gtk.Button(
+            label='100%', tooltip_text=_('Toggle Fit and Actual Size'))
+        self.zoom_label_button.add_css_class('flat')
+        self.zoom_label_button.add_css_class('numeric')
+        connect_weak(self.zoom_label_button, 'clicked',
+                           self._on_zoom_label_clicked)
+        self.zoom_in_button = _icon_button(
+            'zoom-in-symbolic', _('Zoom In'), ('flat', 'circular'))
+        connect_weak(self.zoom_in_button, 'clicked',
+                           self._on_zoom_in_clicked)
+        self.zoom_fit_button = _icon_button(
+            'zoom-fit-best-symbolic', _('Fit to Window'),
+            ('flat', 'circular'))
+        connect_weak(self.zoom_fit_button, 'clicked',
+                           self._on_zoom_fit_clicked)
+        # Fit comes first: it only shows while zoomed, and there it does
+        # not move the buttons after it, which sit against the end.
+        for widget in (self.zoom_fit_button, self.zoom_out_button,
+                       self.zoom_label_button, self.zoom_in_button):
+            self.zoom_controls.append(widget)

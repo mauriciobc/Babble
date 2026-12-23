@@ -1,7 +1,7 @@
 # 8 — Preferências: referência completa
 
 > **Documento:** `BABBLE-MAN-001` — capítulo 8 — v1.1 — aprovado
-> **Software descrito:** Babble 0.4.0 · **Data:** 2026-12-08 · **Pai:** [Manual do Usuário do Babble](README.md)
+> **Software descrito:** Babble 0.5.0 · **Data:** 2026-12-23 · **Pai:** [Manual do Usuário do Babble](README.md)
 
 Este capítulo é de **referência**: ele lista cada preferência, o que ela faz e quando ela tem efeito. Não há passo a passo aqui — para isso, veja os capítulos de função.
 
@@ -24,7 +24,7 @@ As páginas são `Appearance`, `Reading`, `Home`, `Timelines`, `Posting` e `Noti
 | `Text Size` | Set the text size used in the interface | Lista: `Small`, `Normal`, `Large` | O tamanho do texto da interface. Há atalhos para isso: **Ctrl++**, **Ctrl+-** e **Ctrl+0**. |
 | `Large Line Height` | Increase the line height in posts | Interruptor | Linhas mais espaçadas no corpo das publicações. |
 | `Dimmed Trivial Notifications` | Notifications like favorites and boosts will be less visible | Interruptor | Favoritos, impulsos e seguidores aparecem com menos destaque na página de notificações. |
-| `Translucent Sidebar` | Blur the desktop behind the sidebar. Needs a compositor that supports background blur | Interruptor | Fundo desfocado na barra lateral. Depende do compositor. |
+| `Translucent Background` | Blur the desktop behind the window, around the page. Needs a compositor that supports background blur | Interruptor | Fundo desfocado em volta da página, na barra lateral e no cabeçalho. Depende do compositor. |
 
 ### Grupo `Images and Emojis`
 
@@ -45,7 +45,7 @@ As páginas são `Appearance`, `Reading`, `Home`, `Timelines`, `Posting` e `Noti
 | `Link Preview Cards` | — | Interruptor (ligado) | Mostra o cartão de pré-visualização dos links. |
 | `Bluesky Posts` | Bluesky links open in Babble, which contacts Bluesky’s servers | Interruptor (ligado) | Abre posts do Bluesky dentro do aplicativo, e pergunta ao Bluesky pela publicação que uma publicação cita quando o servidor não guardou prévia dela. Desligado, abre no navegador. **Ligado, o aplicativo contata os servidores do Bluesky.** |
 | `Interaction Counters` | Reply, boost and favorite counts on post actions | Interruptor (ligado) | Mostra as contagens na barra de ações. |
-| `Post Actions on Timelines` | Actions stay available in each post’s menu | Interruptor (desligado) | Desligado, a barra de ações some das timelines e os botões vão para o menu `More Options` do post. |
+| `Post Actions on Timelines` | Actions stay available in each post’s menu | Interruptor (desligado) | Desligado, a barra de ações some das timelines e os botões vão para o menu `More Options` do post. Com um mouse, eles também aparecem ao lado do post sob o ponteiro, quando há espaço na janela. |
 
 ### Grupo `Media`
 

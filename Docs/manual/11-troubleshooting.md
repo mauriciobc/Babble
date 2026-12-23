@@ -1,7 +1,7 @@
 # 11 — Troubleshooting
 
 > **Document:** `BABBLE-MAN-001` — chapter 11 — v1.0 — approved
-> **Software described:** Babble 0.4.0 · **Date:** 2026-11-24 · **Parent:** [The Babble User Manual](README.md)
+> **Software described:** Babble 0.5.0 · **Date:** 2026-12-23 · **Parent:** [The Babble User Manual](README.md)
 
 Each item below carries the **symptom** (what you see), the **likely cause** and the **action** that fixes it. If the symptom is not here, [chapter 10](10-reference.md) has the list of messages by area.
 

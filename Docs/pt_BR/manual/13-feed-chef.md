@@ -1,7 +1,7 @@
 # 13 — Feed Chef: timelines de receita
 
 > **Documento:** `BABBLE-MAN-001` — capítulo 13 — v1.2 — aprovado
-> **Software descrito:** Babble 0.4.0 · **Data:** 2026-12-12 · **Pai:** [Manual do Usuário do Babble](README.md)
+> **Software descrito:** Babble 0.5.0 · **Data:** 2026-12-23 · **Pai:** [Manual do Usuário do Babble](README.md)
 
 `Feed Chef` é uma timeline contínua, construída a partir de receitas que você desenha, mantida atualizada e ordenada do seu jeito. Diferente do `Catch Up`, que olha para trás no que você já segue, ela continua preparando publicações novas por meio de uma *receita* sob o seu controle.
 

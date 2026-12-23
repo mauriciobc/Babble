@@ -1,7 +1,7 @@
 # 2 — Reading: timelines, threads, profiles and search
 
 > **Document:** `BABBLE-MAN-001` — chapter 2 — v1.0 — approved
-> **Software described:** Babble 0.4.0 · **Date:** 2026-11-24 · **Parent:** [The Babble User Manual](README.md)
+> **Software described:** Babble 0.5.0 · **Date:** 2026-12-23 · **Parent:** [The Babble User Manual](README.md)
 
 This chapter is the heart of the manual: the six answers to the question "where does what I read come from".
 

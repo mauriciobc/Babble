@@ -3,13 +3,13 @@
 | | |
 |---|---|
 | **Title** | The Babble User Manual — reading, writing and integrating with GNOME |
-| **Identifier / version** | `BABBLE-MAN-001` — v1.1 — approved |
-| **Date of issue** | 2026-11-24 |
+| **Identifier / version** | `BABBLE-MAN-001` — v1.2 — approved |
+| **Date of issue** | 2026-12-23 |
 | **Author(s)** | The Babble team |
 | **Approved by** | Approved in the merge of [PR #106](https://github.com/mauriciobc/Babble/pull/106), on 2026-11-11, by mauriciobc. The process that governs this approval is in [the documentation policy](../documentation-policy.md), and the checker that enforces it is `src/test-docs.py`. |
-| **Software described** | Babble 0.4.0 (`io.github.mauriciobc.Babble`) |
+| **Software described** | Babble 0.5.0 (`io.github.mauriciobc.Babble`) |
 | **Standards applied** | ISO/IEC 26514 (user documentation); ISO/IEC/IEEE 15289 (identification of the information item); ISO/IEC/IEEE 12207 (documentation process governance, through the [documentation policy](../documentation-policy.md)) |
-| **Scope** | Covers the use of Babble 0.4.0 as a Mastodon client for GNOME: signing in, reading, interacting, posting, handling media, installing and configuring plugins, and integrating the application with the desktop environment. **It does not cover** installation from the source tree, development, the internal architecture, the Mastodon API, the translation policy, nor the project's publishing process. The corresponding technical documentation is in `Docs/building.md`, `Docs/features.md`, `Docs/mastodon-compat.md` and `Docs/desktop-integration.md`. |
+| **Scope** | Covers the use of Babble 0.5.0 as a Mastodon client for GNOME: signing in, reading, interacting, posting, handling media, installing and configuring plugins, and integrating the application with the desktop environment. **It does not cover** installation from the source tree, development, the internal architecture, the Mastodon API, the translation policy, nor the project's publishing process. The corresponding technical documentation is in `Docs/building.md`, `Docs/features.md`, `Docs/mastodon-compat.md` and `Docs/desktop-integration.md`. |
 | **Purpose** | To let a person who uses Babble for the first time, or who knows the application only in broad strokes, carry out the everyday tasks — read the feed, reply, post, recover what was missed — without relying on unstated knowledge. It is aimed at the end user; it is not a development document. |
 | **Audience** | People who use Babble on a GNOME 51 or later desktop. |
 | **Language** | English. Interface labels are quoted in their original English form; this is the English edition of the manual, and the Brazilian Portuguese edition lives in `Docs/pt_BR/manual/`, where chapter 10 carries the Portuguese equivalent of each label quoted. |
@@ -44,7 +44,7 @@ The manual separates three kinds of information, as ISO/IEC 26514 requires:
 
 ### Purpose and audience
 
-This manual accompanies Babble 0.4.0, a Mastodon client for GNOME. It was written for the person who uses the application: the one who wants to know *how* to do something with it, not how it was built. No chapter requires knowledge of programming, of OAuth, or of the Mastodon protocol.
+This manual accompanies Babble 0.5.0, a Mastodon client for GNOME. It was written for the person who uses the application: the one who wants to know *how* to do something with it, not how it was built. No chapter requires knowledge of programming, of OAuth, or of the Mastodon protocol.
 
 ### The product scope, in one page
 
@@ -162,3 +162,4 @@ The point that matters: **none of this is a password file**. Babble never keeps 
 |---|---|---|---|
 | 1.0 | 2026-11-11 | The Babble team | Initial version, written from Babble 0.3.0 (`main` on 2026-11-11). |
 | 1.1 | 2026-11-24 | The Babble team | Babble 0.4.0: Feed Chef chapter, preference and sidebar coverage; software version brought to the release. |
+| 1.2 | 2026-12-23 | The Babble team | Babble 0.5.0: translucent background, post actions beside the post under the pointer; software version brought to the release. |

@@ -1,29 +1,217 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
-/* Phanpy-style shell: discrete cards with rounded corners on a grey
-   canvas, in a centered column. The canvas is mixed from the window
-   pair so it stays a step away from the card in light, dark and high
-   contrast alike. */
-.timeline-list,
-.notification-list-scroller {
-  background-color: color-mix(in srgb,
-                              var(--window-bg-color) 92%,
-                              var(--window-fg-color));
+/* Floating panes: beside each other, the sidebar, the page and the
+   pinned web column are rounded panes on one canvas, and their header
+   bars sit on the canvas itself. Two surfaces, both libadwaita's: the
+   sidebar colour is the canvas, the window colour is the pane.
+
+   .floating-panes is set on a split view while it is not collapsed
+   (sidebarhost.py); collapsed, a page fills the window edge to edge.
+   The web column's split view wraps the shell's, so its content pane
+   stays unpainted: it lies behind the translucent sidebar.
+   In a toolbar view the content is the child that is neither bar. */
+.shell-split.floating-panes > .content-pane,
+.floating-panes > .sidebar-pane,
+.floating-panes > .content-pane > navigation-view > navigation-view-page {
+  background-color: var(--sidebar-bg-color);
+  box-shadow: none;
 }
 
-/* The list paints the view background by default, which would cover
-   the canvas with a plain column behind the cards. */
+.shell-split.floating-panes > .content-pane:backdrop,
+.floating-panes > .sidebar-pane:backdrop,
+.floating-panes > .content-pane > navigation-view > navigation-view-page:backdrop {
+  background-color: var(--sidebar-backdrop-color);
+}
+
+/* A thread and the web column wrap their toolbar view in a bin. */
+.floating-panes > .content-pane > navigation-view > navigation-view-page > toolbarview > :not(.top-bar):not(.bottom-bar),
+.floating-panes > .content-pane > navigation-view > navigation-view-page > widget > toolbarview > :not(.top-bar):not(.bottom-bar),
+.floating-panes > .sidebar-pane.end > widget > widget > toolbarview > :not(.top-bar):not(.bottom-bar) {
+  margin: 0 8px 8px;
+  border-radius: 12px;
+  background-color: var(--window-bg-color);
+  color: var(--window-fg-color);
+}
+
+/* The page's margin already makes the gap beside the web column. */
+.floating-panes > .sidebar-pane.end:dir(ltr) > widget > widget > toolbarview > :not(.top-bar):not(.bottom-bar) {
+  margin-left: 0;
+}
+
+.floating-panes > .sidebar-pane.end:dir(rtl) > widget > widget > toolbarview > :not(.top-bar):not(.bottom-bar) {
+  margin-right: 0;
+}
+
+/* The sidebar's pane is drawn in two parts, the list and the bar below
+   it with the sidebar button, so both sit on the same pane. */
+.shell-split.floating-panes > .sidebar-pane > toolbarview > stack,
+.shell-split.floating-panes > .sidebar-pane > toolbarview > .bottom-bar {
+  background-color: var(--window-bg-color);
+  color: var(--window-fg-color);
+}
+
+.shell-split.floating-panes > .sidebar-pane > toolbarview > stack {
+  margin-left: 8px;
+  border-radius: 12px 12px 0 0;
+}
+
+.shell-split.floating-panes > .sidebar-pane > toolbarview > .bottom-bar {
+  margin-left: 8px;
+  margin-bottom: 8px;
+  border-radius: 0 0 12px 12px;
+}
+
+.shell-split.floating-panes > .sidebar-pane:dir(rtl) > toolbarview > stack,
+.shell-split.floating-panes > .sidebar-pane:dir(rtl) > toolbarview > .bottom-bar {
+  margin-left: 0;
+  margin-right: 8px;
+}
+
+/* The two surfaces are close in high contrast: outline the panes. */
+@media (prefers-contrast: more) {
+  .floating-panes > .content-pane > navigation-view > navigation-view-page > toolbarview > :not(.top-bar):not(.bottom-bar),
+  .floating-panes > .content-pane > navigation-view > navigation-view-page > widget > toolbarview > :not(.top-bar):not(.bottom-bar),
+  .floating-panes > .sidebar-pane.end > widget > widget > toolbarview > :not(.top-bar):not(.bottom-bar),
+  .shell-split.floating-panes > .sidebar-pane > toolbarview > stack,
+  .shell-split.floating-panes > .sidebar-pane > toolbarview > .bottom-bar {
+    border: 1px solid var(--border-color);
+  }
+
+  .shell-split.floating-panes > .sidebar-pane > toolbarview > stack {
+    border-bottom: none;
+  }
+
+  .shell-split.floating-panes > .sidebar-pane > toolbarview > .bottom-bar {
+    border-top: none;
+  }
+}
+
+/* The list paints the view background by default, which would draw a
+   lighter column down the middle of the pane. */
 .canvas-list {
   background: none;
 }
 
-.status-row {
-  background-color: var(--card-bg-color);
-  color: var(--card-fg-color);
-  border: 1px solid var(--border-color);
-  border-radius: 16px;
+/* Posts and notifications are soft blocks: a faint tint of the pane, no
+   border or shadow. The tint is opaque, so what overlaps on a block
+   (stacked avatars) can be ringed in the same colour. */
+:root {
+  --post-bg-color: color-mix(in srgb,
+                             var(--window-bg-color) 95%,
+                             var(--window-fg-color));
+}
+
+.canvas-list > row {
+  border-radius: 12px;
+}
+
+/* Under the pointer a block lifts on a soft shadow. The list's own hover
+   colour is a grey like the block's and filled the gaps around it. */
+.canvas-list > row:hover,
+.canvas-list > row:active {
+  background: none;
+}
+
+.canvas-list > row .status-row:not(.run-post):not(.run-lead),
+.canvas-list > row .notification-row {
+  transition: box-shadow 200ms ease;
+}
+
+.canvas-list > row:hover .status-row:not(.run-post):not(.run-lead),
+.canvas-list > row:hover .notification-row {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08),
+              0 4px 16px rgba(0, 0, 0, 0.12);
+}
+
+.canvas-list > row:active .status-row:not(.run-post):not(.run-lead),
+.canvas-list > row:active .notification-row {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+
+/* The post whose actions the rail shows (hoveractions.py). */
+.canvas-list > row .status-row.lifted:not(.run-post):not(.run-lead) {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08),
+              0 4px 16px rgba(0, 0, 0, 0.12);
+}
+
+/* The rail slides out from behind the post, its buttons one after the
+   other; it leaves all at once. */
+.hover-actions {
+  padding: 4px;
+  border-radius: 9999px;
+  background-color: var(--post-bg-color);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08),
+              0 4px 16px rgba(0, 0, 0, 0.12);
+  opacity: 0;
+  transform: translateX(-14px) scale(0.96);
+  transition: opacity 160ms ease-in, transform 200ms ease-in;
+}
+
+.hover-actions:dir(rtl) {
+  transform: translateX(14px) scale(0.96);
+}
+
+.hover-actions.shown {
+  opacity: 1;
+  transform: none;
+  transition: opacity 180ms ease-out,
+              transform 320ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+
+.hover-actions button {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.hover-actions.shown button {
+  opacity: 1;
+  transform: none;
+  transition: opacity 180ms ease-out,
+              transform 300ms cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+.hover-actions.shown button:nth-child(2) { transition-delay: 35ms; }
+.hover-actions.shown button:nth-child(3) { transition-delay: 70ms; }
+.hover-actions.shown button:nth-child(4) { transition-delay: 105ms; }
+.hover-actions.shown button:nth-child(5) { transition-delay: 140ms; }
+
+/* A shadow needs more depth to show on a dark pane. */
+@media (prefers-color-scheme: dark) {
+  .canvas-list > row .status-row.lifted:not(.run-post):not(.run-lead),
+  .hover-actions {
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3),
+                0 4px 16px rgba(0, 0, 0, 0.45);
+  }
+
+  .canvas-list > row:hover .status-row:not(.run-post):not(.run-lead),
+  .canvas-list > row:hover .notification-row {
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3),
+                0 4px 16px rgba(0, 0, 0, 0.45);
+  }
+
+  .canvas-list > row:active .status-row:not(.run-post):not(.run-lead),
+  .canvas-list > row:active .notification-row {
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  }
+}
+
+.status-row,
+.thread-card,
+.notification-row,
+.status-run.status-run-pending {
   margin: 8px 12px;
-  padding: 14px 16px;
+  border-radius: 16px;
+  background-color: var(--post-bg-color);
+}
+
+.status-row,
+.thread-card {
+  padding: 15px 17px;
+}
+
+.notification-row {
+  margin: 6px 12px;
+  padding: 12px;
 }
 
 /* Posts are tab stops in the thread view. */
@@ -37,20 +225,10 @@
   outline-offset: 2px;
 }
 
-/* Thread view: a chain of posts shares one card, the avatars joined by
+/* Thread view: a chain of posts shares one block, the avatars joined by
    a line, the way Phanpy draws a conversation. */
-.thread-card {
-  background-color: var(--card-bg-color);
-  color: var(--card-fg-color);
-  border: 1px solid var(--border-color);
-  border-radius: 16px;
-  margin: 8px 12px;
-  padding: 14px 16px;
-}
-
 .status-row.thread-post {
   background: none;
-  border: none;
   border-radius: 0;
   margin: 0;
   padding: 0;
@@ -67,22 +245,38 @@
   margin-top: 4px;
 }
 
-/* A post after the first of a card is spaced by its own top padding,
-   which its lead-in line spans so the chain stays unbroken. */
-.thread-card > .status-row.thread-post:not(:first-child) {
-  padding-top: 16px;
+/* The space between two posts of a card is shared: half below the first
+   one's text, which keeps it off the selected post's tint, and half as
+   the next one's top padding, which its lead-in line spans so the chain
+   stays unbroken. */
+.thread-card > .status-row.thread-post.linked:not(.thread-focused) .thread-post-column {
+  padding-bottom: 8px;
+}
+
+.thread-card > .status-row.thread-post:not(:first-child):not(.thread-focused) {
+  padding-top: 8px;
 }
 
 .thread-card > .status-row.thread-post:not(:first-child) .thread-line-in {
-  margin: -16px 0 4px;
+  margin: -8px 0 4px;
+  min-height: 4px;
+}
+
+/* Below the selected post the tint ends first: all of it is here. */
+.thread-card > .status-row.thread-focused + .status-row.thread-post {
+  padding-top: 16px;
+}
+
+.thread-card > .status-row.thread-focused + .status-row.thread-post .thread-line-in {
+  margin-top: -16px;
   min-height: 12px;
 }
 
 /* The selected post stands out by size as well as by the accent tint,
-   which runs out to the card's edges. */
+   which runs out to the block's edges. */
 .thread-card > .status-row.thread-focused {
-  margin: 0 -16px;
-  padding: 14px 16px;
+  margin: 0 -17px;
+  padding: 14px 17px;
   border-radius: 0;
   background-color: color-mix(in srgb,
                               var(--accent-bg-color) 10%,
@@ -101,15 +295,15 @@
 }
 
 .thread-card > .status-row.thread-focused:first-child {
-  margin-top: -14px;
-  border-top-left-radius: 15px;
-  border-top-right-radius: 15px;
+  margin-top: -15px;
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
 }
 
 .thread-card > .status-row.thread-focused:last-child {
-  margin-bottom: -14px;
-  border-bottom-left-radius: 15px;
-  border-bottom-right-radius: 15px;
+  margin-bottom: -15px;
+  border-bottom-left-radius: 16px;
+  border-bottom-right-radius: 16px;
 }
 
 .status-row.thread-focused .status-content {
@@ -230,9 +424,8 @@ picture.broken-image {
   color: var(--accent-fg-color);
 }
 
-/* Notifications: stock .card rows on the shared canvas. The embedded
-   post is a tint, not a second bordered card; high contrast adds the
-   border back. */
+/* Notifications: the embedded post is a second tint on the row's; high
+   contrast adds a border. */
 .notification-post {
   padding: 10px 12px;
   border-radius: 8px;
@@ -243,7 +436,7 @@ picture.broken-image {
    merged clusters. */
 .notification-avatar-stack > overlay > avatar {
   margin-right: -8px;
-  border: 2px solid var(--card-bg-color);
+  border: 2px solid var(--post-bg-color);
 }
 
 .notification-avatar-stack > overlay:last-child > avatar {
@@ -256,7 +449,7 @@ picture.broken-image {
   min-height: 32px;
   margin-left: -8px;
   border-radius: 9999px;
-  background-color: var(--card-bg-color);
+  background-color: var(--post-bg-color);
   border: 2px solid var(--border-color);
   font-size: 0.75em;
   font-weight: bold;
@@ -280,6 +473,24 @@ picture.broken-image {
   }
 }
 @media (prefers-contrast: more) {
+  /* The tint alone is too faint here: outline the blocks. */
+  .status-row:not(.thread-post):not(.run-post):not(.run-lead),
+  .thread-card,
+  .notification-row,
+  .status-run.status-run-pending {
+    box-shadow: inset 0 0 0 1px var(--border-color);
+  }
+
+  .canvas-list > row:hover .status-row:not(.run-post):not(.run-lead),
+  .canvas-list > row:hover .notification-row,
+  .canvas-list > row .status-row.lifted:not(.run-post):not(.run-lead) {
+    box-shadow: inset 0 0 0 2px var(--border-color);
+  }
+
+  .hover-actions {
+    box-shadow: inset 0 0 0 1px var(--border-color);
+  }
+
   /* A tint is not a shape: the selected post and the reply count get an
      outline of their own. */
   .thread-card > .status-row.thread-focused {
@@ -349,11 +560,14 @@ window.darken-media .darkenable:hover {
 
 /* -- Profile section ----------------------------------------------- */
 
-/* Sheet scroller: the clamped 660px content column is centered over
-   the same grey deck the main timeline paints, so the gutters flanking
-   the column read like the tabs'. */
-.profile-page-scroller {
-  background-color: var(--card-shade-color);
+/* The counts are flat buttons: pull the first one's padding out so its
+   text starts on the column's edge, under the badges and the bio. */
+.profile-stats:dir(ltr) {
+  margin-left: -10px;
+}
+
+.profile-stats:dir(rtl) {
+  margin-right: -10px;
 }
 
 /* Hero: rounded banner with a gradient band behind the cover image. */
@@ -389,15 +603,6 @@ avatar.profile-image-button:focus-visible {
   background-color: color-mix(in srgb,
                               var(--accent-color) 55%,
                               var(--border-color));
-}
-
-/* A shown run whose posts are still being built: an empty card in the
-   slot the posts will fill, framed like .status-row. */
-.status-run.status-run-pending {
-  background-color: var(--card-bg-color);
-  border: 1px solid var(--border-color);
-  border-radius: 16px;
-  margin: 8px 12px;
 }
 
 /* Posts of a run share the card around them: no frame of their own,
@@ -450,7 +655,11 @@ avatar.profile-image-button:focus-visible {
    widget's own background and never a child's, so a radius on the card
    with the toolbar still painting black would keep square corners. */
 .media-viewer-card {
-  background-color: #000;
+  /* Tinted glass: what is behind stays as light and colour only, and
+     the black is still deep enough for the white controls over a white
+     page (about 10:1). */
+  background-color: color-mix(in srgb, #000 75%, transparent);
+  backdrop-filter: blur(30px);
 }
 
 /* The box the viewer sits in while it does not fill the window. */
@@ -495,12 +704,7 @@ avatar.profile-image-button:focus-visible {
 }
 
 /* The round prev/next buttons keep libadwaita's own .osd look, which
-   already follows high contrast. Only the zoom bar is ours, so only it
-   needs a backdrop, drawn from the viewer surface rather than a literal. */
-.media-viewer-zoom {
-  background-color: color-mix(in srgb, var(--viewer-bg) 85%, transparent);
-  color: var(--viewer-fg);
-}
+   already follows high contrast. */
 
 /* The libadwaita helper rather than a literal alpha: it is what
    libadwaita raises in high contrast, and a fixed opacity here would
@@ -558,6 +762,11 @@ avatar.profile-image-button:focus-visible {
   background-color: var(--viewer-fg);
 }
 
+/* Level with the zoom buttons beside it. */
+.media-viewer-alt {
+  padding-top: 7px;
+}
+
 .media-viewer-alt-text {
   color: var(--viewer-fg);
 }
@@ -573,11 +782,6 @@ avatar.profile-image-button:focus-visible {
   background-color: var(--viewer-fg);
 }
 
-.media-viewer-zoom {
-  border-radius: 99px;
-  padding: 4px;
-}
-
 .media-viewer-audio-icon,
 .media-viewer-cover {
   border-radius: 12px;
@@ -591,22 +795,18 @@ avatar.profile-image-button:focus-visible {
 
 /* High contrast companion for the lightbox: the exempt #000 backdrop
    above is a fixed surface, and a themed foreground on a fixed black
-   card is unreadable, so here the pair swaps for the palette's and the
-   zoom bar gets a real surface instead of a translucent tint. Every
+   card is unreadable, so here the pair swaps for the palette's. Every
    rule below is the inverse of one above, which is why the swap is two
    properties rather than a second list of literals. */
 @media (prefers-contrast: more) {
   .media-viewer-card {
     background-color: var(--window-bg-color);
+    backdrop-filter: none;
   }
 
   .media-viewer-content {
     --viewer-bg: var(--window-bg-color);
     --viewer-fg: var(--window-fg-color);
-  }
-
-  .media-viewer-zoom {
-    background-color: var(--card-bg-color);
   }
 
   /* The 15% tint that carried the hover on the dark surface is too
@@ -680,7 +880,7 @@ avatar.profile-image-button:focus-visible {
 .dim-enabled .notification-row.can-be-dimmed {
   /* Follow libadwaita's helper so high contrast can raise it. */
   opacity: var(--dim-opacity);
-  transition: opacity 150ms ease;
+  transition: opacity 150ms ease, box-shadow 200ms ease;
 }
 
 .dim-enabled .notification-row.can-be-dimmed:hover,
@@ -712,34 +912,53 @@ avatar.profile-image-button:focus-visible {
   font-size: 1.5em;
 }
 
-/* Opt-in translucent sidebar (window class set from Python). The window
-   goes transparent so the desktop shows through the sidebar pane, which
-   gets a tinted, blurred layer; GTK forwards backdrop-filter to the
-   compositor's background-effect protocol. The content pane stays opaque.
+/* Opt-in translucent background (window class set from Python). The
+   window goes transparent and the canvas the panes float on becomes a
+   tint over the blurred desktop; GTK forwards backdrop-filter to the
+   compositor's background-effect protocol. The page and the web column
+   stay solid panes; the sidebar has none, its list lies on the canvas.
    GTK never matches `prefers-contrast: no-preference`, so high contrast is
    handled by undoing the rules below instead of by guarding them.
 
-   The panes are scoped to the shell's own split view (.shell-split, set
-   in window.ui) and matched as its direct children. The web column is a
-   second split view wrapping the shell; once it pins beside the timeline
-   its content pane holds the whole shell, and an unscoped .content-pane
-   rule painted the window background behind the sidebar, turning it
-   opaque from 1100sp up. */
+   The canvas is painted once, on the shell's own split view, so its
+   parts cannot differ. The web column is a second split view wrapping
+   the shell (.shell-split, set in window.ui): it paints its own side,
+   and nothing behind the shell, or the tint would double there. */
 window.translucent-sidebar {
   background-color: transparent;
 }
 
-window.translucent-sidebar .shell-split > .content-pane {
-  background-color: var(--window-bg-color);
-}
-
-window.translucent-sidebar .shell-split > .sidebar-pane {
+window.translucent-sidebar .shell-split.floating-panes,
+window.translucent-sidebar .floating-panes > .sidebar-pane.end {
   background-color: color-mix(in srgb, var(--sidebar-bg-color) 70%, transparent);
   backdrop-filter: blur(30px);
 }
 
-window.translucent-sidebar .shell-split > .sidebar-pane:backdrop {
+window.translucent-sidebar .shell-split.floating-panes:backdrop,
+window.translucent-sidebar .floating-panes > .sidebar-pane.end:backdrop {
   background-color: color-mix(in srgb, var(--sidebar-backdrop-color) 70%, transparent);
+}
+
+/* Under the media viewer the canvas is solid: GTK lays the viewer's
+   blurred copy over what is there, so text on a see-through canvas
+   would show through it sharp. */
+window.translucent-sidebar.media-viewer-open .shell-split.floating-panes,
+window.translucent-sidebar.media-viewer-open .floating-panes > .sidebar-pane.end {
+  background-color: var(--sidebar-bg-color);
+  backdrop-filter: none;
+}
+
+window.translucent-sidebar.media-viewer-open .shell-split.floating-panes:backdrop,
+window.translucent-sidebar.media-viewer-open .floating-panes > .sidebar-pane.end:backdrop {
+  background-color: var(--sidebar-backdrop-color);
+}
+
+window.translucent-sidebar .shell-split.floating-panes > .sidebar-pane,
+window.translucent-sidebar .shell-split.floating-panes > .content-pane,
+window.translucent-sidebar .shell-split.floating-panes > .content-pane > navigation-view > navigation-view-page,
+window.translucent-sidebar .shell-split.floating-panes > .sidebar-pane > toolbarview > stack,
+window.translucent-sidebar .shell-split.floating-panes > .sidebar-pane > toolbarview > .bottom-bar {
+  background: none;
 }
 
 @media (prefers-contrast: more) {
@@ -747,12 +966,14 @@ window.translucent-sidebar .shell-split > .sidebar-pane:backdrop {
     background-color: var(--window-bg-color);
   }
 
-  window.translucent-sidebar .shell-split > .sidebar-pane {
+  window.translucent-sidebar .shell-split.floating-panes,
+  window.translucent-sidebar .floating-panes > .sidebar-pane.end {
     background-color: var(--sidebar-bg-color);
     backdrop-filter: none;
   }
 
-  window.translucent-sidebar .shell-split > .sidebar-pane:backdrop {
+  window.translucent-sidebar .shell-split.floating-panes:backdrop,
+  window.translucent-sidebar .floating-panes > .sidebar-pane.end:backdrop {
     background-color: var(--sidebar-backdrop-color);
   }
 }
@@ -763,6 +984,35 @@ window.translucent-sidebar .shell-split > .sidebar-pane:backdrop {
    instead of making its row taller. */
 .sidebar-rail list {
   background: none;
+}
+
+/* The menu button is as wide as the column below it and in line with
+   it, so its icon sits over the column's icons. The 1px undoes the
+   bar's own -1px side margins. */
+.rail-header > windowhandle > box {
+  padding-left: 1px;
+  padding-right: 1px;
+}
+
+/* The gap the bar keeps before a title, which this one does not have. */
+.rail-header > windowhandle > box > widget > box.start {
+  margin: 0;
+  padding: 0;
+  border-spacing: 0;
+}
+
+.rail-header menubutton > button {
+  min-width: 64px;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.rail-header:dir(ltr) menubutton {
+  margin-left: 8px;
+}
+
+.rail-header:dir(rtl) menubutton {
+  margin-right: 8px;
 }
 
 .sidebar-rail row {
@@ -820,6 +1070,19 @@ label.just-toggled {
    counter still changes colour when it crosses the limit. Only the
    moving part is taken out. */
 @media (prefers-reduced-motion: reduce) {
+  .hover-actions,
+  .hover-actions.shown,
+  .hover-actions button,
+  .hover-actions.shown button {
+    transform: none;
+    transition: none;
+  }
+
+  .canvas-list > row .status-row:not(.run-post):not(.run-lead),
+  .canvas-list > row .notification-row {
+    transition: none;
+  }
+
   window.scale-emoji-hover .custom-emoji {
     transition: none;
   }

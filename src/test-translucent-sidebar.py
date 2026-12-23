@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The translucent sidebar stays translucent at every shell width.
+"""The translucent background shows everywhere but behind the panes.
 
 The web column is an AdwOverlaySplitView wrapping the shell's own split
 view. Once it pins beside the timeline (1100sp) its content pane holds
@@ -10,7 +10,8 @@ width up. Nothing about that shows in the widget tree, so the window is
 rendered and the sidebar's pixels are read back.
 
 Checks, with the preference on: the sidebar is see-through with the web
-column collapsed and with it pinned; the timeline stays opaque. With the
+column collapsed and with it pinned, and so are the header and the gap
+beside the page; the page stays opaque. With the
 preference off, the sidebar is opaque (proof that the measurement can
 tell the two apart).
 
@@ -84,8 +85,9 @@ def settle(width, height=800):
         GLib.usleep(3000)
 
 
-def alpha_at(widget):
-    """Alpha of the rendered window at the centre of *widget*."""
+def alpha_at(widget, at=None):
+    """Alpha of the rendered window at the centre of *widget*, or at the
+    point *at* inside it."""
     width, height = window.get_width(), window.get_height()
     snapshot = Gtk.Snapshot()
     Gtk.WidgetPaintable.new(window).snapshot(snapshot, width, height)
@@ -96,8 +98,8 @@ def alpha_at(widget):
     downloader.set_format(Gdk.MemoryFormat.R8G8B8A8)
     data, stride = downloader.download_bytes()
     found, point = widget.compute_point(
-        window, Graphene.Point().init(widget.get_width() / 2,
-                                      widget.get_height() / 2))
+        window, Graphene.Point().init(
+            *(at or (widget.get_width() / 2, widget.get_height() / 2))))
     if not found:
         return None
     x, y = int(point.x), int(point.y)
@@ -127,6 +129,58 @@ check('the sidebar is translucent with the web column pinned',
       wide is not None and wide < 255, wide)
 check('the timeline stays opaque', alpha_at(content) == 255,
       alpha_at(content))
+header = alpha_at(content, (content.get_width() / 4, 10))
+check('the header is translucent', header is not None and header < 255,
+      header)
+gap = alpha_at(content, (content.get_width() - 4, 400))
+check('the gap beside the page is translucent',
+      gap is not None and gap < 255, gap)
+check('the canvas is one tint, not two', header == gap == wide,
+      (header, gap, wide))
+
+from src import mediaviewer
+viewer = mediaviewer.present_media(window, [{'type': 'image', 'url': ''}])
+settle(1200)
+check('the sidebar is solid under the media viewer',
+      alpha_at(sidebar) == 255, alpha_at(sidebar))
+# The Fit button hides once the picture fits; the focus it held must not
+# be lost with it.
+pixels = GLib.Bytes.new(bytes(4 * 64 * 64))
+viewer._on_texture(Gdk.MemoryTexture.new(
+    64, 64, Gdk.MemoryFormat.R8G8B8A8, pixels, 4 * 64), None)
+viewer.picture.zoom_in()
+viewer.zoom_fit_button.grab_focus()
+held = window.get_focus() is viewer.zoom_fit_button
+viewer.zoom_fit_button.emit('clicked')
+check('after Fit the keyboard focus is on the picture',
+      held and not viewer.zoom_fit_button.get_visible()
+      and window.get_focus() is viewer.picture, window.get_focus())
+viewer.close()
+settle(1200)
+check('and translucent again once it closes', alpha_at(sidebar) == wide,
+      alpha_at(sidebar))
+
+
+def span(widget):
+    box = widget.compute_bounds(window)[1]
+    return (round(box.get_x()), round(box.get_width()))
+
+
+# The icon rail: the menu button above it is as wide as its column.
+for direction in (Gtk.TextDirection.LTR, Gtk.TextDirection.RTL):
+    Gtk.Widget.set_default_direction(direction)
+    window.settings.set_string('sidebar-style', 'icons')
+    settle(1200)
+    check('the menu button spans the icon column (%s)' % direction.value_nick,
+          span(window.primary_menu_button) == span(window.sidebar_stack)
+          and span(window.sidebar_stack)[1] == 64,
+          (span(window.primary_menu_button), span(window.sidebar_stack)))
+Gtk.Widget.set_default_direction(Gtk.TextDirection.LTR)
+window.settings.set_string('sidebar-style', 'full')
+settle(1200)
+check('the full sidebar keeps an ordinary menu button',
+      span(window.primary_menu_button)[1] < 40,
+      span(window.primary_menu_button))
 
 window.settings.set_boolean('translucent-sidebar', False)
 settle(1200)

@@ -212,7 +212,7 @@ class StatusRow(StatusFold, Gtk.Overlay):
         self.cw_label = None
         self.cw_toggle = None
 
-        guarded = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        guarded = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.guarded = guarded
         self.guarded_revealer = None
         main.append(guarded)
@@ -232,7 +232,6 @@ class StatusRow(StatusFold, Gtk.Overlay):
         self.post_meta.add_css_class('caption')
         self.post_meta.add_css_class('dimmed')
         self.post_meta.set_visible(False)
-        guarded.append(self.post_meta)
 
         self.translation_box = None
         self.translation_label = None
@@ -253,6 +252,9 @@ class StatusRow(StatusFold, Gtk.Overlay):
 
         self.media_box = MediaBox()
         guarded.append(self.media_box)
+        # Below the media, so nothing comes between the text and its
+        # pictures.
+        guarded.append(self.post_meta)
 
         # The row redraws itself whole after a toggle (refresh), so the
         # bar does not follow the item on its own.
@@ -323,7 +325,7 @@ class StatusRow(StatusFold, Gtk.Overlay):
                          self._overflow.toggle_translation)
             box.append(original)
             self.translation_box = box
-            self.guarded.insert_child_after(box, self.post_meta)
+            self.guarded.insert_child_after(box, self.expand_button)
         return self.translation_box
 
     def _ensure_carousel(self):

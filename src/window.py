@@ -341,6 +341,8 @@ class BabbleWindow(WindowLogin, WindowSession, WindowPlaces,
                            self._on_sidebar_state_changed)
         connect_weak(self.split_view, 'notify::collapsed',
                            self._on_sidebar_collapsed)
+        connect_weak(self.web_split, 'notify::collapsed',
+                           self._sync_floating_panes)
         connect_weak(self.split_view, 'notify::show-sidebar',
                            self._on_sidebar_shown)
         connect_weak(self.main_stack, 'notify::visible-child-name',
@@ -394,14 +396,13 @@ class BabbleWindow(WindowLogin, WindowSession, WindowPlaces,
             self._sync_global_shortcut()
 
     def _sync_translucent_sidebar(self, *_args):
-        # The window background goes transparent so the sidebar can show
-        # the blurred desktop (style.css), which only suits the expanded
-        # shell with the sidebar on screen: the login page, the collapsed
-        # layout and a hidden sidebar are full-width.
+        # The window goes transparent so the canvas around the panes can
+        # show the blurred desktop (style.css), which only suits the
+        # expanded shell: the login page and the collapsed layout fill
+        # the window and have no canvas.
         if self.settings.get_boolean('translucent-sidebar') \
                 and self.main_stack.get_visible_child_name() == 'shell' \
-                and not self.split_view.get_collapsed() \
-                and self.split_view.get_show_sidebar():
+                and not self.split_view.get_collapsed():
             self.add_css_class('translucent-sidebar')
         else:
             self.remove_css_class('translucent-sidebar')
@@ -464,6 +465,9 @@ class BabbleWindow(WindowLogin, WindowSession, WindowPlaces,
 
     def _on_sidebar_collapsed(self, split_view, param):
         self.sidebar_host.on_collapsed(split_view, param)
+
+    def _sync_floating_panes(self, *_args):
+        self.sidebar_host.sync_floating_panes()
 
     def _defer_sidebar_visibility(self, *_args):
         self.sidebar_host.defer_visibility()
