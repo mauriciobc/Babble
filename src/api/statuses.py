@@ -162,8 +162,6 @@ bookmark_async, bookmark_finish = _pair('bookmark', BOOKMARK)
 unbookmark_async, unbookmark_finish = _pair('unbookmark', UNBOOKMARK)
 mute_async, mute_finish = _pair('mute', MUTE)
 unmute_async, unmute_finish = _pair('unmute', UNMUTE)
-pin_async, pin_finish = _pair('pin', PIN)
-unpin_async, unpin_finish = _pair('unpin', UNPIN)
 
 
 def context_async(client, status_id, callback=None, cancellable=None):

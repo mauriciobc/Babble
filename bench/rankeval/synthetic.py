@@ -9,6 +9,7 @@ import re
 import time
 import urllib.parse
 from gi.repository import GLib
+from rankeval import affinity
 from rankeval.collect import collect
 from rankeval.evaluate import (DAY,
     EVALUATION_HOUR,
@@ -21,7 +22,6 @@ from rankeval.evaluate import (DAY,
     parse_moment,
     stored_maps)
 from rankeval.shared import SYNTHETIC_INSTANCE, VIEWER_ACCT, VIEWER_ID
-from src import affinity
 
 
 class Checks:

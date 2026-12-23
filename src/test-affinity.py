@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for the For You affinity port (no display, no network).
 
-``src/affinity.py`` is a port of the signal-derivation half of Elk's For
+``bench/rankeval/affinity.py`` is a port of the signal-derivation half of Elk's For
 You model, so the cases here are Elk's own ``for-you-signals.test.ts``
 (the ``deriveAffinities``, ``decayFactor`` and ``sortDedupTruncate``
 blocks), translated: ``target({...})``/``withSignals([...])``/
@@ -39,9 +39,11 @@ import sys
 
 srcdir = os.environ.get('BABBLE_SRCDIR') \
     or os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
+root = os.path.dirname(os.path.abspath(srcdir))
+sys.path.insert(0, root)
+sys.path.insert(0, os.path.join(root, 'bench'))
 
-from src import affinity as af
+from rankeval import affinity as af
 
 # Date.parse('2026-01-01T00:00:00Z') in the TypeScript goldens.
 NOW = 1_767_225_600_000

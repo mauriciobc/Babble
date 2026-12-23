@@ -9,9 +9,10 @@ import src.catchup.rank as _rank
 import src.catchup.rank_model as _rank_model
 import statistics
 import sys
+from rankeval import affinity
 from rankeval.rankstore import database_path, open_database, sibling_accounts
 from rankeval.shared import iso_utc
-from src import affinity, oauthpkce
+from src import oauthpkce
 
 
 # bench/, where the gates file lives next to the harness.

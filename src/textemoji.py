@@ -50,11 +50,6 @@ def set_instance_emoji_bank(bank):
     _instance_bank = bank if bank is not None else {}
 
 
-def instance_emoji_bank():
-    """The instance-wide bank (empty until it has been fetched)."""
-    return _instance_bank
-
-
 def lookup_emoji(emojis, shortcode):
     """Image URL for *shortcode*: the payload bank first, so a remote
     post keeps the emoji its own instance drew, then the instance-wide
