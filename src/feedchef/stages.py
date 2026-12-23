@@ -104,15 +104,6 @@ class CookArgs:
     protected: frozenset[str] | None = None
     cluster_limit: int | None = None
 
-    def cook_mode(self) -> str:
-        """The mode, from *mode* when it was named and else from the
-        older signals (a peek, an older page, the first page)."""
-        if self.mode:
-            return self.mode
-        if self.peek:
-            return CookMode.PEEK
-        return CookMode.OLDER if self.max_id else CookMode.FIRST
-
 
 @dataclass
 class CookContext:

@@ -32,18 +32,9 @@ srcdir = os.environ.get('BABBLE_SRCDIR') or os.getcwd()
 sys.path.insert(0, os.path.dirname(os.path.abspath(srcdir)))
 sys.path.insert(0, srcdir)
 
-from src import appsettings, homefilters, timelinedata
+from src import appsettings, homefilters
 from testkit.homefilterskit import (_Client, boost, check, failures,
                                     home_page, ids, reply, status)
-
-# The helper keeps originals, drops boosts, and leaves its input alone.
-mixed = [status(9), boost(8, 1), status(7)]
-kept = timelinedata.filter_boosts(mixed)
-check('filter_boosts drops boosts only',
-      [s['id'] for s in kept] == ['00009', '00007'])
-check('filter_boosts leaves its input alone', len(mixed) == 3)
-check('filter_boosts of nothing is nothing',
-      timelinedata.filter_boosts([]) == [])
 
 direct = dict(status(6), visibility='direct')
 quoted = dict(status(5), quote={'quoted_status_id': '1'})

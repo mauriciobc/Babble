@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Worker-thread GObject safety: the fintrace tracer, and the main-context
-delivery the engine and the live cook fall back to when a caller gives none.
+"""Worker results land on the main context: what the engine and the live
+cook fall back to when a caller gives no delivery of its own.
 
-A GObject wrapper collected on a worker thread finalizes the C object there —
-the crash class behind the gtk_text_view_set_buffer teardown. Assertions 1–3
-need no display (widget construction without one is what the timeline memory
-test already does); 4 needs none either (the engine builds no widgets).
+A GObject wrapper collected on a worker thread finalizes the C object there,
+the crash class behind the gtk_text_view_set_buffer teardown. Needs no
+display: the engine builds no widgets.
 """
 
-import gc
 import os
 # Never the user's real dconf: this test imports app modules.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
@@ -32,8 +30,6 @@ from src.feedchef import decisionlog as logmod
 from src.feedchef.engine import FeedEngine
 from src.feedchef.livecook import LiveCook
 from src.feedchef.recipe import default_recipe
-from src import fintrace
-from src import textemoji
 
 import tempfile
 
@@ -64,53 +60,8 @@ def pump_until(condition, seconds=5.0):
     return condition()
 
 
-os.environ['BABBLE_FINTRACE'] = '1'
-# Read once here; enabled() caches it.
-fintrace.enabled()
+# --- 1. the engine's default delivery is the main thread ---------------------
 
-# --- 1. a main-thread release is silent --------------------------------------
-
-fintrace.reset()
-view = textemoji.InlineEmojiText()
-fintrace.watch(view, 'silent-release')
-del view
-gc.collect()
-pump_until(lambda: False, 0.2)
-check('a widget released on the main thread records nothing',
-      fintrace.records() == [])
-
-# --- 2. a worker-thread release is caught ------------------------------------
-
-fintrace.reset()
-view = textemoji.InlineEmojiText()
-fintrace.watch(view, 'worker-release')
-holder = [view]  # the main thread's last reference
-
-
-def drop_on_worker():
-    local = holder.pop()  # the wrapper is finalized here, off-main
-    del local
-
-
-del view
-thread = threading.Thread(target=drop_on_worker, daemon=True)
-thread.start()
-thread.join(5)
-gc.collect()
-pump_until(lambda: fintrace.records(), 5)
-records = fintrace.records()
-check('a wrapper finalized on a worker thread is caught, off-main',
-      len(records) == 1 and records[0]['label'] == 'worker-release'
-      and records[0]['main'] is False
-      and records[0]['thread'] != 'MainThread')
-check('the catch carries a stack to name the chain',
-      bool(records and records[0]['stack']))
-print('fintrace record: %s on %s' % (records[0]['label'],
-                                     records[0]['thread']))
-
-# --- 3. the engine's default delivery is the main thread ---------------------
-
-fintrace.reset()
 engine = FeedEngine(account_key='worker-refs#1', self_account_id='me',
                     fetch_scope=lambda max_id, count: [])
 idents = {}
@@ -131,9 +82,8 @@ check('the engine delivered its callback on the main thread',
       and idents.get('done') == threading.main_thread().ident)
 engine.shutdown()
 
-# --- 4. the live cook's default delivery is the main thread ------------------
+# --- 2. the live cook's default delivery is the main thread ------------------
 
-fintrace.reset()
 made = []
 
 

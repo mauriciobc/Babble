@@ -48,7 +48,6 @@ install_data(
   # install-data:start (test-file-size.py --write-install-data edits between the markers)
   '__init__.py',
   'accountrows.py',
-  'fintrace.py',
   'adminaccounts.py',
   'adminbase.py',
   'adminfederation.py',
@@ -57,7 +56,6 @@ install_data(
   'appsettings.py',
   'backgroundwork.py',
   'admin.py',
-  'affinity.py',
   'announcements.py',
   'auth.py',
   'charts.py',

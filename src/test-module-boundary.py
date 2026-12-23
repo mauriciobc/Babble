@@ -91,8 +91,8 @@ self_check('R4 refuses a transport in a bench file not reviewed',
             'bench/v2/timeline_bench2.py': 'import socket\n'},
            'R4: bench/v2/timeline_bench2.py:1 imports socket')
 self_check('R5 rejects affinity importing the ranker',
-           {'src/affinity.py': 'import src.catchup.rank_model\n'},
-           'R5: src/affinity.py:1 imports rank module rank_model')
+           {'bench/rankeval/affinity.py': 'import src.catchup.rank_model\n'},
+           'R5: bench/rankeval/affinity.py:1 imports rank module rank_model')
 self_check('R6 rejects tile constructors outside the shared adapter',
            {'src/catchup/tiles_render.py':
             'def build():\n    return statusactions.StatusActions()\n'},
@@ -101,8 +101,8 @@ self_check('R7 rejects Catch Up importing window-owned navigation',
            {'src/catchup/pipeline.py': 'from .. import navigation\n'},
            'R7: src/catchup/pipeline.py:1 imports window-owned navigation')
 self_check('R1 rejects affinity importing a Catch Up module',
-           {'src/affinity.py': 'from .catchup import digest\n'},
-           'R1: src/affinity.py:1 imports digest')
+           {'bench/rankeval/affinity.py': 'from src.catchup import digest\n'},
+           'R1: bench/rankeval/affinity.py:1 imports digest')
 self_check('R1 rejects navigation importing a Catch Up submodule',
            {'src/navigation.py': 'from .catchup.store import X\n'},
            'R1: src/navigation.py:1 imports store')
