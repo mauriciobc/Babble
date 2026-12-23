@@ -74,17 +74,6 @@ class RefreshController(PageController):
         if page._scope.closed:
             return
         self.abandon_pending()
-        if getattr(page.engine, 'refresh_candidates', None) is None:
-            # An engine with no newer-than path (an older fake, a replay)
-            # cooks a first page; the fade is done in place, as it always
-            # was, because there is no accepted recomposition to defer it
-            # to. The real engine takes the transactional path below.
-            if decay_focus(page.recipe.kitchen):
-                page._scope.begin()
-                page.source.close()
-                self._save(page.recipe)
-            page.cook()
-            return
         faded = None
         if self._fading(page.recipe):
             faded = copy.deepcopy(page.recipe)
@@ -109,16 +98,6 @@ class RefreshController(PageController):
         page = self.owner
         self._automatic = bool(automatic)
         if page._scope.closed:
-            return
-        if getattr(page.engine, 'refresh_candidates', None) is None:
-            # An engine with no newer-than path (an older fake, a replay):
-            # a first page is all it can cook, and the fade is its own
-            # transaction (the old behaviour). The real engine has one.
-            if faded is not None:
-                page._scope.begin()
-                page.source.close()
-                self._commit_recipe_now(faded)
-            page.cook()
             return
         page.cache.recomposing()
         page.peek.invalidate()
@@ -227,7 +206,6 @@ class RefreshController(PageController):
     def _begin_ui(self):
         """R2/R3/R5: one spinner, one start announcement, no pill."""
         page = self.owner
-        page.refresh_spinner.start()
         page.refresh_revealer.set_reveal_child(True)
         page.set_pill_count(0)
         page.new_posts_revealer.set_reveal_child(False)
@@ -327,14 +305,6 @@ class RefreshController(PageController):
             page.source.recipe = before
         page.focus_ctl.update_ui()
 
-    def _commit_recipe_now(self, recipe):
-        """The first-page fallback's fade: nothing to defer it to."""
-        page = self.owner
-        if not self._save(recipe):
-            return
-        page.recipe = page.source.recipe = recipe
-        page.focus_ctl.update_ui()
-
     def _save(self, recipe):
         """Store *recipe* only while it exists: a stale refresh must not
         bring a deleted recipe back. True when it was written."""
@@ -364,5 +334,4 @@ class RefreshController(PageController):
         self._recompose_ticket = self._spinner_ticket = None
         page = self._owner()
         if page is not None:
-            page.refresh_spinner.stop()
             page.refresh_revealer.set_reveal_child(False)

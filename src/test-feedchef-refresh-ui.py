@@ -112,7 +112,7 @@ class RefreshEngine:
     def init_preload(self, max_degrees=1):
         self.preloads += 1
 
-    def cancel(self):
+    def cancel(self, *, window=True):
         self.cancelled += 1
 
     def shutdown(self):
@@ -273,8 +273,7 @@ check('refresh: the old rows stay while the refresh is out',
       and page.stack.get_visible_child_name() == 'list'
       and page.model.loading)
 check('refresh: the pull spinner runs over the list, not a loading page',
-      page.refresh_spinner.get_spinning()
-      and page.refresh_revealer.get_reveal_child())
+      page.refresh_revealer.get_reveal_child())
 check('refresh: the start is announced once, and only when mapped (R3)',
       ANNOUNCE.count('Refreshing posts') == starts + 1)
 check('refresh: a repeated pull does not start a second refresh (R4)',
@@ -332,8 +331,7 @@ check('apply: a reused row takes the newer payload in place (AC-02)',
       page.model.get_item(1) is before_items['00002']
       and page.model.get_item(1).raw['favourites_count'] == 99)
 check('apply: the refresh spinner and the loading flag end',
-      not page.refresh_spinner.get_spinning()
-      and not page.refresh_revealer.get_reveal_child()
+      not page.refresh_revealer.get_reveal_child()
       and not page.model.loading)
 check('apply: the newer-than mark comes from the scope delta',
       page.source.newest_scope_id == '00009')
@@ -449,8 +447,7 @@ check('failure: the list stays usable and visible (AC-04)',
       and page.stack.get_visible_child_name() == 'list'
       and not page.model.loading)
 check('failure: the refresh spinner ends',
-      not page.refresh_spinner.get_spinning()
-      and not page.refresh_revealer.get_reveal_child())
+      not page.refresh_revealer.get_reveal_child())
 check('failure: the cursor, candidates and mark are as they were',
       page.source.cursor == cursor_before
       and page.source.candidates is pool_before
@@ -475,8 +472,7 @@ page.refresh()
 check('supersede: the newer refresh holds the source', page.source.busy
       and len(engine.held) == 2)
 check('supersede: the spinner stays up across the hand-over (R17)',
-      page.refresh_spinner.get_spinning()
-      and page.refresh_revealer.get_reveal_child())
+      page.refresh_revealer.get_reveal_child())
 engine.result = refresh_result(
     [post(20), post(2), post(1)], candidates=union, cursor='00001',
     has_more=True, newest='00020', counts={'u20': 1}, new=1)
@@ -780,13 +776,11 @@ pump_until(lambda: not lone.model.loading)
 lone_engine.hold = True
 lone.refresh()
 check('close: a refresh shows its spinner while it is out',
-      lone.refresh_spinner.get_spinning()
-      and lone.refresh_revealer.get_reveal_child())
+      lone.refresh_revealer.get_reveal_child())
 lone.close_requests()
 pump(10)
 check('close: cancelling the page stops the spinner (R2)',
-      not lone.refresh_spinner.get_spinning()
-      and not lone.refresh_revealer.get_reveal_child())
+      not lone.refresh_revealer.get_reveal_child())
 lone = None
 feedchefpages.make_engine = lambda *_args, **_kwargs: engine
 

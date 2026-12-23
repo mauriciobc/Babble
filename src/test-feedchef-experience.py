@@ -564,12 +564,10 @@ pump_until(lambda: page.model.get_n_items() == 1)
 enable_recomposition(engine, [status(1), status(2)])
 page.pull_refresh()
 check('pull: a refresh starts the overlay spinner',
-      page.refresh_revealer.get_reveal_child()
-      and page.refresh_spinner.get_spinning())
+      page.refresh_revealer.get_reveal_child())
 check('pull: the spinner stops when the recomposition lands, and the post '
       'that stayed is still there',
-      pump_until(lambda: (not page.refresh_revealer.get_reveal_child()
-                          and not page.refresh_spinner.get_spinning())
+      pump_until(lambda: not page.refresh_revealer.get_reveal_child()
                  and ids(page) == ['00001', '00002']))
 
 # --- held window emissions: one pill, scroll-to-top, and peeked posts ----

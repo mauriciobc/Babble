@@ -1985,7 +1985,7 @@ msgid "This catch-up could not be saved, so it will not be here next time."
 msgstr ""
 
 #: src/catchup/page_controls.py:272
-msgid "All posts"
+msgid "All Posts"
 msgstr ""
 
 #: src/catchup/page_controls.py:287
@@ -11162,4 +11162,15 @@ msgstr ""
 
 #: plugins/wallabag/babble_wallabag.py:408
 msgid "Your password is used once to sign in and is not stored"
+msgstr ""
+
+#. Translators: banner shown when the server no longer accepts
+#. this login, for example because it was revoked on the website.
+#: src/windowlogin.py
+msgid "The server signed this account out"
+msgstr ""
+
+#. Translators: button that opens the login page
+#: src/windowlogin.py
+msgid "_Log In Again"
 msgstr ""

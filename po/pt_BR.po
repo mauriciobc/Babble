@@ -1884,7 +1884,7 @@ msgid "This catch-up could not be saved, so it will not be here next time."
 msgstr "Não foi possível salvar este Catch Up, então ele não estará aqui na próxima vez."
 
 #: src/catchup/page_controls.py:272
-msgid "All posts"
+msgid "All Posts"
 msgstr "Todas as publicações"
 
 #: src/catchup/page_controls.py:287
@@ -10940,3 +10940,14 @@ msgstr "Crie feeds com o Feed Chef"
 
 #~ msgid "This attachment has no address to load."
 #~ msgstr "Este anexo não tem endereço para carregar."
+
+#. Translators: banner shown when the server no longer accepts
+#. this login, for example because it was revoked on the website.
+#: src/windowlogin.py
+msgid "The server signed this account out"
+msgstr "O servidor encerrou a sessão desta conta"
+
+#. Translators: button that opens the login page
+#: src/windowlogin.py
+msgid "_Log In Again"
+msgstr "_Entrar de novo"

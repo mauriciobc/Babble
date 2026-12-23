@@ -289,7 +289,7 @@ class PageControls:
         self.highlights_slot = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         top.append(self.highlights_slot)
 
-        self.all_heading = Gtk.Label(label=_('All posts'), xalign=0.0,
+        self.all_heading = Gtk.Label(label=_('All Posts'), xalign=0.0,
                                      margin_top=12)
         self.all_heading.add_css_class('title-2')
         top.append(self.all_heading)

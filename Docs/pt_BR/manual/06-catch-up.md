@@ -49,7 +49,7 @@ O botão `Show More` expande a grade — quantas páginas aparecem é lembrado p
 
 ## 6.4 A lista de todas as publicações
 
-Abaixo da grade, a seção `All posts` lista **todas** as publicações do instantâneo, uma por linha, de forma compacta: avatar, nome, uma linha de resumo (o texto do aviso de conteúdo, quando há um; o corpo, quando não), até três miniaturas, as contagens de respostas, impulsos e favoritos, a hora relativa e a marca `Thread` nas publicações que iniciaram um fio.
+Abaixo da grade, a seção `All Posts` lista **todas** as publicações do instantâneo, uma por linha, de forma compacta: avatar, nome, uma linha de resumo (o texto do aviso de conteúdo, quando há um; o corpo, quando não), até três miniaturas, as contagens de respostas, impulsos e favoritos, a hora relativa e a marca `Thread` nas publicações que iniciaram um fio.
 
 Clicar em uma linha abre o fio.
 
