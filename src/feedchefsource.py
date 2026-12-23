@@ -451,11 +451,8 @@ class FeedChefSource(SourceRefresh, SourcePeek):
         if self._active is cook:
             self._active = None
             # A refresh keeps the filling time window (F8, N14); only a
-            # cook or a close ends it. A fake without the flag still works.
-            try:
-                self.engine.cancel(window=cook.mode != CookMode.RECOMPOSE)
-            except TypeError:
-                self.engine.cancel()
+            # cook or a close ends it.
+            self.engine.cancel(window=cook.mode != CookMode.RECOMPOSE)
         cook.task.return_error_if_cancelled()
         GLib.idle_add(self._settle, cook)
 

@@ -153,8 +153,8 @@ O manual cita os rótulos como o código-fonte os define, em inglês. A tabela a
 | `Advanced Search` | Pesquisa avançada |
 | `After` | Depois |
 | `All` | Todas |
+| `All Posts` | Todas as publicações |
 | `All authors` | Todos os autores |
-| `All posts` | Todas as publicações |
 | `Also Requiring` | Exigindo também |
 | `Always` | Sempre |
 | `Always Load` | Sempre carregar |

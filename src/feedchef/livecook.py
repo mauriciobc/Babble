@@ -166,9 +166,9 @@ class LiveCook:
             engine.fetch_hashtag = lambda tag, _count: list(
                 tags.get(tag, []))
         if search is not None:
-            def kept_search(query):
+            def kept_search(query, timeout=None):
                 if query not in searches:
-                    searches[query] = list(search(query))
+                    searches[query] = list(search(query, timeout=timeout))
                 return list(searches[query])
             engine.search_statuses = kept_search
         # Kept only while the cook is open, decided under the lock close()

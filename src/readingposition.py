@@ -40,11 +40,8 @@ MARKER_TIMELINE = 'home'
 
 
 def sync_enabled(settings):
-    """Whether opt-in server marker sync is on. Missing keys read off."""
-    try:
-        return bool(settings.get_boolean(SYNC_ENABLED))
-    except Exception:
-        return False
+    """Whether opt-in server marker sync is on."""
+    return settings.get_boolean(SYNC_ENABLED)
 
 
 def marker_last_read_id(payload):
@@ -66,7 +63,7 @@ def _marker_reply(page_ref, client, result):
         return
     try:
         payload = api_markers.get_finish(client, result)
-    except Exception:
+    except GLib.Error:
         return
     page._seed_home_marker(payload)
 
@@ -164,17 +161,13 @@ class ReadingPosition:
 
     def _fetch_home_marker(self):
         """Ask for the home marker without blocking first paint. The
-        reply seeds only a still-cold cache (see `_seed_home_marker`);
-        a client without the markers transport is quietly skipped."""
+        reply seeds only a still-cold cache (see `_seed_home_marker`)."""
         client = getattr(self, 'client', None)
         if client is None:
             return
-        try:
-            api_markers.get_async(
-                client, [MARKER_TIMELINE],
-                callback=lambda c, r: _marker_reply(self.weak_ref(), c, r))
-        except Exception:
-            return
+        api_markers.get_async(
+            client, [MARKER_TIMELINE],
+            callback=lambda c, r: _marker_reply(self.weak_ref(), c, r))
 
     def _seed_home_marker(self, payload):
         """Adopt a server marker only when this device has no local
@@ -196,11 +189,8 @@ class ReadingPosition:
         client = getattr(self, 'client', None)
         if client is None:
             return
-        try:
-            api_markers.save_async(client, MARKER_TIMELINE, str(status_id),
-                                   callback=_discard_marker_reply)
-        except Exception:
-            return
+        api_markers.save_async(client, MARKER_TIMELINE, str(status_id),
+                               callback=_discard_marker_reply)
 
     def _first_page_params(self):
         params = super()._first_page_params()

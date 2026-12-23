@@ -75,7 +75,13 @@
         <child>
           <object class="AdwShortcutsItem">
             <property name="title" translatable="yes">Search</property>
-            <property name="accelerator">&lt;primary&gt;f &lt;primary&gt;k</property>
+            <property name="action-name">win.search</property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwShortcutsItem">
+            <property name="title" translatable="yes">Command Palette</property>
+            <property name="action-name">win.palette</property>
           </object>
         </child>
         <child>

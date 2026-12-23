@@ -516,6 +516,28 @@ class StubEngine:
         return type('Result', (), {'items': []})()
 
 
+# The kept search is a search like any other: it is held to the budget.
+class SearchingEngine(StubEngine):
+    budgets: list = []
+
+    def search_statuses(self, query, timeout=None):
+        self.budgets.append(timeout)
+        return [post(9)]
+
+    def process_feed_sync(self, recipe, **_kwargs):
+        found = [self.search_statuses('gtk', timeout=3.0) for _ in range(2)]
+        return type('Result', (), {'items': found[1]})()
+
+
+searching = LiveCook(lambda _recipe: SearchingEngine(),
+                     deliver=lambda callback: callback())
+answers = Answers()
+searching.request(base, answers.done, answers.error)
+check('the live count passes the search its budget, and asks once',
+      answers.wait() and SearchingEngine.budgets == [3.0]
+      and getattr(answers.found[-1], 'matching', None) == 1)
+searching.close()
+
 reach_recipe = default_recipe('Reach')
 reach_recipe.kitchen.modifiers = []
 reach_recipe.pantry.network_reach.enabled = True

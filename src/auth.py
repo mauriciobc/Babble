@@ -192,9 +192,12 @@ class LoginFlow(GObject.Object):
         self._loopback_timeout = 0
         self._fallback = False
         self._mode = AUTH_LOGIN
+        # What the browser page has to ask for: the OAuth `prompt`.
+        self._prompt = None
         self._admin_callback = None
         # The account a moderation authorization was started for.
         self._admin_owner = None
+        self._replaced = None
         self._attempt = 0
         self._settled_attempt = -1
         self._pending_code = None
@@ -290,11 +293,18 @@ class LoginFlow(GObject.Object):
         self._cancellable.cancel()
         self.restart()
 
-    def start_login(self, instance_url):
+    def start_login(self, instance_url, other_account=False):
         """Register an application on *instance_url* and open the
-        browser for the authorization."""
+        browser for the authorization.
+
+        With *other_account* the server asks who is logging in, instead
+        of offering the account the browser is already signed in to
+        (Mastodon 5.0; older servers show that account with a way to
+        change it).
+        """
         self._client = MastodonClient(instance_url)
         self._mode = AUTH_LOGIN
+        self._prompt = 'login' if other_account else None
         self.begin()
         self.emit('changed')
         self._client.register_app_async(
@@ -307,13 +317,15 @@ class LoginFlow(GObject.Object):
         account. Servers without it answer the plain sign-up page."""
         self._client = MastodonClient(instance_url)
         self._mode = AUTH_SIGNUP
+        self._prompt = 'create'
         self.begin()
         self.emit('changed')
         self._client.register_app_async(
             loopback=self.start_loopback(), callback=self._on_app_registered,
             cancellable=self._cancellable)
 
-    def start_admin(self, instance_url, owner, callback=None):
+    def start_admin(self, instance_url, owner, callback=None,
+                    other_account=False):
         """Authorize the admin scopes on top of the signed-in session.
 
         The scopes are not part of the login the app asks for by default:
@@ -321,11 +333,13 @@ class LoginFlow(GObject.Object):
         "all administrative functions" is not something to ask of
         everyone. *owner* is the ``instance#id`` key of the account that
         asked, and *callback(granted)* runs once with the outcome.
+        *other_account* is :meth:`start_login`'s.
         """
         self._admin_callback = callback
         self._admin_owner = owner
         self._client = MastodonClient(instance_url)
         self._mode = AUTH_ADMIN
+        self._prompt = 'login' if other_account else None
         self.begin()
         self.emit('changed')
         self._client.register_app_async(
@@ -346,9 +360,8 @@ class LoginFlow(GObject.Object):
         redirect = OOB_REDIRECT if self._fallback \
             else self._loopback_uri or OAUTH_REDIRECT
         scopes = ADMIN_SCOPES if self.admin else OAUTH_SCOPES
-        prompt = 'create' if self.signup else None
         self.emit('browser', client.get_authorize_url(
-            redirect, scopes, prompt=prompt))
+            redirect, scopes, prompt=self._prompt))
         if not self._fallback:
             self.emit('message',
                       _('Finish authorizing moderation in the web browser')
@@ -400,7 +413,7 @@ class LoginFlow(GObject.Object):
             self.emit('browser', self._client.get_authorize_url(
                 OOB_REDIRECT,
                 ADMIN_SCOPES if self.admin else OAUTH_SCOPES,
-                prompt='create' if self.signup else None))
+                prompt=self._prompt))
             return True
         return False
 
@@ -617,11 +630,28 @@ class LoginFlow(GObject.Object):
         if self.admin:
             self._on_admin_token(client, account, attempt)
             return
-        client.store_secret_token(
-            account['id'], client.token,
-            lambda error: self._on_token_stored(client, account, attempt,
-                                                error),
-            cancellable=self._cancellable)
+        self._store_token(client, account, attempt, self._on_token_stored)
+
+    def _store_token(self, client, account, attempt, stored):
+        """Write the new token, first reading the login it overwrites:
+        tokens never expire, so that one has to be revoked afterwards."""
+        def read(replaced):
+            if attempt != self._attempt:
+                return
+            self._replaced = replaced
+            client.store_secret_token(
+                account['id'], client.token,
+                lambda error: stored(client, account, attempt, error),
+                cancellable=self._cancellable)
+        client.load_stored_login(account['id'], read, self._cancellable)
+
+    def _revoke_replaced(self, client):
+        replaced, self._replaced = self._replaced, None
+        if replaced is not None and replaced[0] != client.token:
+            client.revoke_token_async(
+                replaced[0], lambda _client, result, _data=None:
+                discard_reply(client.revoke_token_finish, result),
+                app=replaced[1:])
 
     def _on_token_stored(self, client, account, attempt, error):
         """Commit the login once the token is really in the keyring.
@@ -659,6 +689,7 @@ class LoginFlow(GObject.Object):
         # be dismissed by this one at once).
         note = account_state_message(account)
         self.emit('succeeded', account)
+        self._revoke_replaced(client)
         pending, self._admin_callback = self._admin_callback, None
         self._client = None
         self._fallback = False
@@ -698,11 +729,8 @@ class LoginFlow(GObject.Object):
                 'The signed-in account changed while moderation was being '
                 'authorized.'))
             return
-        client.store_secret_token(
-            account['id'], client.token,
-            lambda error: self._on_admin_token_stored(client, account,
-                                                      attempt, error),
-            cancellable=self._cancellable)
+        self._store_token(client, account, attempt,
+                          self._on_admin_token_stored)
 
     def _on_admin_token_stored(self, client, account, attempt, error):
         if attempt != self._attempt:
@@ -730,6 +758,7 @@ class LoginFlow(GObject.Object):
                                _('The system keyring refused to store the '
                                  'login.'))
             return
+        self._revoke_replaced(client)
         if self._stale_admin_owner():
             # Saved for the account that asked; the session that is
             # current now must not adopt it.

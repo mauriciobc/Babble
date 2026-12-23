@@ -32,7 +32,8 @@ Cada item abaixo traz o **sintoma** (o que você vê), a **causa provável** e a
 |---|---|---|
 | O aplicativo avisa que não encontrou um serviço de chaveiro | Nenhum serviço de chaveiro está rodando | Ligue o GNOME Keyring (ou o KeePassXC, ou outro serviço compatível) e **reinicie o Babble**. |
 | O login é pedido toda vez que o aplicativo abre | O chaveiro está rodando, mas o aplicativo não consegue falar com ele | Verifique se o serviço está desbloqueado. No Flatpak, o aplicativo precisa da permissão para falar com `org.freedesktop.secrets`. |
-| O aviso diz que o serviço existe, mas a conta não volta | A entrada da conta foi apagada do chaveiro por fora | Entre de novo pela tela de boas-vindas. O Babble esquece a conta em vez de tentar para sempre. |
+| O aviso diz que o serviço existe, mas a conta não volta | A entrada da conta foi apagada do chaveiro por fora | Entre de novo pela página de login, que já indica o servidor. O Babble mantém a conta e abre outra que ainda tenha o login, se houver. |
+| Um aviso diz que o servidor encerrou a sessão da conta | O acesso foi revogado no servidor, por exemplo pelo site | Pressione `Log In Again`. |
 
 O Babble mantém todas as contas no chaveiro do sistema. O que ele guarda ali é um **token**, não a sua senha: revogar o acesso é questão de revogar o token no servidor.
 

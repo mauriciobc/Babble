@@ -25,7 +25,7 @@ Run by hand exactly as before (``python3 src/test-x.py`` ->
 import os
 
 # Never the user's real dconf: a test that builds a window restores the
-# real stored account, and one that finds no keyring entry forgets it.
+# real stored account.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 
 import sys

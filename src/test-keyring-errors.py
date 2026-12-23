@@ -7,7 +7,7 @@ account. Exits 77 (skip) without a display."""
 
 import os
 # Never the user's real dconf: a test that builds a window restores the
-# real stored account, and one that finds no keyring entry forgets it.
+# real stored account.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 import sys
 
@@ -36,7 +36,7 @@ if not os.path.exists(bundle):
 Adw.init()
 Gio.Resource.load(bundle)._register()
 
-from src import main as babble_main, mastodon
+from src import accounts, main as babble_main, mastodon
 from src.window import BabbleWindow
 
 failures = []
@@ -86,8 +86,17 @@ check('and only once per session', window.present_no_keyring() is None)
 # The startup read: a missing keyring shows the dialog and keeps the
 # account; a locked one keeps its toast.
 account = {'id': '1', 'acct': 'me', 'instance': 'https://example.org'}
-stored = []
-window.remove_account = lambda a: stored.append(a)
+other = {'id': '1', 'acct': 'you', 'instance': 'https://example.net'}
+window.store_account(other)
+window.store_account(account)
+
+
+def kept():
+    """Both accounts are stored and *account* is the active one."""
+    return (accounts.read_accounts(window.settings) == [other, account]
+            and window.get_stored_account() == account)
+
+
 toasts = []
 window.show_toast = toasts.append
 real_load = mastodon.MastodonClient.load_secret_token
@@ -105,7 +114,7 @@ mastodon.MastodonClient.load_secret_token = failing(
 window._activate_account(account, login_only=True)
 check('a missing keyring at startup shows the dialog',
       window._no_keyring_shown)
-check('and does not forget the account', stored == [])
+check('and does not forget the account', kept())
 check('and goes to the login page',
       window.main_stack.get_visible_child_name() == 'login')
 
@@ -117,23 +126,40 @@ window._activate_account(account, login_only=True)
 check('a locked keyring keeps its toast',
       len(toasts) == 1 and 'keyring' in toasts[0]
       and not window._no_keyring_shown)
-check('and does not forget the account either', stored == [])
+check('and does not forget the account either', kept())
+
+# An entry that is genuinely absent: the login is gone, the account is not.
+# The next stored account is restored; with none left the login page asks
+# for the active account's server.
+tokens = {}
 
 
-def absent(self, account_id, callback, cancellable=None):
-    callback(None, None)
+def by_instance(self, account_id, callback, cancellable=None):
+    callback(tokens.get(self.instance), None)
 
 
-# An entry that is genuinely absent is not an error: the account's login
-# is gone, so a startup restore forgets it. This is the half of the
-# contract the error path must not swallow.
-mastodon.MastodonClient.load_secret_token = absent
+mastodon.MastodonClient.load_secret_token = by_instance
 toasts.clear()
-window._activate_account(account, login_only=True)
-check('an absent entry at startup forgets the account',
-      stored == [account])
-check('and goes to the login page when forgetting it',
-      window.main_stack.get_visible_child_name() == 'login')
+window.restore_account()
+check('with no login left both accounts are kept', kept())
+check('and each missing login is named',
+      [t for t in toasts if '@me ' in t] and [t for t in toasts if '@you ' in t]
+      and len(toasts) == 2)
+check('and the login page names the active account\'s server',
+      window.main_stack.get_visible_child_name() == 'login'
+      and window.instance_entry.get_text() == 'example.org')
+
+shown = []
+window.show_shell = lambda: shown.append(window.account)
+tokens['https://example.net'] = 'token'
+toasts.clear()
+window.restore_account()
+check('the next account with a login is restored',
+      shown == [other] and window.client.token == 'token')
+check('and becomes the active one', window.get_stored_account() == other)
+check('and the one without a login is named and still stored',
+      len(toasts) == 1 and '@me ' in toasts[0]
+      and account in accounts.read_accounts(window.settings))
 mastodon.MastodonClient.load_secret_token = real_load
 
 if failures:

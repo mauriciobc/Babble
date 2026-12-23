@@ -66,12 +66,9 @@ class LiveSummary(PageController):
         group.add(self.sentence_label)
         self.count_row = Adw.ActionRow(
             title=_('Counting posts…'), use_markup=False, activatable=False)
-        self.count_spinner = Gtk.Spinner(valign=Gtk.Align.CENTER)
+        self.count_spinner = Adw.Spinner(valign=Gtk.Align.CENTER,
+                                         visible=False)
         set_accessible_label(self.count_spinner, _('Updating the count'))
-        # The spinner shows only while it spins.
-        self.count_spinner.bind_property(
-            'spinning', self.count_spinner, 'visible',
-            GObject.BindingFlags.SYNC_CREATE)
         self.count_row.add_suffix(self.count_spinner)
         self.count_retry = icon_button('view-refresh-symbolic',
                                        _('Count Again'))
@@ -156,13 +153,13 @@ class LiveSummary(PageController):
     def _show_count(self, title, subtitle, *, busy=False, retry=False,
                     dim=False):
         """The count row in one of its states (a *title* of None keeps the
-        one shown); the spinner shows while it spins."""
+        one shown); the spinner shows while *busy*."""
         row = self.count_row
         (row.add_css_class if dim else row.remove_css_class)('dimmed')
         if title is not None:
             row.set_title(title)
         row.set_subtitle(subtitle)
-        self.count_spinner.set_spinning(busy)
+        self.count_spinner.set_visible(busy)
         self.count_retry.set_visible(retry)
 
     def _count_stale(self):

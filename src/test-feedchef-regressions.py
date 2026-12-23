@@ -647,7 +647,7 @@ pantrymod._mlt_cache.clear()
 engine_searches = []
 for _ in range(2):
     _next[0] += 1  # engine() names its account after it
-    mlt_engine = engine(search_statuses=lambda q: (
+    mlt_engine = engine(search_statuses=lambda q, timeout=None: (
         engine_searches.append(q), [])[1])
     mlt_engine.search_stagger_ms = 0
     mlt_engine.process_feed_sync(mlt_recipe, count=10)
@@ -664,7 +664,7 @@ slow_recipe.kitchen.active_focus_hashtags = ['one', 'two', 'three']
 slow_searches = []
 
 
-def slow_search(query):
+def slow_search(query, timeout=None):
     slow_searches.append(query)
     time.sleep(0.4)
     return []
@@ -688,7 +688,7 @@ pantrymod._mlt_cache.clear()
 check('more like this: a cut answer is not cached for the next cook',
       not pantrymod._mlt_cache)
 slow_searches.clear()
-fast_engine = engine(search_statuses=lambda q: (slow_searches.append(q),
+fast_engine = engine(search_statuses=lambda q, timeout=None: (slow_searches.append(q),
                                                 [])[1])
 fast_engine.search_stagger_ms = 0
 begun = time.monotonic()
@@ -704,7 +704,7 @@ import threading
 release_search = threading.Event()
 
 
-def blocked_search(_query):
+def blocked_search(_query, timeout=None):
     release_search.wait(10)
     return []
 

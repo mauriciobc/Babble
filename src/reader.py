@@ -19,6 +19,8 @@ from gi.repository import GLib, Gtk, Soup
 
 from . import feedback
 from .i18n import gettext as _
+from .imagecache import HTTP_TIMEOUT_SECONDS
+from .mastodon import user_agent
 from .weakconnect import connect_weak
 
 _SKIP_TAGS = {'script', 'style', 'noscript', 'nav', 'header', 'footer',
@@ -130,7 +132,8 @@ class ReaderDialog(feedback.ToastDialog):
 
 def fetch_async(url, callback):
     """Fetch *url* and call ``callback(title, text, error)`` once."""
-    session = Soup.Session(max_conns=2)
+    session = Soup.Session(max_conns=2, user_agent=user_agent(),
+                           timeout=HTTP_TIMEOUT_SECONDS)
     message = Soup.Message.new('GET', url)
     weak_session = session.weak_ref()
 

@@ -24,7 +24,7 @@ fails the test, which is the point.
 
 import os
 # Never the user's real dconf: a test that builds a window restores the
-# real stored account, and one that finds no keyring entry forgets it.
+# real stored account.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 import re
 import sys
@@ -107,9 +107,7 @@ testkit_files = [name for name in every_python
 # PENDING_TEST_SPLITS until a stacked split brings each under LIMIT. An
 # entry whose file is already under the limit is stale and fails below, so
 # the list cannot outlive the work.
-PENDING_TEST_SPLITS = frozenset((
-    'test-feedchef-refresh.py',
-))
+PENDING_TEST_SPLITS = frozenset()
 sized = [os.path.join(srcdir, name) for name in modules + testkit_files]
 sized += [os.path.join(srcdir, name)
           for name in sorted(os.listdir(srcdir))

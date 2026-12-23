@@ -201,7 +201,34 @@ class Batch:
                         'by_reason': by_reason or {}}, 'posts': []})
 
 
-class FakeEngine:
+class RecomposeFromCook:
+    """``refresh_candidates`` for a fake that has ``process_feed``: the cook
+    it answers is the delta, put above the posts the page kept."""
+
+    def refresh_candidates(self, recipe, *, candidates, newest_scope_id=None,
+                           cursor=None, has_more=False, variant=None,
+                           on_done=None, on_error=None, **_kwargs):
+        from src.feedchef.refresh import RefreshResult
+        kept = candidates.ordered_statuses()
+
+        def done(result):
+            new = {str(item['id']) for item in result.items} \
+                - {str(item['id']) for item in kept}
+            fetched = {str(item['id']) for item in result.items}
+            for item in result.items:
+                candidates.upsert(item, 'scope')
+            result.items = list(result.items) + [
+                item for item in kept if str(item['id']) not in fetched]
+            on_done(RefreshResult(
+                result=result, candidates=candidates,
+                newest_scope_id=newest_scope_id, cursor=cursor,
+                has_more=has_more, new_ids=frozenset(new),
+                deltas={'scope': len(fetched), 'new': len(new)}))
+        return self.process_feed(recipe, on_done=done, on_error=on_error,
+                                 variant=variant)
+
+
+class FakeEngine(RecomposeFromCook):
     """Answers each cook with the next queued batch, on the main loop. A
     queue entry is a Batch or a plain ``(items, has_more, cursor)``.
 
@@ -229,7 +256,7 @@ class FakeEngine:
         self.preloads += 1
         self.preload_depths.append(max_degrees)
 
-    def cancel(self):
+    def cancel(self, *, window=True):
         self.cancelled += 1
 
     def shutdown(self):

@@ -254,7 +254,7 @@ class PiPCard(Gtk.Overlay, CardGeometry):
         self.play_button.set_active(playing)
         self.play_button.handler_unblock(self._toggled_handler)
         if stream.get_ended():
-            self.play_button.set_icon_name('media-playback-play-symbolic')
+            self.play_button.set_icon_name('media-playback-start-symbolic')
             # Translators: the stream ended; this button starts it from
             # the beginning again.
             uihelpers.set_accessible_label(self.play_button, _('Replay'))
@@ -262,7 +262,7 @@ class PiPCard(Gtk.Overlay, CardGeometry):
             self.play_button.set_icon_name('media-playback-pause-symbolic')
             uihelpers.set_accessible_label(self.play_button, _('Pause'))
         else:
-            self.play_button.set_icon_name('media-playback-play-symbolic')
+            self.play_button.set_icon_name('media-playback-start-symbolic')
             uihelpers.set_accessible_label(self.play_button, _('Play'))
         _set_inhibited(self, playing)
 

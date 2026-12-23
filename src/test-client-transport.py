@@ -13,7 +13,7 @@ import email.utils
 import json
 import os
 # Never the user's real dconf: a test that builds a window restores the
-# real stored account, and one that finds no keyring entry forgets it.
+# real stored account.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 import socket
 import sys
@@ -446,8 +446,7 @@ class Task:
         self.payload = payload
 
     def propagate_value(self):
-        return GLib.Variant('s', json.dumps(
-            {'data': self.payload, 'link': ''}))
+        return {'data': self.payload, 'link': ''}
 
 
 client = MastodonClient('https://example.social')

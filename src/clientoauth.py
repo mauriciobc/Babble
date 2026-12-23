@@ -116,6 +116,27 @@ class OAuthMixin:
         load_secret_async(self.instance, CLIENT_CREDENTIALS_KIND + account_id,
                           loaded, cancellable)
 
+    def load_stored_login(self, account_id, callback, cancellable=None):
+        """The login *account_id* has in the keyring, as ``(token,
+        client_id, client_secret)``; *callback* gets None when there is
+        none to revoke."""
+        def got_token(token, _error=None):
+            if not token:
+                callback(None)
+                return
+            load_secret_async(
+                self.instance, CLIENT_CREDENTIALS_KIND + account_id,
+                lambda text, _error=None: got_app(token, text), cancellable)
+
+        def got_app(token, text):
+            try:
+                app = json.loads(text or '{}')
+                login = (token, app['client_id'], app['client_secret'])
+            except (ValueError, KeyError, TypeError):
+                login = None
+            callback(login)
+        self.load_secret_token(account_id, got_token, cancellable)
+
     def clear_client_credentials(self, account_id, callback=None,
                                  cancellable=None):
         clear_secret_async(self.instance, CLIENT_CREDENTIALS_KIND + account_id,
@@ -133,7 +154,8 @@ class OAuthMixin:
         self.client_secret = other.client_secret
         return bool(self.client_id and self.client_secret)
 
-    def revoke_token_async(self, token, callback=None, cancellable=None):
+    def revoke_token_async(self, token, callback=None, cancellable=None,
+                           app=None):
         """POST /oauth/revoke: the token stops being accepted by the
         instance.
 
@@ -141,9 +163,12 @@ class OAuthMixin:
         client, so ``client_id``/``client_secret``/``token`` all travel
         as form fields -- a bearer header alone is refused. Mastodon
         answers 200 for a token that was already gone, which is exactly
-        what a logout wants.
+        what a logout wants. *app* is the ``(client_id, client_secret)``
+        the token was issued to, when that is not this client's.
         """
-        if not token or not self.client_id or not self.client_secret:
+        client_id, client_secret = app or (self.client_id,
+                                           self.client_secret)
+        if not token or not client_id or not client_secret:
             task = Gio.Task.new(self, cancellable, callback)
             task.return_error(GLib.Error(
                 _('This login cannot be signed out on the server.'),
@@ -151,8 +176,8 @@ class OAuthMixin:
             return task
         return self._request_async(
             'POST', '/oauth/revoke', auth=False,
-            form={'client_id': self.client_id,
-                  'client_secret': self.client_secret,
+            form={'client_id': client_id,
+                  'client_secret': client_secret,
                   'token': token},
             callback=callback, cancellable=cancellable)
 

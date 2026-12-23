@@ -1884,7 +1884,7 @@ msgid "This catch-up could not be saved, so it will not be here next time."
 msgstr "No se pudo guardar este Catch Up, así que no estará aquí la próxima vez."
 
 #: src/catchup/page_controls.py:272
-msgid "All posts"
+msgid "All Posts"
 msgstr "Todas las publicaciones"
 
 #: src/catchup/page_controls.py:287
@@ -10928,3 +10928,14 @@ msgstr "Tu contraseña se usa una vez para iniciar sesión y no se guarda"
 
 #~ msgid "This attachment has no address to load."
 #~ msgstr "Este adjunto no tiene ninguna dirección que cargar."
+
+#. Translators: banner shown when the server no longer accepts
+#. this login, for example because it was revoked on the website.
+#: src/windowlogin.py
+msgid "The server signed this account out"
+msgstr "El servidor cerró la sesión de esta cuenta"
+
+#. Translators: button that opens the login page
+#: src/windowlogin.py
+msgid "_Log In Again"
+msgstr "_Volver a iniciar sesión"

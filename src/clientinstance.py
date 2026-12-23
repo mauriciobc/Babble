@@ -10,9 +10,7 @@ import gi
 
 gi.require_version('Soup', '3.0')
 
-import json
-
-from gi.repository import Gio, GLib
+from gi.repository import Gio, GLib, GObject
 
 try:
     from .api import instance as api_instance
@@ -74,8 +72,9 @@ class InstanceMixin:
         self._instance_info_waiters = []
         payload = None
         if error is None and self.instance_info is not None:
-            payload = GLib.Variant(
-                's', json.dumps({'data': self.instance_info, 'link': ''}))
+            payload = GObject.Value(
+                GObject.TYPE_PYOBJECT,
+                {'data': self.instance_info, 'link': ''})
         cancelled = GLib.Error(
             'Operation was cancelled',
             'g-io-error-quark', int(Gio.IOErrorEnum.CANCELLED))

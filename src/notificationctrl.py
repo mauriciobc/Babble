@@ -475,8 +475,6 @@ class NotificationController:
         silent (a banner is never worth an error dialog)."""
         if not self.client.token:
             return
-        # Client stubs in the OAuth tests run login without the generic
-        # request API.
         api_announcements.index_async(
             self.client, callback=self.on_announcements_loaded)
 

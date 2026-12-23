@@ -196,6 +196,12 @@ class MastodonClient(OAuthMixin, InstanceMixin, GObject.Object):
 
     __gtype_name__ = 'MastodonClient'
 
+    @GObject.Signal
+    def unauthorized(self):
+        """The server answered 401 to a request carrying the current
+        token. Usually the token was revoked, but not always: ask
+        ``verify_credentials`` before calling it dead."""
+
     def __init__(self, instance_url, token=None, **kwargs):
         super().__init__(**kwargs)
         self.instance = normalize_instance(instance_url)
@@ -320,12 +326,7 @@ class MastodonClient(OAuthMixin, InstanceMixin, GObject.Object):
                 _('Operation canceled'), 'g-io-error-quark',
                 int(Gio.IOErrorEnum.CANCELLED)))
             return GLib.SOURCE_REMOVE
-        spec = getattr(task, '_rest_spec', None)
-        if spec is None:
-            task.return_error(GLib.Error(_('Request failed'),
-                                         'mastodon-http-error-quark', 0))
-            return GLib.SOURCE_REMOVE
-        method, path, params, form, auth, json_body = spec
+        method, path, params, form, auth, json_body = task._rest_spec
         message = self._build_message(method, path, params, form, auth,
                                       json_body)
         if message is None:
@@ -336,16 +337,11 @@ class MastodonClient(OAuthMixin, InstanceMixin, GObject.Object):
         return GLib.SOURCE_REMOVE
 
     def _maybe_retry(self, task, status=None, transport_error=False):
-        # Only real Gio.Tasks from _request_async carry a spec; fakes in
-        # unit tests must fail through without a scheduled retry.
-        spec = getattr(task, '_rest_spec', None)
-        if spec is None:
-            return False
         cancellable = task.get_cancellable()
         if cancellable is not None and cancellable.is_cancelled():
             return False
-        attempt = getattr(task, '_rest_attempt', 0)
-        if not rest_should_retry(spec[0], status, transport_error) \
+        attempt = task._rest_attempt
+        if not rest_should_retry(task._rest_spec[0], status, transport_error) \
                 or attempt >= REST_RETRY_MAX:
             return False
         task._rest_attempt = attempt + 1
@@ -410,6 +406,10 @@ class MastodonClient(OAuthMixin, InstanceMixin, GObject.Object):
             # consumers that still sanitize are unaffected.
             if self._maybe_retry(task, status=status):
                 return
+            if status == Soup.Status.UNAUTHORIZED and self.token \
+                    and message.get_request_headers().get_one(
+                        'Authorization') == 'Bearer ' + self.token:
+                self.emit('unauthorized')
             task.return_error(GLib.Error(
                 summarize_error(error) or Soup.status_get_phrase(status),
                 'mastodon-http-error-quark', status))
@@ -418,9 +418,6 @@ class MastodonClient(OAuthMixin, InstanceMixin, GObject.Object):
         value = result.propagate_value()
         if isinstance(value, tuple):
             value = value[1]
-        # Test fakes still hand back the JSON string form.
-        if isinstance(value, GLib.Variant):
-            return json.loads(value.get_string())
         return value
 
     def _finish(self, result):

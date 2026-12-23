@@ -347,7 +347,7 @@ check('engine.shutdown() lets the process exit in under 1.5 s (%.2f s)'
 # --- WP3: More Like This runs inside the pantry budget ---------------------
 
 
-def slow_search(query):
+def slow_search(query, timeout=None):
     time.sleep(3.0)
     return []
 
@@ -524,7 +524,7 @@ pantrymod._mlt_cache.clear()
 calls = []
 
 
-def fast_search(query):
+def fast_search(query, timeout=None):
     calls.append(query)
     return [post(9, content=query)]
 
@@ -609,7 +609,7 @@ _partial_recipe = default_recipe('MLT partial')
 _partial_recipe.kitchen.active_focus_hashtags = ['cats', 'dogs']
 
 
-def partial_search(query):
+def partial_search(query, timeout=None):
     if query == '#dogs':
         raise RuntimeError('502 on the second tag')
     return [post(42, content=query)]

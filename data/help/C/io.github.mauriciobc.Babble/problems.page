@@ -24,8 +24,13 @@
   <section id="login">
     <title>Logins</title>
     <p>
-      If a login disappears from the keyring, Babble forgets that account
-      rather than retrying forever. Sign in again from the welcome screen.
+      If a login disappears from the keyring, Babble keeps the account and
+      opens another one that still has its login. If there is none, sign in
+      again from the login page, which already names the server.
+    </p>
+    <p>
+      If the access was revoked on the server, Babble says so in a banner.
+      Press <gui>Log In Again</gui> to authorize it again.
     </p>
   </section>
 

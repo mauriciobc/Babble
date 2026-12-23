@@ -169,11 +169,7 @@ def start_trends(ctx: CookContext):
     engine = ctx.engine
     if not kitchenfactors.has_trending(ctx.recipe):
         return None
-    # The shared in-flight job when offered; a fake engine keeps its submit.
-    shared = getattr(engine, 'trends_future', None)
-    return (shared(ctx.recipe) if shared is not None
-            else engine.trends_executor.submit(engine.server_trends,
-                                               ctx.recipe))
+    return engine.trends_future(ctx.recipe)
 
 
 def _not_shown(posts, shown_ids):

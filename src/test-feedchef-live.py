@@ -231,7 +231,7 @@ check('summary: the count goes stale, not blank: dimmed, "Updating…", the '
       'old number kept', dialog.summary.count_row.has_css_class('dimmed')
       and dialog.summary.count_row.get_subtitle() == 'Updating…'
       and dialog.summary.count_row.get_title() == '7 posts match'
-      and dialog.summary.count_spinner.get_spinning())
+      and dialog.summary.count_spinner.get_visible())
 check('summary: no request is made inside the edit itself',
       len(live.requests) == 1)
 live.matching = 1
@@ -249,7 +249,7 @@ check('summary: and the answer lands within half a second of the debounce '
       '(singular for one)',
       pump_until(lambda: dialog.summary.count_row.get_title() == '1 post matches',
                  0.5) and not dialog.summary.count_row.has_css_class('dimmed')
-      and not dialog.summary.count_spinner.get_spinning())
+      and not dialog.summary.count_spinner.get_visible())
 check('summary: the count is mirrored into the Preview Recipe row (%s)'
       % dialog.preview_row.get_subtitle(),
       dialog.preview_row.get_subtitle() == '1 of 40 posts matches')
@@ -271,7 +271,7 @@ check('summary: Count Again asks again right away',
 dialog.scope.set_selected(3)
 check('summary: a list scope with no list yet cannot be counted, and says '
       'so', dialog.summary.count_row.get_title() == 'Choose a list to count posts'
-      and not dialog.summary.count_spinner.get_spinning()
+      and not dialog.summary.count_spinner.get_visible()
       and live.superseded >= 1)
 dialog.force_close()
 check('summary: closing the builder closes the worker',

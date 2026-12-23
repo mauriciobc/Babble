@@ -165,7 +165,9 @@ class WindowPlaces:
 
     def present_composer(self):
         dialog = self.ensure_composer()
-        if dialog is not None and dialog.get_parent() is None:
+        if dialog is not None:
+            # Always: present() does nothing on an open dialog, and takes
+            # back one still in its closing animation, which has a parent.
             dialog.present(self)
         return dialog
 

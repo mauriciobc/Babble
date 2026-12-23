@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import inspect
 import logging
 import threading
 import time
@@ -41,7 +40,7 @@ class CancelAfter:
         return self.deadline is not None \
             and time.monotonic() >= self.deadline
 
-SearchFn = Callable[[str], list[dict[str, Any]]]
+SearchFn = Callable[..., list[dict[str, Any]]]
 
 
 @dataclass
@@ -210,14 +209,6 @@ def merge_pantry(
     return merged
 
 
-def takes_timeout(search: SearchFn) -> bool:
-    """Whether *search* can be given what is left of a budget."""
-    try:
-        return 'timeout' in inspect.signature(search).parameters
-    except (TypeError, ValueError):
-        return False
-
-
 def cancel_binder(engine: Any):
     """A binder that gives a search thread the asking transaction's own
     cancel (and the pantry deadline), as the scope and hashtag fetches get
@@ -231,8 +222,8 @@ def budgeted(search: SearchFn, deadline: float | None,
              cancel: Any, *, bind: Any = None) -> SearchFn:
     """*search* held to what is left of *deadline* (``time.monotonic()``).
 
-    A search that takes a ``timeout`` (the bridge's does, and cancels its
-    request) is given what is left of the budget; either way it runs on a
+    *search* is given what is left of the budget as its ``timeout`` (the
+    bridge cancels its request then), and it runs on a
     helper thread that is waited for until the deadline: past it the wait
     raises ``TimeoutError`` and the helper is left to end on its own (it is
     a daemon, so it cannot hold the process at quit). A search that ignores
@@ -242,8 +233,6 @@ def budgeted(search: SearchFn, deadline: float | None,
     transaction's cancel (``cancel_binder``). A *cancel* ends the wait with
     ``InterruptedError``. This is what puts More Like This inside the
     pantry's declared budget (finding F6b)."""
-    takes = takes_timeout(search)
-
     def held(query):
         left = None if deadline is None else max(
             0.05, deadline - time.monotonic())
@@ -253,8 +242,7 @@ def budgeted(search: SearchFn, deadline: float | None,
             try:
                 if bind is not None:
                     bind(deadline, cancel)
-                box['value'] = (search(query, timeout=left) if takes
-                                else search(query))
+                box['value'] = search(query, timeout=left)
             except BaseException as error:
                 box['error'] = error
 

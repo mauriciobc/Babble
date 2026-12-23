@@ -49,7 +49,7 @@ The `Show More` button expands the grid — how many pages appear is remembered 
 
 ## 6.4 The list of all posts
 
-Below the grid, the `All posts` section lists **all** the posts in the snapshot, one per row, in a compact form: avatar, name, a one-line summary (the content warning text, when there is one; the body, when there is not), up to three thumbnails, the counts of replies, boosts and favorites, the relative time and the `Thread` mark on posts that started a thread.
+Below the grid, the `All Posts` section lists **all** the posts in the snapshot, one per row, in a compact form: avatar, name, a one-line summary (the content warning text, when there is one; the body, when there is not), up to three thumbnails, the counts of replies, boosts and favorites, the relative time and the `Thread` mark on posts that started a thread.
 
 Clicking a row opens the thread.
 
