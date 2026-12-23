@@ -478,7 +478,9 @@ def bridge_style_search(query, timeout=None):
         if engine.fetch_cancel().is_set():
             bound_seen['cancelled'] = True
             bound_seen['ended'] = time.monotonic() - began
-            return []
+            # As the bridge does. An empty answer would be cached, by the
+            # refresh's thread, while the checks below use the cache.
+            raise InterruptedError('superseded')
         time.sleep(0.01)
     bound_seen['cancelled'] = False
     bound_seen['ended'] = time.monotonic() - began
