@@ -233,8 +233,13 @@ def _check_merge(tally, record, recipe):
     merge = record.get('merge')
     if merge is None:
         return
+    # The date the reader sees (the content's) of each post of the page,
+    # the one a chronological order is made by.
+    created = {entry['id']: parse_created_at(
+        (entry.get('facts') or {}).get('created_c'))
+        for entry in record['posts']}
     problems = smartmerge.record_violations(
-        merge, record['outputs']['order'], recipe)
+        merge, record['outputs']['order'], recipe, created)
     tally.add('merge', 1, bool(problems), ', '.join(problems))
 
 
