@@ -143,6 +143,18 @@ viewer = mediaviewer.present_media(window, [{'type': 'image', 'url': ''}])
 settle(1200)
 check('the sidebar is solid under the media viewer',
       alpha_at(sidebar) == 255, alpha_at(sidebar))
+# The Fit button hides once the picture fits; the focus it held must not
+# be lost with it.
+pixels = GLib.Bytes.new(bytes(4 * 64 * 64))
+viewer._on_texture(Gdk.MemoryTexture.new(
+    64, 64, Gdk.MemoryFormat.R8G8B8A8, pixels, 4 * 64), None)
+viewer.picture.zoom_in()
+viewer.zoom_fit_button.grab_focus()
+held = window.get_focus() is viewer.zoom_fit_button
+viewer.zoom_fit_button.emit('clicked')
+check('after Fit the keyboard focus is on the picture',
+      held and not viewer.zoom_fit_button.get_visible()
+      and window.get_focus() is viewer.picture, window.get_focus())
 viewer.close()
 settle(1200)
 check('and translucent again once it closes', alpha_at(sidebar) == wide,

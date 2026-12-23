@@ -229,6 +229,8 @@ class MediaViewer(RemoteGate, MediaPlayback, MediaExport, MediaViewerChrome,
 
     def _on_zoom_fit_clicked(self, _button):
         self.picture.zoom_fit()
+        # The button hides itself: keep the keyboard on the picture.
+        self.picture.grab_focus()
 
     def go_next(self):
         if self.index + 1 < len(self.attachments):

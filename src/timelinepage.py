@@ -29,6 +29,7 @@ from .mastodon import summarize_error_markup
 
 """The scrolling timeline page and its API source."""
 from .homefilters import HomeFilters
+from .hoveractions import HoverActions
 from .timelinetags import FollowedTags
 from .readingposition import ReadingPosition
 from .statusrun import StatusRunRow, RunModel
@@ -254,6 +255,7 @@ class TimelinePage(ReadingPosition, HomeFilters, FollowedTags, PagedPosts,
         self._scrolled = scrolled
         adjustment = scrolled.get_vadjustment()
         connect_weak(adjustment, 'value-changed', self.on_scroll_position)
+        HoverActions(client).attach(self.overlay, self.list_view, adjustment)
         # The adjustment only changes when there is something to scroll.
         # The edge signals also fire when the reader scrolls at the end of
         # a list too short to move, which is when nothing else asks.
