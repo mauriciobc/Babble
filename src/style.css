@@ -534,6 +534,28 @@ window.large-line-height {
   line-height: 1.4;
 }
 
+/* libadwaita's .body sets its own line-height, which beats the
+   inherited one, so post bodies are named. */
+window.large-line-height .inline-emoji-text.body {
+  line-height: 1.4;
+}
+
+/* An inline emoji never makes its line taller. GTK stands it on the
+   baseline; the negative margins drop it about a quarter of its size
+   below, where g and p reach, and reserve less height than the text. */
+.custom-emoji {
+  margin-top: -8px;
+  margin-bottom: -4px;
+}
+
+.status-content .custom-emoji {
+  margin-bottom: -5px;
+}
+
+window.enlarge-emoji .status-content .custom-emoji {
+  margin-bottom: -6px;
+}
+
 /* Scale Emoji on Hover preference: custom emoji images inside
    rendered text grow while the pointer is over them. */
 .custom-emoji {

@@ -159,7 +159,7 @@ class EmojiTextures:
             from .mediacache import _decode_async
             cls.fetcher = imagecache.Fetcher(
                 cls.store,
-                # An inline emoji is drawn at 20-32 px; the server's file
+                # An inline emoji is drawn at 14-24 px; the server's file
                 # is usually that size already, so decode it whole rather
                 # than scaling a header down to nothing.
                 lambda data, key, cancellable, done: _decode_async(
@@ -378,6 +378,14 @@ class InlineEmojiText(Gtk.TextView):
             layout = self.create_pango_layout(
                 buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True))
             layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+            root = self.get_root()
+            if self.has_css_class('body') and root is not None \
+                    and root.has_css_class('large-line-height'):
+                # The layout does not carry CSS line-height; without it
+                # a new row measures short and the list then shifts.
+                attrs = Pango.AttrList()
+                attrs.insert(Pango.attr_line_height_new(1.4))
+                layout.set_attributes(attrs)
             self._estimate_layout = layout
         return layout
 

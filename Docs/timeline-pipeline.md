@@ -722,7 +722,7 @@ the collections, the media, the preview card, and `actions.bind`.
   _render_body(item, bank)                    statusrow.py:576
         ├─ html = translation.content or status.content
         ├─ segments = parse_content(html)          statustext.py
-        ├─ content.set_emoji_size(32 if 'enlarge-custom-emojis' else 20)
+        ├─ content.set_emoji_size(24 if 'enlarge-custom-emojis' else 20)
         ├─ (shown, collapsible) = _collapse_view(segments)   timelinebase.py:231
         │     ├─ hashtag/link-only posts ─► one summary line
         │     └─ > 700 chars or > 14 breaks ─► truncated behind Show More

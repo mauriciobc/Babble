@@ -227,7 +227,7 @@ check('the text sizes are in em, so GTK text scaling composes with them',
 check('window.large-line-height declares line-height on the window',
       re.search(r'window\.large-line-height\s*\{\s*line-height:\s*1\.4',
                 css) is not None)
-check('window.large-line-height does not name .inline-emoji-text',
+check('window.large-line-height does not scale labels alone',
       re.search(r'window\.large-line-height\s+label', css) is None)
 
 # -- Lightbox foregrounds ----------------------------------------------

@@ -479,6 +479,12 @@ test('timeline render', python,
   timeout: 120,
 )
 
+test('emoji line height', python,
+  args: [files('test-emoji-line-height.py')],
+  env: test_env,
+  timeout: 60,
+)
+
 test('emoji hover clip', python,
   args: [files('test-emoji-hover-clip.py')],
   env: test_env,
