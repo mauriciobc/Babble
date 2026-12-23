@@ -664,6 +664,10 @@ test('launcher', python,
   args: [files('test-launcher.py')],
   env: test_env,
 )
+test('icon names', python,
+  args: [files('test-icon-names.py')],
+  env: test_env,
+)
 test('login session', python,
   args: [files('test-login-session.py')],
   env: fatal_test_env,
