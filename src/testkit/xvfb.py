@@ -10,7 +10,6 @@ installed.
 import atexit
 import os
 import subprocess
-import time
 
 _xvfb = None
 
@@ -38,23 +37,22 @@ atexit.register(_stop)
 
 
 def start_xvfb():
-    """Find (or start) a free X server and point DISPLAY at it."""
+    """Start an X server of this test's own and point DISPLAY at it.
+
+    Xvfb picks the number itself (``-displayfd``): looking for a free one
+    first let two tests that started together share a server, and the one
+    that finished first took it away from the other."""
     global _xvfb
     if os.environ.get('BABBLE_KEEP_DISPLAY'):
         return
-    for n in range(81, 90):
-        if os.path.exists('/tmp/.X11-unix/X%d' % n):
-            continue
-        _xvfb = subprocess.Popen(
-            ['Xvfb', ':%d' % n, '-screen', '0', '1280x1024x24'],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            preexec_fn=_dies_with_us)
-        deadline = time.monotonic() + 5
-        while time.monotonic() < deadline \
-                and not os.path.exists('/tmp/.X11-unix/X%d' % n):
-            time.sleep(0.05)
-        if os.path.exists('/tmp/.X11-unix/X%d' % n):
-            os.environ['DISPLAY'] = ':%d' % n
-            return
-        _xvfb.terminate()
-        _xvfb = None
+    reader, writer = os.pipe()
+    _xvfb = subprocess.Popen(
+        ['Xvfb', '-displayfd', str(writer), '-screen', '0', '1280x1024x24'],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        pass_fds=(writer,), preexec_fn=_dies_with_us)
+    os.close(writer)
+    # Empty when Xvfb ended without a display: its end of the pipe closed.
+    with os.fdopen(reader) as pipe:
+        number = pipe.readline().strip()
+    if number:
+        os.environ['DISPLAY'] = ':' + number
