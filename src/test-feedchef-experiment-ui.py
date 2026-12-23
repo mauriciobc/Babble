@@ -357,13 +357,17 @@ page = None
 state = optimizer.propose(make_recipe(), advice.recommend(make_recipe(),
                                                           SYN))
 storage.save_recipe(make_recipe())
+import statistics
 import time
 
-start = time.perf_counter()
-for _n in range(20):
+# The median: one write preempted by another test says nothing of the cost.
+took = []
+for _n in range(21):
+    start = time.perf_counter()
     storage.save_optimizer('opt-1', state, require_recipe=True)
     storage.load_optimizer('opt-1')
-each = (time.perf_counter() - start) / 20 * 1000
+    took.append((time.perf_counter() - start) * 1000)
+each = statistics.median(took)
 print('measured: sidecar write + read %.2f ms' % each)
 check('sidecar: a write and a read take under 2 ms each, so it is done on '
       'the main thread at once and nothing is lost at quit', each < 2.0)

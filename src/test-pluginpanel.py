@@ -529,7 +529,10 @@ fp.open_link(LINK)
 fp.close()
 del fcolumn
 del calls[:]  # the stubs kept the column they were handed
-for _ in range(5):
+# A page still loading defers the teardown until it settles or its grace
+# period ends, so a slow machine frees the column that much later.
+deadline = time.monotonic() + webcolumn.TEARDOWN_GRACE_SECONDS + 5
+while not freed and time.monotonic() < deadline:
     gc.collect()
     spin(0.1)
 check('the column is freed after the panel closes, though the plugin '

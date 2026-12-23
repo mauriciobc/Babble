@@ -318,10 +318,11 @@ for case in range(TIMED):
     cells = {}
     for flag in (False, True, False, True, False, True):
         logmod.clear()
-        started = time.perf_counter()
+        # CPU time: the wall clock also counts what other tests run meanwhile.
+        started = time.process_time()
         pages = fuzz.cook(world, recipe, case, pages=1, count=40,
                           audit=flag, now=fuzz.NOW, hide=hide_some)
-        cells.setdefault(flag, []).append(time.perf_counter() - started)
+        cells.setdefault(flag, []).append(time.process_time() - started)
     deltas.append((min(cells[True]) - min(cells[False])) * 1000.0)
     shown.append(len(pages[0].items))
 deltas.sort()

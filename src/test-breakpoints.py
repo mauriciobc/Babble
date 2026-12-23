@@ -95,10 +95,11 @@ def settle(width, height=800):
     previous request's size, because the configure round-trip lands a
     frame or more later. So every width sample is taken on the frame
     clock's after-paint signal, a redraw is queued to keep frames coming,
-    and the width counts as settled once it is unchanged across
-    STABLE_FRAMES consecutive painted frames. A width that never settles
-    before the deadline is recorded as a failure rather than returned as
-    if it were good."""
+    and the width counts as settled once it is the requested one across
+    STABLE_FRAMES consecutive painted frames: a loaded machine paints that
+    many at the previous width before the configure arrives. A width that
+    never settles before the deadline is recorded as a failure rather than
+    returned as if it were good."""
     window.set_default_size(width, height)
     window.present()
     context = GLib.MainContext.default()
@@ -116,8 +117,8 @@ def settle(width, height=800):
         while GLib.get_monotonic_time() < deadline:
             context.iteration(True)
             tail = samples[-STABLE_FRAMES:]
-            if len(samples) > STABLE_FRAMES and len(set(tail)) == 1:
-                return tail[0]
+            if tail == [width] * STABLE_FRAMES:
+                return width
     finally:
         clock.disconnect(handler)
     unsettled.append((width, samples[-STABLE_FRAMES:]))
