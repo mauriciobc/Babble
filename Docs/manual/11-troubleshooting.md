@@ -32,7 +32,8 @@ Each item below carries the **symptom** (what you see), the **likely cause** and
 |---|---|---|
 | The application says it found no keyring service | No keyring service is running | Turn on GNOME Keyring (or KeePassXC, or another compatible service) and **restart Babble**. |
 | The login is asked for every time the application opens | The keyring is running, but the application cannot talk to it | Check that the service is unlocked. Under Flatpak, the application needs the permission to talk to `org.freedesktop.secrets`. |
-| The notice says the service exists, but the account does not come back | The account entry was deleted from the keyring from outside | Sign in again from the welcome screen. Babble forgets the account instead of trying forever. |
+| The notice says the service exists, but the account does not come back | The account entry was deleted from the keyring from outside | Sign in again from the login page, which already names the server. Babble keeps the account, and opens another one that still has its login, if there is one. |
+| A banner says the server signed the account out | The access was revoked on the server, for example from its website | Press `Log In Again`. |
 
 Babble keeps every account in the system keyring. What it stores there is a **token**, not your password: revoking the access means revoking the token on the server.
 

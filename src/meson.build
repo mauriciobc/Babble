@@ -598,11 +598,8 @@ test('compose spell', python,
   env: test_env,
   timeout: 120,
 )
-# Alone: under load it hits a real race (SIGABRT, "Trying to close
-# BabbleComposeDialog ... that's not presented"); until that is fixed.
 test('compose transactions', python,
   args: [files('test-compose-transactions.py')],
-  is_parallel: false,
   env: fatal_test_env,
   timeout: 120,
 )
@@ -649,6 +646,11 @@ test('oauth callback app', own_bus,
 )
 test('oauth callback session', python,
   args: [files('test-oauth-callback-session.py')],
+  env: fatal_test_env,
+  timeout: 120,
+)
+test('login session', python,
+  args: [files('test-login-session.py')],
   env: fatal_test_env,
   timeout: 120,
 )

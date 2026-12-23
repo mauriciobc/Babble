@@ -110,11 +110,19 @@ class StubClient:
         # the production code cannot catch a defect in that code.
         return _real_client.parse_callback_uri(uri)
 
-    def get_authorize_url(self, redirect_uri=None, scopes=None):
+    def get_authorize_url(self, redirect_uri=None, scopes=None, prompt=None):
         self.scopes = scopes
         return 'https://example.social/oauth/authorize?state=%s' % self._state
 
     # OAuth
+
+    adopt_client_credentials = MastodonClient.adopt_client_credentials
+
+    def revoke_token_async(self, token, callback=None, cancellable=None):
+        self.reply(callback, StubTask('{}'))
+
+    def revoke_token_finish(self, result):
+        return self._finish(result)
 
     def request_token_async(self, code, callback=None, cancellable=None,
                             redirect_uri=None):

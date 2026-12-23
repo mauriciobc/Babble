@@ -232,6 +232,7 @@ class BabbleWindow(WindowLogin, WindowSession, WindowPlaces,
         self.draft_banner.set_button_style(Adw.BannerButtonStyle.SUGGESTED)
         self._setup_copied_link_banner()
         self._setup_offline_banner()
+        self._setup_login_banner()
 
     def _setup_actions(self):
         actions = (
@@ -387,18 +388,13 @@ class BabbleWindow(WindowLogin, WindowSession, WindowPlaces,
         else:
             self.remove_css_class('translucent-sidebar')
 
-    # Session
-
-    # Copied link banner
+    # Banners
 
     def _setup_copied_link_banner(self):
         """Add the 'Open copied post?' banner below the draft banner."""
         self.copied_link_banner = clipboard.CopiedLinkBanner(self)
         self.draft_banner.get_parent().insert_child_after(
             self.copied_link_banner, self.draft_banner)
-
-    # Offline banner
-    # Offline banner
 
     def _setup_offline_banner(self):
         """Add a 'You're offline' banner below the copied-link banner,

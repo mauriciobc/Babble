@@ -17,11 +17,14 @@ import gi
 from .i18n import gettext as _
 
 gi.require_version('Gtk', '4.0')
+gi.require_version('Adw', '1')
+gi.require_version('Soup', '3.0')
 
-from gi.repository import Gio, GLib, Gtk
+from gi.repository import Adw, Gio, GLib, Gtk, Soup
 
 from . import accounts as account_store
 from . import auth
+from .api import accounts as api_accounts
 from .oauthpkce import OAUTH_REDIRECT, normalize_instance
 from .weakconnect import connect_weak, weak_method
 
@@ -70,9 +73,18 @@ class WindowLogin:
             # account already signed in, asking for the admin scopes on
             # top, instead of installing a second session.
             if self.client is not None and client is not None:
+                # Tokens never expire, so the one being replaced would
+                # stay valid on the server for good.
+                self.client.revoke_token_async(
+                    self.client.token, lambda old, result, _d=None:
+                    auth.discard_reply(old.revoke_token_finish, result))
                 self.client.token = client.token
                 self.client.adopt_client_credentials(client)
         else:
+            if self.client is not None:
+                # Added on top of a running session, whose stream and
+                # cached pages would go on acting as the other account.
+                self._teardown_session()
             self.client = client
             self.instance_entry.set_text('')
         self.account = account
@@ -136,9 +148,64 @@ class WindowLogin:
         # Bound to the account that asked for it: a switch or a logout
         # while the browser step is open must not let the reply install a
         # token for the account that replaced it.
-        self.auth.start_admin(self.account['instance'],
-                              account_store.account_key(self.account),
-                              callback)
+        if not self.client.client_id:
+            # Needed to revoke the token the new one replaces, and the
+            # new login overwrites them in the keyring.
+            self.client.load_client_credentials(self.account['id'],
+                                                lambda _known: None)
+        self.auth.start_admin(
+            self.account['instance'], account_store.account_key(self.account),
+            callback, self._has_other_account(self.account))
+
+    def _has_other_account(self, account):
+        """Whether an account other than *account* is stored on the same
+        server, so the browser may be signed in to that one."""
+        return any(
+            other['instance'] == account['instance']
+            and not account_store.same_account(other, account)
+            for other in account_store.read_accounts(self.settings))
+
+    def _setup_login_banner(self):
+        # Translators: banner shown when the server no longer accepts
+        # this login, for example because it was revoked on the website.
+        self.login_banner = Adw.Banner(
+            title=_('The server signed this account out'), use_markup=False,
+            # Translators: button that opens the login page
+            button_label=_('_Log In Again'),
+            button_style=Adw.BannerButtonStyle.SUGGESTED)
+        self.draft_banner.get_parent().insert_child_after(
+            self.login_banner, self.offline_banner)
+        connect_weak(self.login_banner, 'button-clicked', self._log_in_again)
+        self._checking_login = False
+
+    def _on_unauthorized(self, client):
+        """Something was refused with a 401: ask the server whether the
+        login itself is gone, and say so if it is."""
+        if client is not self.client or self._checking_login \
+                or self.login_banner.get_revealed():
+            return
+        self._checking_login = True
+
+        def checked(_client, result, _data=None):
+            self._checking_login = False
+            try:
+                api_accounts.verify_credentials_finish(client, result)
+            except GLib.Error as error:
+                if client is self.client and error.matches(
+                        GLib.quark_from_string('mastodon-http-error-quark'),
+                        Soup.Status.UNAUTHORIZED):
+                    self.login_banner.set_revealed(True)
+
+        api_accounts.verify_credentials_async(client, callback=checked)
+
+    def _log_in_again(self, _banner):
+        """Authorize the signed-out account again, from the login page:
+        it has Cancel, Back and the pasted-code fallback."""
+        account = self.account
+        self.begin_add_account()
+        self.instance_entry.set_text(self._instance_domain(account['instance']))
+        self.auth.start_login(account['instance'],
+                              self._has_other_account(account))
 
     def refresh_login_widgets(self):
         """Sync the login column with the typed server and the flow.
@@ -278,7 +345,13 @@ class WindowLogin:
                     _('Babble only connects over HTTPS. Enter the server '
                       'address without a scheme, or with https://.'))
             return
-        self.auth.start_login(normalize_instance(domain))
+        instance = normalize_instance(domain)
+        # With no session, the login wanted is the active account's.
+        account = None if self.client is not None \
+            else self.get_stored_account()
+        self.auth.start_login(instance, self._has_other_account(
+            account if account is not None and account['instance'] == instance
+            else {'id': None, 'instance': instance}))
 
     def _cancel_login_clicked(self, _button):
         # A reply still in flight for the abandoned attempt is ignored.

@@ -196,6 +196,12 @@ class MastodonClient(OAuthMixin, InstanceMixin, GObject.Object):
 
     __gtype_name__ = 'MastodonClient'
 
+    @GObject.Signal
+    def unauthorized(self):
+        """The server answered 401 to a request carrying the current
+        token. Usually the token was revoked, but not always: ask
+        ``verify_credentials`` before calling it dead."""
+
     def __init__(self, instance_url, token=None, **kwargs):
         super().__init__(**kwargs)
         self.instance = normalize_instance(instance_url)
@@ -410,6 +416,10 @@ class MastodonClient(OAuthMixin, InstanceMixin, GObject.Object):
             # consumers that still sanitize are unaffected.
             if self._maybe_retry(task, status=status):
                 return
+            if status == Soup.Status.UNAUTHORIZED and self.token \
+                    and message.get_request_headers().get_one(
+                        'Authorization') == 'Bearer ' + self.token:
+                self.emit('unauthorized')
             task.return_error(GLib.Error(
                 summarize_error(error) or Soup.status_get_phrase(status),
                 'mastodon-http-error-quark', status))
