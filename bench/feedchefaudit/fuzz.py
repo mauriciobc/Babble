@@ -208,7 +208,7 @@ class World:
     def fetch_hashtag(self, tag, count):
         return list(self.tag_pool.get(tag, []))
 
-    def search(self, query):
+    def search(self, query, timeout=None):
         wanted = query.lstrip('#')
         return [s for s in self.focus_pool
                 if wanted in {t['name'] for t in

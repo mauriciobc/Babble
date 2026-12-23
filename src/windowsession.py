@@ -387,8 +387,6 @@ class WindowSession:
         """Instance details (limits, streaming URL, API level) and the
         fresh account entity (role, display name)."""
         client = self.client
-        if not hasattr(client, 'instance_info_async'):
-            return
 
         def info_done(_client, result, _data=None):
             try:

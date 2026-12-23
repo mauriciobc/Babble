@@ -387,7 +387,7 @@ class Fixed:
             account_key='h#me', self_account_id='me',
             fetch_scope=lambda max_id, count: list(self.scope),
             fetch_hashtag=lambda tag, count: list(self.tags.get(tag, [])),
-            search_statuses=lambda query: list(self.focus),
+            search_statuses=lambda query, timeout=None: list(self.focus),
             fetch_trends=lambda: kitchenmod.ServerTrendContext(
                 trending_hashtags={}, trending_status_ids=set()),
             fetch_following_page=lambda max_id: (

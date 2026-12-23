@@ -88,7 +88,7 @@ if HAVE_KMEDOIDS:
         account_key='cluster#1', self_account_id='me',
         ui_idle=lambda cb: cb(),
         fetch_scope=lambda max_id, count: [dict(p) for p in posts40],
-        search_statuses=lambda q: [])
+        search_statuses=lambda q, timeout=None: [])
     done, box = threading.Event(), []
     engine.process_feed(group_recipe, count=40,
                         on_done=lambda r: (box.append(r), done.set()),
@@ -286,7 +286,7 @@ check('proof: grouping refuses more than MAX_FIT_POSTS posts '
 engine = FeedEngine(
     account_key='down#1', self_account_id='me',
     fetch_scope=lambda max_id, count: [dict(p) for p in posts40],
-    search_statuses=lambda q: [])
+    search_statuses=lambda q, timeout=None: [])
 result = engine.process_feed_sync(group_recipe, count=40)
 check('the cook keeps every post, and says it in the kitchen meta and the '
       'audit record',
@@ -391,7 +391,7 @@ calls = []
 engine = FeedEngine(
     account_key='stagger#1', self_account_id='me',
     fetch_scope=lambda max_id, count: [],
-    search_statuses=lambda q: (calls.append((q, time.monotonic())), [])[1])
+    search_statuses=lambda q, **_: (calls.append((q, time.monotonic())), [])[1])
 engine.search_stagger_ms = 120
 pantrymod._mlt_cache.clear()
 start = time.monotonic()
@@ -407,7 +407,7 @@ engine = FeedEngine(
     account_key='stagger#2', self_account_id='me',
     ui_idle=lambda cb: cb(),
     fetch_scope=lambda max_id, count: [],
-    search_statuses=lambda q: (calls.append(q), [])[1])
+    search_statuses=lambda q, timeout=None: (calls.append(q), [])[1])
 engine.search_stagger_ms = 5000
 pantrymod._mlt_cache.clear()
 finished = threading.Event()
@@ -441,7 +441,7 @@ def cook(recipe, count=60):
     engine = FeedEngine(
         account_key='guard#1', self_account_id='me',
         fetch_scope=lambda max_id, count: world_posts(),
-        search_statuses=lambda q: [])
+        search_statuses=lambda q, timeout=None: [])
     engine.clock = lambda: NOW
     try:
         return engine.process_feed_sync(recipe, count=count)
@@ -511,7 +511,7 @@ engine = FeedEngine(
     account_key='order#1', self_account_id='me',
     fetch_scope=lambda max_id, count: (
         stamps.setdefault('scope', time.monotonic()), [])[1],
-    search_statuses=lambda q: (
+    search_statuses=lambda q, timeout=None: (
         stamps.setdefault(q, time.monotonic()), [])[1])
 engine.search_stagger_ms = 200
 pantrymod._mlt_cache.clear()

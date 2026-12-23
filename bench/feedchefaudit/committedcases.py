@@ -233,7 +233,7 @@ def _source_record(folder):
         fetch_hashtag=lambda tag, count: [],
         fetch_newer_scope=held,
         fetch_newer_hashtag=lambda tag, min_id, count: [],
-        search_statuses=lambda query: [],
+        search_statuses=lambda query, timeout=None: [],
         ui_idle=lambda callback: GLib.idle_add(callback),
         fetch_following_page=lambda max_id: ([], None))
     engine.audit = True

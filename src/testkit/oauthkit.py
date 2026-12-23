@@ -16,7 +16,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Gio, GLib
+from gi.repository import Gio, GLib, GObject
 
 from src.mastodon import MastodonClient
 from src.oauthpkce import OAUTH_REDIRECT
@@ -63,7 +63,7 @@ class StubTask:
             raise self.error
         return (True, GLib.Variant('s', self.value))
 
-class StubClient:
+class StubClient(GObject.Object):
     """MastodonClient stand-in for the token exchange.
 
     An authorization code is good for exactly one exchange, so only the
@@ -72,6 +72,10 @@ class StubClient:
     network; the pages the shell builds after a login get an unfinished
     task instead.
     """
+
+    __gsignals__ = {
+        'unauthorized': (GObject.SignalFlags.RUN_FIRST, None, ()),
+    }
 
     TOKEN = '{"access_token": "test-token"}'
     ACCOUNT = ('{"id": "42", "acct": "me@example.social",'
@@ -91,6 +95,7 @@ class StubClient:
 
     def __init__(self, fail_token=False, fail_verify=False, deferred=False,
                  state=STATE):
+        super().__init__()
         self.instance = 'https://example.social'
         self.client_id = 'client-id'
         self.client_secret = 'client-secret'
@@ -154,6 +159,9 @@ class StubClient:
         self.client_credentials = (account_id, client_id, client_secret)
         if callback is not None:
             callback(None)
+
+    def instance_info_async(self, callback=None, cancellable=None):
+        """Never answers: the login does not wait for it."""
 
     # Requests the pages the shell builds after a successful login send.
     UNANSWERED = ('/timelines/home', '/notifications',

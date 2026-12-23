@@ -91,7 +91,7 @@ def make_engine(*, newer=None, hashtag=None, scope=None, search=None,
         calls['hashtag'].append((tag, min_id, count))
         return list(state['hashtag'].get(tag) or ())
 
-    def search_statuses(query):
+    def search_statuses(query, timeout=None):
         return list(search(query)) if search is not None else []
 
     engine = FeedEngine(

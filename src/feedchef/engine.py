@@ -42,7 +42,7 @@ class FeedEngine:
 
     The newer-than fetches (``fetch_newer_scope(min_id, count)`` and
     ``fetch_newer_hashtag(tag, min_id, count)``) are the refresh deltas;
-    they are optional so a view (and every older test fake) that only
+    they are optional so a view that only
     knows the first/older path still works. ``newer_scope`` and
     ``newer_hashtag`` are what the recomposition worker calls.
     """
@@ -670,8 +670,8 @@ class FeedEngine:
         """One page of *tag* posts newer than *min_id*, through the
         injected ``fetch_newer_hashtag``.
 
-        A hashtag delta is soft: a view or fake with no newer-than
-        fetch answers nothing, and the refresh goes on without it."""
+        A hashtag delta is soft: a view with no newer-than fetch
+        answers nothing, and the refresh goes on without it."""
         if self.fetch_newer_hashtag is None:
             return []
         return self.fetch_newer_hashtag(tag, min_id, count)

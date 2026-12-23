@@ -298,8 +298,7 @@ def shown_after_replay(metadata: Any, deltas: Any, new_ids: Any,
     can then delete one (a stream delete of a just-fetched post), so the
     announcement and the record are corrected here, after the replay and
     before the record is rewritten. ``delta['new']`` stays the fetched
-    count. A result with no ``new_ids`` (an older or fake one) is left as
-    it is.
+    count. A result with no ``new_ids`` is left as it is.
     """
     found = set(new_ids or ())
     if not found:
