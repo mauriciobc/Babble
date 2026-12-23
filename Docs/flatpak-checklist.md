@@ -52,7 +52,7 @@ session-bus access:
 
 | Argument | Why |
 |---|---|
-| `--share=ipc` | GNOME portal plumbing |
+| `--share=ipc` | X11 shared memory, for `fallback-x11` |
 | `--share=network` | the Mastodon APIs themselves |
 | `--socket=wayland`, `--socket=fallback-x11` | display; fallback for XWayland-only paths |
 | `--device=dri` | GL rendering |

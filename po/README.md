@@ -5,9 +5,7 @@ Babble's strings live in this directory. Four languages are shipped: `de`,
 
 **All four catalogues are machine-assisted and need review by native
 speakers.** You are welcome — corrections are the point. The catalogues
-are currently complete: 2390 translated messages in each of `de`, `es`,
-`fr` and `pt_BR`, with no fuzzy or untranslated entries (`msgfmt
---statistics`, 2026-11-30; see
+are nearly complete (see
 [translation status](../Docs/localization.md#translation-status)), so
 reviewing and refining existing translations is the highest-value thing
 to look at.
