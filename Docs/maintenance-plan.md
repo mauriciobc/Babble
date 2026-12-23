@@ -59,6 +59,15 @@ against the tree first; several were already fixed on `main`.
   the `media engine` check that the pipeline is at NULL before the
   last unref. The avoidance is at Babble's layer; no upstream fix is
   claimed.
+  **A6 was incomplete** (corrected 2026-12-23): `media progressive`
+  hung again in CI on Dec 7, 17 and 23, inside the `set_state(NULL)` that
+  #158 added. `EngineStream` could still call `start()`/`pause()` while a
+  stop was in flight; GstPlay queued them behind the stop, so the pipeline
+  was going back to PAUSED when the STOPPED arrived and was torn down
+  mid-start. `Engine` now passes nothing on while it stops, pinned by
+  three checks in `media engine`. Under CPU load, switching clips and
+  closing tore down a restarting pipeline in 61 of 120 closes before and
+  0 of 300 after.
   **A7 investigated** (16 consecutive passes, solo and under load; no
   reproduction): the harness `spin()` drain was unbounded -- a source
   that stays pending (WebKit load churn) held it past its deadline --
