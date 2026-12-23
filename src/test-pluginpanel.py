@@ -509,6 +509,9 @@ tp.close()
 tp.toast('late')
 tp.open_link(LINK)
 check('both are no-ops after close()', calls == [])
+# A column closed while loading is reused by the next panel, so on a slow
+# machine this one is still in use at the leak check below.
+del tcolumn
 
 p1 = fresh(context)
 fresh(other_ctx)  # replaces p1
