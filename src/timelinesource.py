@@ -10,7 +10,7 @@ gi.require_version('Soup', '3.0')
 from gi.repository import Gio
 
 from .api import core as api_core
-from .timelinebase import PAGE_SIZE, _EMPTY_PAGED_ENVELOPE
+from .timelinebase import PAGE_SIZE, empty_paged_envelope
 
 
 class ApiTimelineSource:
@@ -46,7 +46,7 @@ class ApiTimelineSource:
                 # request the server would refuse.
                 if not self._next:
                     task = Gio.Task.new(self.client, cancellable, callback)
-                    task.return_value(_EMPTY_PAGED_ENVELOPE)
+                    task.return_value(empty_paged_envelope())
                     return
                 merged.update(self._next)
             elif 'since_id' in params:

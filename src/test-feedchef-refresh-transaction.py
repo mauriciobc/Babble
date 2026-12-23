@@ -247,7 +247,7 @@ class WindowEngine:
     def init_preload(self, max_degrees=1):
         pass
 
-    def cancel(self):
+    def cancel(self, *, window=True):
         pass
 
     def shutdown(self):
@@ -328,7 +328,7 @@ class DoneEngine:
     def init_preload(self, max_degrees=1):
         pass
 
-    def cancel(self):
+    def cancel(self, *, window=True):
         pass
 
     def shutdown(self):

@@ -446,8 +446,7 @@ class Task:
         self.payload = payload
 
     def propagate_value(self):
-        return GLib.Variant('s', json.dumps(
-            {'data': self.payload, 'link': ''}))
+        return {'data': self.payload, 'link': ''}
 
 
 client = MastodonClient('https://example.social')

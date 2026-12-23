@@ -260,7 +260,7 @@ class _FakeEngine:
     def __init__(self):
         self.calls = []
 
-    def cancel(self):
+    def cancel(self, *, window=True):
         pass
 
     def process_feed(self, recipe, **kwargs):

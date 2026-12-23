@@ -12,7 +12,7 @@ gi.require_version('Graphene', '1.0')
 
 from .i18n import gettext as _, ngettext as _ngettext
 
-from gi.repository import (GLib, Gio,
+from gi.repository import (GLib, GObject, Gio,
                            )
 
 from . import filterrules
@@ -75,8 +75,11 @@ MEDIA_TEXTURE_CACHE_SIZE = 48
 # least recently unmapped drop them and rebuild if scrolled back to.
 CARD_SHELLS_KEPT = 100
 
-# Envelope shape for :meth:`api.core.finish_paged`.
-_EMPTY_PAGED_ENVELOPE = GLib.Variant('s', '{"data": [], "link": ""}')
+
+def empty_paged_envelope():
+    """The result of a page with no posts, as :func:`api.core.finish_paged`
+    reads it."""
+    return GObject.Value(GObject.TYPE_PYOBJECT, {'data': [], 'link': ''})
 
 
 def decodable_attachment_url(attachment):

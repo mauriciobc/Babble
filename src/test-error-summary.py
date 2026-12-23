@@ -162,8 +162,14 @@ class TestSummarizedAtTheSource(unittest.TestCase):
 class _FakeTask:
     """The Gio.Task surface ``_on_response`` touches."""
 
+    _rest_spec = ('POST', '/statuses', None, None, True, None)
+    _rest_attempt = 0
+
     def __init__(self):
         self.error = None
+
+    def get_cancellable(self):
+        return None
 
     def return_error(self, error):
         self.error = error
