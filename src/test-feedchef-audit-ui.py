@@ -38,7 +38,7 @@ from gi.repository import Adw, GLib, Gtk
 
 from feedchefaudit import fuzz
 from src import feedback, feedchefexplain, feedchefpages
-from src.feedchef import auditreport, words
+from src.feedchef import auditreport, cookreport, words
 from src.feedchef import decisionlog as logmod
 from src.feedchef import storage as storagemod
 from src.feedchef.recipe import default_recipe
@@ -368,7 +368,7 @@ about = {row.title: row for section in auditreport.explain_post(
 check('report: a guessed language says it was guessed, and how sure',
       about['Language'].value == 'Guessed as English, 78% sure'
       and about['Language'].subtitle == 'The post does not say which')
-unavailable = auditreport.cook_report([{
+unavailable = cookreport.cook_report([{
     'outcome': {'status': 'ok'}, 'summary': {},
     'env': {'lang_guess': {'status': 'unavailable'}},
     'recipe': {'snapshot': {'diet': {'hard_filters': {
@@ -392,7 +392,7 @@ check('proof: ungrouped similarity is said on the post, not hidden '
       'Similar Posts Not Grouped' in _down_ranked
       and 'could not run' in _down_ranked['Similar Posts Not Grouped']
       .subtitle)
-_partial = auditreport.cook_report([{
+_partial = cookreport.cook_report([{
     'outcome': {'status': 'ok'}, 'summary': {},
     'env': {'follow': {'status': 'stale'}},
     'cluster': {'status': 'unavailable', 'reason': 'no kmedoids'},
@@ -414,7 +414,7 @@ _heat_record = {
     'recipe': {'snapshot': {
         'pantry': {'scope': 'home'}, 'diet': {'hard_filters': {}},
         'kitchen': {'modifiers': []}}}}
-_heat_report = auditreport.cook_report([_heat_record])
+_heat_report = cookreport.cook_report([_heat_record])
 check('proof: the Kitchen Report says when the heat level stepped '
       'down from what was asked',
       any(row.title == 'Heat Level Stepped Down'
@@ -423,7 +423,7 @@ check('proof: the Kitchen Report says when the heat level stepped '
 
 
 def _stepped_subtitle(rows):
-    report = auditreport.cook_report([{
+    report = cookreport.cook_report([{
         'outcome': {'status': 'ok'}, 'summary': {},
         'heat': rows,
         'recipe': {'snapshot': {
@@ -462,7 +462,7 @@ _outcome_record = {
         {'id': '2', 'rank': 1, 'removal': None, 'score': {'final': 2.0}},
         {'id': '3', 'rank': 2, 'removal': {'stage': 'diet'},
          'score': None}]}
-_outcome_report = auditreport.cook_report(
+_outcome_report = cookreport.cook_report(
     [_outcome_record], actions=[
         {'post_id': '1', 'action': 'favourite'},
         {'post_id': '2', 'action': 'bookmark', 'epoch': 0},
@@ -491,7 +491,7 @@ _boost_record = {
          'score': {'final': 9.0}},
         {'id': 'p2', 'cid': 'p2', 'rank': 1, 'removal': None,
          'score': {'final': 2.0}}]}
-_boost_report = auditreport.cook_report(
+_boost_report = cookreport.cook_report(
     [_boost_record], actions=[
         {'post_id': 'c1', 'action': 'favourite',
          'epoch': 1767225601, 'recipe_id': 'r1'},
@@ -539,7 +539,7 @@ check('report: each reason is in plain words',
 group = find(dialog, Adw.PreferencesGroup,
              lambda g: g.get_title() == 'Last Cook')[0]
 check('report: the recipe\'s settings are one line under Last Cook',
-      group.get_description() == auditreport.settings_line(
+      group.get_description() == cookreport.settings_line(
           record['recipe']['snapshot']))
 titles = [r.get_title() for r in find(dialog, Adw.ButtonRow)]
 check('report: Copy Report, Open Logs Folder and Clear Audit Logs',
@@ -720,7 +720,7 @@ odd = {'posts': [{'id': 'x'}], 'summary': None, 'recipe': None}
 try:
     auditreport.explain_post({'id': 'x', 'rules': None, 'facts': None,
                               'follow': None, 'score': None}, odd)
-    auditreport.cook_report([odd, {}, {'outcome': {'status': 'ok'}}])
+    cookreport.cook_report([odd, {}, {'outcome': {'status': 'ok'}}])
     sturdy = True
 except Exception:
     sturdy = False

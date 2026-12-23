@@ -9,7 +9,7 @@ from feedchefaudit import validate
 from feedchefaudit.records import (LogError, check_replayable, load,
                                    text_of)
 from src.feedchef import audit as auditmod
-from src.feedchef import auditlayout, auditreport
+from src.feedchef import auditlayout, auditreport, cookreport
 
 
 def _factor(value):
@@ -105,7 +105,7 @@ def show(path, post=None, text=False, out=print):
             _post(entry, record, loaded, text, out)
         return 0
     # The words of the app's Kitchen Report, in English.
-    auditlayout.render(auditreport.cook_report([record]).sections, out)
+    auditlayout.render(cookreport.cook_report([record]).sections, out)
     out('removed, by reason:')
     for reason, count in sorted(summary['by_reason'].items(),
                                 key=lambda item: -item[1]):

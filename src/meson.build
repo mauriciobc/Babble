@@ -261,6 +261,7 @@ install_data(
   'feedchef/auditlayout.py',
   'feedchef/auditbuild.py',
   'feedchef/auditreport.py',
+  'feedchef/cookreport.py',
   'feedchef/candidates.py',
   'feedchef/cluster.py',
   'feedchef/contract.py',

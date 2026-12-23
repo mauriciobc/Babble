@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 from src.testkit.feedchefkit import check, failures
 from feedchefaudit import replay as replaymod
 from feedchefaudit.records import expand, load
-from src.feedchef import auditreport
+from src.feedchef import auditreport, cookreport
 from src.feedchef import decisionlog as logmod
 from src.feedchef import network_reach as reachmod
 from src.feedchef.engine import FeedEngine
@@ -433,10 +433,10 @@ check('Why This Post? shows the partial-network row for a degree-2 post of '
       and PARTIAL_TITLE not in shown_rows(whole_rec, 'a'))
 check('the Kitchen Report shows it for a partial cook and not for a whole one',
       any(row.title == 'Network Only Partly Loaded'
-          for section in auditreport.cook_report([sampled_rec]).sections
+          for section in cookreport.cook_report([sampled_rec]).sections
           for row in section.rows)
       and not any(row.title == 'Network Only Partly Loaded'
-                  for section in auditreport.cook_report([whole_rec]).sections
+                  for section in cookreport.cook_report([whole_rec]).sections
                   for row in section.rows))
 
 # --- the depth recorded is the depth walked ---------------------------------
