@@ -412,38 +412,6 @@ check('the real monitor exposes the contract properties',
       all(isinstance(real.get_property(name), bool)
           for name in ('online', 'metered', 'power-saver')))
 
-# --- Secret.Service.get is async and coalesced --------------------------
-
-# get_sync used to block the main loop on the startup path. Concurrent
-# store/clear must share one in-flight get. (A read does not use it at
-# all: see the worker-thread checks below.)
-gets = []
-real_get = Secret.Service.get
-keyringstore_module._service = None
-keyringstore_module._service_waiters[:] = []
-keyringstore_module._service_getting = False
-
-
-def stall_get(flags, cancellable=None, callback=None, user_data=None):
-    gets.append((flags, callback))
-
-
-Secret.Service.get = stall_get
-try:
-    keyringstore_module.store_secret_async(
-        'babble-selftest.example', 'a', 'x', lambda error: None)
-    keyringstore_module.clear_secret_async(
-        'babble-selftest.example', 'a', lambda error: None)
-    check('the first keyring call starts Secret.Service.get',
-          len(gets) == 1)
-    check('a second keyring call coalesces on the in-flight get',
-          len(gets) == 1 and len(keyringstore_module._service_waiters) == 2)
-finally:
-    Secret.Service.get = real_get
-    keyringstore_module._service = None
-    keyringstore_module._service_waiters[:] = []
-    keyringstore_module._service_getting = False
-
 # --- A keyring read runs off the main thread -----------------------------
 
 # At launch the read used to be a chain of async D-Bus calls on the main
@@ -465,8 +433,6 @@ def fake_lookup(schema, attributes, cancellable=None):
 
 
 Secret.password_lookup_sync = fake_lookup
-Secret.Service.get = stall_get
-gets.clear()
 answers = {}
 try:
     for kind in ('present', 'absent', 'broken'):
@@ -479,7 +445,6 @@ try:
           pump_until(lambda: len(answers) == 3))
 finally:
     Secret.password_lookup_sync = real_lookup
-    Secret.Service.get = real_get
 check('the lookup runs on a worker thread',
       len(lookup_threads) == 3 and main_thread not in lookup_threads)
 check('the answer is delivered on the main thread',
@@ -492,15 +457,11 @@ check('a keyring failure is an error, not an absence',
       answers['broken'][0] is None
       and answers['broken'][1] is not None
       and answers['broken'][1].message == 'locked')
-check('a read does not wait on Secret.Service.get', not gets)
 
 # --- The keyring helpers must actually deliver their callbacks ----------
 
-# These went through Secret.password_* first, whose callbacks never fired:
-# PyGObject hands the callback (None, result, user_data), so the *_finish
-# call raised on a None source and every login silently hung. The
-# helpers now go through one shared Secret.Service, which binds the task
-# to the proxy that started it.
+# Against the session's own keyring, where there is one. `keyring store`
+# covers the same round trip everywhere, on libsecret's file store.
 
 done = []
 keyringstore_module.store_secret_async(
@@ -524,9 +485,8 @@ if not has_secret_service:
     print('SKIP - no secret service on the session bus '
           '(org.freedesktop.secrets absent)')
     sys.exit(77)
-# Async get replaces get_sync: a missing service used to raise before
-# the callback was armed, and an async get may instead never answer
-# inside the wait. Either way it is the machine, and any earlier failure
+# A keyring that is locked, or never answers inside the wait, is a fact
+# about the machine, and any earlier failure
 # is reported first. The check below is not reached in that case, so it
 # cannot pass on a store that never completed. A working service answers
 # at once, so a 3 s cap costs a working machine nothing and keeps an

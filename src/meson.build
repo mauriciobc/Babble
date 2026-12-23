@@ -576,6 +576,13 @@ test('keyring errors', own_bus,
   env: fatal_test_env,
   timeout: 60,
 )
+# Reads, writes and clears reach one store: libsecret's file store, as in
+# a Flatpak with the secret portal. Needs no display.
+test('keyring store', python,
+  args: [files('test-keyring-store.py')],
+  env: test_env,
+  timeout: 60,
+)
 test('thread profile render', python,
   args: [files('test-thread-profile.py')],
   env: fatal_test_env,

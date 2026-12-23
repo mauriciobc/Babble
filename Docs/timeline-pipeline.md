@@ -141,7 +141,7 @@ async fetch.
 async D-Bus hops that each queued behind a first-frame redraw — token arriving
 133–581 ms after `present()` for a 7 ms lookup. Moving it to a worker thread
 brought it to 46–101 ms. `src/test-streaming.py` pins that the read runs on a
-worker thread, answers on the main one, and does not wait on `Secret.Service.get`.
+worker thread and answers on the main one.
 
 **Stall surface [R]:** none on the main loop any more. `Secret.password_lookup_sync`
 blocks only the worker. But **everything downstream is gated on this callback** —

@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Secret Service storage: the one place secrets reach the keyring.
 
-Tokens and client credentials are asymmetric blobs, so they live behind
-one schema and one serialized service lookup; the transport in
-``mastodon`` and the OAuth calls in ``clientoauth`` call in here instead
-of each opening its own ``Secret.Service``.
+The transport in ``mastodon`` and the OAuth calls in ``clientoauth`` call
+in here, and everything here goes through libsecret's ``password_*``
+calls, never ``Secret.Service``. Those pick the store: the session keyring,
+or in a Flatpak with the secret portal an encrypted file of the app's own.
+``Secret.Service`` is always the session keyring, so a login written with
+it cannot be read back there.
 """
+
+import queue
+import threading
 
 import gi
 
@@ -19,61 +24,55 @@ SECRET_SCHEMA = Secret.Schema.new('io.github.mauriciobc.Babble',
                                       'kind': Secret.SchemaAttributeType.STRING,
                                   })
 
-# Lazily built by _with_secret_service(); see there for why one proxy is
-# shared rather than created per call. Waiters coalesce on the in-flight
-# Secret.Service.get the way instance_info_async coalesces.
-_service = None
+# (task, operation) pairs for the one thread that calls libsecret.
+_calls = queue.SimpleQueue()
+_worker = None
 
-_service_waiters = []
-
-_service_getting = False
-
-def _with_secret_service(callback):
-    """Run *callback(service, error)* once the session keyring proxy is
-    ready, without blocking the main loop.
-
-    Concurrent callers share one ``Secret.Service.get``. The proxy is
-    reused afterwards: async store/clear must finish on the same
-    proxy that started them. (Reads no longer use it; they run on a
-    worker thread, see :func:`load_secret_async`.) A failed get is not
-    remembered as a failure: the keyring can be unlocked a moment later,
-    so the next call is allowed to find it.
-    """
-    global _service_getting
-    if _service is not None:
-        callback(_service, None)
-        return
-    _service_waiters.append(callback)
-    if _service_getting:
-        return
-    _service_getting = True
-
-    def dispatch(service, error):
-        global _service
-        if service is not None:
-            _service = service
-        waiters, _service_waiters[:] = list(_service_waiters), []
-        for waiter in waiters:
-            waiter(service, error)
-
-    def done(_source, result, _user_data=None):
-        global _service_getting
-        _service_getting = False
+def _work():
+    while True:
+        task, operation = _calls.get()
+        # Worker thread: the keyring only, no widget or GSettings access.
         try:
-            service = Secret.Service.get_finish(result)
+            value = operation(task.get_cancellable())
         except GLib.Error as failure:
-            dispatch(None, failure)
-            return
-        dispatch(service, None)
+            task.return_error(failure)
+        except Exception as failure:  # the thread must outlive a bad call
+            task.return_error(GLib.Error(
+                str(failure), 'mastodon-keyring-error-quark', 0))
+        else:
+            task.return_value(GObject.Value(GObject.TYPE_PYOBJECT, (value,)))
+        del task, operation  # not kept while waiting for the next call
 
-    try:
-        Secret.Service.get(Secret.ServiceFlags.NONE, None, done, None)
-    except Exception as failure:  # arming the call is all that can fail here
-        # A waiter list nobody empties would hang every later caller, so
-        # a synchronous failure has to reach them as a keyring error.
-        _service_getting = False
-        dispatch(None, GLib.Error(
-            str(failure), 'mastodon-keyring-error-quark', 0))
+def _run(operation, callback, cancellable):
+    """Run the blocking *operation(cancellable)* on the keyring thread,
+    then *callback(value, error)* on the main loop.
+
+    A chain of async D-Bus calls on the main loop needs one loop iteration
+    per step (the service, its session, the lookup), and at launch each of
+    those waited behind a first-frame redraw: the token, and with it the
+    first request, arrived 130-580 ms after the window was up, for a lookup
+    that takes 7 ms. A thread finishes while the window is still being
+    built and hands the result over in a single dispatch.
+
+    One thread, so that calls never overlap: libsecret 0.21.8's file store
+    can deadlock when they do (GNOME/libsecret#118). And a thread of our
+    own, not ``Gio.Task.run_in_thread``: that store writes its file on the
+    same GLib pool, which calls waiting for their turn would fill.
+    """
+    global _worker
+
+    def done(_source, task, _data):
+        try:
+            _ok, (value,) = task.propagate_value()
+        except GLib.Error as failure:
+            callback(None, failure)
+            return
+        callback(value, None)
+
+    if _worker is None:
+        _worker = threading.Thread(target=_work, name='keyring', daemon=True)
+        _worker.start()
+    _calls.put((Gio.Task.new(None, cancellable, done, None), operation))
 
 def store_secret_async(instance, kind, payload, callback=None,
                        cancellable=None):
@@ -85,31 +84,11 @@ def store_secret_async(instance, kind, payload, callback=None,
     recorded without a recoverable token is an account that silently
     signs the user out on the next start.
     """
-
-    def ready(service, error):
-        if error is not None:
-            if callback is not None:
-                callback(error)
-            return
-
-        def done(_service, result, _user_data):
-            failure = None
-            try:
-                service.store_finish(result)
-            except GLib.Error as err:
-                failure = err
-            if callback is not None:
-                callback(failure)
-
-        service.store(SECRET_SCHEMA,
-                      {'instance': instance, 'kind': kind},
-                      Secret.COLLECTION_DEFAULT,
-                      'Babble: %s' % instance,
-                      Secret.Value.new(payload, len(payload),
-                                        'text/plain'),
-                      cancellable, done, None)
-
-    _with_secret_service(ready)
+    attributes = {'instance': instance, 'kind': kind}
+    _run(lambda token: Secret.password_store_sync(
+             SECRET_SCHEMA, attributes, Secret.COLLECTION_DEFAULT,
+             'Babble: %s' % instance, payload, token),
+         _error_only(callback), cancellable)
 
 def load_secret_async(instance, kind, callback, cancellable=None):
     """Read a keyring entry without blocking the main loop.
@@ -118,65 +97,29 @@ def load_secret_async(instance, kind, callback, cancellable=None):
     loop. ``value`` is the secret text, or None when the entry is absent.
     A keyring that cannot be read (locked, missing service, D-Bus
     failure) is not an absence: *error* is the ``GLib.Error`` and *value*
-    is None. Every callback takes both arguments; the stubs in the tests
-    were updated with it.
-
-    The read runs on a worker thread. Done as a chain of async D-Bus
-    calls on the main loop, it needs one loop iteration per step (the
-    service, its session, the lookup), and at launch each of those waited
-    behind a first-frame redraw: the token, and with it the first request,
-    arrived 130-580 ms after the window was up, for a lookup that takes
-    7 ms. A thread finishes while the window is still being built and
-    hands the result over in a single dispatch.
+    is None. Every callback takes both arguments.
     """
     attributes = {'instance': instance, 'kind': kind}
-
-    def work(task, _source, _data, token):
-        # Worker thread: the keyring only, no widget or GSettings access.
-        try:
-            secret = Secret.password_lookup_sync(SECRET_SCHEMA, attributes,
-                                                 token)
-        except GLib.Error as failure:
-            task.return_error(failure)
-            return
-        task.return_value(GObject.Value(GObject.TYPE_PYOBJECT, (secret,)))
-
-    def done(_source, task, _data):
-        try:
-            _ok, (secret,) = task.propagate_value()
-        except GLib.Error as failure:
-            callback(None, failure)
-            return
-        callback(secret, None)
-
-    task = Gio.Task.new(None, cancellable, done, None)
-    task.run_in_thread(work)
+    _run(lambda token: Secret.password_lookup_sync(
+             SECRET_SCHEMA, attributes, token),
+         callback, cancellable)
 
 def clear_secret_async(instance, kind, callback=None, cancellable=None):
     """Remove a keyring entry without blocking the main loop.
 
     *callback* receives None, or the GLib.Error that stopped it. An
     entry that will not delete leaves a live token behind, so the caller
-    is told rather than left to assume the removal took.
+    is told rather than left to assume the removal took. An entry that
+    was not there is not an error.
     """
+    attributes = {'instance': instance, 'kind': kind}
+    _run(lambda token: Secret.password_clear_sync(
+             SECRET_SCHEMA, attributes, token),
+         _error_only(callback), cancellable)
 
-    def ready(service, error):
-        if error is not None:
-            if callback is not None:
-                callback(error)
-            return
-
-        def done(_service, result, _user_data):
-            failure = None
-            try:
-                service.clear_finish(result)
-            except GLib.Error as err:
-                failure = err
-            if callback is not None:
-                callback(failure)
-
-        service.clear(SECRET_SCHEMA,
-                      {'instance': instance, 'kind': kind},
-                      cancellable, done, None)
-
-    _with_secret_service(ready)
+def _error_only(callback):
+    """*callback(error)* as the callback :func:`_run` expects."""
+    def done(_value, error):
+        if callback is not None:
+            callback(error)
+    return done
