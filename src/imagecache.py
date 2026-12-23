@@ -83,7 +83,10 @@ def session():
     """The process-wide Soup session every image fetch shares."""
     global _session
     if _session is None:
-        _session = Soup.Session()
+        from .mastodon import user_agent
+        # Some image hosts (Wikimedia's, for one) refuse a request that
+        # names no client.
+        _session = Soup.Session(user_agent=user_agent())
         _session.set_timeout(HTTP_TIMEOUT_SECONDS)
     return _session
 

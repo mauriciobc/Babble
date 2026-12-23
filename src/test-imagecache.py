@@ -64,12 +64,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     served = 0
     missing = set()
+    agents = set()
 
     def log_message(self, *_args):
         pass
 
     def do_GET(self):
         Handler.served += 1
+        Handler.agents.add(self.headers.get('User-Agent') or '')
         if self.path == '/oversize-length':
             body = b'x' * 128
             self.send_response(200)
@@ -177,6 +179,10 @@ def main():
                   cancellable=cancellable)
 
     check('the decode started', wait_for(entered.is_set))
+    # Wikimedia answers 403 to a request that names no client.
+    check('an image request names Babble',
+          Handler.agents and all(agent.startswith('Babble/')
+                                 for agent in Handler.agents), Handler.agents)
     cancellable.cancel()                  # a rebind, mid-decode
     release.set()
     pump(0.6)

@@ -743,10 +743,14 @@ class WrappedDialog(feedback.ToastDialog):
                 file = dlg.save_finish(result)
             except GLib.Error:
                 return
+            # A chosen file can be on a network mount.
+            file.replace_contents_bytes_async(
+                texture.save_to_png_bytes(), None, False,
+                Gio.FileCreateFlags.PRIVATE, None, written)
+
+        def written(file, result):
             try:
-                file.replace_contents(
-                    texture.save_to_png_bytes().get_data(), None, False,
-                    Gio.FileCreateFlags.PRIVATE, None)
+                file.replace_contents_finish(result)
             except GLib.Error as error:
                 self.toast(error.message)
                 return
