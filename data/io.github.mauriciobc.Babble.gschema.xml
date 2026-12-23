@@ -161,7 +161,7 @@
     </key>
     <key name="translucent-sidebar" type="b">
       <default>false</default>
-      <summary>Blur the desktop behind a translucent sidebar, where the compositor supports it</summary>
+      <summary>Blur the desktop behind the window, around the page, where the compositor supports it</summary>
     </key>
     <key name="sidebar-style" enum="io.github.mauriciobc.Babble.SidebarStyle">
       <default>'full'</default>

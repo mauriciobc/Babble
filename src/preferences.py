@@ -341,8 +341,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
                      _('Dimmed Trivial _Notifications'),
                      _('Notifications like favorites and boosts will be less visible'))
         self._switch(appearance, 'translucent-sidebar',
-                     _('T_ranslucent Sidebar'),
-                     _('Blur the desktop behind the sidebar. '
+                     _('T_ranslucent Background'),
+                     _('Blur the desktop behind the window, around the page. '
                        'Needs a compositor that supports background blur'))
         page.add(appearance)
 

@@ -251,7 +251,7 @@ class NotificationsPage(NotificationController, PagedPosts, Adw.Bin):
             more.append(_('Notification _Settings'), 'notifs.policy')
         more.append(_('_Announcements'), 'notifs.announcements')
         menu.append_section(None, more)
-        self.menu_button = Gtk.MenuButton(icon_name='open-menu-symbolic',
+        self.menu_button = Gtk.MenuButton(icon_name='view-more-symbolic',
                                           menu_model=menu)
         self.menu_button.add_css_class('flat')
         uihelpers.set_accessible_label(self.menu_button,

@@ -65,6 +65,7 @@ class SidebarHost:
     def on_collapsed(self, split_view, _param):
         window = self.window
         collapsed = split_view.get_collapsed()
+        self.sync_floating_panes()
         if collapsed:
             self._overlay_open = False
         self.sync_mode()
@@ -80,6 +81,15 @@ class SidebarHost:
             window.settings.get_boolean('sidebar-hidden'), collapsed,
             self._overlay_open)
         self.defer_visibility()
+
+    def sync_floating_panes(self):
+        """Draw a split view's panes as rounded panes on the canvas while
+        they stand side by side; collapsed, they go edge to edge."""
+        for split in (self.window.split_view, self.window.web_split):
+            if split.get_collapsed():
+                split.remove_css_class('floating-panes')
+            else:
+                split.add_css_class('floating-panes')
 
     def defer_visibility(self, *_args):
         self.cancel_visibility()

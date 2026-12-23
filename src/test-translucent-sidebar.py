@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The translucent sidebar stays translucent at every shell width.
+"""The translucent background shows everywhere but behind the panes.
 
 The web column is an AdwOverlaySplitView wrapping the shell's own split
 view. Once it pins beside the timeline (1100sp) its content pane holds
@@ -10,7 +10,8 @@ width up. Nothing about that shows in the widget tree, so the window is
 rendered and the sidebar's pixels are read back.
 
 Checks, with the preference on: the sidebar is see-through with the web
-column collapsed and with it pinned; the timeline stays opaque. With the
+column collapsed and with it pinned, and so are the header and the gap
+beside the page; the page stays opaque. With the
 preference off, the sidebar is opaque (proof that the measurement can
 tell the two apart).
 
@@ -84,8 +85,9 @@ def settle(width, height=800):
         GLib.usleep(3000)
 
 
-def alpha_at(widget):
-    """Alpha of the rendered window at the centre of *widget*."""
+def alpha_at(widget, at=None):
+    """Alpha of the rendered window at the centre of *widget*, or at the
+    point *at* inside it."""
     width, height = window.get_width(), window.get_height()
     snapshot = Gtk.Snapshot()
     Gtk.WidgetPaintable.new(window).snapshot(snapshot, width, height)
@@ -96,8 +98,8 @@ def alpha_at(widget):
     downloader.set_format(Gdk.MemoryFormat.R8G8B8A8)
     data, stride = downloader.download_bytes()
     found, point = widget.compute_point(
-        window, Graphene.Point().init(widget.get_width() / 2,
-                                      widget.get_height() / 2))
+        window, Graphene.Point().init(
+            *(at or (widget.get_width() / 2, widget.get_height() / 2))))
     if not found:
         return None
     x, y = int(point.x), int(point.y)
@@ -127,6 +129,24 @@ check('the sidebar is translucent with the web column pinned',
       wide is not None and wide < 255, wide)
 check('the timeline stays opaque', alpha_at(content) == 255,
       alpha_at(content))
+header = alpha_at(content, (content.get_width() / 4, 10))
+check('the header is translucent', header is not None and header < 255,
+      header)
+gap = alpha_at(content, (content.get_width() - 4, 400))
+check('the gap beside the page is translucent',
+      gap is not None and gap < 255, gap)
+check('the canvas is one tint, not two', header == gap == wide,
+      (header, gap, wide))
+
+from src import mediaviewer
+viewer = mediaviewer.present_media(window, [{'type': 'image', 'url': ''}])
+settle(1200)
+check('the sidebar is solid under the media viewer',
+      alpha_at(sidebar) == 255, alpha_at(sidebar))
+viewer.close()
+settle(1200)
+check('and translucent again once it closes', alpha_at(sidebar) == wide,
+      alpha_at(sidebar))
 
 window.settings.set_boolean('translucent-sidebar', False)
 settle(1200)

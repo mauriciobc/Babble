@@ -238,8 +238,8 @@ msgid "Slightly enlarge custom emojis under the pointer"
 msgstr "Benutzerdefinierte Emojis unter dem Zeiger leicht vergrößern"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:158
-msgid "Blur the desktop behind a translucent sidebar, where the compositor supports it"
-msgstr "Den Desktop hinter einer translucenten Seitenleiste verwischen, falls der Compositor dies unterstütztDen Desktop hinter der Seitenleiste weichzeichnen. Erfordert einen Compositor, der Hintergrund-Weichzeichnung unterstützt"
+msgid "Blur the desktop behind the window, around the page, where the compositor supports it"
+msgstr "Den Desktop hinter dem Fenster, rund um die Seite, weichzeichnen, falls der Compositor dies unterstützt"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:162
 msgid "Sidebar presentation when it is expanded: full labels, or an icon rail"
@@ -7760,12 +7760,12 @@ msgid "Notifications like favorites and boosts will be less visible"
 msgstr "Benachrichtigungen wie Favoriten und geteilte Beiträge werden weniger sichtbar"
 
 #: src/preferences.py:344
-msgid "T_ranslucent Sidebar"
-msgstr "T_ransparentes Seitenleiste"
+msgid "T_ranslucent Background"
+msgstr "T_ransparenter Hintergrund"
 
 #: src/preferences.py:345
-msgid "Blur the desktop behind the sidebar. Needs a compositor that supports background blur"
-msgstr "Den Desktop hinter der Seitenleiste weichzeichnen. Erfordert einen Compositor, der Hintergrund-Weichzeichnung unterstützt"
+msgid "Blur the desktop behind the window, around the page. Needs a compositor that supports background blur"
+msgstr "Den Desktop hinter dem Fenster, rund um die Seite, weichzeichnen. Erfordert einen Compositor, der Hintergrund-Weichzeichnung unterstützt"
 
 #: src/preferences.py:349
 msgid "Images and Emojis"

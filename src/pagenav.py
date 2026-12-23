@@ -9,7 +9,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw, Gio
+from gi.repository import Adw, Gio, Gtk
 
 
 def window_of(widget):
@@ -57,6 +57,8 @@ def make_nav_page(title, child, tag=None, sidebar_control=None):
     bottom_bar = getattr(child, 'bottom_bar', None)
     if bottom_bar is not None:
         toolbar.add_bottom_bar(bottom_bar)
+    # The shell draws the content as a rounded pane (style.css).
+    child.set_overflow(Gtk.Overflow.HIDDEN)
     toolbar.set_content(child)
     page = Adw.NavigationPage(title=title, child=toolbar)
     if tag:

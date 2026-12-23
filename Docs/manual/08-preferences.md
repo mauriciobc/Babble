@@ -24,7 +24,7 @@ The pages are `Appearance`, `Reading`, `Home`, `Timelines`, `Posting` and `Notif
 | `Text Size` | Set the text size used in the interface | List: `Small`, `Normal`, `Large` | The text size of the interface. There are shortcuts for this: **Ctrl++**, **Ctrl+-** and **Ctrl+0**. |
 | `Large Line Height` | Increase the line height in posts | Switch | More spaced-out lines in the body of posts. |
 | `Dimmed Trivial Notifications` | Notifications like favorites and boosts will be less visible | Switch | Favorites, boosts and followers appear less prominently on the notifications page. |
-| `Translucent Sidebar` | Blur the desktop behind the sidebar. Needs a compositor that supports background blur | Switch | A blurred background in the sidebar. Depends on the compositor. |
+| `Translucent Background` | Blur the desktop behind the window, around the page. Needs a compositor that supports background blur | Switch | A blurred background around the page, in the sidebar and in the header. Depends on the compositor. |
 
 ### `Images and Emojis` group
 

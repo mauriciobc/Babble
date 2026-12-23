@@ -24,7 +24,7 @@ As páginas são `Appearance`, `Reading`, `Home`, `Timelines`, `Posting` e `Noti
 | `Text Size` | Set the text size used in the interface | Lista: `Small`, `Normal`, `Large` | O tamanho do texto da interface. Há atalhos para isso: **Ctrl++**, **Ctrl+-** e **Ctrl+0**. |
 | `Large Line Height` | Increase the line height in posts | Interruptor | Linhas mais espaçadas no corpo das publicações. |
 | `Dimmed Trivial Notifications` | Notifications like favorites and boosts will be less visible | Interruptor | Favoritos, impulsos e seguidores aparecem com menos destaque na página de notificações. |
-| `Translucent Sidebar` | Blur the desktop behind the sidebar. Needs a compositor that supports background blur | Interruptor | Fundo desfocado na barra lateral. Depende do compositor. |
+| `Translucent Background` | Blur the desktop behind the window, around the page. Needs a compositor that supports background blur | Interruptor | Fundo desfocado em volta da página, na barra lateral e no cabeçalho. Depende do compositor. |
 
 ### Grupo `Images and Emojis`
 

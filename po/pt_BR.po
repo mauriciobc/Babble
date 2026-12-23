@@ -238,8 +238,8 @@ msgid "Slightly enlarge custom emojis under the pointer"
 msgstr "Aumente ligeiramente emojis personalizados sob o ponteiro"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:158
-msgid "Blur the desktop behind a translucent sidebar, where the compositor supports it"
-msgstr "Desfoque a área de trabalho atrás da barra lateral translúcida, quando o compositor suportar issoDesfocar a área de trabalho atrás da barra lateral. Requer um compositor com suporte a desfoque de fundo"
+msgid "Blur the desktop behind the window, around the page, where the compositor supports it"
+msgstr "Desfocar a área de trabalho atrás da janela, em volta da página, se o compositor oferecer suporte"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:162
 msgid "Sidebar presentation when it is expanded: full labels, or an icon rail"
@@ -7768,12 +7768,12 @@ msgid "Notifications like favorites and boosts will be less visible"
 msgstr "Notificações como favoritos e impulsos ficarão menos visíveis"
 
 #: src/preferences.py:344
-msgid "T_ranslucent Sidebar"
-msgstr "_Barra lateral transparente"
+msgid "T_ranslucent Background"
+msgstr "_Fundo translúcido"
 
 #: src/preferences.py:345
-msgid "Blur the desktop behind the sidebar. Needs a compositor that supports background blur"
-msgstr "Desfocar a área de trabalho atrás da barra lateral. Requer um compositor com suporte a desfoque de fundo"
+msgid "Blur the desktop behind the window, around the page. Needs a compositor that supports background blur"
+msgstr "Desfocar a área de trabalho atrás da janela, em volta da página. Requer um compositor com suporte a desfoque de fundo"
 
 #: src/preferences.py:349
 msgid "Images and Emojis"

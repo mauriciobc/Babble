@@ -245,8 +245,9 @@ check('no hard-coded #fff is left in the lightbox rules',
       and '--viewer-fg: #fff;' in viewer,
       'only the custom property may hold the white now')
 check('the lightbox surface exemption is kept',
-      re.search(r'\.media-viewer-card\s*\{\s*background-color:\s*#000',
-                css) is not None)
+      re.search(r'\.media-viewer-card\s*\{\s*background-color:\s*'
+                r'color-mix\(in srgb, #000 75%, transparent\);\s*'
+                r'backdrop-filter:\s*blur', strip_comments(css)) is not None)
 # The file has several high-contrast blocks, so the lightbox companion
 # is the one that names the lightbox rather than the first of them.
 companion = [body for body in media_bodies(css, 'prefers-contrast: more')
@@ -254,9 +255,10 @@ companion = [body for body in media_bodies(css, 'prefers-contrast: more')
 check('the lightbox has a high-contrast companion',
       bool(companion)
       and '--viewer-fg: var(--window-fg-color)' in companion[0])
-check('the high-contrast lightbox gives the zoom bar a surface',
-      bool(companion) and '.media-viewer-zoom' in companion[0]
-      and 'var(--card-bg-color)' in companion[0])
+check('the high-contrast lightbox is solid',
+      bool(companion) and 'backdrop-filter: none' in companion[0])
+check('the zoom controls lie on the lightbox, with no backdrop of their own',
+      re.search(r'\.media-viewer-zoom\s*\{', strip_comments(css)) is None)
 check('no literal white alpha is left in the lightbox rules',
       'rgba(255, 255, 255' not in strip_comments(viewer))
 check('the Catch Up scrim and on-image text are left alone',
@@ -271,19 +273,34 @@ check('the on-image caption dim compares like with like',
       re.search(r'opacity:\s*max\(\s*\d+%\s*,\s*var\(--dim-opacity\)\s*\)',
                 strip_comments(css)) is not None)
 
-# -- The timeline canvas is a plain colour -----------------------------
-# A background picture or gradient is rasterised before the first card
+# -- The timeline is a plain colour ------------------------------------
+# A background picture or gradient is rasterised before the first post
 # (a full-size PNG decoded again on every stylesheet parse), so the
-# canvas stays a flat colour.
-canvas = re.search(r'\.timeline-list,\s*\.notification-list-scroller\s*\{'
-                   r'[^}]*\}', css)
-check('the timeline canvas has no background image',
-      canvas is not None and 'background-image' not in canvas.group(0)
-      and 'url(' not in canvas.group(0))
-check('the canvas mix is untouched',
-      re.search(r'\.timeline-list,\s*\.notification-list-scroller\s*\{'
-                r'[^}]*color-mix\(in srgb,\s*var\(--window-bg-color\) 92%',
-                css) is not None)
+# timeline shows the flat pane behind it.
+plain = strip_comments(css)
+timeline_rules = [body for selector, body
+                  in re.findall(r'([^{}]+)\{([^{}]*)\}', plain)
+                  if re.search(r'\.(timeline-list|canvas-list|floating-panes'
+                               r'|notification-list-scroller)\b', selector)]
+check('the timeline and its pane have no background image',
+      bool(timeline_rules) and not any(
+          'background-image' in body or 'url(' in body
+          for body in timeline_rules))
+check('the list lets the pane show through',
+      re.search(r'\.canvas-list\s*\{\s*background:\s*none', plain)
+      is not None)
+
+# -- Floating panes ----------------------------------------------------
+check('the panes are outlined in high contrast',
+      any('.floating-panes' in body and 'var(--border-color)' in body
+          for body in media_bodies(css, 'prefers-contrast: more')))
+check('the post blocks are outlined in high contrast',
+      any('.notification-row' in body and '.thread-card' in body
+          and 'var(--border-color)' in body
+          for body in media_bodies(css, 'prefers-contrast: more')))
+check('the translucent sidebar draws no pane over the desktop',
+      re.search(r'window\.translucent-sidebar \.shell-split\.floating-panes'
+                r'[^{}]*\{\s*background:\s*none', plain) is not None)
 
 # -- Conventions that must stay absent ---------------------------------
 # These are the deprecated or fragile forms the stylesheet is not

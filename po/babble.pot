@@ -181,8 +181,8 @@ msgstr ""
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:158
 msgid ""
-"Blur the desktop behind a translucent sidebar, where the compositor supports "
-"it"
+"Blur the desktop behind the window, around the page, where the compositor "
+"supports it"
 msgstr ""
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:162
@@ -7975,13 +7975,13 @@ msgid "Notifications like favorites and boosts will be less visible"
 msgstr ""
 
 #: src/preferences.py:344
-msgid "T_ranslucent Sidebar"
+msgid "T_ranslucent Background"
 msgstr ""
 
 #: src/preferences.py:345
 msgid ""
-"Blur the desktop behind the sidebar. Needs a compositor that supports "
-"background blur"
+"Blur the desktop behind the window, around the page. Needs a compositor that "
+"supports background blur"
 msgstr ""
 
 #: src/preferences.py:349
