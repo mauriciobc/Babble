@@ -319,11 +319,11 @@ msgstr "Afficher les actions de réponse, boost et favori sur chaque message dan
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:226
 msgid "Group bursts of boosts into a horizontal carousel instead of listing each boost in the timeline"
-msgstr "Regrouper les bursts de boosts dans un carrousel horizontal au lieu de lister chaque boost dans la chronologieQuand une page de messages est surtout composée de partages, les regroupe dans un carrousel horizontal au lieu d’une ligne chacun. S’applique aux fils ouverts ensuite"
+msgstr "Regrouper les séries de partages dans un carrousel horizontal au lieu d’afficher chaque partage dans la chronologie"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:230
 msgid "Show only the first boost of a post that several people boosted"
-msgstr "Afficher uniquement le premier boost d’un message boosté par plusieurs personnesN’affiche que le premier partage d’un message partagé par plusieurs personnes. S’applique aux fils ouverts ensuite"
+msgstr "N’afficher que le premier partage d’un message partagé par plusieurs personnes"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:234
 msgid "Hide reply posts on the home timeline from people you do not follow"
@@ -351,7 +351,7 @@ msgstr "Supprimer les paramètres de suivi des liens ouverts"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:275
 msgid "Open links to posts and profiles on other servers inside Babble"
-msgstr "Ouvrir les liens vers des messages et profils sur d’autres serveurs à l’intérieur de BabbleOuvrir dans l’application les liens vers des messages et profils d’autres serveurs"
+msgstr "Ouvrir dans Babble les liens vers des messages et profils d’autres serveurs"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:279
 msgid "Open web links in a column beside the timeline"
@@ -387,7 +387,7 @@ msgstr "Avertir avant de booster un message avec des médias sans texte alternat
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:305
 msgid "Keep running after the window closes to deliver notifications"
-msgstr "Continuer à fonctionner après la fermeture de la fenêtre pour délivrer les notificationsContinuer à fonctionner après la fermeture de la fenêtre pour afficher les notifications"
+msgstr "Continuer à fonctionner après la fermeture de la fenêtre pour afficher les notifications"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:309
 msgid "Bind a system-wide shortcut that opens the composer"
@@ -423,7 +423,7 @@ msgstr "Types de notifications annoncés sur le bureau"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:338
 msgid "Combine desktop notifications of the same type and post"
-msgstr "Regrouper les notifications de bureau du même type et messageRegrouper en une seule les notifications de même type et de même message"
+msgstr "Regrouper les notifications de bureau de même type et de même message"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:342
 msgid "Notification types hidden from the Notifications page"
@@ -9452,7 +9452,7 @@ msgstr "Astuces de recherche"
 
 #: src/search.py:370
 msgid "Add operators to narrow posts down. Prefix one with “-” to exclude it, for example -is:reply. Search operators may not work on every server."
-msgstr "Ajoutez des opérateurs pour affiner les messages. Préfixez-en un par “-” pour l’exclure, par exemple -is:reply. Les opérateurs de recherche peuvent ne pas fonctionner sur tous les serveurs.Ajoutez des opérateurs pour affiner les messages. Préfixez-en un par « - » pour l’exclure, par exemple -is:reply. Les opérateurs de recherche peuvent ne pas fonctionner sur tous les serveurs."
+msgstr "Ajoutez des opérateurs pour affiner les messages. Préfixez-en un par « - » pour l’exclure, par exemple -is:reply. Les opérateurs de recherche peuvent ne pas fonctionner sur tous les serveurs."
 
 #: src/search.py:382
 msgid "Advanced Search…"
@@ -9480,7 +9480,7 @@ msgstr "_Rechercher"
 
 #: src/searchadvanced.py:37
 msgid "Advanced search may not work on every server. Invert an option by prefixing it with “-”, for example -is:reply hides replies."
-msgstr "La recherche avancée peut ne pas fonctionner sur tous les serveurs. Inversez une option en la préfixant par “-”, par exemple -is:reply cache les réponses.La recherche avancée peut ne pas fonctionner sur tous les serveurs. Inversez une option en la préfixant par « - », par exemple -is:reply masque les réponses."
+msgstr "La recherche avancée peut ne pas fonctionner sur tous les serveurs. Inversez une option en la préfixant par « - », par exemple -is:reply masque les réponses."
 
 #: src/searchadvanced.py:40
 msgid "Query"

@@ -311,19 +311,19 @@ msgstr "Bluesky-Beiträge nativ anzeigen"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:218
 msgid "Show reply, boost and favorite counts on post actions"
-msgstr "Antwort-, Boost- und Favoritenanzahlen auf Beitragsaktionen anzeigenAnzahl der Antworten, geteilten Beiträge und Favoriten bei den Beitragsaktionen"
+msgstr "Anzahl der Antworten, geteilten Beiträge und Favoriten bei den Beitragsaktionen anzeigen"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:222
 msgid "Show the reply, boost and favorite actions on every post in timelines"
-msgstr "Antwort-, Boost- und Favoritenaktionen auf jeden Beitrag in Timelines anzeigenAnzahl der Antworten, geteilten Beiträge und Favoriten bei den Beitragsaktionen"
+msgstr "Die Aktionen Antworten, Teilen und Favorisieren bei jedem Beitrag in Timelines anzeigen"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:226
 msgid "Group bursts of boosts into a horizontal carousel instead of listing each boost in the timeline"
-msgstr "Boost-Cluster als horizontales Karussell zusammenfassen, statt jeden Boost einzeln in der Timeline aufzulistenBesteht eine Seite überwiegend aus geteilten Beiträgen, werden diese in einem horizontalen Karussell zusammengefasst statt in je einer Zeile. Gilt für danach geöffnete Zeitleisten"
+msgstr "Häufungen geteilter Beiträge in einem horizontalen Karussell zusammenfassen, statt jeden einzeln in der Timeline aufzulisten"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:230
 msgid "Show only the first boost of a post that several people boosted"
-msgstr "Nur den ersten Boost eines Beitrags anzeigen, den mehrere Personen gepostet habenZeigt nur das erste Teilen eines Beitrags, den mehrere Personen geteilt haben. Gilt für danach geöffnete Zeitleisten"
+msgstr "Nur das erste Teilen eines Beitrags anzeigen, den mehrere Personen geteilt haben"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:234
 msgid "Hide reply posts on the home timeline from people you do not follow"
@@ -387,7 +387,7 @@ msgstr "Vor dem Teilen von Beiträgen mit Medien ohne Alternativtext warnen"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:305
 msgid "Keep running after the window closes to deliver notifications"
-msgstr "Nach dem Schließen des Fensters weiterlaufen, um Benachrichtigungen zuzustellenNach dem Schließen des Fensters weiterlaufen, um Benachrichtigungen zuzustellen"
+msgstr "Nach dem Schließen des Fensters weiterlaufen, um Benachrichtigungen zuzustellen"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:309
 msgid "Bind a system-wide shortcut that opens the composer"
@@ -671,7 +671,7 @@ msgstr "Markdown in Beiträgen wird als fett, kursiv, durchgestrichen und Code d
 
 #: data/io.github.mauriciobc.Babble.metainfo.xml.in:80
 msgid "New Home settings hide direct messages, quote posts or all replies, and the reading position can sync with your server."
-msgstr "Neue Home-Einstellungen blenden Direktnachrichten, Zitatbeiträge oder alle Antworten aus, und die Leseposition lässt sich mit deinem Server synchronisieren."
+msgstr "Neue Home-Einstellungen blenden Direktnachrichten, Zitatbeiträge oder alle Antworten aus, und die Leseposition lässt sich mit Ihrem Server synchronisieren."
 
 #: data/io.github.mauriciobc.Babble.metainfo.xml.in:81
 msgid "Babble supports Mastodon 5.0."
@@ -679,7 +679,7 @@ msgstr "Babble unterstützt Mastodon 5.0."
 
 #: data/io.github.mauriciobc.Babble.metainfo.xml.in:82
 msgid "Feed Chef judges its experiments by your own reactions, and its scoring is more reliable."
-msgstr "Feed Chef beurteilt seine Experimente anhand deiner eigenen Reaktionen, und seine Bewertung ist zuverlässiger."
+msgstr "Feed Chef beurteilt seine Experimente anhand Ihrer eigenen Reaktionen, und seine Bewertung ist zuverlässiger."
 
 #: data/io.github.mauriciobc.Babble.metainfo.xml.in:83
 msgid "Adding a second account no longer leaves the first one running, and a login the server revoked can be renewed."
@@ -707,7 +707,7 @@ msgstr "In Stunden; ein Beitrag verliert nach der Hälfte dieser Zeit die Hälft
 
 #: src/feedchefmodifiers.py
 msgid "Counts as extra reactions on posts from people you follow (25 points = 1 reaction); the effect fades as the post ages"
-msgstr "Zählt als zusätzliche Reaktionen bei Beiträgen von Personen, denen du folgst (25 Punkte = 1 Reaktion); die Wirkung lässt mit dem Alter des Beitrags nach"
+msgstr "Zählt als zusätzliche Reaktionen bei Beiträgen von Personen, denen Sie folgen (25 Punkte = 1 Reaktion); die Wirkung lässt mit dem Alter des Beitrags nach"
 
 #: src/feedchefpages.py
 #, python-format
@@ -9452,7 +9452,7 @@ msgstr "Suchtipps"
 
 #: src/search.py:370
 msgid "Add operators to narrow posts down. Prefix one with “-” to exclude it, for example -is:reply. Search operators may not work on every server."
-msgstr "Fügen Sie Operatoren hinzu, um Beiträge einzugrenzen. Stellen Sie einem ein „-“ voran, um es auszuschließen, z. B. -is:reply. Suchoperatoren funktionieren möglicherweise nicht auf jedem Server.Fügen Sie Operatoren hinzu, um Beiträge einzugrenzen. Stellen Sie einem ein „-“ voran, um es auszuschließen, z. B. -is:reply. Suchoperatoren funktionieren möglicherweise nicht auf jedem Server."
+msgstr "Fügen Sie Operatoren hinzu, um Beiträge einzugrenzen. Stellen Sie einem ein „-“ voran, um es auszuschließen, z. B. -is:reply. Suchoperatoren funktionieren möglicherweise nicht auf jedem Server."
 
 #: src/search.py:382
 msgid "Advanced Search…"
@@ -9480,7 +9480,7 @@ msgstr "_Suchen"
 
 #: src/searchadvanced.py:37
 msgid "Advanced search may not work on every server. Invert an option by prefixing it with “-”, for example -is:reply hides replies."
-msgstr "Die erweiterte Suche funktioniert möglicherweise nicht auf jedem Server. Kehren Sie eine Option um, indem Sie ein „-“ vorschalten, z. B. -is:reply versteckt Antworten.Die erweiterte Suche funktioniert möglicherweise nicht auf jedem Server. Kehren Sie eine Option um, indem Sie ein „-“ voranstellen, z. B. blendet -is:reply Antworten aus."
+msgstr "Die erweiterte Suche funktioniert möglicherweise nicht auf jedem Server. Kehren Sie eine Option um, indem Sie ein „-“ voranstellen, z. B. blendet -is:reply Antworten aus."
 
 #: src/searchadvanced.py:40
 msgid "Query"

@@ -319,11 +319,11 @@ msgstr "Mostre as ações de resposta, impulsionamento e favorito em cada postag
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:226
 msgid "Group bursts of boosts into a horizontal carousel instead of listing each boost in the timeline"
-msgstr "Agrupe sinais de impulsionamento em um carrossel horizontal em vez de listar cada impulsionamento na timelineQuando uma página de posts é composta em sua maioria por impulsos, agrupa-os em um carrossel horizontal em vez de uma linha para cada um. Vale para linhas do tempo abertas depois"
+msgstr "Agrupar sequências de impulsionamentos em um carrossel horizontal em vez de listar cada um na linha do tempo"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:230
 msgid "Show only the first boost of a post that several people boosted"
-msgstr "Mostre apenas o primeiro impulsionamento de uma postagem que várias pessoas impulsionaramMostra só o primeiro impulso de um post impulsionado por várias pessoas. Vale para linhas do tempo abertas depois"
+msgstr "Mostrar só o primeiro impulsionamento de uma publicação que várias pessoas impulsionaram"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:234
 msgid "Hide reply posts on the home timeline from people you do not follow"
@@ -351,7 +351,7 @@ msgstr "Remover parâmetros de rastreamento de links abertos"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:275
 msgid "Open links to posts and profiles on other servers inside Babble"
-msgstr "Abrir links para postagens e perfis em outros servidores dentro do BabbleAbre links para publicações e perfis de outros servidores dentro do aplicativo"
+msgstr "Abrir dentro do Babble os links para publicações e perfis de outros servidores"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:279
 msgid "Open web links in a column beside the timeline"
@@ -9336,7 +9336,7 @@ msgstr "De um usuário"
 #. Translators: keep the "from:" operator and the examples as-is
 #: src/search.py:88
 msgid "Posts by one account, for example from:me or from:user@example.social"
-msgstr "Postagens de uma única conta, por exemplo de:me ou de:user@example.socialPublicações de uma conta, por exemplo from:me ou from:user@example.social"
+msgstr "Publicações de uma conta, por exemplo from:me ou from:user@example.social"
 
 #: src/search.py:90 src/searchadvanced.py:50
 msgid "Containing"
@@ -9421,7 +9421,7 @@ msgstr "Dicas de pesquisa"
 
 #: src/search.py:370
 msgid "Add operators to narrow posts down. Prefix one with “-” to exclude it, for example -is:reply. Search operators may not work on every server."
-msgstr "Adicione operadores para reduzir as postagens. Prefixe um com “-” para excluí-lo, por exemplo -is:reply. Os operadores de busca podem não funcionar em todos os servidores.Adicione operadores para refinar as publicações. Coloque “-” na frente de um para excluí-lo, por exemplo -is:reply. Os operadores de pesquisa podem não funcionar em todos os servidores."
+msgstr "Adicione operadores para refinar as publicações. Coloque “-” na frente de um para excluí-lo, por exemplo -is:reply. Os operadores de pesquisa podem não funcionar em todos os servidores."
 
 #: src/search.py:382
 msgid "Advanced Search…"
@@ -9449,7 +9449,7 @@ msgstr "_Pesquisar"
 
 #: src/searchadvanced.py:37
 msgid "Advanced search may not work on every server. Invert an option by prefixing it with “-”, for example -is:reply hides replies."
-msgstr "A busca avançada pode não funcionar em todos os servidores. Inverte uma opção prefixando-a com “-”, por exemplo -is:reply oculta respostas.A pesquisa avançada pode não funcionar em todos os servidores. Inverta uma opção colocando “-” na frente, por exemplo -is:reply oculta respostas."
+msgstr "A pesquisa avançada pode não funcionar em todos os servidores. Inverta uma opção colocando “-” na frente, por exemplo -is:reply oculta respostas."
 
 #: src/searchadvanced.py:40
 msgid "Query"

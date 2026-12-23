@@ -311,19 +311,19 @@ msgstr "Mostrar publicaciones de Bluesky de forma nativa"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:218
 msgid "Show reply, boost and favorite counts on post actions"
-msgstr "Mostrar conteos de respuestas, impulsos y favoritos en acciones de publicaciónRecuentos de respuestas, impulsos y favoritos en las acciones de la publicación"
+msgstr "Mostrar los recuentos de respuestas, impulsos y favoritos en las acciones de la publicación"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:222
 msgid "Show the reply, boost and favorite actions on every post in timelines"
-msgstr "Mostrar acciones de respuesta, impulso y favorito en cada publicación en cronologíasRecuentos de respuestas, impulsos y favoritos en las acciones de la publicación"
+msgstr "Mostrar las acciones de responder, impulsar y marcar como favorito en cada publicación de las cronologías"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:226
 msgid "Group bursts of boosts into a horizontal carousel instead of listing each boost in the timeline"
-msgstr "Agrupa ráfagas de impulsos en un carrusel horizontal en lugar de listar cada impulso en la cronologíaCuando una página de publicaciones son sobre todo impulsos, los agrupa en un carrusel horizontal en lugar de una fila para cada uno. Se aplica a las cronologías abiertas después"
+msgstr "Agrupar las rachas de impulsos en un carrusel horizontal en lugar de listar cada impulso en la cronología"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:230
 msgid "Show only the first boost of a post that several people boosted"
-msgstr "Mostrar solo el primer impulso de una publicación que varias personas impulsaronMuestra solo el primer impulso de una publicación impulsada por varias personas. Se aplica a las cronologías abiertas después"
+msgstr "Mostrar solo el primer impulso de una publicación que varias personas impulsaron"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:234
 msgid "Hide reply posts on the home timeline from people you do not follow"
@@ -351,7 +351,7 @@ msgstr "Remover parámetros de seguimiento de enlaces abiertos"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:275
 msgid "Open links to posts and profiles on other servers inside Babble"
-msgstr "Abrir enlaces a publicaciones y perfiles en otros servidores dentro de BabbleAbre los enlaces a publicaciones y perfiles de otros servidores dentro de la aplicación"
+msgstr "Abrir dentro de Babble los enlaces a publicaciones y perfiles de otros servidores"
 
 #: data/io.github.mauriciobc.Babble.gschema.xml:279
 msgid "Open web links in a column beside the timeline"
@@ -9367,7 +9367,7 @@ msgstr "De un usuario"
 #. Translators: keep the "from:" operator and the examples as-is
 #: src/search.py:88
 msgid "Posts by one account, for example from:me or from:user@example.social"
-msgstr "Publicaciones de una cuenta, por ejemplo de:me o de:user@example.socialPublicaciones de una cuenta, p. ej., from:me o from:user@example.social"
+msgstr "Publicaciones de una cuenta, p. ej., from:me o from:user@example.social"
 
 #: src/search.py:90 src/searchadvanced.py:50
 msgid "Containing"
@@ -9452,7 +9452,7 @@ msgstr "Consejos de búsqueda"
 
 #: src/search.py:370
 msgid "Add operators to narrow posts down. Prefix one with “-” to exclude it, for example -is:reply. Search operators may not work on every server."
-msgstr "Añade operadores para reducir publicaciones. Pon “-” delante para excluir, por ejemplo -is:reply. Los operadores de búsqueda pueden no funcionar en todos los servidores.Añade operadores para acotar las publicaciones. Antepón «-» a uno para excluirlo, p. ej., -is:reply. Es posible que los operadores de búsqueda no funcionen en todos los servidores."
+msgstr "Añade operadores para acotar las publicaciones. Antepón «-» a uno para excluirlo, p. ej., -is:reply. Es posible que los operadores de búsqueda no funcionen en todos los servidores."
 
 #: src/search.py:382
 msgid "Advanced Search…"
@@ -9480,7 +9480,7 @@ msgstr "_Buscar"
 
 #: src/searchadvanced.py:37
 msgid "Advanced search may not work on every server. Invert an option by prefixing it with “-”, for example -is:reply hides replies."
-msgstr "La búsqueda avanzada puede no funcionar en todos los servidores. Invierte una opción anteponiendo “-”, por ejemplo -is:reply oculta respuestas.Es posible que la búsqueda avanzada no funcione en todos los servidores. Invierte una opción anteponiéndole «-», p. ej., -is:reply oculta las respuestas."
+msgstr "Es posible que la búsqueda avanzada no funcione en todos los servidores. Invierte una opción anteponiéndole «-», p. ej., -is:reply oculta las respuestas."
 
 #: src/searchadvanced.py:40
 msgid "Query"
