@@ -47,6 +47,7 @@ class WindowLogin:
             current_account=weak_method(self._signed_in_account))
         connect_weak(self.auth, 'succeeded', self._on_auth_succeeded)
         connect_weak(self.auth, 'failed', self._on_auth_failed)
+        connect_weak(self.auth, 'no-keyring', self._on_auth_no_keyring)
         connect_weak(self.auth, 'message', self._on_auth_message)
         connect_weak(self.auth, 'browser', self._on_auth_browser)
         connect_weak(self.auth, 'changed', self._on_auth_changed)
@@ -94,6 +95,10 @@ class WindowLogin:
         # outcome instead of queueing behind it.
         self.toast_overlay.dismiss_all()
         self.show_error(heading, body)
+
+    def _on_auth_no_keyring(self, _flow):
+        self.toast_overlay.dismiss_all()
+        self.present_no_keyring(again=True)
 
     def _on_auth_message(self, _flow, text):
         self.toast_overlay.dismiss_all()

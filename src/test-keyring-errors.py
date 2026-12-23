@@ -10,6 +10,7 @@ import os
 # real stored account.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 import sys
+import tempfile
 
 import gi
 
@@ -36,7 +37,8 @@ if not os.path.exists(bundle):
 Adw.init()
 Gio.Resource.load(bundle)._register()
 
-from src import accounts, main as babble_main, mastodon
+from src import (accounts, keyringstore, main as babble_main, mastodon,
+                 windowsession)
 from src.window import BabbleWindow
 
 failures = []
@@ -82,6 +84,71 @@ first = window.present_no_keyring()
 check('the missing keyring is explained', first is not None
       and first.get_heading() == 'No Keyring Found')
 check('and only once per session', window.present_no_keyring() is None)
+check('outside a Flatpak there is no command to copy',
+      not first.has_response('copy') and 'flatpak' not in first.get_body())
+check('a sign-in that fails explains it again',
+      window.present_no_keyring(again=True) is not None)
+
+# In a Flatpak without the permission, a keyring that is running looks
+# just as missing: the dialog has to name the command that grants it.
+COMMAND = ('flatpak override --user --talk-name=org.freedesktop.secrets '
+           'io.github.mauriciobc.Babble')
+APP = '[Application]\nname=io.github.mauriciobc.Babble\n'
+POLICY = '[Session Bus Policy]\n'
+
+
+def command_in(text):
+    with tempfile.NamedTemporaryFile('w', suffix='.flatpak-info') as info:
+        info.write(text)
+        info.flush()
+        return keyringstore.permission_command(info.name)
+
+
+check('outside a Flatpak nothing is granted',
+      keyringstore.permission_command('/nonexistent/.flatpak-info') is None)
+check('a Flatpak with no bus policy needs the permission',
+      command_in(APP) == COMMAND)
+check('so does one that may only see the keyring',
+      command_in(APP + POLICY + 'org.freedesktop.secrets=see\n') == COMMAND)
+check('one that has it needs nothing',
+      command_in(APP + POLICY + 'org.freedesktop.secrets=talk\n') is None)
+
+windowsession.permission_command = lambda: COMMAND
+sandboxed = window.present_no_keyring(again=True)
+check('in a Flatpak the dialog shows the command',
+      sandboxed.get_body().endswith('\n\n' + COMMAND))
+copied = []
+window.show_toast = copied.append
+sandboxed.emit('response', 'copy')
+read = []
+window.get_clipboard().read_text_async(
+    None, lambda clipboard, result:
+    read.append(clipboard.read_text_finish(result)))
+context = GLib.MainContext.default()
+deadline = GLib.get_monotonic_time() + 5 * GLib.USEC_PER_SEC
+while not read and GLib.get_monotonic_time() < deadline:
+    context.iteration(False)
+check('and copies it', read == [COMMAND] and len(copied) == 1)
+windowsession.permission_command = keyringstore.permission_command
+
+# Signing in is where a new user meets it: the dialog, not a toast.
+failed, explained = [], []
+real_present = window.present_no_keyring
+window.present_no_keyring = lambda again=False: explained.append(again)
+window.show_error = lambda heading, body: failed.append(heading)
+attempt = window.auth.begin()
+window.auth._report_keyring_failure(
+    attempt, {'acct': 'me'}, dbus_error(Gio.DBusError.SERVICE_UNKNOWN))
+check('a sign-in with no keyring opens the dialog once, and no toast',
+      explained == [True] and not failed)
+check('and ends the attempt', not window.auth.waiting)
+attempt = window.auth.begin()
+window.auth._report_keyring_failure(
+    attempt, {'acct': 'me'}, dbus_error(Gio.DBusError.TIMED_OUT))
+check('any other keyring failure keeps its toast',
+      explained == [True] and failed == ['Could not save the login'])
+window.present_no_keyring = real_present
+del window.show_error
 
 # The startup read: a missing keyring shows the dialog and keeps the
 # account; a locked one keeps its toast.

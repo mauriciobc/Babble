@@ -31,11 +31,12 @@ Each item below carries the **symptom** (what you see), the **likely cause** and
 | Symptom | Likely cause | Action |
 |---|---|---|
 | The application says it found no keyring service | No keyring service is running | Turn on GNOME Keyring (or KeePassXC, or another compatible service) and **restart Babble**. |
-| The login is asked for every time the application opens | The keyring is running, but the application cannot talk to it | Check that the service is unlocked. Under Flatpak, the application needs the permission to talk to `org.freedesktop.secrets`. |
+| The same notice, under Flatpak, shows a command | The desktop has no secret portal, and Babble has no permission to use the system keyring | Run `flatpak override --user --talk-name=org.freedesktop.secrets io.github.mauriciobc.Babble` in a terminal and **restart Babble**. |
+| The login is asked for every time the application opens | The keyring is running, but the application cannot talk to it | Check that the service is unlocked. |
 | The notice says the service exists, but the account does not come back | The account entry was deleted from the keyring from outside | Sign in again from the login page, which already names the server. Babble keeps the account, and opens another one that still has its login, if there is one. |
 | A banner says the server signed the account out | The access was revoked on the server, for example from its website | Press `Log In Again`. |
 
-Babble keeps every account in the system keyring. What it stores there is a **token**, not your password: revoking the access means revoking the token on the server.
+Babble keeps every account in the system keyring. Under Flatpak, on a desktop with the secret portal, it keeps them in an encrypted file of its own instead, and needs no permission. What it stores there is a **token**, not your password: revoking the access means revoking the token on the server.
 
 ## 11.4 The timelines do not update
 

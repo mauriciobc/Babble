@@ -160,6 +160,10 @@ class LoginFlow(GObject.Object):
     def failed(self, heading, body):
         """An attempt ended badly; *body* is a plain-text reason."""
 
+    @GObject.Signal(name='no-keyring')
+    def no_keyring(self):
+        """A login could not be saved: no keyring can be reached."""
+
     @GObject.Signal(arg_types=(str,))
     def message(self, text):
         """An outcome worth a toast."""
@@ -560,7 +564,8 @@ class LoginFlow(GObject.Object):
             redirect_uri=redirect_uri, cancellable=self._cancellable)
         return True
 
-    def settle(self, attempt, heading=None, body=None, message=None):
+    def settle(self, attempt, heading=None, body=None, message=None,
+               no_keyring=False):
         """Close out one authorization attempt with a single outcome.
 
         The first outcome wins, so a late failure can neither follow the
@@ -572,17 +577,16 @@ class LoginFlow(GObject.Object):
         self._settled_attempt = attempt
         self._pending_code = None
         self.stop_loopback()
-        if heading is not None:
+        if heading is not None or no_keyring:
             self._client = None
             self._fallback = False
-            # What the authorization in flight is for. A login installs a
-            # new account; a moderation authorization replaces the token
-            # of the one already signed in, asking for the admin scopes
-            # on top.
             self._mode = AUTH_LOGIN
             self._admin_callback = None
             self.emit('changed')
-            self.emit('failed', heading, body)
+            if no_keyring:
+                self.emit('no-keyring')
+            else:
+                self.emit('failed', heading, body)
         elif message is not None:
             self.emit('message', message)
         return True
@@ -702,11 +706,7 @@ class LoginFlow(GObject.Object):
                                      % account.get('acct', '')))
     def _report_keyring_failure(self, attempt, account, error=None):
         if keyring_problem(error) == 'missing':
-            self.settle(
-                attempt, _('No Keyring Found'),
-                _('Babble keeps your login in the system keyring, and no '
-                  'keyring service is running. Start one, such as GNOME '
-                  'Keyring or KeePassXC, then try again.'))
+            self.settle(attempt, no_keyring=True)
             return
         self.settle(
             attempt, _('Could not save the login'),

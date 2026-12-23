@@ -9,6 +9,7 @@ or in a Flatpak with the secret portal an encrypted file of the app's own.
 it cannot be read back there.
 """
 
+import os
 import queue
 import threading
 
@@ -27,6 +28,36 @@ SECRET_SCHEMA = Secret.Schema.new('io.github.mauriciobc.Babble',
 # (task, operation) pairs for the one thread that calls libsecret.
 _calls = queue.SimpleQueue()
 _worker = None
+
+# What a Flatpak is told about its own sandbox.
+FLATPAK_INFO = '/.flatpak-info'
+SECRET_SERVICE = 'org.freedesktop.secrets'
+
+def permission_command(info=FLATPAK_INFO):
+    """The command that lets this Flatpak use the session keyring, or None
+    when there is nothing to grant.
+
+    The Flatpak ships without that permission: with the secret portal
+    libsecret keeps an encrypted file and never needs it. On a desktop
+    without the portal libsecret turns to the session keyring instead,
+    and the sandbox answers as if no keyring were running.
+    """
+    if not os.path.exists(info):
+        return None
+    sandbox = GLib.KeyFile()
+    try:
+        sandbox.load_from_file(info, GLib.KeyFileFlags.NONE)
+        app_id = sandbox.get_string('Application', 'name')
+    except GLib.Error:
+        return None
+    try:
+        if sandbox.get_string('Session Bus Policy',
+                              SECRET_SERVICE) in ('talk', 'own'):
+            return None
+    except GLib.Error:
+        pass  # no policy for it: not granted
+    return 'flatpak override --user --talk-name=%s %s' % (
+        SECRET_SERVICE, app_id)
 
 def _work():
     while True:
