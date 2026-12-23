@@ -159,7 +159,7 @@ class EmojiTextures:
             from .mediacache import _decode_async
             cls.fetcher = imagecache.Fetcher(
                 cls.store,
-                # An inline emoji is drawn at 20-32 px; the server's file
+                # An inline emoji is drawn at 14-24 px; the server's file
                 # is usually that size already, so decode it whole rather
                 # than scaling a header down to nothing.
                 lambda data, key, cancellable, done: _decode_async(
@@ -223,6 +223,9 @@ class InlineEmojiText(Gtk.TextView):
             self.set_wrap_mode(Gtk.WrapMode.NONE)
         else:
             self.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            # Gtk.TextView clips to its bounds, which cuts an emoji that
+            # grows under the pointer (style.css) on the outer lines.
+            self.set_overflow(Gtk.Overflow.VISIBLE)
         self.set_left_margin(0)
         self.set_right_margin(0)
         self.set_top_margin(0)
@@ -337,9 +340,16 @@ class InlineEmojiText(Gtk.TextView):
 
     def do_size_allocate(self, width, height, baseline):
         Gtk.TextView.do_size_allocate(self, width, height, baseline)
+        if self.get_wrap_mode() == Gtk.WrapMode.NONE:
+            # A line squeezed below its text's width needs the clip to
+            # stay off its neighbours; one that fits must not cut an
+            # emoji growing under the pointer.
+            natural = self.do_measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+            self.set_overflow(Gtk.Overflow.HIDDEN if natural > width
+                              else Gtk.Overflow.VISIBLE)
+            return
         if width == self._checked_width \
-                or self._height_override is not None \
-                or self.get_wrap_mode() == Gtk.WrapMode.NONE:
+                or self._height_override is not None:
             return
         self._checked_width = width
         # The height this was allocated was measured at another width:
@@ -368,6 +378,14 @@ class InlineEmojiText(Gtk.TextView):
             layout = self.create_pango_layout(
                 buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True))
             layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+            root = self.get_root()
+            if self.has_css_class('body') and root is not None \
+                    and root.has_css_class('large-line-height'):
+                # The layout does not carry CSS line-height; without it
+                # a new row measures short and the list then shifts.
+                attrs = Pango.AttrList()
+                attrs.insert(Pango.attr_line_height_new(1.4))
+                layout.set_attributes(attrs)
             self._estimate_layout = layout
         return layout
 

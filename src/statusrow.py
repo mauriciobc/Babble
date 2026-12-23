@@ -596,7 +596,7 @@ class StatusRow(StatusFold, Gtk.Overlay):
         segments = parse_content(html, wants_inline_dropped(status))
         self.content.link_mentions = status.get('mentions')
         self.content.set_emoji_size(
-            32 if _flag('enlarge-custom-emojis') else 20)
+            24 if _flag('enlarge-custom-emojis') else 20)
         shown, collapsible = _collapse_view(segments)
         expanded = bool(item.ui.get('expanded'))
         if collapsible and not expanded:
