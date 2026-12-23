@@ -197,6 +197,7 @@ class LoginFlow(GObject.Object):
         self._admin_callback = None
         # The account a moderation authorization was started for.
         self._admin_owner = None
+        self._replaced = None
         self._attempt = 0
         self._settled_attempt = -1
         self._pending_code = None
@@ -629,11 +630,28 @@ class LoginFlow(GObject.Object):
         if self.admin:
             self._on_admin_token(client, account, attempt)
             return
-        client.store_secret_token(
-            account['id'], client.token,
-            lambda error: self._on_token_stored(client, account, attempt,
-                                                error),
-            cancellable=self._cancellable)
+        self._store_token(client, account, attempt, self._on_token_stored)
+
+    def _store_token(self, client, account, attempt, stored):
+        """Write the new token, first reading the login it overwrites:
+        tokens never expire, so that one has to be revoked afterwards."""
+        def read(replaced):
+            if attempt != self._attempt:
+                return
+            self._replaced = replaced
+            client.store_secret_token(
+                account['id'], client.token,
+                lambda error: stored(client, account, attempt, error),
+                cancellable=self._cancellable)
+        client.load_stored_login(account['id'], read, self._cancellable)
+
+    def _revoke_replaced(self, client):
+        replaced, self._replaced = self._replaced, None
+        if replaced is not None and replaced[0] != client.token:
+            client.revoke_token_async(
+                replaced[0], lambda _client, result, _data=None:
+                discard_reply(client.revoke_token_finish, result),
+                app=replaced[1:])
 
     def _on_token_stored(self, client, account, attempt, error):
         """Commit the login once the token is really in the keyring.
@@ -671,6 +689,7 @@ class LoginFlow(GObject.Object):
         # be dismissed by this one at once).
         note = account_state_message(account)
         self.emit('succeeded', account)
+        self._revoke_replaced(client)
         pending, self._admin_callback = self._admin_callback, None
         self._client = None
         self._fallback = False
@@ -710,11 +729,8 @@ class LoginFlow(GObject.Object):
                 'The signed-in account changed while moderation was being '
                 'authorized.'))
             return
-        client.store_secret_token(
-            account['id'], client.token,
-            lambda error: self._on_admin_token_stored(client, account,
-                                                      attempt, error),
-            cancellable=self._cancellable)
+        self._store_token(client, account, attempt,
+                          self._on_admin_token_stored)
 
     def _on_admin_token_stored(self, client, account, attempt, error):
         if attempt != self._attempt:
@@ -742,6 +758,7 @@ class LoginFlow(GObject.Object):
                                _('The system keyring refused to store the '
                                  'login.'))
             return
+        self._revoke_replaced(client)
         if self._stale_admin_owner():
             # Saved for the account that asked; the session that is
             # current now must not adopt it.

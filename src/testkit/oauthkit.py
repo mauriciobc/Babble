@@ -143,6 +143,9 @@ class StubClient(GObject.Object):
     def invalid_response(self, what):
         return MastodonClient.invalid_response(self, what)
 
+    def load_stored_login(self, account_id, callback, cancellable=None):
+        callback(None)
+
     def store_secret_token(self, account_id, token, callback=None,
                            cancellable=None):
         self.stored = (account_id, token)

@@ -73,11 +73,6 @@ class WindowLogin:
             # account already signed in, asking for the admin scopes on
             # top, instead of installing a second session.
             if self.client is not None and client is not None:
-                # Tokens never expire, so the one being replaced would
-                # stay valid on the server for good.
-                self.client.revoke_token_async(
-                    self.client.token, lambda old, result, _d=None:
-                    auth.discard_reply(old.revoke_token_finish, result))
                 self.client.token = client.token
                 self.client.adopt_client_credentials(client)
         else:
@@ -148,11 +143,6 @@ class WindowLogin:
         # Bound to the account that asked for it: a switch or a logout
         # while the browser step is open must not let the reply install a
         # token for the account that replaced it.
-        if not self.client.client_id:
-            # Needed to revoke the token the new one replaces, and the
-            # new login overwrites them in the keyring.
-            self.client.load_client_credentials(self.account['id'],
-                                                lambda _known: None)
         self.auth.start_admin(
             self.account['instance'], account_store.account_key(self.account),
             callback, self._has_other_account(self.account))

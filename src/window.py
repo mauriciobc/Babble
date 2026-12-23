@@ -44,6 +44,8 @@ HOME_FILTER_KEYS = (
 # not be understood either. The document id is the application id, which
 # is what share/help/<lang>/<app id>/ is keyed by.
 APP_ID = 'io.github.mauriciobc.Babble'
+# A button of the title bar, with the space next to it.
+TITLE_BUTTON_WIDTH = 37
 HELP_SCHEME = 'help'
 HELP_URI = HELP_SCHEME + ':' + APP_ID
 PROJECT_URL = 'https://github.com/mauriciobc/Babble'
@@ -154,6 +156,7 @@ class BabbleWindow(WindowLogin, WindowSession, WindowPlaces,
         self._setup_streaming()
         self._setup_actions()
         self._setup_account_ui()
+        self._setup_minimum_width()
         self._setup_sidebar_and_lifecycle()
 
         self._refresh_sidebar()
@@ -285,6 +288,21 @@ class BabbleWindow(WindowLogin, WindowSession, WindowPlaces,
 
     def _on_goto_place_action(self, _action, param):
         self.show_page(param.get_string())
+
+    def _setup_minimum_width(self):
+        """Pages fit the template's minimum width next to a close button;
+        each further title button takes its width from the page."""
+        self._page_width = self.get_property('width-request')
+        settings = self.get_settings()
+        connect_weak(settings, 'notify::gtk-decoration-layout',
+                     self._on_title_buttons_changed)
+        self._on_title_buttons_changed(settings)
+
+    def _on_title_buttons_changed(self, settings, *_args):
+        layout = settings.props.gtk_decoration_layout or ''
+        extra = sum(name in layout for name in ('minimize', 'maximize'))
+        self.set_property('width-request',
+                          self._page_width + extra * TITLE_BUTTON_WIDTH)
 
     def _setup_account_ui(self):
         self.switcher = account_store.AccountSwitcher(self.settings)

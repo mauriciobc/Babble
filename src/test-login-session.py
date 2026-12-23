@@ -20,7 +20,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Adw, Gio, GLib, Soup
+from gi.repository import Adw, GLib, Gio, Gtk, Soup
 
 if not os.environ.get('DISPLAY') \
         and not os.environ.get('WAYLAND_DISPLAY'):
@@ -240,6 +240,28 @@ check('the outcome is still toasted and the flow is idle',
       not window.auth.waiting
       and len(accounts.read_accounts(window.settings)) == 2)
 
+# --- an account that is already stored logs in again -----------------------
+
+keyring[INSTANCE, clientoauth.CLIENT_CREDENTIALS_KIND + '2'] = \
+    '{"client_id": "app-2", "client_secret": "secret-2"}'
+# The server gives each login a token of its own.
+replaced_token = window.client.token = 'token-old'
+keyring[INSTANCE, '2'] = replaced_token
+window.begin_add_account()
+window.instance_entry.set_text('example.test')
+opened.clear()
+requests.clear()
+window.on_login_clicked(None)
+until(lambda: opened)
+check('the same account logs in again', finish_login('2'))
+settle()
+check('the login it had is revoked with its own application',
+      window.client.token != replaced_token
+      and [r[3] for r in requests if r[1] == '/oauth/revoke']
+      == [{'client_id': 'app-2', 'client_secret': 'secret-2',
+           'token': replaced_token}],
+      [r for r in requests if 'oauth' in r[1]])
+
 # --- a moderation token replaces the login's ------------------------------
 
 sign_in('1')
@@ -263,6 +285,25 @@ check('the token it replaced is revoked with its own application',
       == [{'client_id': 'old-app', 'client_secret': 'old-secret',
            'token': 'token-1'}],
       [r for r in requests if 'oauth' in r[1]])
+
+# --- every page fits the narrowest window ----------------------------------
+
+window.set_default_size(360, 640)
+for layout, narrowest in ((':close', 360),
+                          ('icon:minimize,maximize,close', 434)):
+    window.get_settings().props.gtk_decoration_layout = layout
+    settle(0.3)
+    clipped = []
+    for place in ('home', 'notifications', 'explore', 'search', 'bookmarks'):
+        window.show_page(place)
+        settle(0.3)
+        needs = window.get_content().measure(Gtk.Orientation.HORIZONTAL,
+                                             -1)[0]
+        if needs > window.get_width():
+            clipped.append((place, needs, window.get_width()))
+    check('no page is clipped with the title buttons %s' % layout,
+          window.get_width() == narrowest and not clipped,
+          (window.get_width(), clipped))
 
 # --- the composer reopens while it closes ----------------------------------
 
