@@ -86,6 +86,14 @@ def rows():
     return sorted(found, key=lambda row: bounds(row).get_y())
 
 
+def menu_has_actions(row):
+    """Whether *row*'s menu, opened now, has the action buttons."""
+    row._overflow.prepare()
+    model = row._overflow.get_menu_model()
+    hint = model.get_item_attribute_value(0, 'display-hint', None)
+    return hint is not None and hint.get_string() == 'horizontal-buttons'
+
+
 def settled():
     """The rail is shown and its glide has ended."""
     return rail.has_css_class('shown') and rail._glide is None
@@ -124,6 +132,8 @@ x, y = middle(first)
 rail._on_motion(None, x + 1, y)
 check('the rail comes to the post under the pointer',
       wait(settled) and rail._bar.item is first.item)
+check('the menu leaves out the actions the rail shows, on that post only',
+      not menu_has_actions(first) and menu_has_actions(second))
 check('it is level with the post and clear of its text',
       wait(lambda: beside(first), 1), (bounds(rail), bounds(first)))
 check('its buttons show icons only, with the count left to the label',
@@ -153,6 +163,11 @@ gtk_settings.reset_property('gtk-interface-reduced-motion')
 rail._on_motion(None, *middle(second))
 wait(lambda: rail._bar.item is second.item and settled())
 
+rail._on_key(None)
+check('a key puts the actions back in the menu', menu_has_actions(second))
+x, y = middle(second)
+rail._on_motion(None, x + 1, y)
+wait(settled)
 rail._on_leave(None)
 check('it leaves with the pointer',
       wait(lambda: not rail.get_visible())
@@ -175,6 +190,7 @@ rail._on_motion(None, *middle(rows()[2]))
 wait(lambda: False, 0.4)
 check('it stays away when the gutter has no room for it',
       not rail.has_css_class('shown'), page.overlay.get_width())
+check('and the menu keeps the actions there', menu_has_actions(rows()[2]))
 
 gone = [page.weak_ref(), rail.weak_ref()]
 window.set_content(None)
