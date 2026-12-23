@@ -160,6 +160,28 @@ settle(1200)
 check('and translucent again once it closes', alpha_at(sidebar) == wide,
       alpha_at(sidebar))
 
+
+def span(widget):
+    box = widget.compute_bounds(window)[1]
+    return (round(box.get_x()), round(box.get_width()))
+
+
+# The icon rail: the menu button above it is as wide as its column.
+for direction in (Gtk.TextDirection.LTR, Gtk.TextDirection.RTL):
+    Gtk.Widget.set_default_direction(direction)
+    window.settings.set_string('sidebar-style', 'icons')
+    settle(1200)
+    check('the menu button spans the icon column (%s)' % direction.value_nick,
+          span(window.primary_menu_button) == span(window.sidebar_stack)
+          and span(window.sidebar_stack)[1] == 64,
+          (span(window.primary_menu_button), span(window.sidebar_stack)))
+Gtk.Widget.set_default_direction(Gtk.TextDirection.LTR)
+window.settings.set_string('sidebar-style', 'full')
+settle(1200)
+check('the full sidebar keeps an ordinary menu button',
+      span(window.primary_menu_button)[1] < 40,
+      span(window.primary_menu_button))
+
 window.settings.set_boolean('translucent-sidebar', False)
 settle(1200)
 check('with the preference off the sidebar is opaque',

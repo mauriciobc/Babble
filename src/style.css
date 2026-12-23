@@ -986,6 +986,35 @@ window.translucent-sidebar .shell-split.floating-panes > .sidebar-pane > toolbar
   background: none;
 }
 
+/* The menu button is as wide as the column below it and in line with
+   it, so its icon sits over the column's icons. The 1px undoes the
+   bar's own -1px side margins. */
+.rail-header > windowhandle > box {
+  padding-left: 1px;
+  padding-right: 1px;
+}
+
+/* The gap the bar keeps before a title, which this one does not have. */
+.rail-header > windowhandle > box > widget > box.start {
+  margin: 0;
+  padding: 0;
+  border-spacing: 0;
+}
+
+.rail-header menubutton > button {
+  min-width: 64px;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.rail-header:dir(ltr) menubutton {
+  margin-left: 8px;
+}
+
+.rail-header:dir(rtl) menubutton {
+  margin-right: 8px;
+}
+
 .sidebar-rail row {
   min-height: 36px;
 }

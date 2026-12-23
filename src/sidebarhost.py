@@ -165,6 +165,11 @@ class SidebarHost:
         window.sidebar_stack.set_visible_child_name(
             'icons' if rail else 'full')
         window.sidebar_compose_button.set_visible(not rail)
+        # Alone above the rail, the menu button spans its column.
+        if rail:
+            window.sidebar_header.add_css_class('rail-header')
+        else:
+            window.sidebar_header.remove_css_class('rail-header')
         # The mode button serves the full sidebar and the rail alike. A
         # dropdown arrow adds about 16px, which a 64px rail has no room
         # for, so the rail gets the bare icon, centred.
