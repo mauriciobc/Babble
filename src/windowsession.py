@@ -24,7 +24,7 @@ from . import emojichooser
 from . import feedback
 from .api import accounts as api_accounts
 from .capabilities import COLLECTIONS_API_VERSION
-from .keyringstore import clear_secret_async
+from .keyringstore import clear_secret_async, permission_command
 from .mastodon import MastodonClient, keyring_problem
 from .mediacache import AvatarCache
 from .statustext import relative_time
@@ -127,19 +127,28 @@ class WindowSession:
         # later and the shell is built then.
         client.load_secret_token(account_id, loaded)
 
-    def present_no_keyring(self):
-        """Say once per session that no keyring is running, and what to
-        do. Returns the dialog, or None when it was already shown."""
-        if self._no_keyring_shown:
+    def present_no_keyring(self, again=False):
+        """Say once per session that no keyring can be reached, and what to
+        do; *again* says it regardless, for a sign-in that just failed.
+        Returns the dialog, or None when it was already shown."""
+        if self._no_keyring_shown and not again:
             return None
         self._no_keyring_shown = True
-        dialog = Adw.AlertDialog.new(
-            _('No Keyring Found'),
-            _('Babble keeps your login in the system keyring, and no '
-              'keyring service is running. Start one, such as GNOME '
-              'Keyring or KeePassXC, then restart Babble.'))
+        command = permission_command()
+        if command is None:
+            body = _('Babble keeps your login in the system keyring, and no '
+                     'keyring service is running. Start one, such as GNOME '
+                     'Keyring or KeePassXC, then restart Babble.')
+        else:
+            # Translators: a terminal command follows on its own line.
+            body = _('On this desktop, Babble needs your permission to keep '
+                     'your login in the system keyring. Run this command in '
+                     'a terminal, then restart Babble:') + '\n\n' + command
+        dialog = Adw.AlertDialog.new(_('No Keyring Found'), body)
         dialog.add_response('close', _('_Close'))
         dialog.add_response('help', _('_Learn More'))
+        if command is not None:
+            dialog.add_response('copy', _('_Copy'))
         dialog.set_default_response('close')
         dialog.set_close_response('close')
         connect_weak(dialog, 'response', self._on_no_keyring_response)
@@ -149,6 +158,9 @@ class WindowSession:
     def _on_no_keyring_response(self, _dialog, response):
         if response == 'help':
             self.open_help()
+        elif response == 'copy':
+            self.get_clipboard().set(permission_command() or '')
+            self.show_toast(_('Copied command to clipboard'))
 
     def get_stored_account(self):
         return account_store.active_account(self.settings)

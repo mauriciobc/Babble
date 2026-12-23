@@ -41,9 +41,14 @@
       service such as GNOME Keyring or KeePassXC to be running. If none is,
       Babble says so when it starts or when you sign in, and keeps the
       account it already has. Start a keyring service and restart Babble.
-      In a Flatpak, the app needs permission to talk to
-      <code>org.freedesktop.secrets</code>.
     </p>
+    <p>
+      In a Flatpak, Babble normally keeps logins in an encrypted file of its
+      own. On a desktop without the secret portal it needs your permission
+      to use the system keyring. Run this command in a terminal, then
+      restart Babble:
+    </p>
+    <screen>flatpak override --user --talk-name=org.freedesktop.secrets io.github.mauriciobc.Babble</screen>
   </section>
 
   <section id="server">

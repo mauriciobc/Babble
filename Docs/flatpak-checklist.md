@@ -57,7 +57,11 @@ session-bus access:
 | `--socket=wayland`, `--socket=fallback-x11` | display; fallback for XWayland-only paths |
 | `--device=dri` | GL rendering |
 | `--socket=pulseaudio` | media audio |
-| `--talk-name=org.freedesktop.secrets` | the system keyring |
+
+Not granted, on purpose: `--talk-name=org.freedesktop.secrets`. With the
+secret portal, libsecret keeps logins in an encrypted file and never uses
+it. On a desktop without the portal, Babble shows the `flatpak override`
+command that grants it (`keyringstore.permission_command`).
 
 Also confirm: `BABBLE_PLUGIN_PATH` is ignored in the sandbox
 (plan D2), and no plugin is fetched automatically.
