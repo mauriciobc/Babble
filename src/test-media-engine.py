@@ -185,6 +185,45 @@ wait(lambda: engine.play is None, 5)
 check('... and the engine then releases normally',
       engine.how in ('stopped', 'settled'), repr(engine.how))
 
+# GstPlay queues play() and pause(): one passed on while a stop is in
+# flight ran after it and started the pipeline again, and the teardown that
+# trusted the STOPPED deadlocked with it.
+
+
+def comes_back(engine):
+    return wait(lambda: engine.play.get_pipeline().get_state(0).state
+                > Gst.State.READY, 0.7)
+
+
+engine, owner = started()
+engine.start()
+engine.stop()
+engine.start()
+engine.pause()
+wait(lambda: not engine._stopping, 5)
+check('play and pause during a stop do not restart the pipeline',
+      not comes_back(engine))
+engine.release()
+wait(lambda: engine.play is None, 5)
+
+# The start is not lost when a load waits for that stop.
+engine, owner = started()
+engine.stop()
+engine.load(URI)
+engine.start()
+check('a start during a stop plays the load that waited',
+      wait(lambda: engine.state.value_nick == 'playing', 5),
+      engine.state.value_nick)
+
+# A second stop cancels the load that waited for the first.
+engine.stop()
+engine.load(URI)
+engine.stop()
+wait(lambda: not engine._stopping, 5)
+check('a second stop drops the waiting load', not comes_back(engine))
+engine.release()
+wait(lambda: engine.play is None, 5)
+
 # Release while a stop is in flight.
 engine, owner = started()
 engine.start()
