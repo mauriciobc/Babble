@@ -9,7 +9,8 @@ One floating widget rather than a hidden bar per row, so scrolling and
 row recycling pay nothing for it, and it is built on the first hover.
 
 It is a pointer shortcut only: keyboard, touch and windows too narrow
-for a gutter use the post's menu, which holds the same actions.
+for a gutter use the post's menu, which holds the same actions whenever
+the rail is not beside the post.
 """
 
 import gi
@@ -18,7 +19,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Graphene', '1.0')
 
-from gi.repository import Adw, GLib, Graphene, Gtk
+from gi.repository import Adw, Gdk, GLib, Graphene, Gtk
 
 from . import appsettings, mediapolicy, tileactions
 from .statusrow import StatusRow
@@ -73,6 +74,12 @@ class HoverActions(Adw.Bin):
         connect_weak(motion, 'motion', self._on_motion)
         connect_weak(motion, 'leave', self._on_leave)
         overlay.add_controller(motion)
+        # Before the focused widget: a menu this key opens needs the
+        # actions the rail would have.
+        keys = Gtk.EventControllerKey(
+            propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        connect_weak(keys, 'key-pressed', self._on_key)
+        overlay.add_controller(keys)
         # 'changed' too: posts arriving above move the rows as well.
         connect_weak(adjustment, 'value-changed', self._on_scrolled)
         connect_weak(adjustment, 'changed', self._on_scrolled)
@@ -89,6 +96,10 @@ class HoverActions(Adw.Bin):
     def _on_leave(self, _controller):
         self._pointer = None
         self._after(LINGER_MS, self._leave)
+
+    def _on_key(self, *_args):
+        self._leave()
+        return Gdk.EVENT_PROPAGATE
 
     def _on_scrolled(self, _adjustment):
         if self._row is None and self._pointer is None:
@@ -194,12 +205,15 @@ class HoverActions(Adw.Bin):
         self._set_phase(FADE_MS, self._vanish)
 
     def _mark(self, row):
-        """Keep the shown post lifted while the pointer is on the rail."""
+        """Keep the shown post lifted while the pointer is on the rail,
+        and its menu without the actions the rail has."""
         if self._row is not None:
             self._row.remove_css_class('lifted')
+            self._row.set_actions_beside(False)
         self._row = row
         if row is not None:
             row.add_css_class('lifted')
+            row.set_actions_beside(True)
 
     def _set_phase(self, delay, method):
         if self._phase:

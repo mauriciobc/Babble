@@ -355,6 +355,11 @@ class StatusRow(StatusFold, Gtk.Overlay):
         elif name == 'restored':
             self.set_visible(True)
 
+    def set_actions_beside(self, beside):
+        """Whether the hover rail shows this post's actions beside it:
+        the menu then leaves them out."""
+        self._overflow.actions_beside = beside
+
     def _on_edited_clicked(self, _button):
         self._overflow.show_history()
 

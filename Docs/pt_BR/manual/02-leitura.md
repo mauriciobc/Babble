@@ -118,7 +118,7 @@ Cada publicação tem uma barra de ações na parte de baixo, com cinco botões:
 
 As contagens (`12 boosts`, `4 favorites`) só aparecem com a preferência **Interaction Counters** ligada.
 
-Quando **Post Actions on Timelines** está desligada — o padrão — a barra de ações some das timelines e os botões migram para o menu `More Options` da publicação, como uma linha de ícones. Nas páginas de fio, a barra aparece sempre.
+Quando **Post Actions on Timelines** está desligada — o padrão — a barra de ações some das timelines e os botões aparecem ao lado da publicação sob o ponteiro. Com o teclado ou o toque, ou quando a janela não tem espaço ao lado da publicação, eles ficam no menu `More Options` da publicação, como uma linha de ícones. Nas páginas de fio, a barra aparece sempre.
 
 ### Antes de impulsionar
 

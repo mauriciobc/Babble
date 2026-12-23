@@ -117,7 +117,7 @@ A **post** is the unit of content. It has an author, text, a time, and it can ha
 | **Description** (*alt text*) | The textual description of an image, attached to the media. It is what a screen reader reads and what someone who cannot see the image uses. |
 | **Sensitive content** | A media marker that covers it until it is revealed. |
 
-The four main verbs — `Reply`, `Boost`, `Quote`, `Favorite` — and the `Bookmark` are in the action bar of every post. If you turn off *Post Actions on Timelines* in Preferences, they move to the post's `More Options` menu, but stay available.
+The four main verbs — `Reply`, `Boost`, `Quote`, `Favorite` — and the `Bookmark` are in the action bar of every post. If you turn off *Post Actions on Timelines* in Preferences, they appear beside the post under the pointer or, where that is not possible, in the post's `More Options` menu.
 
 ### The window: sidebar, pages and overlays
 

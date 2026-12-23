@@ -118,7 +118,7 @@ Every post has an action bar at the bottom, with five buttons:
 
 The counts (`12 boosts`, `4 favorites`) appear only when the **Interaction Counters** preference is on.
 
-When **Post Actions on Timelines** is off — the default — the action bar disappears from the timelines and the buttons move to the post's `More Options` menu, as a row of icons. On thread pages, the bar always appears.
+When **Post Actions on Timelines** is off — the default — the action bar disappears from the timelines and the buttons appear beside the post under the pointer. With the keyboard or touch, or when the window has no room beside the post, they are in the post's `More Options` menu, as a row of icons. On thread pages, the bar always appears.
 
 ### Before you boost
 

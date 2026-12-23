@@ -117,7 +117,7 @@ Uma **publicação** (*post*) é a unidade de conteúdo. Ela tem autor, texto, h
 | **Descrição** (*alt text*) | A descrição textual de uma imagem, anexada à mídia. É o que um leitor de tela lê e o que quem não enxerga a imagem usa. |
 | **Conteúdo sensível** | Marcador de mídia que a cobre até ser revelado. |
 
-Os quatro verbos principais — `Reply`, `Boost`, `Quote`, `Favorite` — e o `Bookmark` estão na barra de ações de cada publicação. Se você desativar *Post Actions on Timelines* em Preferências, eles migram para o menu `More Options` da publicação, mas continuam disponíveis.
+Os quatro verbos principais — `Reply`, `Boost`, `Quote`, `Favorite` — e o `Bookmark` estão na barra de ações de cada publicação. Se você desativar *Post Actions on Timelines* em Preferências, eles aparecem ao lado da publicação sob o ponteiro ou, onde isso não é possível, no menu `More Options` da publicação.
 
 ### A janela: barra lateral, páginas e sobreposições
 
