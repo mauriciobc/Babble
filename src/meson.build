@@ -461,6 +461,16 @@ fatal_test_env.set('LC_ALL', 'C')
 fatal_test_env.set('GSK_RENDERER', 'cairo')
 fatal_test_env.set('G_DEBUG', 'fatal-criticals')
 
+# Tests use Mesa's EGL where there is a choice, as CI does. Meson runs
+# them with MALLOC_PERTURB_, and NVIDIA's EGL reads freed memory in its
+# exit handler: a GTK program that played one video through
+# gtk4paintablesink then dies on exit, with no Babble code in it.
+mesa_egl = '/usr/share/glvnd/egl_vendor.d/50_mesa.json'
+if import('fs').exists(mesa_egl)
+  test_env.set('__EGL_VENDOR_LIBRARY_FILENAMES', mesa_egl)
+  fatal_test_env.set('__EGL_VENDOR_LIBRARY_FILENAMES', mesa_egl)
+endif
+
 test('timeline render', python,
   args: [files('test-timeline.py')],
   env: test_env,
