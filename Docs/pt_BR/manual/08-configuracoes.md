@@ -1,7 +1,7 @@
 # 8 — Preferências: referência completa
 
 > **Documento:** `BABBLE-MAN-001` — capítulo 8 — v1.1 — aprovado
-> **Software descrito:** Babble 0.4.0 · **Data:** 2026-12-08 · **Pai:** [Manual do Usuário do Babble](README.md)
+> **Software descrito:** Babble 0.5.0 · **Data:** 2026-12-23 · **Pai:** [Manual do Usuário do Babble](README.md)
 
 Este capítulo é de **referência**: ele lista cada preferência, o que ela faz e quando ela tem efeito. Não há passo a passo aqui — para isso, veja os capítulos de função.
 

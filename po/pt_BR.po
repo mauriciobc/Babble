@@ -653,6 +653,50 @@ msgstr "Traduções: nada já traduzido foi perdido. Esta versão adiciona 35 st
 msgid "Initial public release."
 msgstr "Primeira versão pública."
 
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:65
+msgid "Babble has a new look. The sidebar and the page are rounded panes on one background, posts sit on a soft tint and lift under the pointer, and the media viewer keeps its zoom controls below the picture."
+msgstr "O Babble tem um novo visual. A barra lateral e a página são painéis arredondados sobre um mesmo fundo, as publicações têm um tom suave e se elevam sob o ponteiro, e o visualizador de mídia mostra os controles de zoom abaixo da imagem."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:71
+msgid "Rest the pointer on a post and its actions slide in beside it. The background around the page can also be translucent; turn that on in Preferences."
+msgstr "Deixe o ponteiro sobre uma publicação e as ações dela aparecem ao lado. O fundo ao redor da página também pode ser translúcido; ative isso nas Preferências."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:78
+msgid "The Command Palette, opened with Ctrl+K, finds actions, people, hashtags and posts."
+msgstr "A paleta de comandos, aberta com Ctrl+K, encontra ações, pessoas, hashtags e publicações."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:79
+msgid "Markdown in posts is shown as bold, italic, strikethrough and code."
+msgstr "O Markdown nas publicações aparece como negrito, itálico, tachado e código."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:80
+msgid "New Home settings hide direct messages, quote posts or all replies, and the reading position can sync with your server."
+msgstr "Novas opções do Início ocultam mensagens diretas, publicações com citação ou todas as respostas, e a posição de leitura pode ser sincronizada com o seu servidor."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:81
+msgid "Babble supports Mastodon 5.0."
+msgstr "O Babble é compatível com o Mastodon 5.0."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:82
+msgid "Feed Chef judges its experiments by your own reactions, and its scoring is more reliable."
+msgstr "O Feed Chef avalia os experimentos pelas suas próprias reações, e a pontuação está mais confiável."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:83
+msgid "Adding a second account no longer leaves the first one running, and a login the server revoked can be renewed."
+msgstr "Adicionar uma segunda conta não deixa mais a primeira em execução, e um login revogado pelo servidor pode ser renovado."
+
+#: data/io.github.mauriciobc.Babble.gschema.xml:92
+msgid "Deprecated: replaced by catch-up-enabled and kept for one release. At startup a stored true value turns catch-up-enabled off and the key is reset; nothing else reads it."
+msgstr "Obsoleto: substituído por catch-up-enabled e mantido por uma versão. Na inicialização, um valor verdadeiro armazenado desativa catch-up-enabled e a chave é redefinida; nada mais a lê."
+
+#: data/io.github.mauriciobc.Babble.gschema.xml:96
+msgid "Enable Catch Up"
+msgstr "Ativar o Catch Up"
+
+#: data/io.github.mauriciobc.Babble.gschema.xml:97
+msgid "When off, Catch Up is not loaded at all: no sidebar entry, no fetching and no prewarming. Its open page is closed at once."
+msgstr "Quando desativado, o Catch Up não é carregado: sem entrada na barra lateral, sem busca de dados e sem pré-carregamento. A página aberta é fechada na hora."
+
 #: src/accountrows.py:55
 msgid "This account’s handle could not be verified"
 msgstr "O identificador desta conta não pôde ser verificado"

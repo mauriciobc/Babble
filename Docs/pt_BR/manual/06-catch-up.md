@@ -1,7 +1,7 @@
 # 6 — Catch Up: recuperar o que você perdeu
 
 > **Documento:** `BABBLE-MAN-001` — capítulo 6 — v1.1 — aprovado
-> **Software descrito:** Babble 0.4.0 · **Data:** 2026-12-08 · **Pai:** [Manual do Usuário do Babble](README.md)
+> **Software descrito:** Babble 0.5.0 · **Data:** 2026-12-23 · **Pai:** [Manual do Usuário do Babble](README.md)
 
 O `Catch Up` é um resumo único do que você perdeu na sua timeline `Home` desde um momento à sua escolha, salvo como um instantâneo que nunca muda depois disso. É a resposta do Babble para a pergunta que toda rede social deixa para trás: *o que eu perdi?*
 

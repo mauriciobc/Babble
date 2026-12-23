@@ -1,7 +1,7 @@
 # 6 — Catch Up: recovering what you missed
 
 > **Document:** `BABBLE-MAN-001` — chapter 6 — v1.1 — approved
-> **Software described:** Babble 0.4.0 · **Date:** 2026-12-08 · **Parent:** [The Babble User Manual](README.md)
+> **Software described:** Babble 0.5.0 · **Date:** 2026-12-23 · **Parent:** [The Babble User Manual](README.md)
 
 `Catch Up` is a one-off digest of what you missed in your `Home` timeline since a moment you choose, saved as a snapshot that never changes afterwards. It is Babble's answer to the question every social network leaves behind: *what did I miss?*
 

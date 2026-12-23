@@ -1,7 +1,7 @@
 # 10 — Referência: atalhos, menus, mensagens e limites
 
 > **Documento:** `BABBLE-MAN-001` — capítulo 10 — v1.0 — aprovado
-> **Software descrito:** Babble 0.4.0 · **Data:** 2026-11-24 · **Pai:** [Manual do Usuário do Babble](README.md)
+> **Software descrito:** Babble 0.5.0 · **Data:** 2026-12-23 · **Pai:** [Manual do Usuário do Babble](README.md)
 
 Este capítulo é material de consulta. Ele não se lê do começo ao fim: você procura a linha de que precisa.
 
@@ -131,7 +131,7 @@ Na tela de boas-vindas, o menu principal mostra apenas: `Preferences`, `Plugins`
 
 O manual cita os rótulos como o código-fonte os define, em inglês. A tabela abaixo relaciona cada um deles à tradução em português (pt-BR) disponível no aplicativo.
 
-**Rótulos que não aparecem na tabela não têm tradução em português (pt-BR) no aplicativo 0.4.0** — nesse caso, a interface mostra o texto em inglês. A tabela cresce a cada versão.
+**Rótulos que não aparecem na tabela não têm tradução em português (pt-BR) no aplicativo 0.5.0** — nesse caso, a interface mostra o texto em inglês. A tabela cresce a cada versão.
 
 <!-- label-table:start -->
 | Rótulo em inglês | Em português (pt-BR) |

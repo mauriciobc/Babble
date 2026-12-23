@@ -1,7 +1,7 @@
 # 2 — Leitura: timelines, fios, perfis e busca
 
 > **Documento:** `BABBLE-MAN-001` — capítulo 2 — v1.0 — aprovado
-> **Software descrito:** Babble 0.4.0 · **Data:** 2026-11-24 · **Pai:** [Manual do Usuário do Babble](README.md)
+> **Software descrito:** Babble 0.5.0 · **Data:** 2026-12-23 · **Pai:** [Manual do Usuário do Babble](README.md)
 
 Este capítulo é o centro do manual: as seis respostas à pergunta "de onde vem o que eu leio".
 

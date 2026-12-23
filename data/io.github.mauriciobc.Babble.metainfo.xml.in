@@ -60,6 +60,30 @@
   </supports>
   <translation type="gettext">babble</translation>
   <releases>
+    <release version="0.5.0" date="2026-12-23">
+      <description>
+        <p>
+          Babble has a new look. The sidebar and the page are rounded
+          panes on one background, posts sit on a soft tint and lift
+          under the pointer, and the media viewer keeps its zoom
+          controls below the picture.
+        </p>
+        <p>
+          Rest the pointer on a post and its actions slide in beside it.
+          The background around the page can also be translucent; turn
+          that on in Preferences.
+        </p>
+        <p>Other changes:</p>
+        <ul>
+          <li>The Command Palette, opened with Ctrl+K, finds actions, people, hashtags and posts.</li>
+          <li>Markdown in posts is shown as bold, italic, strikethrough and code.</li>
+          <li>New Home settings hide direct messages, quote posts or all replies, and the reading position can sync with your server.</li>
+          <li>Babble supports Mastodon 5.0.</li>
+          <li>Feed Chef judges its experiments by your own reactions, and its scoring is more reliable.</li>
+          <li>Adding a second account no longer leaves the first one running, and a login the server revoked can be renewed.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-11-24">
       <description>
         <p>
