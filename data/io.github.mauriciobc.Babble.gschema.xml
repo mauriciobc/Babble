@@ -175,10 +175,6 @@
       <default>true</default>
       <summary>Collapse long posts behind a Show More button</summary>
     </key>
-    <key name="letterbox-media" type="b">
-      <default>false</default>
-      <summary>Letterbox media instead of cropping it to the preview frame</summary>
-    </key>
     <key name="media-viewer-mode" enum="io.github.mauriciobc.Babble.MediaViewerMode">
       <default>'box'</default>
       <summary>How the media viewer opens photos: as a box over the window, or filling it</summary>

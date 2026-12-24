@@ -42,7 +42,7 @@ more, so the layout takes any number.
 
 `W` is the width the widget is given, `r` is width / height.
 
-1. **One visual attachment.** `r` clamped to 3:4..2:1. Width
+1. **One visual attachment.** `r` clamped to 1:5..5:1, so it is shown whole. Width
    `min(W, 510 * r)`, height `width / r`, centred when narrower
    than `W` (X aligns it to the start; in our padded card that looked
    lopsided).
@@ -56,10 +56,9 @@ more, so the layout takes any number.
    clamped to 2:3..20:17. Slide width `min(0.8 * W, 510 * r)`.
    It bleeds to the card's edges where the card has padding.
 4. **Unknown size**: 16:9. The box never changes when the file arrives.
-5. **Crop** follows `meta.focus`. With `letterbox-media` nothing is
-   cropped: one image takes a box of its own shape (1:5..5:1); in a pair
-   or a slide the tile shrinks to the image inside its box. The tile is
-   always the picture, so corners, ALT and focus ring sit on it.
+5. **Crop** follows `meta.focus`. The
+   `letterbox-media` setting is gone: one image is never cropped in
+   practice, and equal slides need the crop.
 6. **Loading**: the blurhash fills the tile; the image fades in over it
    (no fade when it was cached or animations are off). No or bad blurhash:
    a neutral tint.

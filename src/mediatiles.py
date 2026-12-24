@@ -156,10 +156,8 @@ class MediaPicture(Gtk.Picture):
     def _snapshot_image(self, snapshot, paintable, width, height):
         content = (paintable.get_intrinsic_width(),
                    paintable.get_intrinsic_height())
-        # The broken-image glyph and a letterboxed picture draw as any
-        # Gtk.Picture does.
-        if self.has_css_class('broken-image') or min(content) <= 0 \
-                or self.get_content_fit() != Gtk.ContentFit.COVER:
+        # The broken-image glyph draws as any Gtk.Picture does.
+        if self.has_css_class('broken-image') or min(content) <= 0:
             Gtk.Picture.do_snapshot(self, snapshot)
             return
         x, y, drawn_width, drawn_height = medialayout.crop(
@@ -246,10 +244,9 @@ class AltButton(Gtk.MenuButton):
 class _PlanLayout(Gtk.LayoutManager):
     """Height for width, from :func:`medialayout.plan`."""
 
-    def __init__(self, ratios, whole=False):
+    def __init__(self, ratios):
         super().__init__()
         self.ratios = ratios
-        self.whole = whole
         self._plans = {}
 
     def plan(self, width):
@@ -257,8 +254,7 @@ class _PlanLayout(Gtk.LayoutManager):
         if found is None:
             if len(self._plans) > 8:
                 self._plans.clear()
-            found = self._plans[width] = medialayout.plan(
-                self.ratios, width, self.whole)
+            found = self._plans[width] = medialayout.plan(self.ratios, width)
         return found
 
     def do_get_request_mode(self, _widget):
@@ -297,9 +293,9 @@ class SingleMedia(Gtk.Box):
 
     __gtype_name__ = 'BabbleSingleMedia'
 
-    def __init__(self, tile, ratio, whole=False):
+    def __init__(self, tile, ratio):
         super().__init__()
-        self.set_layout_manager(_SingleLayout([ratio], whole))
+        self.set_layout_manager(_SingleLayout([ratio]))
         self.append(tile)
         tile.get_child().load()
 
@@ -324,9 +320,6 @@ class _SlideRow(Gtk.Box, Gtk.Scrollable):
         self._handler = 0
         # Set by the strip's layout before it allocates the strip.
         self.boxes = ()
-        # The images' own ratios when each is shown whole, else empty: the
-        # tile is then the image, so its corners and buttons are too.
-        self.whole = ()
         self.pads = (0, 0)
         # The slide at rest, and where each one rests.
         self.index = 0
@@ -413,13 +406,11 @@ class _SlideLayout(Gtk.LayoutManager):
         widget.configuring = False
         value = adjustment.get_value()
         position = start + spare
-        for index, (child, box) in enumerate(
-                zip(widget.slides(), widget.boxes, strict=True)):
-            x = total - position - box[0] if mirrored else position
-            left, top, tile_width, tile_height = medialayout.whole_box(
-                widget.whole[index], box) if widget.whole else (0, 0, *box)
-            _place(child, x - value + left, top, tile_width, tile_height)
-            position += box[0] + medialayout.GAP
+        for child, (box_width, box_height) in zip(widget.slides(),
+                                                  widget.boxes, strict=True):
+            x = total - position - box_width if mirrored else position
+            _place(child, x - value, 0, box_width, box_height)
+            position += box_width + medialayout.GAP
 
 
 class _StripLayout(_PlanLayout):
@@ -460,7 +451,7 @@ class MediaStrip(Gtk.Box):
 
     __gtype_name__ = 'BabbleMediaStrip'
 
-    def __init__(self, tiles, ratios, ui, bleed=(0, 0), whole=False):
+    def __init__(self, tiles, ratios, ui, bleed=(0, 0)):
         super().__init__()
         self.set_layout_manager(_StripLayout(ratios))
         self.ui = ui
@@ -468,7 +459,6 @@ class MediaStrip(Gtk.Box):
         self.tiles = tiles
         self._load_source = 0
         self.row = _SlideRow()
-        self.row.whole = tuple(ratios) if whole else ()
         self.row.index = max(0, min(ui.get(SLIDE_KEY, 0), len(tiles) - 1))
         for position, tile in enumerate(tiles):
             self.row.append(tile)

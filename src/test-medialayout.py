@@ -47,10 +47,13 @@ check('no focus is the middle', ml.focus_of({}) == (0.0, 0.0))
 one = ml.plan([1.5], 660)
 check('a landscape fills the column', one.boxes == ((660, 440),), one)
 one = ml.plan([9 / 16], 660)
-check('a portrait is clamped to 3:4 and 510 high',
-      one.boxes == ((382, 509),) or one.boxes == ((382, 510),), one)
+check('a portrait is whole and 510 high', one.boxes == ((287, 510),), one)
+one = ml.plan([4.0], 600)
+check('a panorama is whole', one.boxes == ((600, 150),), one)
 one = ml.plan([8.0], 600)
-check('a panorama is clamped to 2:1', one.boxes == ((600, 300),), one)
+check('an extreme one is clamped to 5:1', one.boxes == ((600, 120),), one)
+one = ml.plan([0.05], 600)
+check('... and to 1:5', one.boxes == ((102, 510),), one)
 one = ml.plan([1.0], 320)
 check('a square at 320', one.boxes == ((320, 320),), one)
 
@@ -122,8 +125,6 @@ check('the small copy when it covers the box',
       ml.tile_url(item, (320, 180), 2, 'big') == 'small')
 check('the original when it does not',
       ml.tile_url(item, (321, 180), 2, 'big') == 'big')
-check('letterboxed, fitting one side is enough',
-      ml.tile_url(item, (321, 180), 2, 'big', cover=False) == 'small')
 check('a video keeps its still',
       ml.tile_url(dict(item, type='video'), (10, 10), 1, 'still') == 'still')
 
@@ -156,7 +157,7 @@ try:
             for width in (0, 1, 320, 660, 10 ** 6):
                 got = ml.plan([ratio] * count, width)
                 assert got.height >= 1 and got.height <= 510, (got, attachment)
-                assert all(1 <= w <= 1100 and 1 <= h <= 510
+                assert all(1 <= w <= 510 * 5 and 1 <= h <= 510
                            for w, h in got.boxes), (got, attachment)
         assert all(-1 <= v <= 1 for v in focus), attachment
 except Exception as error:

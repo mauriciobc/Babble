@@ -382,9 +382,6 @@ class PreferencesDialog(Adw.PreferencesDialog):
         page.add(posts)
 
         media = Adw.PreferencesGroup(title=_('Media'))
-        self._switch(media, 'letterbox-media', _('Letterboxed _Media'),
-                     _('Scale down and letterbox media to fill the '
-                       'image containers instead of cropping them'))
         self._toggle_enum(
             media, 'media-viewer-mode', _('Photo _Viewer'),
             MEDIA_VIEWER_MODES,

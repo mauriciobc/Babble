@@ -76,7 +76,7 @@ Esse log é a melhor fonte quando um plugin falha: a página `Plugins` mostra o 
 | O vídeo mostra `Load Video` em vez de tocar | A conexão está marcada como limitada, ou a configuração é `Never` | Clique em `Load Video`, ou mude `Load Media Automatically`. |
 | O GIF não toca sozinho | Movimento reduzido, animações desligadas, economia de energia, ou `Autoplay Animated Media` desligada | Verifique as quatro condições em [5.8](05-midia.md#58-reprodução-automática-e-carregamento). |
 | O GIF não toca dentro da timeline | `Play Animated GIFs in Timelines` está desligada | Ligue a preferência. Só o GIF mais visível toca, um de cada vez. |
-| A imagem está cortada | Imagens muito altas ou muito largas, e os quadros de um carrossel, são cortados em torno do ponto focal | Ligue `Letterboxed Media`. |
+| A imagem está cortada | Os quadros de um carrossel têm todos o mesmo formato, e são cortados em torno do ponto focal | Clique na imagem: o visualizador mostra ela inteira. |
 | O visualizador diz `Playback is not available on this system` | O sistema não tem os decodificadores de vídeo | Abra o arquivo no navegador. |
 
 ## 11.8 Uma publicação sumiu

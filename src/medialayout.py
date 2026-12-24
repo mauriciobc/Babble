@@ -17,12 +17,11 @@ MAX_HEIGHT = 510
 DEFAULT_RATIO = 16 / 9
 # Under this height a pair is too small to read and becomes a carousel.
 MIN_PAIR_HEIGHT = 150
-SINGLE_RATIOS = (3 / 4, 2.0)
+# One image is shown whole; only past this, where no room is left for the
+# buttons on it, is it cropped.
+SINGLE_RATIOS = (1 / 5, 5.0)
 PAIR_RATIOS = (9 / 16, 2.0)
 SLIDE_RATIOS = (2 / 3, 20 / 17)
-# How far a letterboxed image keeps its own shape: beyond this no room is
-# left for the buttons on it.
-WHOLE_RATIOS = (1 / 5, 5.0)
 # Share of the column a slide takes at most: the next one stays in view.
 SLIDE_SHARE = 0.8
 
@@ -112,22 +111,13 @@ def _slide(ratio, width):
     return _px(height * ratio), height
 
 
-def whole_box(ratio, box):
-    """``(x, y, width, height)`` of an uncropped image inside *box*."""
-    ratio = _clamp(ratio, WHOLE_RATIOS)
-    width = _px(min(box[0], box[1] * ratio))
-    height = min(box[1], _px(width / ratio))
-    return (box[0] - width) // 2, (box[1] - height) // 2, width, height
-
-
-def plan(ratios, width, whole=False):
+def plan(ratios, width):
     """The :class:`Layout` of images with *ratios* in a column *width*
-    pixels wide. With *whole* nothing is cropped: one image gets a box of
-    its own shape; see :func:`whole_box` for the others."""
+    pixels wide."""
     width = max(1, int(width))
     count = len(ratios)
     if count == 1:
-        ratio = _clamp(ratios[0], WHOLE_RATIOS if whole else SINGLE_RATIOS)
+        ratio = _clamp(ratios[0], SINGLE_RATIOS)
         used = _px(min(width, MAX_HEIGHT * ratio))
         height = _px(used / ratio)
         return Layout(SINGLE, used, height, ((used, height),))
@@ -149,11 +139,11 @@ def plan(ratios, width, whole=False):
     return Layout(CAROUSEL, width, box[1], (box,) * count)
 
 
-def decode_boxes(ratios, width, whole=False):
+def decode_boxes(ratios, width):
     """The largest box each image fills in a column up to *width* wide:
     what to decode for. A pair also has to cover the slide it becomes
     just before it is too narrow to stay side by side."""
-    boxes = plan(ratios, width, whole).boxes
+    boxes = plan(ratios, width).boxes
     if len(ratios) != 2:
         return boxes
     first, second = (_clamp(r, PAIR_RATIOS) for r in ratios)
@@ -165,19 +155,16 @@ def decode_boxes(ratios, width, whole=False):
                  for box in boxes)
 
 
-def tile_url(attachment, box, scale, fallback, cover=True):
+def tile_url(attachment, box, scale, fallback):
     """What to fetch for an image tile of *box* logical pixels on a
     display of *scale*: the server's small copy when it is large enough,
-    else *fallback*. With *cover* the image must fill the box in both
-    directions, else only fit it."""
+    else *fallback*."""
     data = _dict(attachment)
     preview = data.get('preview_url')
     size = _size(_meta(attachment).get('small'))
     if data.get('type') != 'image' or not preview or size is None:
         return fallback
-    across = size[0] >= box[0] * scale
-    down = size[1] >= box[1] * scale
-    enough = (across and down) if cover else (across or down)
+    enough = size[0] >= box[0] * scale and size[1] >= box[1] * scale
     return preview if enough else fallback
 
 

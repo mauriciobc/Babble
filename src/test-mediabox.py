@@ -35,7 +35,7 @@ if not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
 resource = Gio.Resource.load(os.path.join(builddir, 'src', 'babble.gresource'))
 resource._register()
 
-from src import appsettings, medialayout, mediacache, mediatiles
+from src import medialayout, mediacache, mediatiles
 from src.mediabox import MediaBox
 
 failures = []
@@ -388,13 +388,13 @@ def red_pixels(widget, window):
                and data[y * stride + x * 4 + 2] < 60)
 
 
-# A 4:1 image in a 2:1 box loses half its width; the mark is near an end.
+# A 4:1 slide loses most of its width; the mark is near an end.
 url = 'https://example.social/50.png'
 cached[url] = marked(400, 100, 0.925)
 for x, seen in ((0.85, True), (0.0, False)):
     attachment = media(50, 400, 100, description=False)
     attachment['meta']['focus'] = {'x': x, 'y': 0}
-    host = Host([attachment], 320)
+    host = Host([attachment, media(51), media(52)], 320)
     settle()
     count = red_pixels(host.tiles[0].get_child(), host.window)
     check('focus x=%s: the marked point is %s'
@@ -672,29 +672,16 @@ check('next moves leftwards and centres the second slide',
       and host.bounds(strip.previous).get_x() > 500, host.centre(1))
 host.close()
 
-# --- Letterboxed ------------------------------------------------------------
+# --- One image, whole ------------------------------------------------------
 
-appsettings.settings().set_boolean('letterbox-media', True)
-host = Host([media(110, 1600, 400)], 600)
-check('letterboxed media shows the whole image, at its own shape',
-      host.tiles[0].get_child().get_content_fit() == Gtk.ContentFit.CONTAIN
-      and host.sizes() == [(600, 150)], host.sizes())
-host.close()
 # The tile is the picture, so the rounded corners and ALT sit on it.
-for shapes in ([(720, 1280)], [(1600, 400)], [(720, 1280), (1600, 900)],
-               [(1200, 800), (720, 1280), (900, 900)]):
-    host = Host([media(60 + i, *shape) for i, shape in enumerate(shapes)],
-                600)
-    check('letterboxed, %d: each tile has its picture\'s shape' % len(shapes),
-          all(abs(w - h * shape[0] / shape[1]) <= 2
-              for (w, h), shape in zip(host.sizes(), shapes, strict=True)),
-          host.sizes())
-    if len(shapes) == 1:
-        check('letterboxed, one: no empty bar above or below',
-              host.box.get_height() == host.tiles[0].get_height(),
-              (host.box.get_height(), host.sizes()))
+for shape in ((720, 1280), (1080, 2400), (1600, 400)):
+    host = Host([media(60, *shape)], 600)
+    (w, h), = host.sizes()
+    check('one %dx%d image keeps its shape' % shape,
+          abs(w - h * shape[0] / shape[1]) <= 2 and host.box.get_height() == h,
+          (w, h, host.box.get_height()))
     host.close()
-appsettings.settings().reset('letterbox-media')
 
 # --- A resize into a pair -------------------------------------------------
 

@@ -481,7 +481,7 @@ class MediaBox(Gtk.Box):
         attachments = [_clean(a) for a in attachments or []
                        if isinstance(a, dict)]
         shown = (attachments, bool(sensitive), bool(blur),
-                 _flag('letterbox-media'), _flag('show-sensitive-media'))
+                 _flag('show-sensitive-media'))
         # A favourite or a new count binds the row again: the same media
         # keeps its widgets, loaded files and slide.
         if ui is not None and ui is self._ui and shown == self._shown:
@@ -534,21 +534,18 @@ class MediaBox(Gtk.Box):
         self._shown, self._ui = shown, built_for
 
     def _build_media(self, visual, blur, ui):
-        whole = _flag('letterbox-media')
-        fit = Gtk.ContentFit.CONTAIN if whole else Gtk.ContentFit.COVER
         ratios = [medialayout.ratio_of(a) for _i, a in visual]
         # Decode for the widest column, so a resize decodes nothing again.
-        boxes = medialayout.decode_boxes(ratios, _media_width(), whole)
-        tiles = [self._build_tile(index, attachment, box, fit, blur, ui)
+        boxes = medialayout.decode_boxes(ratios, _media_width())
+        tiles = [self._build_tile(index, attachment, box, blur, ui)
                  for (index, attachment), box in zip(visual, boxes, strict=True)]
         self._pictures = [tile.get_child() for tile in tiles]
         if len(tiles) == 1:
-            return mediatiles.SingleMedia(tiles[0], ratios[0], whole)
-        self._strip = mediatiles.MediaStrip(tiles, ratios, ui, self._bleed,
-                                            whole)
+            return mediatiles.SingleMedia(tiles[0], ratios[0])
+        self._strip = mediatiles.MediaStrip(tiles, ratios, ui, self._bleed)
         return self._strip
 
-    def _build_tile(self, index, attachment, box, fit, blur, ui):
+    def _build_tile(self, index, attachment, box, blur, ui):
         kind = attachment.get('type')
         description = attachment.get('description')
         caption = description or MEDIA_KINDS.get(kind, _('Image'))
@@ -557,7 +554,8 @@ class MediaBox(Gtk.Box):
         picture = picture_class(
             focus=medialayout.focus_of(attachment),
             blurhash_text=attachment.get('blurhash'),
-            alternative_text=caption, content_fit=fit, can_shrink=True)
+            alternative_text=caption, content_fit=Gtk.ContentFit.COVER,
+            can_shrink=True)
         picture.add_css_class('status-media')
         picture.add_css_class('darkenable')
         # Focusable like Catch Up's tile in tiles_render.py: a bare
@@ -603,8 +601,7 @@ class MediaBox(Gtk.Box):
         overlay.set_cursor_from_name('pointer')
         url = medialayout.tile_url(
             attachment, box, _display_scale(),
-            decodable_attachment_url(attachment),
-            cover=fit == Gtk.ContentFit.COVER)
+            decodable_attachment_url(attachment))
         picture.set_source(url, box)
         if not url:
             # Still being processed by the server: no picture yet. Say so

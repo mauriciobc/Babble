@@ -214,10 +214,6 @@ msgstr ""
 msgid "Collapse long posts behind a Show More button"
 msgstr ""
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:180
-msgid "Letterbox media instead of cropping it to the preview frame"
-msgstr ""
-
 #: data/io.github.mauriciobc.Babble.gschema.xml:184
 msgid ""
 "How the media viewer opens photos: as a box over the window, or filling it"
@@ -8110,16 +8106,6 @@ msgstr ""
 
 #: src/preferences.py:381
 msgid "Actions stay available in each post’s menu"
-msgstr ""
-
-#: src/preferences.py:385
-msgid "Letterboxed _Media"
-msgstr ""
-
-#: src/preferences.py:386
-msgid ""
-"Scale down and letterbox media to fill the image containers instead of "
-"cropping them"
 msgstr ""
 
 #: src/preferences.py:389
