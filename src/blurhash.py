@@ -13,9 +13,9 @@ ALPHABET = ('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
             '#$%*+,-.:;=?@[]^_{|}~')
 _VALUES = {char: index for index, char in enumerate(ALPHABET)}
 
-# Small: the picture is stretched over the tile, and the hash holds no
-# detail that a larger decode would show.
-SIZE = 32
+# Small: the picture is stretched over the tile, the hash holds no detail
+# that a larger decode would show, and it decodes on the main thread.
+SIZE = 16
 _MAX_LENGTH = 4 + 2 * 9 * 9
 
 

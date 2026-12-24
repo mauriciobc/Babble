@@ -26,7 +26,7 @@ from gi.repository import (Adw, Gdk, GLib, GObject, Graphene, Gsk, Gtk,
                            Pango)
 
 from . import blurhash, medialayout, uihelpers
-from .mediacache import _TextureCache
+from .mediacache import _BrokenImage, _TextureCache
 from .stripscroll import Strip, reduced_motion
 from .timelinebase import COLUMN_WIDTH
 from .weakconnect import connect_weak, weak_method
@@ -61,12 +61,23 @@ class MediaPicture(Gtk.Picture):
     def __init__(self, focus=(0.0, 0.0), blurhash_text=None, **kwargs):
         super().__init__(overflow=Gtk.Overflow.HIDDEN, **kwargs)
         self.focus = focus
-        self.placeholder = _placeholder(blurhash_text)
         self.opacity_in = 1.0
+        # Decoded when first drawn: most pictures are cached or out of view.
+        self._hash = blurhash_text
+        self._placeholder = None
         self._source = None
+        self._asked = False
         self._awaiting = False
         self._fade = None
         connect_weak(self, 'notify::paintable', self._on_paintable)
+
+    @property
+    def placeholder(self):
+        """The BlurHash as a texture, or None."""
+        if self._hash is not None:
+            self._placeholder = _placeholder(self._hash)
+            self._hash = None
+        return self._placeholder
 
     def set_source(self, url, box):
         """What :meth:`load` will ask for."""
@@ -74,13 +85,23 @@ class MediaPicture(Gtk.Picture):
 
     def load(self):
         """Ask for the file, once."""
-        if self._source is None:
+        if self._source is None or self._asked:
             return
+        self._asked = True
         url, box = self._source
-        self._source = None
         _TextureCache.load(url, self, box)
         # A cached texture is set before load() returns: no fade for it.
         self._awaiting = self.get_paintable() is None
+
+    def retry(self):
+        """Ask again for a file that failed to load."""
+        if not self.has_css_class('broken-image') \
+                or self.get_paintable() is not _BrokenImage.get():
+            return
+        self.remove_css_class('broken-image')
+        self.set_paintable(None)
+        self._asked = False
+        self.load()
 
     def _on_paintable(self, _picture, _pspec):
         if not self._awaiting \
@@ -331,6 +352,14 @@ class _SlideRow(Gtk.Box, Gtk.Scrollable):
     def _on_value_changed(self, _adjustment):
         if not self.configuring:
             self.queue_allocate()
+
+    def do_snapshot(self, snapshot):
+        # A slide out of sight is not drawn, so it decodes no placeholder.
+        for child in self.slides():
+            found, bounds = child.compute_bounds(self)
+            if found and bounds.get_x() < self.get_width() \
+                    and bounds.get_x() + bounds.get_width() > 0:
+                self.snapshot_child(child, snapshot)
 
     def slides(self):
         child = self.get_first_child()

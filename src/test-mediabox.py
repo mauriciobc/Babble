@@ -89,11 +89,15 @@ def alt_of(tile):
 # file is "cached".
 requested = []
 cached = {}
+failing = set()
 
 
 def fake_load(cls, url, picture, cover=None):
     requested.append(url)
-    if url in cached:
+    if url in failing:
+        # As the network does: after the call has returned.
+        GLib.idle_add(lambda: mediacache._show_broken(picture))
+    elif url in cached:
         picture.set_paintable(cached[url])
 
 
@@ -241,6 +245,90 @@ host = Host([media(33, blurhash='not a hash')])
 check('a bad BlurHash leaves the neutral tint',
       host.tiles[0].get_child().placeholder is None)
 host.close()
+
+# --- The BlurHash is decoded only when it is drawn -------------------------
+
+decoded = []
+real_decode = mediatiles.blurhash.decode
+mediatiles.blurhash.decode = lambda text: (decoded.append(text),
+                                           real_decode(text))[1]
+HASH = 'LEHV6nWB2yk8pyo0adR*.7kCMdnj'
+
+
+def redraw(host):
+    for _frame in range(3):
+        for picture in (t.get_child() for t in host.tiles):
+            picture.queue_draw()
+        settle(0.1)
+
+
+url = 'https://example.social/34.png'
+cached[url] = texture()
+host = Host([media(34, blurhash=HASH)])
+redraw(host)
+check('a cached picture never decodes its BlurHash', decoded == [], decoded)
+host.close()
+del cached[url]
+host = Host([media(35, blurhash='not a hash')])
+redraw(host)
+check('a bad BlurHash is parsed once, not at every frame',
+      decoded == ['not a hash'], decoded)
+host.close()
+del decoded[:]
+host = Host([media(120 + i, blurhash=HASH) for i in range(7)])
+redraw(host)
+check('slides out of view decode nothing', len(decoded) == 2, len(decoded))
+host.close()
+mediatiles.blurhash.decode = real_decode
+
+# --- A file that failed is asked for again ----------------------------------
+
+
+def broken(host):
+    return [t.get_child().has_css_class('broken-image') for t in host.tiles]
+
+
+def rebind(host, attachments):
+    host.box.set_media([dict(a) for a in attachments], False, host.ui)
+    settle(0.2)
+
+
+attachments = [media(130), media(131),
+               media(132, url=None, preview_url=None)]
+url = attachments[0]['url']
+failing.add(url)
+del requested[:]
+host = Host(attachments)
+widgets = host.tiles
+check('the failed picture shows as broken',
+      broken(host) == [True, False, False] and requested.count(url) == 1,
+      (broken(host), requested))
+for event in range(2, 4):
+    rebind(host, attachments)
+    check('a rebind asks once more for a file that keeps failing (%d)'
+          % event, requested.count(url) == event, requested)
+settle(0.5)
+check('... and nothing asks by itself', requested.count(url) == 3, requested)
+host.box.set_visible(False)
+settle(0.2)
+host.box.set_visible(True)
+settle(0.2)
+check('mapping the box again asks once', requested.count(url) == 4,
+      requested)
+failing.clear()
+cached[url] = texture()
+rebind(host, attachments)
+check('the rebind after the server recovers shows the picture',
+      broken(host) == [False, False, False]
+      and host.tiles[0].get_child().get_paintable() is cached[url]
+      and host.tiles == widgets, broken(host))
+rebind(host, attachments)
+check('a loaded picture is not asked for again',
+      requested.count(url) == 5
+      and requested.count(attachments[1]['url']) == 1
+      and None not in requested, requested)
+host.close()
+del cached[url]
 
 # --- The fade -------------------------------------------------------------
 
@@ -571,6 +659,70 @@ check('letterboxed media shows the whole image in the same box',
       and host.sizes() == [(600, 300)], host.sizes())
 host.close()
 appsettings.settings().reset('letterbox-media')
+
+# --- A run of posts by one author ------------------------------------------
+
+from src.statusrun import StatusRun, StatusRunRow
+from src.timelinedata import StatusItem
+
+mediacache.AvatarCache.load = staticmethod(lambda avatar, account: None)
+
+
+def post(number):
+    return StatusItem({
+        'id': str(number), 'created_at': '2026-12-20T10:00:00.000Z',
+        'account': {'id': '1', 'acct': 'ana', 'username': 'ana',
+                    'display_name': 'Ana', 'emojis': []},
+        'content': '<p>A post.</p>', 'visibility': 'public',
+        'media_attachments': [media(number * 10 + i) for i in range(3)],
+        'emojis': [], 'mentions': [], 'tags': []})
+
+
+def strips_of(widget):
+    return [w for w in walk(widget)
+            if isinstance(w, mediatiles.MediaStrip)]
+
+
+def edges(widget, target):
+    bounds = widget.compute_bounds(target)[1]
+    return bounds.get_x(), bounds.get_x() + bounds.get_width()
+
+
+def fills(strip, card, shell):
+    return all(abs(a - b) <= 0.5 for a, b in
+               zip(edges(strip.strip, shell), edges(card, shell),
+                   strict=True))
+
+
+items = [post(200), post(201), post(202)]
+shell = StatusRunRow()
+shell.bind(StatusRun(items), None)
+window = Gtk.Window(default_width=700, default_height=900)
+window.set_child(Gtk.ScrolledWindow(
+    child=shell, hscrollbar_policy=Gtk.PolicyType.NEVER))
+window.present()
+settle(0.8)
+strips = strips_of(shell.column)
+check('every post of a run has its carousel to the edges of the card',
+      len(strips) == 3 and all(fills(s, shell.column, shell)
+                               for s in strips),
+      [(edges(s.strip, shell), edges(shell.column, shell)) for s in strips])
+check('... and clear of the rail',
+      all(edges(s.strip, shell)[0] > edges(shell.rail, shell)[1]
+          for s in strips))
+for item, name in ((items[0], 'lead'), (items[2], 'continuation')):
+    shell.bind(StatusRun([item]), None)
+    settle(0.5)
+    row = shell.rows[0]
+    check('a %s post moved out of its run fills its own card' % name,
+          fills(strips_of(row)[0], row, shell),
+          (edges(strips_of(row)[0].strip, shell), edges(row, shell)))
+    shell.bind(StatusRun(items), None)
+    settle(0.5)
+    check('... and the run card again when moved back',
+          all(fills(s, shell.column, shell)
+              for s in strips_of(shell.column)))
+window.destroy()
 
 if failures:
     print('%d failure(s)' % len(failures))

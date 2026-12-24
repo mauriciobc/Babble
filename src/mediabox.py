@@ -434,7 +434,16 @@ class MediaBox(Gtk.Box):
         self._shown = None
         self._ui = None
         self._strip = None
+        self._pictures = []
         self._bleed = (0, 0)
+        connect_weak(self, 'map', self._on_map)
+
+    def _on_map(self, _widget):
+        self._retry_failed()
+
+    def _retry_failed(self):
+        for picture in self._pictures:
+            picture.retry()
 
     def set_bleed(self, start, end):
         """How far a carousel may reach past this box on each side."""
@@ -451,10 +460,12 @@ class MediaBox(Gtk.Box):
         # A favourite or a new count binds the row again: the same media
         # keeps its widgets, loaded files and slide.
         if ui is not None and ui is self._ui and shown == self._shown:
+            self._retry_failed()
             return
         self._shown, self._ui = shown, ui
         uihelpers.clear_children(self)
         self._strip = None
+        self._pictures = []
         ui = ui if ui is not None else {}
         self._attachments = attachments
         if not self._attachments:
@@ -502,6 +513,7 @@ class MediaBox(Gtk.Box):
         boxes = medialayout.plan(ratios, COLUMN_WIDTH).boxes
         tiles = [self._build_tile(index, attachment, box, fit, blur, ui)
                  for (index, attachment), box in zip(visual, boxes, strict=True)]
+        self._pictures = [tile.get_child() for tile in tiles]
         if len(tiles) == 1:
             return mediatiles.SingleMedia(tiles[0], ratios[0])
         self._strip = mediatiles.MediaStrip(tiles, ratios, ui, self._bleed)
