@@ -916,8 +916,11 @@ test('media hostile', python,
   env: test_env,
   timeout: 60,
 )
+# Runs alone: there is one pointer and one keyboard focus on the display,
+# and another test's window would take them under -jN.
 test('media pointer', python,
   args: [files('test-media-pointer.py')],
+  is_parallel: false,
   env: test_env,
   timeout: 60,
 )
