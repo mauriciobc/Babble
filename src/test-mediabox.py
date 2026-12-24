@@ -482,6 +482,12 @@ check('it holds the description, selectable and not selected',
       popover.get_visible() and label.get_text() == LONG
       and label.get_selectable() and not label.get_selection_bounds()[0],
       label.get_selection_bounds())
+settings.set_property('gtk-xft-dpi', 96 * 1024 * 3 // 2)
+settle()
+check('... still within 360 px with text at 150%', popover.get_width() <= 360,
+      popover.get_width())
+settings.reset_property('gtk-xft-dpi')
+settle()
 check('... within 360 px and its height limit',
       popover.get_width() <= 360
       and popover.get_height() <= mediatiles.DESCRIPTION_HEIGHT + 60,

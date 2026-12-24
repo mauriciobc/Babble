@@ -190,6 +190,7 @@ class AltButton(Gtk.MenuButton):
                           selectable=True)
         clamp = Adw.Clamp(maximum_size=DESCRIPTION_WIDTH,
                           tightening_threshold=DESCRIPTION_WIDTH,
+                          unit=Adw.LengthUnit.PX,
                           child=label)
         scrolled = Gtk.ScrolledWindow(
             hscrollbar_policy=Gtk.PolicyType.NEVER,
