@@ -128,7 +128,7 @@ class Host:
     """A window holding a MediaBox in a column exactly *width* wide."""
 
     def __init__(self, attachments, width=600, ui=None, bleed=(0, 0),
-                 sensitive=False, rtl=False):
+                 sensitive=False, rtl=False, window=None):
         if rtl:
             Gtk.Widget.set_default_direction(Gtk.TextDirection.RTL)
         self.box = MediaBox()
@@ -140,7 +140,7 @@ class Host:
         self.clamp = Adw.Clamp(maximum_size=width, tightening_threshold=width,
                                unit=Adw.LengthUnit.PX, child=self.box,
                                valign=Gtk.Align.START)
-        self.window = Gtk.Window(default_width=width + 100,
+        self.window = Gtk.Window(default_width=window or width + 100,
                                  default_height=800)
         self.window.set_child(Gtk.ScrolledWindow(
             child=self.clamp, hscrollbar_policy=Gtk.PolicyType.NEVER))
@@ -425,8 +425,8 @@ del requested[:]
 attachments = [media(70 + i) for i in range(7)]
 host = Host(attachments, 600, bleed=(21, 21))
 strip = host.strip
-check('only the slides in view and one more have asked for a file',
-      numbers() == [70, 71, 72], requested)
+check('only the slides in view have asked for a file',
+      numbers() == [70, 71], requested)
 check('the strip reaches 21 px past the column on each side',
       round(host.bounds(strip.strip).get_x()) == -21
       and strip.strip.get_width() == 642,
@@ -659,6 +659,35 @@ check('letterboxed media shows the whole image in the same box',
       and host.sizes() == [(600, 300)], host.sizes())
 host.close()
 appsettings.settings().reset('letterbox-media')
+
+# --- A resize into a pair -------------------------------------------------
+
+host = Host([media(160, 1600, 900), media(161, 1600, 900)], 400, window=800)
+strip = host.strip
+
+
+def widen(width):
+    host.clamp.set_maximum_size(width)
+    host.clamp.set_tightening_threshold(width)
+    settle()
+
+
+host.window.set_focus_visible(True)
+for name in ('next', 'previous'):
+    widen(400)
+    strip.show_slide(0 if name == 'next' else 1, False)
+    settle()
+    getattr(strip, name).grab_focus()
+    widen(600)
+    check('the focused %s arrow of a carousel that becomes a pair hands '
+          'focus to a slide' % name,
+          host.window.get_focus() in host.tiles
+          and not strip.next.get_child_visible()
+          and not strip.previous.get_child_visible(),
+          host.window.get_focus())
+check('the strip itself never takes focus',
+      not strip.strip.get_focusable() and not strip.strip.grab_focus())
+host.close()
 
 # --- A run of posts by one author ------------------------------------------
 

@@ -911,6 +911,11 @@ test('blurhash', python,
   env: test_env,
   timeout: 60,
 )
+test('media hostile', python,
+  args: [files('test-media-hostile.py')],
+  env: test_env,
+  timeout: 60,
+)
 test('media pointer', python,
   args: [files('test-media-pointer.py')],
   env: test_env,

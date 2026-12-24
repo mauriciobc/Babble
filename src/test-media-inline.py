@@ -646,7 +646,11 @@ reset_environment()
 scene = Scene(count=0, spacers=True)
 box = MediaBox()
 box.set_media([attachment(20 + i) for i in range(4)], False, {})
-scene.content.insert_child_after(box, scene.content.get_first_child())
+# Narrower than the page: a slide out of the strip is still inside the page,
+# so only the strip hides it.
+narrow = Adw.Clamp(maximum_size=240, tightening_threshold=240,
+                   unit=Adw.LengthUnit.PX, child=box)
+scene.content.insert_child_after(narrow, scene.content.get_first_child())
 settle(0.3)
 tiles = list(tiles_of(box))
 strip = box.get_first_child().get_first_child()
@@ -674,6 +678,10 @@ check('a slide out of the strip is not visible, one in it is',
       == 0.0
       and mediainline.visible_fraction(tiles[2], scene.scrolled, strip.strip)
       > 0.9)
+check('... and nothing but the strip hides it',
+      mediainline.visible_fraction(tiles[0], scene.scrolled) > 0.9
+      or mediainline.visible_fraction(tiles[1], scene.scrolled) > 0.9,
+      [mediainline.visible_fraction(t, scene.scrolled) for t in tiles])
 check('the page and the strip are both followed',
       all(hash(a) in scene.player._watched
           for a in (scene.scrolled.get_vadjustment(),
@@ -686,7 +694,7 @@ view(2)
 check('and back, it plays again', wait(lambda: slides_shown() == [2], 10),
       slides_shown())
 scene.close()
-box = tiles = strip = None
+box = narrow = tiles = strip = None
 
 reset_environment()
 server.stop()

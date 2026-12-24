@@ -70,6 +70,30 @@ def status_picture(width, height, *, alternative_text=None,
     return picture
 
 
+# What a card keeps of the column on the two sides of its media: 12 of
+# margin and 17 of padding each, see style.css.
+_CARD_INSET = 58
+
+
+def _media_width():
+    """The widest a post's media gets, in pixels: the column grows with
+    the text size."""
+    return int(Adw.length_unit_to_px(Adw.LengthUnit.SP, COLUMN_WIDTH,
+                                     None)) - _CARD_INSET
+
+
+def _clean(attachment):
+    """*attachment*, with a text field that is no text dropped and what
+    cannot be encoded replaced: the server's JSON is not trusted."""
+    cleaned = dict(attachment)
+    for key in ('type', 'url', 'preview_url', 'remote_url', 'description'):
+        value = cleaned.get(key)
+        if value is not None:
+            cleaned[key] = value.encode('utf-8', 'replace').decode() \
+                if isinstance(value, str) else None
+    return cleaned
+
+
 def _rewatch(watch, item, callback):
     """One ``changed`` handler on *item*.
 
@@ -454,15 +478,17 @@ class MediaBox(Gtk.Box):
     def set_media(self, attachments, sensitive, ui=None, blur=False,
                   status_url=None):
         self._status_url = status_url
-        attachments = list(attachments or [])
-        shown = ([dict(a) for a in attachments], bool(sensitive), bool(blur),
+        attachments = [_clean(a) for a in attachments or []
+                       if isinstance(a, dict)]
+        shown = (attachments, bool(sensitive), bool(blur),
                  _flag('letterbox-media'), _flag('show-sensitive-media'))
         # A favourite or a new count binds the row again: the same media
         # keeps its widgets, loaded files and slide.
         if ui is not None and ui is self._ui and shown == self._shown:
             self._retry_failed()
             return
-        self._shown, self._ui = shown, ui
+        # Recorded once built: a failure must not freeze half a box.
+        built_for, self._shown, self._ui = ui, None, None
         uihelpers.clear_children(self)
         self._strip = None
         self._pictures = []
@@ -470,6 +496,7 @@ class MediaBox(Gtk.Box):
         self._attachments = attachments
         if not self._attachments:
             self.set_visible(False)
+            self._shown, self._ui = shown, built_for
             return
         self.set_visible(True)
         visual = [(i, a) for i, a in enumerate(self._attachments)
@@ -504,13 +531,14 @@ class MediaBox(Gtk.Box):
             connect_weak(hide, 'clicked', self._toggle_sensitive,
                          covered, ui)
             self.append(hide)
+        self._shown, self._ui = shown, built_for
 
     def _build_media(self, visual, blur, ui):
         fit = Gtk.ContentFit.CONTAIN if _flag('letterbox-media') \
             else Gtk.ContentFit.COVER
         ratios = [medialayout.ratio_of(a) for _i, a in visual]
         # Decode for the widest column, so a resize decodes nothing again.
-        boxes = medialayout.plan(ratios, COLUMN_WIDTH).boxes
+        boxes = medialayout.decode_boxes(ratios, _media_width())
         tiles = [self._build_tile(index, attachment, box, fit, blur, ui)
                  for (index, attachment), box in zip(visual, boxes, strict=True)]
         self._pictures = [tile.get_child() for tile in tiles]

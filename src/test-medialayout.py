@@ -70,10 +70,21 @@ check('a pair keeps each ratio',
       and pair.width == 600, pair)
 check('two landscapes in a narrow column use the carousel',
       ml.plan([16 / 9, 16 / 9], 320).kind == ml.CAROUSEL)
-check('... and sit side by side in a wide one',
-      ml.plan([16 / 9, 16 / 9], 660).kind == ml.CAROUSEL
-      if (660 - ml.GAP) / (32 / 9) < 200
-      else ml.plan([16 / 9, 16 / 9], 800).kind == ml.PAIR)
+for ratio, name in ((16 / 9, '16:9'), (3 / 2, '3:2')):
+    pair = ml.plan([ratio, ratio], 602)
+    check('two %s pictures sit side by side at full column width' % name,
+          pair.kind == ml.PAIR and pair.width == 602 and pair.height >= 150,
+          pair)
+boxes = ml.decode_boxes([16 / 9, 16 / 9], 602)
+narrowest = next(w for w in range(200, 602)
+                 if ml.plan([16 / 9, 16 / 9], w).kind == ml.PAIR)
+slide = ml.plan([16 / 9, 16 / 9], narrowest - 1).boxes[0]
+check('a pair is decoded large enough for the slide it becomes',
+      slide[0] <= boxes[0][0] + 2 and slide[1] <= boxes[0][1] + 2,
+      (boxes, slide))
+check('one image, or three, are decoded as planned',
+      ml.decode_boxes([1.5], 602) == ml.plan([1.5], 602).boxes
+      and ml.decode_boxes([1.5] * 3, 602) == ml.plan([1.5] * 3, 602).boxes)
 
 # Three or more
 for width in (320, 600, 660):

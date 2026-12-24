@@ -69,6 +69,9 @@ AVATAR_CACHE_SIZE = 256
 # at full size, a full avatar cache held ~156 MB.
 AVATAR_DECODE_SIZE = 96
 MEDIA_TEXTURE_CACHE_SIZE = 48
+# And at most this many bytes of the pictures decoded for posts, times the
+# square of the display scale: a post's pictures are large.
+MEDIA_TEXTURE_CACHE_BYTES = 16 * 1024 * 1024
 # Gtk.ListView keeps up to ~200 list items alive per page whatever the
 # scroll position, and each unmapped one holds its built StatusRow cards.
 # Only this many unmapped shells, across all pages, keep theirs; the

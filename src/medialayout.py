@@ -16,7 +16,7 @@ GAP = 5
 MAX_HEIGHT = 510
 DEFAULT_RATIO = 16 / 9
 # Under this height a pair is too small to read and becomes a carousel.
-MIN_PAIR_HEIGHT = 200
+MIN_PAIR_HEIGHT = 150
 SINGLE_RATIOS = (3 / 4, 2.0)
 PAIR_RATIOS = (9 / 16, 2.0)
 SLIDE_RATIOS = (2 / 3, 20 / 17)
@@ -135,6 +135,22 @@ def plan(ratios, width):
         return Layout(SINGLE, 0, 0, ())
     box = _slide(ratios[0], width)
     return Layout(CAROUSEL, width, box[1], (box,) * count)
+
+
+def decode_boxes(ratios, width):
+    """The largest box each image fills in a column up to *width* wide:
+    what to decode for. A pair also has to cover the slide it becomes
+    just before it is too narrow to stay side by side."""
+    boxes = plan(ratios, width).boxes
+    if len(ratios) != 2:
+        return boxes
+    first, second = (_clamp(r, PAIR_RATIOS) for r in ratios)
+    narrowest = _px(MIN_PAIR_HEIGHT * (first + second)) + GAP
+    if narrowest >= width:
+        return boxes
+    slide = _slide(ratios[0], narrowest)
+    return tuple((max(box[0], slide[0]), max(box[1], slide[1]))
+                 for box in boxes)
 
 
 def tile_url(attachment, box, scale, fallback, cover=True):
