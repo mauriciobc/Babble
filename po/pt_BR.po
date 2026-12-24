@@ -189,10 +189,6 @@ msgstr "Ocultar a barra lateral expandida; o cabeçalho do conteúdo mantém os 
 msgid "Collapse long posts behind a Show More button"
 msgstr "Comprima postagens longas atrás de um botão “Mostrar mais”"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:180
-msgid "Letterbox media instead of cropping it to the preview frame"
-msgstr "Mídia em letterbox em vez de recortar para o frame de visualização"
-
 #: data/io.github.mauriciobc.Babble.gschema.xml:184
 msgid "How the media viewer opens photos: as a box over the window, or filling it"
 msgstr "Como o visualizador de mídia abre fotos: como uma caixa sobre a janela, ou preenchendo-a"
@@ -7856,14 +7852,6 @@ msgstr "_Ações de publicação nas linhas do tempo"
 #: src/preferences.py:381
 msgid "Actions stay available in each post’s menu"
 msgstr "As ações permanecem disponíveis no menu de cada postagem"
-
-#: src/preferences.py:385
-msgid "Letterboxed _Media"
-msgstr "_Mídia com bordas"
-
-#: src/preferences.py:386
-msgid "Scale down and letterbox media to fill the image containers instead of cropping them"
-msgstr "Reduz e enquadra a mídia com bordas para preencher os contêineres de imagem em vez de recortá-la"
 
 #: src/preferences.py:389
 msgid "Photo _Viewer"

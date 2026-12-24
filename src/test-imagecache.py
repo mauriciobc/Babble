@@ -157,6 +157,23 @@ def main():
             on_failure=lambda key, reason: failures.append((key, reason)),
             **options)
 
+    store = imagecache.Store(8, lambda key, value: value,
+                             lambda: 10)
+    for key, weight in (('a', 4), ('b', 4), ('c', 4)):
+        store.put(key, weight)
+    check('a budget drops the least recently used past it',
+          list(store.keys()) == ['b', 'c'], str(list(store.keys())))
+    store.get('b')
+    store.put('d', 4)
+    check('... in the order of use', list(store.keys()) == ['b', 'd'])
+    store.put('e', 99)
+    check('... and keeps the newest whatever it weighs',
+          list(store.keys()) == ['e'])
+    store.clear()
+    store.put('f', 8)
+    check('a cleared store starts its total again',
+          list(store.keys()) == ['f'])
+
     # --- 1. a cancel during the decode must not strand the key ---------
     entered = threading.Event()
     release = threading.Event()

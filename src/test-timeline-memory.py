@@ -34,6 +34,7 @@ from src.i18n import gettext as _
 from src import (mediaviewer, notificationmodel,
                  notifications, notificationrow, profile, profilefeed,
                  sysstate)
+from src import medialayout, mediatiles
 from src import (mediacache, profiledialogs, statusactions, statusmenu,
                  statusrow,
                   statusrun, statustext, timelinebase, timelinedata,
@@ -426,7 +427,9 @@ texture = Gdk.MemoryTexture.new(4, 4, Gdk.MemoryFormat.R8G8B8A8,
                                 GLib.Bytes.new(b'\x80' * 64), 16)
 picture_url = 'https://example.org/media/a.png'
 mediacache._TextureCache.store.put(
-    (picture_url, (timelinebase.COLUMN_WIDTH, 260)), texture)
+    (picture_url, medialayout.plan([16 / 9],
+                                   timelinebase.COLUMN_WIDTH).boxes[0]),
+    texture)
 pictured = dict(status(2, 'pictured'), url='https://example.org/@user2/2',
                 media_attachments=[{'id': '1', 'type': 'image',
                                     'url': picture_url}])
@@ -443,6 +446,40 @@ row_ref = row.weak_ref()
 del row
 settle()
 check('a dragged status row is freed', freed(row_ref))
+
+# A row with a carousel that was moved and whose description was opened.
+slides = [{'id': str(n), 'type': 'image', 'description': 'slide %d' % n,
+           'url': 'https://example.org/media/slide%d.png' % n}
+          for n in range(4)]
+slide_box = medialayout.plan([16 / 9] * 4,
+                             timelinebase.COLUMN_WIDTH).boxes[0]
+for slide in slides:
+    mediacache._TextureCache.store.put((slide['url'], slide_box), texture)
+row = statusrow.StatusRow()
+row.bind(timelinedata.StatusItem(dict(status(3, 'slides'),
+                                      media_attachments=slides)), _Client())
+box.append(row)
+strip = row.media_box.get_first_child().get_first_child()
+settle(lambda strip=strip: strip.next.get_child_visible())
+strip.next.emit('clicked')
+settle(lambda strip=strip: strip.ui.get('media_slide') == 1)
+alt = next(w for w in strip.tiles[1].observe_children()
+           if isinstance(w, mediatiles.AltButton))
+alt.popup()
+settle(lambda alt=alt: alt.get_popover() is not None
+       and alt.get_popover().get_mapped())
+popover = alt.get_popover()
+check('the carousel moved and its description opened',
+      strip.strip.offset > 0 and popover is not None
+      and popover.get_mapped())
+carousel_refs = [widget.weak_ref() for widget in (
+    row, strip, strip.strip, strip.row, strip.next, strip.tiles[1], alt,
+    popover, strip.tiles[1].get_child())]
+box.remove(row)
+del row, strip, alt, popover
+settle()
+check('a row with a carousel and an opened description leaves nothing',
+      all(freed(ref) for ref in carousel_refs))
 
 # The action bar and the overflow menu work without a StatusRow, and are
 # freed with the widget that holds them, menu opened or not.

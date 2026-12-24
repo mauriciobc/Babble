@@ -51,7 +51,6 @@ As páginas são `Appearance`, `Reading`, `Home`, `Timelines`, `Posting` e `Noti
 
 | Preferência | Subtítulo | Controle | Efeito |
 |---|---|---|---|
-| `Letterboxed Media` | Scale down and letterbox media to fill the image containers instead of cropping them | Interruptor | A mídia é encaixada inteira, com tarjas, em vez de ser cortada. |
 | `Photo Viewer` | How a photo opens in the viewer: as a box over the window, or filling it | Duas opções: `Box`, `Window` | Como a imagem abre no visualizador: como uma caixa sobre a janela, ou preenchendo-a. |
 | `Media From Other Servers` | Loading media your server has no copy of lets the author’s server see your IP address | Lista: `Ask Each Time`, `Always Load`, `Never Load` | O consentimento para mídia que o seu servidor não tem. Ver [5.7](05-midia.md#57-mídia-que-está-em-outro-servidor). |
 | `Sensitive Media` | Reveal sensitive media instead of hiding it behind a warning | Interruptor | Revela a mídia sensível automaticamente. |

@@ -226,3 +226,19 @@ A preferência **`Sensitive Media`** (`show-sensitive-media`) revela a mídia au
 Quando uma publicação tem um link, o servidor pode devolver uma **pré-visualização** — imagem, título e descrição de uma página. O Babble mostra esse cartão abaixo da publicação. A preferência **`Link Preview Cards`** desliga a exibição.
 
 O cartão de pré-visualização também aparece nas notícias em alta do `Explore`, e a aba `News` mostra quem está falando do link: `By {fonte}`, `{n} person talking` / `{n} people talking`, ou `Shared by {conta}`.
+
+## 5.11 Imagens numa postagem
+
+Imagens, vídeos e GIFs animados mantêm as próprias proporções numa postagem, dentro de limites, e o tamanho acompanha a largura da coluna:
+
+| Anexos | Disposição |
+|---|---|
+| Um | A imagem no próprio formato. Uma imagem alta fica mais estreita que a coluna, e centralizada nela. |
+| Dois | Lado a lado, na mesma altura. Duas imagens largas viram um carrossel quando lado a lado ficariam pequenas demais, como numa janela estreita. |
+| Três ou mais | Um carrossel de quadros iguais, com o formato baseado na primeira imagem. Todos os anexos estão nele. |
+
+Uma imagem que precisa ser cortada mantém visível o ponto focal escolhido por quem a publicou. Enquanto uma imagem carrega, uma prévia desfocada ocupa o lugar dela, quando o servidor a fornece.
+
+No carrossel, navegue deslizando na tela sensível ao toque ou no touchpad, com **Shift** e a roda do mouse, ou com os botões `Previous Attachment` e `Next Attachment` sobre as imagens, que só aparecem quando há algo naquela direção. A roda do mouse sozinha rola a linha do tempo. **Tab** passa de uma imagem para a seguinte e a traz para a vista; **Enter** ou **Espaço** abre o visualizador naquela imagem.
+
+Uma imagem com descrição tem um botão `ALT`, cuja dica é `Show or Hide Description`. Ele abre a descrição inteira, que pode ser selecionada e copiada; **Esc** a fecha.

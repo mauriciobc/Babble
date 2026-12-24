@@ -49,6 +49,11 @@ class StatusRow(StatusFold, Gtk.Overlay):
     ICON_FAVOURITE = StatusActions.ICON_FAVOURITE
     ICON_BOOKMARK = StatusActions.ICON_BOOKMARK
 
+    # How far the images of a post may reach past the text on each side,
+    # (start, end): the card's padding (17) and `main`'s margin (4), see
+    # style.css. A carousel runs to the card's edges.
+    MEDIA_BLEED = (21, 21)
+
     MENU_ACTIONS = StatusMenuButton.MENU_ACTIONS
     MENU_TOGGLES = StatusMenuButton.MENU_TOGGLES
 
@@ -251,6 +256,7 @@ class StatusRow(StatusFold, Gtk.Overlay):
         guarded.append(self.card_box)
 
         self.media_box = MediaBox()
+        self.media_box.set_bleed(*self.MEDIA_BLEED)
         guarded.append(self.media_box)
         # Below the media, so nothing comes between the text and its
         # pictures.

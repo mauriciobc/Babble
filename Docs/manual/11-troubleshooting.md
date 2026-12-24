@@ -76,7 +76,7 @@ This log is the best source when a plugin fails: the `Plugins` page shows the su
 | The video shows `Load Video` instead of playing | The connection is marked as metered, or the setting is `Never` | Click `Load Video`, or change `Load Media Automatically`. |
 | The GIF does not play on its own | Reduced motion, animations off, power saving, or `Autoplay Animated Media` off | Check the four conditions in [5.8](05-media.md#58-autoplay-and-loading). |
 | The GIF does not play inside the timeline | `Play Animated GIFs in Timelines` is off | Turn the preference on. Only the most visible GIF plays, one at a time. |
-| The image is cropped | The default scaling crops the media to fill the space | Turn on `Letterboxed Media`. |
+| The image is cropped | The slides of a carousel share one shape, and are cropped around their focal point | Click the picture: the viewer shows it whole. |
 | The viewer says `Playback is not available on this system` | The system has no video decoders | Open the file in the browser. |
 
 ## 11.8 A post disappeared

@@ -20,15 +20,17 @@ from .weakconnect import connect_weak, weak_method
 from .statustext import (parse_content,
                          shorten_url_text, split_url, url_host)
 
-"""Link previews, the boost carousel and the media grid.
+"""Link previews, the boost carousel and a post's media.
 
 The poll widget lives in :mod:`pollbox`; this module owns the attachment
 surface a status row draws.
 """
+from . import medialayout, mediatiles
 from .timelinebase import decodable_attachment_url, _flag, COLUMN_WIDTH
-from .mediacache import _TextureCache, AvatarCache
+from .mediacache import _TextureCache, _display_scale, AvatarCache
 from .mediainline import GifvTile
 from .mediaopen import processing_badge
+from .stripscroll import Strip
 from .timelinedata import StatusItem
 
 
@@ -36,7 +38,6 @@ CARD_THUMB_W = 200
 CARD_THUMB_H = 96
 BOOST_CARD_WIDTH = 272
 BOOST_CARD_SPACING = 8
-BOOST_SCROLL_MS = 250
 
 
 def snap_carousel_offset(value, step, maximum):
@@ -67,6 +68,30 @@ def status_picture(width, height, *, alternative_text=None,
     picture.add_css_class('status-media')
     picture.add_css_class('darkenable')
     return picture
+
+
+# What a card keeps of the column on the two sides of its media: 12 of
+# margin and 17 of padding each, see style.css.
+_CARD_INSET = 58
+
+
+def _media_width():
+    """The widest a post's media gets, in pixels: the column grows with
+    the text size."""
+    return int(Adw.length_unit_to_px(Adw.LengthUnit.SP, COLUMN_WIDTH,
+                                     None)) - _CARD_INSET
+
+
+def _clean(attachment):
+    """*attachment*, with a text field that is no text dropped and what
+    cannot be encoded replaced: the server's JSON is not trusted."""
+    cleaned = dict(attachment)
+    for key in ('type', 'url', 'preview_url', 'remote_url', 'description'):
+        value = cleaned.get(key)
+        if value is not None:
+            cleaned[key] = value.encode('utf-8', 'replace').decode() \
+                if isinstance(value, str) else None
+    return cleaned
 
 
 def _rewatch(watch, item, callback):
@@ -310,21 +335,11 @@ class BoostCarousel(Gtk.Box):
         self.append(header)
 
         self.cards_box = Gtk.Box(spacing=BOOST_CARD_SPACING)
-        self.scroll = Gtk.ScrolledWindow(
-            hscrollbar_policy=Gtk.PolicyType.EXTERNAL,
-            vscrollbar_policy=Gtk.PolicyType.NEVER,
-            kinetic_scrolling=False)
+        self.scroll = Strip(weak_method(self._snap), weak_method(self._step))
         self.scroll.set_child(self.cards_box)
         adjustment = self.scroll.get_hadjustment()
         connect_weak(adjustment, 'changed', self._update_arrows)
         connect_weak(adjustment, 'value-changed', self._update_arrows)
-        controller = Gtk.EventControllerScroll.new(
-            Gtk.EventControllerScrollFlags.HORIZONTAL)
-        connect_weak(controller, 'scroll-end', self._on_scroll_end)
-        self.scroll.add_controller(controller)
-        self._scroll_animation = None
-        self._scroll_animating = False
-        self._scroll_target = None
         self.append(self.scroll)
 
     def _arrow(self, icon_name, tooltip, direction):
@@ -379,65 +394,15 @@ class BoostCarousel(Gtk.Box):
             return card.get_width() + self.cards_box.get_spacing()
         return BOOST_CARD_WIDTH + self.cards_box.get_spacing()
 
-    def _scroll_maximum(self, adjustment):
-        return max(0.0, adjustment.get_upper() - adjustment.get_page_size())
+    def _snap(self, offset, maximum):
+        return snap_carousel_offset(offset, self._card_step(), maximum)
 
-    def _scroll_to_value(self, target, animate=True):
-        adjustment = self.scroll.get_hadjustment()
-        maximum = self._scroll_maximum(adjustment)
-        target = snap_carousel_offset(target, self._card_step(), maximum)
-        # A running animation is dropped where it stands, so a click made
-        # during one carries on from the current position instead of
-        # jumping to the end of the old move.
-        if self._scroll_animation is not None:
-            self._scroll_animation.pause()
-            self._scroll_animation = None
-        self._scroll_animating = False
-        self._scroll_target = None
-        current = adjustment.get_value()
-        if not animate or abs(target - current) < 0.5:
-            adjustment.set_value(target)
-            self._update_arrows()
-            return
-        self._scroll_animating = True
-        self._scroll_target = target
-        animation = Adw.TimedAnimation(
-            widget=self.scroll, value_from=current, value_to=target,
-            duration=BOOST_SCROLL_MS, easing=Adw.Easing.EASE_OUT_CUBIC,
-            target=Adw.CallbackAnimationTarget.new(
-                weak_method(self._apply_scroll_value)))
-        connect_weak(animation, 'done', self._on_scroll_animation_done)
-        self._scroll_animation = animation
-        animation.play()
-
-    def _apply_scroll_value(self, value):
-        self.scroll.get_hadjustment().set_value(value)
-
-    def _on_scroll_animation_done(self, _animation):
-        self._scroll_animation = None
-        self._scroll_animating = False
-        self._scroll_target = None
-        self._update_arrows()
-
-    def _snap_to_nearest(self, animate=True):
-        adjustment = self.scroll.get_hadjustment()
-        self._scroll_to_value(adjustment.get_value(), animate=animate)
-
-    def _on_scroll_end(self, _controller):
-        if self._scroll_animating:
-            return
-        self._snap_to_nearest(animate=True)
+    def _step(self, offset, direction, _maximum):
+        step = self._card_step()
+        return (round(offset / step) + direction) * step
 
     def _page_by(self, _button, direction):
-        adjustment = self.scroll.get_hadjustment()
-        step = self._card_step()
-        if step <= 0:
-            return
-        # From where a running animation is heading, so quick clicks add up.
-        base = self._scroll_target if self._scroll_target is not None \
-            else adjustment.get_value()
-        self._scroll_to_value((round(base / step) + direction) * step,
-                              animate=True)
+        self.scroll.move_by(direction)
 
     def _update_arrows(self, *_args):
         adjustment = self.scroll.get_hadjustment()
@@ -475,52 +440,78 @@ class BlurredPicture(Gtk.Picture):
         Gtk.Picture.do_snapshot(self, snapshot)
         snapshot.pop()
 
-FOOTNOTE_LINES = 2
-
-
-def _one_paragraph(text):
-    """*text* with its line breaks as spaces. A label's line limit is per
-    paragraph (Pango counts a negative height that way), so a description
-    with breaks, such as a quoted email, would show two lines of each."""
-    return ' '.join(text.split())
-
 
 class MediaBox(Gtk.Box):
-    """Adaptive attachment grid: 1 full / 2 side-by-side / 3-4 in a 2x2
-    grid, with ALT and GIF badges. Clicking a tile opens the media
-    viewer at that attachment. Sensitive media stays covered until the
-    reader reveals it (or ``show-sensitive-media`` is on); ``ui`` keeps
-    that choice across row recycling. Audio and unknown attachments are
-    listed as rows."""
+    """The attachments of a post. Images, videos and animated GIFs keep
+    their own shapes: one alone, two in a row, more in a carousel
+    (:mod:`mediatiles`), with ALT and GIF badges. Clicking a tile opens
+    the media viewer at that attachment. Sensitive media stays covered
+    until the reader reveals it (or ``show-sensitive-media`` is on);
+    ``ui`` keeps that choice, and the carousel's slide, across row
+    recycling. Audio and unknown attachments are listed as rows."""
 
     def __init__(self):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.add_css_class('status-media-box')
         self._attachments = []
         self._status_url = None
+        self._shown = None
+        self._ui = None
+        self._strip = None
+        self._pictures = []
+        self._bleed = (0, 0)
+        connect_weak(self, 'map', self._on_map)
+
+    def _on_map(self, _widget):
+        self._retry_failed()
+
+    def _retry_failed(self):
+        for picture in self._pictures:
+            picture.retry()
+
+    def set_bleed(self, start, end):
+        """How far a carousel may reach past this box on each side."""
+        self._bleed = (start, end)
+        if self._strip is not None:
+            self._strip.set_bleed(start, end)
 
     def set_media(self, attachments, sensitive, ui=None, blur=False,
                   status_url=None):
-        uihelpers.clear_children(self)
         self._status_url = status_url
+        attachments = [_clean(a) for a in attachments or []
+                       if isinstance(a, dict)]
+        shown = (attachments, bool(sensitive), bool(blur),
+                 _flag('show-sensitive-media'))
+        # A favourite or a new count binds the row again: the same media
+        # keeps its widgets, loaded files and slide.
+        if ui is not None and ui is self._ui and shown == self._shown:
+            self._retry_failed()
+            return
+        # Recorded once built: a failure must not freeze half a box.
+        built_for, self._shown, self._ui = ui, None, None
+        uihelpers.clear_children(self)
+        self._strip = None
+        self._pictures = []
         ui = ui if ui is not None else {}
-        self._attachments = list(attachments or [])
+        self._attachments = attachments
         if not self._attachments:
             self.set_visible(False)
+            self._shown, self._ui = shown, built_for
             return
         self.set_visible(True)
         visual = [(i, a) for i, a in enumerate(self._attachments)
-                  if a.get('type') in ('image', 'video', 'gifv')][:4]
+                  if a.get('type') in ('image', 'video', 'gifv')]
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         if sensitive:
             covered = Gtk.Revealer(
                 transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN,
                 child=content)
+            uihelpers.unclip_when_open(covered)
             self.append(covered)
         else:
             self.append(content)
         if visual:
-            content.append(self._build_grid(visual, blur, ui))
+            content.append(self._build_media(visual, blur, ui))
         for index, attachment in enumerate(self._attachments):
             if attachment.get('type') not in ('image', 'video', 'gifv'):
                 content.append(self._file_row(index, attachment))
@@ -540,105 +531,84 @@ class MediaBox(Gtk.Box):
             connect_weak(hide, 'clicked', self._toggle_sensitive,
                          covered, ui)
             self.append(hide)
+        self._shown, self._ui = shown, built_for
 
-    def _build_grid(self, visual, blur=False, ui=None):
-        count = len(visual)
-        if count == 1:
-            columns, tile_height = 1, 260
-        elif count == 2:
-            columns, tile_height = 2, 160
+    def _build_media(self, visual, blur, ui):
+        ratios = [medialayout.ratio_of(a) for _i, a in visual]
+        # Decode for the widest column, so a resize decodes nothing again.
+        boxes = medialayout.decode_boxes(ratios, _media_width())
+        tiles = [self._build_tile(index, attachment, box, blur, ui)
+                 for (index, attachment), box in zip(visual, boxes, strict=True)]
+        self._pictures = [tile.get_child() for tile in tiles]
+        if len(tiles) == 1:
+            return mediatiles.SingleMedia(tiles[0], ratios[0])
+        self._strip = mediatiles.MediaStrip(tiles, ratios, ui, self._bleed)
+        return self._strip
+
+    def _build_tile(self, index, attachment, box, blur, ui):
+        kind = attachment.get('type')
+        description = attachment.get('description')
+        caption = description or MEDIA_KINDS.get(kind, _('Image'))
+        picture_class = mediatiles.BlurredMediaPicture if blur \
+            else mediatiles.MediaPicture
+        picture = picture_class(
+            focus=medialayout.focus_of(attachment),
+            blurhash_text=attachment.get('blurhash'),
+            alternative_text=caption, content_fit=Gtk.ContentFit.COVER,
+            can_shrink=True)
+        picture.add_css_class('status-media')
+        picture.add_css_class('darkenable')
+        # Focusable like Catch Up's tile in tiles_render.py: a bare
+        # Overlay with only GestureClick is unreachable from the keyboard.
+        if kind == 'gifv' and not blur:
+            # Plays inline while it is the most visible one in view.
+            overlay = GifvTile(
+                attachment, ui, picture, focusable=True,
+                accessible_role=Gtk.AccessibleRole.BUTTON)
         else:
-            columns, tile_height = 2, 130
-        fit = Gtk.ContentFit.CONTAIN if _flag('letterbox-media') \
-            else Gtk.ContentFit.COVER
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        grid = Gtk.Grid(column_spacing=4, row_spacing=4)
-        box.append(grid)
-        footnotes = []
-        for slot, (index, attachment) in enumerate(visual):
-            kind = attachment.get('type')
-            description = attachment.get('description')
-            caption = description or MEDIA_KINDS.get(kind, _('Image'))
-            picture = status_picture(
-                -1, tile_height, alternative_text=caption, fit=fit,
-                kind=BlurredPicture if blur else Gtk.Picture, hexpand=True)
-            # Focusable like Catch Up's tile in tiles_render.py: a bare
-            # Overlay with only GestureClick is unreachable from the keyboard.
-            if kind == 'gifv' and not blur:
-                # Plays inline while it is the most visible one in view.
-                overlay = GifvTile(
-                    attachment, ui, picture, focusable=True,
-                    accessible_role=Gtk.AccessibleRole.BUTTON)
-            else:
-                overlay = Gtk.Overlay(
-                    focusable=True,
-                    accessible_role=Gtk.AccessibleRole.BUTTON)
-            overlay.add_css_class('media-tile')
-            overlay.update_property(
-                [Gtk.AccessibleProperty.LABEL], [caption])
-            overlay.set_child(picture)
-            if description:
-                mark = '¹²³⁴'[slot]
-                overlay.add_overlay(
-                    _media_badge('ALT%s' % mark, Gtk.Align.START))
-                footnotes.append('%s %s' % (mark, description))
-            if kind == 'gifv':
-                overlay.add_overlay(_media_badge('GIF', Gtk.Align.END))
-            elif kind == 'video':
-                play = Gtk.Image(
-                    icon_name='media-playback-start-symbolic',
-                    pixel_size=24, halign=Gtk.Align.CENTER,
-                    valign=Gtk.Align.CENTER,
-                    accessible_role=Gtk.AccessibleRole.PRESENTATION)
-                play.add_css_class('osd')
-                overlay.add_overlay(play)
-            click = Gtk.GestureClick(button=Gdk.BUTTON_PRIMARY)
-            connect_weak(click, 'released', self._on_tile_clicked, index)
-            overlay.add_controller(click)
-            keys = Gtk.EventControllerKey()
-            connect_weak(keys, 'key-pressed', self._on_tile_key, index)
-            overlay.add_controller(keys)
-            if not blur:
-                # Dragging a tile out drops the attachment; a blurred one
-                # stays put until the reader chooses to see it.
-                drag = Gtk.DragSource(actions=Gdk.DragAction.COPY)
-                connect_weak(drag, 'prepare', self._on_tile_drag_prepare,
-                             index)
-                overlay.add_controller(drag)
-            overlay.set_cursor_from_name('pointer')
-            grid.attach(overlay, slot % columns, slot // columns, 1, 1)
-            url = decodable_attachment_url(attachment)
-            if url:
-                _TextureCache.load(url, picture,
-                                   (COLUMN_WIDTH // columns, tile_height))
-            else:
-                # Still being processed by the server: no picture yet.
-                # Say so rather than leave a blank tile; a click opens
-                # the viewer, which explains or loads the original.
-                overlay.add_overlay(processing_badge())
-        if footnotes:
-            notes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-            for note in footnotes:
-                label = Gtk.Label(label=_one_paragraph(note), xalign=0.0,
-                                  wrap=True,
-                                  wrap_mode=Pango.WrapMode.WORD_CHAR,
-                                  hexpand=True, lines=FOOTNOTE_LINES,
-                                  ellipsize=Pango.EllipsizeMode.END)
-                label.add_css_class('caption')
-                label.add_css_class('dimmed')
-                label.set_focusable(True)
-                label.set_cursor_from_name('pointer')
-                click = Gtk.GestureClick(button=Gdk.BUTTON_PRIMARY)
-                connect_weak(click, 'released', self._on_footnote_clicked,
-                             label, note)
-                label.add_controller(click)
-                keys = Gtk.EventControllerKey()
-                connect_weak(keys, 'key-pressed',
-                             self._on_footnote_key, label, note)
-                label.add_controller(keys)
-                notes.append(label)
-            box.append(notes)
-        return box
+            overlay = Gtk.Overlay(
+                focusable=True,
+                accessible_role=Gtk.AccessibleRole.BUTTON)
+        overlay.add_css_class('media-tile')
+        overlay.update_property(
+            [Gtk.AccessibleProperty.LABEL], [caption])
+        overlay.set_child(picture)
+        if description:
+            overlay.add_overlay(mediatiles.AltButton(description))
+        if kind == 'gifv':
+            overlay.add_overlay(_media_badge('GIF', Gtk.Align.END))
+        elif kind == 'video':
+            play = Gtk.Image(
+                icon_name='media-playback-start-symbolic',
+                pixel_size=24, halign=Gtk.Align.CENTER,
+                valign=Gtk.Align.CENTER,
+                accessible_role=Gtk.AccessibleRole.PRESENTATION)
+            play.add_css_class('osd')
+            overlay.add_overlay(play)
+        click = Gtk.GestureClick(button=Gdk.BUTTON_PRIMARY)
+        connect_weak(click, 'released', self._on_tile_clicked, index)
+        overlay.add_controller(click)
+        keys = Gtk.EventControllerKey()
+        connect_weak(keys, 'key-pressed', self._on_tile_key, index)
+        overlay.add_controller(keys)
+        if not blur:
+            # Dragging a tile out drops the attachment; a blurred one
+            # stays put until the reader chooses to see it.
+            drag = Gtk.DragSource(actions=Gdk.DragAction.COPY)
+            connect_weak(drag, 'prepare', self._on_tile_drag_prepare,
+                         index)
+            overlay.add_controller(drag)
+        overlay.set_cursor_from_name('pointer')
+        url = medialayout.tile_url(
+            attachment, box, _display_scale(),
+            decodable_attachment_url(attachment))
+        picture.set_source(url, box)
+        if not url:
+            # Still being processed by the server: no picture yet. Say so
+            # rather than leave a blank tile; a click opens the viewer,
+            # which explains or loads the original.
+            overlay.add_overlay(processing_badge())
+        return overlay
 
     def _file_row(self, index, attachment):
         kind = attachment.get('type')
@@ -667,16 +637,13 @@ class MediaBox(Gtk.Box):
         gesture.set_state(Gtk.EventSequenceState.CLAIMED)
         self._open(index)
 
-    def _on_tile_key(self, _controller, keyval, _keycode, _state, index):
+    def _on_tile_key(self, controller, keyval, _keycode, _state, index):
+        # A key from the ALT or pause button inside the tile is theirs.
+        if controller is not None and controller.get_widget() is not None \
+                and not controller.get_widget().is_focus():
+            return False
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
             self._open(index)
-            return True
-        return False
-
-    def _on_footnote_key(self, _controller, keyval, _keycode, _state, label,
-                         note):
-        if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
-            self._toggle_footnote(label, note)
             return True
         return False
 
@@ -711,24 +678,6 @@ class MediaBox(Gtk.Box):
         else:
             button.set_label(_('Show Sensitive Content'))
             button.remove_css_class('flat')
-
-    def _on_footnote_clicked(self, gesture, _n_press, _x, _y, label, note):
-        """A description cut at two lines opens on click and closes on
-        the next one."""
-        # Claim the click: otherwise the ListView's single-click
-        # activation opens the thread of the containing row too.
-        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
-        self._toggle_footnote(label, note)
-
-    def _toggle_footnote(self, label, note):
-        if label.get_lines() == FOOTNOTE_LINES:
-            label.set_lines(-1)
-            label.set_ellipsize(Pango.EllipsizeMode.NONE)
-            label.set_label(note)
-        else:
-            label.set_lines(FOOTNOTE_LINES)
-            label.set_ellipsize(Pango.EllipsizeMode.END)
-            label.set_label(_one_paragraph(note))
 
 
 # Settings, locale and status helpers

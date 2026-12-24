@@ -189,10 +189,6 @@ msgstr "Erweiterte Seitenleiste ausblenden; der Inhaltskopf behält die Shell-St
 msgid "Collapse long posts behind a Show More button"
 msgstr "Lange Beiträge hinter einem „Mehr zeigen“-Button zusammenfalten"
 
-#: data/io.github.mauriciobc.Babble.gschema.xml:180
-msgid "Letterbox media instead of cropping it to the preview frame"
-msgstr "Medien in Letterbox darstellen statt sie an den Vorschau-Rahmen anzuschneiden"
-
 #: data/io.github.mauriciobc.Babble.gschema.xml:184
 msgid "How the media viewer opens photos: as a box over the window, or filling it"
 msgstr "Wie der Medienviewer Fotos öffnet: als Box über dem Fenster oder es füllend"
@@ -7856,14 +7852,6 @@ msgstr "_Beitragsaktionen in Zeitleisten"
 #: src/preferences.py:381
 msgid "Actions stay available in each post’s menu"
 msgstr "Aktionen bleiben im Menü jedes Beitrags verfügbar"
-
-#: src/preferences.py:385
-msgid "Letterboxed _Media"
-msgstr "_Medien mit Rändern"
-
-#: src/preferences.py:386
-msgid "Scale down and letterbox media to fill the image containers instead of cropping them"
-msgstr "Medien verkleinern und mit Rändern versehen, statt sie zuzuschneiden"
 
 #: src/preferences.py:389
 msgid "Photo _Viewer"
