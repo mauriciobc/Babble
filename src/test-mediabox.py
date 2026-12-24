@@ -195,7 +195,7 @@ SHAPES = {1: [(720, 1280)], 2: [(720, 1280), (900, 900)],
           7: [(1600, 400), (900, 900), (720, 1280), (1200, 800),
               (900, 900), (720, 1280), (1200, 800)]}
 for width in (320, 600, 660):
-    for count, shapes in SHAPES.items():
+    for count, shapes in [*SHAPES.items(), (2, [(720, 1280)] * 2)]:
         host = Host([media(10 + i, *shape)
                      for i, shape in enumerate(shapes)], width,
                     bleed=(21, 21))
@@ -210,8 +210,8 @@ for width in (320, 600, 660):
         lefts = [round(host.bounds(t).get_x()) for t in host.tiles]
         ends = [x + t.get_width()
                 for x, t in zip(lefts, host.tiles, strict=True)]
-        check('%s: one row from the start, with no hole' % name,
-              lefts[0] == 0
+        check('%s: one centred row, with no hole' % name,
+              lefts[0] == (width - planned.width) // 2
               and all(b - a == medialayout.GAP
                       for a, b in zip(ends[:-1], lefts[1:], strict=True))
               and len({round(host.bounds(t).get_y())

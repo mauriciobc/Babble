@@ -43,10 +43,12 @@ more, so the layout takes any number.
 `W` is the width the widget is given, `r` is width / height.
 
 1. **One visual attachment.** `r` clamped to 3:4..2:1. Width
-   `min(W, 510 * r)`, height `width / r`, start-aligned.
+   `min(W, 510 * r)`, height `width / r`, centred when narrower
+   than `W` (X aligns it to the start; in our padded card that looked
+   lopsided).
 2. **Two.** Each `r` clamped to 9:16..2:1; one row at height
    `(W - gap) / (r1 + r2)`, at most 510 (then narrower than `W`,
-   start-aligned). If that height is under 150 px and the carousel's slide
+   centred). If that height is under 150 px and the carousel's slide
    would be taller, the pair uses the carousel. Two 16:9 pictures are
    167 px tall in a full column; at 200 px they could never sit side by
    side. In a narrow window two portraits still do.

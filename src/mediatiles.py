@@ -286,13 +286,12 @@ def _place(child, x, y, width, height):
 class _SingleLayout(_PlanLayout):
     def do_allocate(self, widget, width, _height, _baseline):
         box_width, box_height = self.plan(width).boxes[0]
-        x = width - box_width \
-            if widget.get_direction() == Gtk.TextDirection.RTL else 0
-        _place(widget.get_first_child(), x, 0, box_width, box_height)
+        _place(widget.get_first_child(), (width - box_width) // 2, 0,
+               box_width, box_height)
 
 
 class SingleMedia(Gtk.Box):
-    """One image, start-aligned at its own shape."""
+    """One image at its own shape, centred when narrower than the post."""
 
     __gtype_name__ = 'BabbleSingleMedia'
 
@@ -387,6 +386,8 @@ class _SlideLayout(Gtk.LayoutManager):
         start, end = widget.pads
         total = start + end + sum(w for w, _h in widget.boxes) \
             + medialayout.GAP * (len(widget.boxes) - 1)
+        # Two tall images may not fill the column: centred, as one is.
+        spare = max(0, width - total) // 2
         total = max(total, width)
         mirrored = widget.get_direction() == Gtk.TextDirection.RTL
         adjustment = widget.props.hadjustment
@@ -406,7 +407,7 @@ class _SlideLayout(Gtk.LayoutManager):
                              width)
         widget.configuring = False
         value = adjustment.get_value()
-        position = start
+        position = start + spare
         for child, (box_width, box_height) in zip(widget.slides(),
                                                   widget.boxes, strict=True):
             x = total - position - box_width if mirrored else position
