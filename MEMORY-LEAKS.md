@@ -119,7 +119,7 @@ Restart with `--tracemalloc 10` (slow: use 3–5 cycles, not 10). Each probe lis
 
 ### 4.4 Native and allocator
 
-- **Allocator retention.** The decode workers (`Gio.Task.run_in_thread`) and libsoup threads each get their own glibc arena; freed memory stays in them. Compare a run with `MALLOC_ARENA_MAX=2 python3 bench/memwatch.py --trim`: if the plateau drops a lot and counts are unchanged, it is retention, not a leak.
+- **Allocator retention.** The decode workers (`Gio.Task.run_in_thread`) and libsoup threads each get their own glibc arena; freed memory stays in them. Compare a run with `MALLOC_ARENA_MAX=2 python3 bench/memwatch.py --trim`: if the plateau drops a lot and counts are unchanged, it is retention, not a leak. `src/allocator.py` already maps every block of 256 KB or more on its own once the window is up, unless it draws with cairo; set `MALLOC_MMAP_THRESHOLD_` to try another threshold.
 - **Textures and rendering.** Compare `GSK_RENDERER=cairo` with the default GPU renderer: growth only on GL/Vulkan is renderer or driver caching.
 - **C leaks.** With counts flat and trim not helping, run `heaptrack python3 build/src/babble`, do 10 cycles, quit, open `heaptrack_gui` (or `heaptrack_print`) and sort by *leaked* and by *peak*. Python itself shows up as noise; look for GTK/GdkPixbuf/Pango/libsoup stacks that grow with the cycle count.
 

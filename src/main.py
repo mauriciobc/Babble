@@ -17,7 +17,7 @@ gi.require_version('Adw', '1')
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
-from . import desktopnotify
+from . import allocator, desktopnotify
 # Importing these two is what fills linkhandlers: pluginlinks registers its
 # claimer and webcolumn its in-app opener at import. Link routing finds
 # them there and imports neither, so the composition root names them here
@@ -311,7 +311,12 @@ class BabbleApplication(Adw.Application):
         window nobody is looking at.
         """
         windows = self.get_windows()
-        return windows[0] if windows else BabbleWindow(application=self)
+        if windows:
+            return windows[0]
+        window = BabbleWindow(application=self)
+        # The renderer is known from here on.
+        window.connect('realize', allocator.return_large_blocks)
+        return window
 
     def _on_quit(self, *_args):
         from . import feedback

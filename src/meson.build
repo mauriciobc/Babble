@@ -52,6 +52,7 @@ install_data(
   'adminbase.py',
   'adminfederation.py',
   'adminreports.py',
+  'allocator.py',
   'accounts.py',
   'appsettings.py',
   'backgroundwork.py',
@@ -903,6 +904,11 @@ test('web pip', python,
 )
 test('media layout', python,
   args: [files('test-medialayout.py')],
+  env: test_env,
+  timeout: 60,
+)
+test('allocator', python,
+  args: [files('test-allocator.py')],
   env: test_env,
   timeout: 60,
 )
