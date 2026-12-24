@@ -100,7 +100,7 @@ Uma receita que você deixa e abre de novo parte da cópia que o Babble guardou 
 Uma receita ranqueia cada publicação como o produto de quatro pesos.
 
 - **Engajamento** é `ln(1 + reações + conexão) + 0.5`. As reações são um favorito × 1, um impulsionamento × 2.5 e uma resposta × 1.5. O bônus de conexão, para alguém que você segue, é o valor do controle dividido por 25 e somado dentro desse logaritmo, então 50 pontos gravados contam como duas reações. Uma publicação sem reações ainda tem o peso pequeno 0.5.
-- **Atualidade**, quando `Favor Fresh Posts` está ligado, é uma meia-vida hiperbólica sem piso. Na metade do esmaecimento o peso é um meio, e uma publicação antiga conserva um peso positivo pequeno. Ela não zera uma publicação.
+- **Atualidade**, quando `Favor Fresh Posts` está ligado, é uma meia-vida hiperbólica sem piso. No esmaecimento o peso é um meio, e uma publicação antiga conserva um peso positivo pequeno. Ela não zera uma publicação.
 - **Assuntos em alta**, quando `Boost Trending Topics` está ligado, multiplicam por no máximo 2.
 - O sentimento, quando `Favor Positive Posts` está ligado, é o quarto peso.
 

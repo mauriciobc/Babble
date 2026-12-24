@@ -100,7 +100,7 @@ A recipe you leave and open again starts from the copy Babble kept on your compu
 A recipe ranks each post as a product of four weights.
 
 - **Engagement** is `ln(1 + reactions + connection) + 0.5`. Reactions are a favorite × 1, a boost × 2.5 and a reply × 1.5. The connection bonus, for someone you follow, is the slider value divided by 25 and added inside that logarithm, so 50 stored points count as two reactions. A post with no reactions still has the small weight 0.5.
-- **Freshness**, when `Favor Fresh Posts` is on, is a hyperbolic half-life with no floor. At half the fade-out the weight is one half, and an old post keeps a small positive weight. It does not drop a post to zero.
+- **Freshness**, when `Favor Fresh Posts` is on, is a hyperbolic half-life with no floor. At the fade-out the weight is one half, and an old post keeps a small positive weight. It does not drop a post to zero.
 - **Trending**, when `Boost Trending Topics` is on, multiplies by at most 2.
 - Sentiment, when `Favor Positive Posts` is on, is the fourth weight.
 

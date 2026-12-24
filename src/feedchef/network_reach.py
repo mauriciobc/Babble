@@ -17,9 +17,10 @@ the viewer, and while the list is not known the engine waits for it
 ``FollowListError`` instead of showing strangers. A follow list that loaded
 and is empty is a valid answer: only the viewer's own posts show.
 
-The list is cached on disk per account. A cache read from disk is *stale*
-until this session's preload replaces it: it is used at once (nothing
-waits) and may miss a follow made since it was written, or keep an
+The list is cached on disk per account. A cache is read on first use (the
+cook or preload worker, never the engine's constructor) and is *stale*
+until this session's preload replaces it: it answers the first read at
+once and may miss a follow made since it was written, or keep an
 unfollowed account, until the refresh lands. The preload runs when a
 timeline opens, so the cache is never older than the last time one did.
 """
@@ -154,7 +155,29 @@ class NetworkReachCalculator:
         self._cache = ReachCache(self_id=self.self_account_id)
         self._lock = _lock(account_key)
         self._changed = threading.Condition(self._lock)
-        self._load_disk()
+        # The persisted graph is read on first use, never here: the
+        # engine is built on the main thread, and a recipe that reads no
+        # graph (no reach filter, no Connections) must not pay for it.
+        self._loaded = False
+        self._load_lock = threading.Lock()
+
+    def _ensure_loaded(self) -> None:
+        """Read the persisted graph once, on the thread that first needs
+        it (a cook or the preload worker), so opening a page does no
+        disk I/O for a recipe that reads no graph."""
+        if self._loaded:
+            return
+        with self._load_lock:
+            if self._loaded:
+                return
+            with self._lock:
+                # A walk that already answered is newer than the disk:
+                # never replace it, and do not read at all.
+                if self._cache.following_ids is not None:
+                    self._loaded = True
+                    return
+            self._load_disk()
+            self._loaded = True
 
     def _load_disk(self) -> None:
         path = _path(self.account_key)
@@ -167,6 +190,10 @@ class NetworkReachCalculator:
             degrees = read_degrees(raw.get('degrees'), ids,
                                    self.self_account_id)
             with self._lock:
+                if self._cache.following_ids is not None:
+                    # A concurrent walk finished first; its list is newer
+                    # than the file this read started from.
+                    return
                 self._cache = ReachCache(
                     status='ready', following_ids=ids, degrees=degrees,
                     stale=True, self_id=self.self_account_id,
@@ -219,6 +246,7 @@ class NetworkReachCalculator:
                         'updated_at': time.time()}))
 
     def cache_snapshot(self) -> ReachCache:
+        self._ensure_loaded()
         with self._lock:
             cache = self._cache
             return ReachCache(
@@ -278,6 +306,7 @@ class NetworkReachCalculator:
         """Block until a follow list is known. Raises FollowListError when
         the load failed or *timeout* seconds passed, InterruptedError when
         *cancel* is set."""
+        self._ensure_loaded()
         deadline = time.monotonic() + timeout
         with self._changed:
             while True:

@@ -374,11 +374,11 @@ for case in range(CASES):
                 fail('per group', seed, 'groups %r over %d' % (kept, per))
             count_seen('per group', len(items))
         if 'freshness' in kinds:
-            # Written here, not read from contract: (1 + age/τ)^(-1.5),
-            # τ = h / (2^(2/3) - 1), h half the fade-out. Age under 0
-            # or a missing date is 0.
+            # Written here, not read from contract: the plain
+            # hyperbola (1 + age/τ)^(-1), τ = h, h the fade-out
+            # (the half-life). Age under 0 or a missing date is 0.
             decay = float(kinds['freshness'].decay_minutes or 360)
-            tau = (decay / 2.0) / (2.0 ** (2.0 / 3.0) - 1.0)
+            tau = decay
             for sid, factor in meta['fresh'].items():
                 created = content_of(by_id[sid]).get('created_at')
                 try:
@@ -388,7 +388,7 @@ for case in range(CASES):
                     age = 0.0
                 if not age > 0:
                     age = 0.0
-                want = math.exp(-1.5 * math.log1p(min(age / tau, 1e300)))
+                want = math.exp(-1.0 * math.log1p(min(age / tau, 1e300)))
                 if not want > 0.0 or not math.isfinite(want):
                     want = math.ldexp(1.0, -1022)
                 if abs(factor - want) > 1e-9:

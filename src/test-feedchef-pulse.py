@@ -266,7 +266,7 @@ check('the line counts all posts and the new ones by origin (%r)'
 check('the line carries its context (%r)'
       % {key: line[key] for key in ('v', 'hour', 'rev', 'arm', 'theta')},
       line['v'] == 1 and line['hour'] == 12 and line['t'] == NOW.timestamp()
-      and line['rev'] == 17 and line['arm'] is None
+      and line['rev'] == 19 and line['arm'] is None
       and line['theta'] == round(BUZZ_DEFAULT, 3)
       and len(line['ident']) == 16 and line['recipe'])
 check('arrival and age read the new posts (%r, %r)'

@@ -120,12 +120,12 @@ check('the guard expects the formula: that factor is right, 0.0 is not',
           fresh={'1': _wanted}, now=NOW)) == {}
       and contract.list_violations(faded, [one], contract.ListFacts(
           fresh={'1': 0.0}, now=NOW)) == {'1': ['fresh_floor']})
-check('a future or missing date is factor 1, and half the fade-out is '
+check('a future or missing date is factor 1, and the fade-out is '
       'one half',
       contract.expected_freshness(post('1', -5), 360, NOW) == 1.0
       and contract.expected_freshness(
           {'id': '1', 'content': 'x'}, 360, NOW) == 1.0
-      and abs(contract.expected_freshness(post('1', 180), 360, NOW)
+      and abs(contract.expected_freshness(post('1', 360), 360, NOW)
               - 0.5) < 1e-9)
 
 # Through the real engine: the record, the guard, the audit's checks.
@@ -135,7 +135,7 @@ fade = selfcases.fade_recipe()
 results = fuzz.cook(fuzz.World(rng, fade), fade, 1, pages=2, now=NOW)
 page = results[0]
 record = page.logger.record
-check('a real page of one-minute fade-out: no floor flag, revision 17, '
+check('a real page of one-minute fade-out: no floor flag, revision 19, '
       'and every shown score above zero',
       'fresh_fallback' not in record and len(page.items) > 5
       and page.guard['dropped'] == {}
@@ -143,7 +143,7 @@ check('a real page of one-minute fade-out: no floor flag, revision 17, '
       and all(not (e['score'] or {}).get('fresh_floor')
               and (e['score'] or {}).get('fresh', 0) > 0
               for e in record['posts'] if e['score'])
-      and record['engine_rev'] == auditmod.ENGINE_REV == 17)
+      and record['engine_rev'] == auditmod.ENGINE_REV == 19)
 # An undated post is unfaded and outranks a month-old dated one.
 _undated_recipe = plain(mods=[Modifier(type='freshness', decay_minutes=60)])
 
@@ -227,6 +227,36 @@ _trend_tally = evalmod.Tally()
 floorevalmod.check_floor(_trend_tally, _trended)
 check('revision 11 with a trending modifier still expects the floor',
       _trend_tally.verdict('floor') == 'PASS')
+
+# Each hyperbolic revision is judged on its own curve: a post six hours
+# old under a six-hour fade-out recorded 0.3118 at revision 17 (γ=1.5),
+# 1/3 at 18 (τ=decay/2) and 1/2 at 19 (τ=decay). Literals, not the
+# kitchen's names.
+_six = post('1', 360, fav=10)
+_curves = {17: (1 + 360 / (180 / (2 ** (2 / 3) - 1))) ** -1.5,
+           18: 1 / 3, 19: 0.5}
+
+
+def _floor_verdict(revision, fresh):
+    entry = {'id': '1', 'score': {'fresh': fresh}}
+    page = SimpleNamespace(
+        recipe=plain(mods=[Modifier(type='freshness', decay_minutes=360)]),
+        statuses={'1': _six}, entries=lambda: [entry],
+        record={'engine_rev': revision,
+                'clock': {'now_utc': NOW.isoformat()}, 'posts': [entry]})
+    tally = evalmod.Tally()
+    floorevalmod.check_floor(tally, page)
+    return tally.verdict('floor')
+
+
+check('a stored record of revision 14 to 19 passes the floor check with '
+      'the fade its own revision recorded',
+      all(_floor_verdict(rev, _curves[rev]) == 'PASS' for rev in (17, 18, 19))
+      and _floor_verdict(14, _curves[17]) == 'PASS')
+check('and fails with another revision\'s fade',
+      _floor_verdict(17, _curves[19]) == 'FAIL'
+      and _floor_verdict(19, _curves[17]) == 'FAIL'
+      and _floor_verdict(18, _curves[19]) == 'FAIL')
 
 # --- the CLI: bench/feedchef_audit.py quality, and the section of collect -----------
 

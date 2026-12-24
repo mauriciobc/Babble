@@ -115,10 +115,26 @@ check('the page budget bounds the walk and the graph says so',
       tight_snap.degrees['c'] == 2 and 'e' not in tight_snap.degrees
       and tight_snap.truncated)
 
-again = NetworkReachCalculator('acct#deep', 'me')
-again_snap = again.cache_snapshot()
+loads = []
+_original_load = reachmod.NetworkReachCalculator._load_disk
+
+
+def _counted_load(self):
+    loads.append(self.account_key)
+    return _original_load(self)
+
+
+reachmod.NetworkReachCalculator._load_disk = _counted_load
+try:
+    again = NetworkReachCalculator('acct#deep', 'me')
+    check('a calculator reads no cached graph before it is needed (a page '
+          'opens without disk I/O)', not loads)
+    again_snap = again.cache_snapshot()
+finally:
+    reachmod.NetworkReachCalculator._load_disk = _original_load
 check('the graph is persisted and used at once, stale',
-      again_snap.degrees == snap.degrees and again_snap.stale)
+      loads == ['acct#deep']
+      and again_snap.degrees == snap.degrees and again_snap.stale)
 
 
 def flaky(account_id, max_id):
