@@ -51,7 +51,7 @@ The pages are `Appearance`, `Reading`, `Home`, `Timelines`, `Posting` and `Notif
 
 | Preference | Subtitle | Control | Effect |
 |---|---|---|---|
-| `Letterboxed Media` | Scale down and letterbox media to fill the image containers instead of cropping them | Switch | Each picture in a post is shown whole, with bars, inside the box it would otherwise be cropped to. See [5.11](05-media.md#511-pictures-in-a-post). |
+| `Letterboxed Media` | Scale down and letterbox media to fill the image containers instead of cropping them | Switch | Each picture in a post is shown whole. In a carousel, a picture with another shape leaves empty space in its slide. See [5.11](05-media.md#511-pictures-in-a-post). |
 | `Photo Viewer` | How a photo opens in the viewer: as a box over the window, or filling it | Two options: `Box`, `Window` | How the image opens in the viewer: as a box over the window, or filling it. |
 | `Media From Other Servers` | Loading media your server has no copy of lets the author’s server see your IP address | List: `Ask Each Time`, `Always Load`, `Never Load` | Consent for media your server does not have. See [5.7](05-media.md#57-media-hosted-on-another-server). |
 | `Sensitive Media` | Reveal sensitive media instead of hiding it behind a warning | Switch | Reveals sensitive media automatically. |

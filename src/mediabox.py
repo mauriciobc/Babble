@@ -534,17 +534,18 @@ class MediaBox(Gtk.Box):
         self._shown, self._ui = shown, built_for
 
     def _build_media(self, visual, blur, ui):
-        fit = Gtk.ContentFit.CONTAIN if _flag('letterbox-media') \
-            else Gtk.ContentFit.COVER
+        whole = _flag('letterbox-media')
+        fit = Gtk.ContentFit.CONTAIN if whole else Gtk.ContentFit.COVER
         ratios = [medialayout.ratio_of(a) for _i, a in visual]
         # Decode for the widest column, so a resize decodes nothing again.
-        boxes = medialayout.decode_boxes(ratios, _media_width())
+        boxes = medialayout.decode_boxes(ratios, _media_width(), whole)
         tiles = [self._build_tile(index, attachment, box, fit, blur, ui)
                  for (index, attachment), box in zip(visual, boxes, strict=True)]
         self._pictures = [tile.get_child() for tile in tiles]
         if len(tiles) == 1:
-            return mediatiles.SingleMedia(tiles[0], ratios[0])
-        self._strip = mediatiles.MediaStrip(tiles, ratios, ui, self._bleed)
+            return mediatiles.SingleMedia(tiles[0], ratios[0], whole)
+        self._strip = mediatiles.MediaStrip(tiles, ratios, ui, self._bleed,
+                                            whole)
         return self._strip
 
     def _build_tile(self, index, attachment, box, fit, blur, ui):

@@ -676,10 +676,24 @@ host.close()
 
 appsettings.settings().set_boolean('letterbox-media', True)
 host = Host([media(110, 1600, 400)], 600)
-check('letterboxed media shows the whole image in the same box',
+check('letterboxed media shows the whole image, at its own shape',
       host.tiles[0].get_child().get_content_fit() == Gtk.ContentFit.CONTAIN
-      and host.sizes() == [(600, 300)], host.sizes())
+      and host.sizes() == [(600, 150)], host.sizes())
 host.close()
+# The tile is the picture, so the rounded corners and ALT sit on it.
+for shapes in ([(720, 1280)], [(1600, 400)], [(720, 1280), (1600, 900)],
+               [(1200, 800), (720, 1280), (900, 900)]):
+    host = Host([media(60 + i, *shape) for i, shape in enumerate(shapes)],
+                600)
+    check('letterboxed, %d: each tile has its picture\'s shape' % len(shapes),
+          all(abs(w - h * shape[0] / shape[1]) <= 2
+              for (w, h), shape in zip(host.sizes(), shapes, strict=True)),
+          host.sizes())
+    if len(shapes) == 1:
+        check('letterboxed, one: no empty bar above or below',
+              host.box.get_height() == host.tiles[0].get_height(),
+              (host.box.get_height(), host.sizes()))
+    host.close()
 appsettings.settings().reset('letterbox-media')
 
 # --- A resize into a pair -------------------------------------------------
