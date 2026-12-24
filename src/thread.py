@@ -53,6 +53,10 @@ class ThreadPost(StatusRow):
 
     __gtype_name__ = 'BabbleThreadPost'
 
+    # The avatar's line runs on the start side; only the card's padding
+    # is free, on the end side.
+    MEDIA_BLEED = (0, 17)
+
     def __init__(self, focused=False, **kwargs):
         # Only the selected post keeps its action bar on regardless of
         # the setting, as in the timeline.

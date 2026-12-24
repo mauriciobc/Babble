@@ -83,6 +83,7 @@ src/mediabox.py
 src/mediaexport.py
 src/mediainline.py
 src/mediaopen.py
+src/mediatiles.py
 src/mediapip.py
 src/mediaplayback.py
 src/mediastream.py

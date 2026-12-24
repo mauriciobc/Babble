@@ -131,6 +131,8 @@ install_data(
   'blurhash.py',
   'mediainline.py',
   'medialayout.py',
+  'mediatiles.py',
+  'stripscroll.py',
   'mediaplayback.py',
   'mediapip.py',
   'mediapolicy.py',

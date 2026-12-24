@@ -174,9 +174,16 @@ def attachment(index, remote=False):
     return media
 
 
+def tiles_of(widget):
+    if widget.has_css_class('media-tile'):
+        yield widget
+        return
+    for child in widget_children(widget):
+        yield from tiles_of(child)
+
+
 def tile_of(box):
-    return box.get_first_child().get_first_child().get_first_child() \
-        .get_child_at(0, 0)
+    return next(tiles_of(box))
 
 
 def widget_children(widget):
@@ -509,7 +516,9 @@ settle(0.5)
 check('a paused tile is not resumed by itself, and keeps its frozen '
       'frame while the other tiles wait',
       scene.shown() == [0] and not scene.player._stream.get_playing())
-# Rows recycle: the same ui, the same attachment, a new tile.
+# Rows recycle: the same ui, the same attachment, a new tile. (Binding the
+# same media again keeps the widgets, so another post goes in between.)
+scene.boxes[0].set_media([attachment(8)], False, {})
 scene.boxes[0].set_media([attachment(0)], False, scene.uis[0])
 new_tile = tile_of(scene.boxes[0])
 wait(lambda t=new_tile: isinstance(t.picture.get_paintable(), Gdk.Texture),
@@ -630,6 +639,54 @@ check('hiding the window stops and releases the engine',
 scene.window.set_visible(True)
 check('showing it again plays again', wait(lambda: scene.playing(), 10))
 scene.close()
+
+# 10. A carousel of GIFVs: the slide shown plays, one out of the strip does
+# not, and both directions of scrolling are followed.
+reset_environment()
+scene = Scene(count=0, spacers=True)
+box = MediaBox()
+box.set_media([attachment(20 + i) for i in range(4)], False, {})
+scene.content.insert_child_after(box, scene.content.get_first_child())
+settle(0.3)
+tiles = list(tiles_of(box))
+strip = box.get_first_child().get_first_child()
+
+
+def slides_shown():
+    return [i for i, t in enumerate(tiles) if shows_stream(t)]
+
+
+def view(index):
+    found, rect = box.compute_bounds(scene.content)
+    scene.scroll(rect.get_y() - 100)
+    strip.show_slide(index, False)
+    settle(0.2)
+
+
+view(0)
+check('in a carousel the slide shown plays',
+      wait(lambda: slides_shown() == [0], 10), slides_shown())
+view(2)
+check('moving the strip moves playback to the slide shown',
+      wait(lambda: slides_shown() == [2], 10), slides_shown())
+check('a slide out of the strip is not visible, one in it is',
+      mediainline.visible_fraction(tiles[0], scene.scrolled, strip.strip)
+      == 0.0
+      and mediainline.visible_fraction(tiles[2], scene.scrolled, strip.strip)
+      > 0.9)
+check('the page and the strip are both followed',
+      all(hash(a) in scene.player._watched
+          for a in (scene.scrolled.get_vadjustment(),
+                    strip.strip.get_hadjustment())),
+      repr(scene.player._watched))
+scene.scroll(0)
+check('scrolling the page away stops it', wait(lambda: not slides_shown(), 5),
+      slides_shown())
+view(2)
+check('and back, it plays again', wait(lambda: slides_shown() == [2], 10),
+      slides_shown())
+scene.close()
+box = tiles = strip = None
 
 reset_environment()
 server.stop()

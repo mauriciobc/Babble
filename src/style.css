@@ -367,6 +367,29 @@ picture.broken-image {
   padding: 2px 6px;
 }
 
+/* The images of a post. The focus ring is drawn inside the tile, so a
+   carousel's edge never cuts it. */
+.media-tile {
+  border-radius: 12px;
+}
+
+.media-tile:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-color) 50%, transparent);
+  outline-offset: -2px;
+}
+
+.media-alt > button {
+  min-height: 24px;
+  min-width: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+
+.media-arrow {
+  min-width: 34px;
+  min-height: 34px;
+}
+
 .profile-opener {
   /* Padding for the hover highlight, cancelled by the negative margin
      so the avatar stays aligned with the post text. The pill radius
@@ -655,6 +678,7 @@ avatar.profile-image-button:focus-visible {
 
 @media (prefers-contrast: more) {
   .status-row:focus-visible,
+  .media-tile:focus-visible,
   .inline-emoji-text:focus-visible {
     outline-color: var(--accent-color);
   }

@@ -160,6 +160,43 @@ if target:
     print('# saved %s' % target)
 
 window.destroy()
+
+# The carousel of cards rests on card columns from the start edge, moves
+# one card at a time and greys out the arrow with nowhere to go.
+Gtk.Settings.get_default().set_property('gtk-enable-animations', False)
+carousel = mediabox.BoostCarousel()
+carousel.set_boosts([status(n, '<p>Boost.</p>') for n in range(10, 18)])
+window = Gtk.Window(default_width=600, default_height=400)
+window.set_child(carousel)
+window.present()
+settle()
+step = mediabox.BOOST_CARD_WIDTH + mediabox.BOOST_CARD_SPACING
+check('the carousel starts at the first card',
+      carousel.scroll.offset == 0 and not carousel.prev.get_sensitive()
+      and carousel.next.get_sensitive())
+carousel.next.emit('clicked')
+settle()
+check('next moves by one card', carousel.scroll.offset == step
+      and carousel.prev.get_sensitive(), str(carousel.scroll.offset))
+carousel.next.emit('clicked')
+carousel.next.emit('clicked')
+settle()
+check('two quick presses add up', carousel.scroll.offset == 3 * step,
+      str(carousel.scroll.offset))
+carousel.scroll.get_hadjustment().set_value(step * 1.4)
+for controller in list(carousel.scroll.observe_controllers()):
+    if isinstance(controller, Gtk.EventControllerScroll):
+        controller.emit('scroll-end')
+settle()
+check('a swipe settles on a card column', carousel.scroll.offset == step,
+      str(carousel.scroll.offset))
+for _press in range(10):
+    carousel.next.emit('clicked')
+settle()
+check('it stops at the end',
+      carousel.scroll.offset == carousel.scroll.maximum
+      and not carousel.next.get_sensitive(), str(carousel.scroll.offset))
+window.destroy()
 if failures:
     print('%d failed' % len(failures))
     sys.exit(1)

@@ -37,7 +37,8 @@ sys.path.insert(0, srcdir)
 
 from src.mastodon import MastodonClient
 from src.textemoji import InlineEmojiText, status_emoji_bank
-from src.mediabox import BlurredPicture, snap_carousel_offset
+from src.mediabox import snap_carousel_offset
+from src.mediatiles import BlurredMediaPicture
 from src.timelinedata import (BoostCarouselItem, StatusItem,
                               TimelineModel, group_boosts,
                               filter_replies_from_non_follows,
@@ -668,19 +669,19 @@ check('blur shows the badge', blur_row.filter_bar.get_visible())
 check('blur does not collapse the post', blur_row.main.get_visible())
 check('blur badge names the filter',
       blur_row.filter_label.get_text() == 'Filtered: Spoiler')
-blurred_seen = walk(blur_row, BlurredPicture, [])
+blurred_seen = walk(blur_row, BlurredMediaPicture, [])
 check('blur wraps the media picture', len(blurred_seen) == 1)
 
 normal_row = StatusRow()
 normal_row.bind(StatusItem(media_status(None)), _DummyClient())
-plain_seen = walk(normal_row, BlurredPicture, [])
+plain_seen = walk(normal_row, BlurredMediaPicture, [])
 check('unfiltered media is not blurred', not plain_seen)
 
 blur_item.ui['filter_shown'] = True
 blur_row.bind(blur_item, _DummyClient())
 check('Show Anyway clears badge and blur',
       not blur_row.filter_bar.get_visible())
-unblurred_seen = walk(blur_row, BlurredPicture, [])
+unblurred_seen = walk(blur_row, BlurredMediaPicture, [])
 check('media unblurred after Show Anyway', not unblurred_seen)
 
 # 'warn' still collapses the whole card until shown.
