@@ -57,6 +57,22 @@ Remover um anexo mostra um toast `Attachment removed` com `Undo` — dá para tr
 
 ## 5.4 O visualizador de mídia
 
+### Imagens numa postagem
+
+Imagens, vídeos e GIFs animados mantêm as próprias proporções numa postagem, dentro de limites, e o tamanho acompanha a largura da coluna:
+
+| Anexos | Disposição |
+|---|---|
+| Um | A imagem no próprio formato, alinhada com o texto. Uma imagem alta fica mais estreita que a coluna. |
+| Dois | Lado a lado, na mesma altura. Numa janela estreita, duas imagens largas viram um carrossel. |
+| Três ou mais | Um carrossel de quadros iguais, com o formato baseado na primeira imagem. Todos os anexos estão nele. |
+
+Uma imagem que precisa ser cortada mantém visível o ponto focal escolhido por quem a publicou. Enquanto uma imagem carrega, uma prévia desfocada ocupa o lugar dela, quando o servidor a fornece.
+
+No carrossel, navegue deslizando na tela sensível ao toque ou no touchpad, com **Shift** e a roda do mouse, ou com os botões `Previous Attachment` e `Next Attachment` sobre as imagens, que só aparecem quando há algo naquela direção. A roda do mouse sozinha rola a linha do tempo. **Tab** passa de uma imagem para a seguinte e a traz para a vista; **Enter** ou **Espaço** abre o visualizador naquela imagem.
+
+Uma imagem com descrição tem um botão `ALT`, cuja dica é `Show or Hide Description`. Ele abre a descrição inteira, que pode ser selecionada e copiada; **Esc** a fecha.
+
 O visualizador **não é uma janela separada**: ele cobre a janela principal, e é por isso que o botão `Fullscreen` realmente preenche a tela.
 
 ### O cabeçalho

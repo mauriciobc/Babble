@@ -57,6 +57,22 @@ Removing an attachment shows an `Attachment removed` toast with `Undo` — you c
 
 ## 5.4 The media viewer
 
+### Pictures in a post
+
+Images, videos and animated GIFs keep their own proportions in a post, within limits, and their size follows the width of the column:
+
+| Attachments | Layout |
+|---|---|
+| One | The picture at its own shape, aligned with the text. A tall picture is narrower than the column. |
+| Two | Side by side, at the same height. In a narrow window, two wide pictures become a carousel. |
+| Three or more | A carousel of equal slides, shaped after the first picture. Every attachment is there. |
+
+A picture that has to be cropped keeps in view the focal point its author chose. While a picture loads, a blurred preview of it stands in its place, when the server provides one.
+
+In a carousel, move with a swipe on a touch screen or touchpad, with **Shift** and the mouse wheel, or with the `Previous Attachment` and `Next Attachment` buttons over the pictures, which show only when there is something in that direction. The mouse wheel alone scrolls the timeline. **Tab** moves from one picture to the next and brings it into view; **Enter** or **Space** opens the viewer at that picture.
+
+A picture with a description has an `ALT` button, whose tooltip is `Show or Hide Description`. It opens the whole description, which can be selected and copied; **Esc** closes it.
+
 The viewer **is not a separate window**: it covers the main window, which is why the `Fullscreen` button really fills the screen.
 
 ### The header
