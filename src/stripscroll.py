@@ -158,6 +158,8 @@ class Strip(Gtk.ScrolledWindow):
 
     def _on_drag_end(self, gesture, offset_x, _offset_y):
         if abs(offset_x) < 1:
+            # A tap may have stopped an animation between two places.
+            self.move_to(self.offset)
             return
         # Towards the side the finger pulled from, so a short swipe still
         # turns to the next resting place.

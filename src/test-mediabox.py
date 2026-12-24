@@ -551,7 +551,29 @@ for controller in list(strip.strip.observe_controllers()):
 settle()
 check('a swipe settles with a slide centred',
       abs(host.centre(1) - 250) <= 1, host.centre(1))
+strip.strip.get_hadjustment().set_value(300)
+for controller in list(strip.strip.observe_controllers()):
+    if isinstance(controller, Gtk.GestureDrag):
+        controller.emit('drag-begin', 10.0, 10.0)
+        controller.emit('drag-end', 0.0, 0.0)
+settle()
+check('a tap that stops a move leaves no slide halfway',
+      abs(host.centre(1) - 250) <= 1, host.centre(1))
 host.close()
+
+# Tab sorts by vertical centre first: the arrows must share the strip's,
+# also when its height is odd.
+for rtl in (False, True):
+    host = Host([media(n) for n in range(1, 5)], width=590, rtl=rtl)
+    strip = host.strip
+    strip.show_slide(1, False)
+    settle()
+    check('the carousel has an odd height', strip.get_height() % 2 == 1,
+          strip.get_height())
+    strip.previous.grab_focus()
+    check('Tab goes from the previous arrow to the first slide', tab() == 0,
+          host.window.get_focus())
+    host.close()
 
 # --- The ALT popover ------------------------------------------------------
 

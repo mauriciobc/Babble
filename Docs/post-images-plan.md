@@ -46,9 +46,10 @@ more, so the layout takes any number.
    `min(W, 510 * r)`, height `width / r`, start-aligned.
 2. **Two.** Each `r` clamped to 9:16..2:1; one row at height
    `(W - gap) / (r1 + r2)`, at most 510 (then narrower than `W`,
-   start-aligned). If that height is under 200 px and the carousel's slide
-   would be taller, the pair uses the carousel. In a narrow window two
-   portraits still sit side by side.
+   start-aligned). If that height is under 150 px and the carousel's slide
+   would be taller, the pair uses the carousel. Two 16:9 pictures are
+   167 px tall in a full column; at 200 px they could never sit side by
+   side. In a narrow window two portraits still do.
 3. **Three or more.** Carousel. Slide ratio: the first image's `r`
    clamped to 2:3..20:17. Slide width `min(0.8 * W, 510 * r)`.
    It bleeds to the card's edges where the card has padding.
@@ -88,6 +89,8 @@ wins.
 - **Focus.** Order follows the layout (previous, slides with their ALT
   button, next), always with a visible ring. When an arrow hides at an end
   while focused, focus moves to the slide shown, never out of the post.
+  Tabbing forward to the last slide scrolls there and hides the next
+  arrow, so it is not a stop then: every slide has been reached.
 - **Targets.** Arrows at least 34 px, the ALT button at least 24 px high.
 - **Style.** Theme variables and existing classes, no literal colours in
   new rules; correct in light, dark and high contrast.
@@ -119,11 +122,12 @@ wins.
 - **Rebinds.** Any `changed` (a favourite, a count) calls `set_media`
   again. Unchanged media must keep its widgets, and the slide position
   is kept in the row's `ui`, so recycling restores it too.
-- **Lazy slides.** Only slides in view plus one load; others show their
-  blurhash. A slide loads once.
+- **Lazy slides.** Only slides in view load until the reader moves the
+  strip, then also one on each side; others show their blurhash. A slide
+  loads once.
 - **Decode box.** The texture key is `(url, box)`; `box` comes from
-  `plan(..., COLUMN_WIDTH)`, not the live width, so a resize does not
-  decode again.
+  `decode_boxes` for the widest column, not the live width, so a resize
+  does not decode again. The media cache also has a byte budget.
 - **Untrusted metadata.** Sizes, focus and blurhash come from other
   servers: wrong types, zero, negative, NaN, huge values and overlong
   strings must fall back, never raise.
@@ -147,7 +151,8 @@ wins.
 - AC4 Hostile metadata never raises and never yields a zero or huge box.
 - AC5 After a favourite, the carousel is at the same slide with the same
   tile widgets.
-- AC6 In a carousel, only slides in view plus one have requested a file.
+- AC6 In a carousel, only slides in view have requested a file; one more
+  on each side once the reader has moved it.
 - AC7 A GIFV on an off-strip slide does not play; on the shown slide it
   does, and it follows both scroll directions.
 - AC8 Every tile, arrow and ALT button works from the keyboard and has an

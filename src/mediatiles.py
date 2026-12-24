@@ -190,7 +190,10 @@ class AltButton(Gtk.MenuButton):
     def __init__(self, description):
         # A child rather than a label: a labelled menu button draws an
         # arrow beside it.
-        super().__init__(child=Gtk.Label(label=_('ALT')),
+        # Translators: a small button on a picture that has a description
+        # (alternative text). Keep it as short as an abbreviation.
+        text = _('ALT')
+        super().__init__(child=Gtk.Label(label=text),
                          halign=Gtk.Align.START, valign=Gtk.Align.END,
                          margin_start=6, margin_end=6, margin_bottom=6)
         self.add_css_class('osd')
@@ -423,7 +426,10 @@ class _StripLayout(_PlanLayout):
         widget.strip.measure(Gtk.Orientation.HORIZONTAL, -1)
         _place(widget.strip, -left, 0, width + left + right, planned.height)
         offset, maximum = widget.strip.offset, widget.strip.maximum
-        y = (planned.height - ARROW_SIZE) // 2
+        # Centred to the pixel: Tab orders siblings by their centres, and an
+        # arrow half a pixel higher than the strip would come before it.
+        size = ARROW_SIZE + (planned.height - ARROW_SIZE) % 2
+        y = (planned.height - size) // 2
         root = widget.get_root()
         focused = root.get_focus() if root is not None else None
         for arrow, shown, at_start in (
@@ -435,8 +441,8 @@ class _StripLayout(_PlanLayout):
             arrow.set_child_visible(shown)
             if shown:
                 x = -left + ARROW_MARGIN if at_start != rtl \
-                    else width + right - ARROW_MARGIN - ARROW_SIZE
-                _place(arrow, x, y, ARROW_SIZE, ARROW_SIZE)
+                    else width + right - ARROW_MARGIN - size
+                _place(arrow, x, y, size, size)
 
 
 class MediaStrip(Gtk.Box):

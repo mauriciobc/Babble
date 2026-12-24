@@ -234,7 +234,7 @@ Images, videos and animated GIFs keep their own proportions in a post, within li
 | Attachments | Layout |
 |---|---|
 | One | The picture at its own shape, aligned with the text. A tall picture is narrower than the column. |
-| Two | Side by side, at the same height. In a narrow window, two wide pictures become a carousel. |
+| Two | Side by side, at the same height. Two wide pictures become a carousel when side by side would make them too small, as in a narrow window. |
 | Three or more | A carousel of equal slides, shaped after the first picture. Every attachment is there. |
 
 A picture that has to be cropped keeps in view the focal point its author chose. While a picture loads, a blurred preview of it stands in its place, when the server provides one.

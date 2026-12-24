@@ -234,7 +234,7 @@ Imagens, vídeos e GIFs animados mantêm as próprias proporções numa postagem
 | Anexos | Disposição |
 |---|---|
 | Um | A imagem no próprio formato, alinhada com o texto. Uma imagem alta fica mais estreita que a coluna. |
-| Dois | Lado a lado, na mesma altura. Numa janela estreita, duas imagens largas viram um carrossel. |
+| Dois | Lado a lado, na mesma altura. Duas imagens largas viram um carrossel quando lado a lado ficariam pequenas demais, como numa janela estreita. |
 | Três ou mais | Um carrossel de quadros iguais, com o formato baseado na primeira imagem. Todos os anexos estão nele. |
 
 Uma imagem que precisa ser cortada mantém visível o ponto focal escolhido por quem a publicou. Enquanto uma imagem carrega, uma prévia desfocada ocupa o lugar dela, quando o servidor a fornece.
