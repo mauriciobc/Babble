@@ -911,6 +911,11 @@ test('blurhash', python,
   env: test_env,
   timeout: 60,
 )
+test('media pointer', python,
+  args: [files('test-media-pointer.py')],
+  env: test_env,
+  timeout: 60,
+)
 test('mediabox keyboard', python,
   args: [files('test-mediabox.py')],
   env: fatal_test_env,

@@ -424,9 +424,14 @@ class _StripLayout(_PlanLayout):
         _place(widget.strip, -left, 0, width + left + right, planned.height)
         offset, maximum = widget.strip.offset, widget.strip.maximum
         y = (planned.height - ARROW_SIZE) // 2
+        root = widget.get_root()
+        focused = root.get_focus() if root is not None else None
         for arrow, shown, at_start in (
                 (widget.previous, offset > 0.5, True),
                 (widget.next, offset < maximum - 0.5, False)):
+            if not shown and focused is arrow:
+                # Not from inside an allocation.
+                GLib.idle_add(weak_method(widget.hand_focus))
             arrow.set_child_visible(shown)
             if shown:
                 x = -left + ARROW_MARGIN if at_start != rtl \
@@ -458,6 +463,17 @@ class MediaStrip(Gtk.Box):
         self.strip = Strip(weak_method(self._snap), weak_method(self._step),
                            touch=True, mirrored=True)
         self.strip.set_child(self.row)
+        # Its slides and arrows are the stops; it has no name of its own.
+        self.strip.set_focusable(False)
+        # Whether the reader moved the strip: until then only the slides
+        # in view are loaded.
+        self._engaged = False
+        # Whether a button or a finger has just gone down on the strip.
+        self._pressing = False
+        events = Gtk.EventControllerLegacy()
+        events.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        connect_weak(events, 'event', self._on_event)
+        self.add_controller(events)
         self.append(self.strip)
         self.previous = self._arrow('go-previous-symbolic',
                                     _('Previous Attachment'), -1)
@@ -480,6 +496,12 @@ class MediaStrip(Gtk.Box):
         button.set_child_visible(False)
         self.append(button)
         return button
+
+    def hand_focus(self):
+        """Hand the focus of an arrow that is going away to the slide
+        shown."""
+        if self.get_root() is not None:
+            self.tiles[self.row.index].grab_focus()
 
     def set_bleed(self, start, end):
         """How far the carousel may reach past its column on each side."""
@@ -510,7 +532,28 @@ class MediaStrip(Gtk.Box):
     def _on_arrow(self, _button, direction):
         self.strip.move_by(direction)
 
+    def _on_event(self, controller, _event):
+        # The signal's own argument arrives as None in PyGObject.
+        event = controller.get_current_event()
+        if event is not None and event.get_event_type() in (
+                Gdk.EventType.BUTTON_PRESS, Gdk.EventType.TOUCH_BEGIN):
+            self._pressing = True
+            # The press is over, focus and all, before an idle runs.
+            GLib.idle_add(weak_method(self._pressed))
+        return False
+
+    def _pressed(self):
+        self._pressing = False
+        return GLib.SOURCE_REMOVE
+
     def _on_focus(self, _controller, position):
+        # Only focus moved by the keyboard scrolls. A press focuses what
+        # it lands on: moving the strip then would take it from under
+        # the pointer before the release. The window's focus stays
+        # visible through a click, so the press is watched too.
+        root = self.get_root()
+        if self._pressing or root is None or not root.get_focus_visible():
+            return
         found, bounds = self.tiles[position].compute_bounds(self.strip)
         if found and (bounds.get_x() < -0.5 or bounds.get_x()
                       + bounds.get_width() > self.strip.get_width() + 0.5):
@@ -522,6 +565,7 @@ class MediaStrip(Gtk.Box):
             return
         self.row.index = self.ui[SLIDE_KEY] = self._nearest(
             self.strip.heading)
+        self._engaged = True
         # An arrow with nowhere left to go is hidden; the focus it held
         # stays in the post.
         offset = self.strip.offset
@@ -555,6 +599,8 @@ class MediaStrip(Gtk.Box):
                     and bounds.get_x() + bounds.get_width() > 0:
                 seen.append(position)
         if seen:
-            for tile in self.tiles[max(seen[0] - 1, 0):seen[-1] + 2]:
+            margin = 1 if self._engaged else 0
+            for tile in self.tiles[max(seen[0] - margin, 0):
+                                   seen[-1] + 1 + margin]:
                 tile.get_child().load()
         return GLib.SOURCE_REMOVE
