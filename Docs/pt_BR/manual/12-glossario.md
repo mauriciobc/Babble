@@ -1,7 +1,7 @@
 # 12 — Glossário, índice remissivo e suporte
 
 > **Documento:** `BABBLE-MAN-001` — capítulo 12 — v1.1 — aprovado
-> **Software descrito:** Babble 0.4.0 · **Data:** 2026-12-08 · **Pai:** [Manual do Usuário do Babble](README.md)
+> **Software descrito:** Babble 0.5.0 · **Data:** 2026-12-23 · **Pai:** [Manual do Usuário do Babble](README.md)
 
 ## 12.1 Glossário
 

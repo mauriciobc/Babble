@@ -173,7 +173,7 @@ class QualityReport(PageController):
                    'timeline')),
                 (_('Issues'), ''), (_('Suggestions'), '')))
         wait = _row(_('Analyzing…'))
-        wait.add_prefix(Gtk.Spinner(spinning=True))
+        wait.add_prefix(Adw.Spinner())
         self._add(self.quality_group, wait)
         for group in (self.quality_group, self.engagement_group,
                       self.stages_group, self.issues_group,

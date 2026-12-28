@@ -266,6 +266,8 @@ class Engine:
         self._fresh = False
         # A load that arrived while a stop was in flight.
         self._pending_uri = None
+        # start() was asked while that load waited.
+        self._pending_play = False
         self._finished = False
         # How the engine got dropped: 'stopped' (STOPPED arrived),
         # 'settled' (already STOPPED), 'timeout' or 'never-loaded'.
@@ -521,6 +523,7 @@ class Engine:
         self._clear_frame()
         if self._stopping:
             self._pending_uri = uri
+            self._pending_play = False
             return
         self._start_load(uri)
 
@@ -533,17 +536,44 @@ class Engine:
         self._clear_frame()
         self.play.set_uri(uri)
         self.play.pause()
-
-    def start(self):
-        if self.active:
+        if self._pending_play:
+            self._pending_play = False
             self.play.play()
 
+    # GstPlay queues its calls. One made while a stop is in flight would
+    # run after it and start the pipeline again behind the STOPPED that
+    # release() waits for; the teardown then meets a pipeline going to
+    # PAUSED, whose streaming thread holds the playsink lock and waits for
+    # the main thread, and the application hangs. So a stopping engine
+    # passes nothing on; a start() is kept for the load that waits.
+
+    def start(self):
+        if not self.active:
+            return
+        if self._stopping:
+            self._pending_play = self._pending_uri is not None
+            return
+        self._expect_state()
+        self.play.play()
+
     def pause(self):
-        if self.active:
-            self.play.pause()
+        if not self.active:
+            return
+        if self._stopping:
+            self._pending_play = False
+            return
+        self._expect_state()
+        self.play.pause()
+
+    def _expect_state(self):
+        """play() or pause() on a stopped engine that has a source (after
+        the end of a clip) starts it again: it is not settled until that
+        state change is reported."""
+        if self._ever_loaded and self.state == GstPlay.PlayState.STOPPED:
+            self._fresh = True
 
     def seek(self, position_ns):
-        if self.active:
+        if self.active and not self._stopping:
             self.play.seek(position_ns)
 
     def set_audio(self, muted, volume):
@@ -562,6 +592,7 @@ class Engine:
         if not self.active:
             return
         self.owner = None
+        self._pending_uri = None
         self._request_stop()
         if self._stopping and not self._stop_timeout:
             self._stop_timeout = GLib.timeout_add(

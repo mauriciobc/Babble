@@ -6,6 +6,7 @@ import json
 import os
 import sqlite3
 import tempfile
+from rankeval import affinity
 from rankeval.evaluate import (DAY,
     EVALUATION_HOUR,
     HOUR,
@@ -37,7 +38,7 @@ from rankeval.synthetic import (Checks,
     rewrite_world,
     synthetic_world,
     world_tokens)
-from src import affinity, mastodon
+from src import mastodon
 
 
 def check_world(checks, work, gates_path):

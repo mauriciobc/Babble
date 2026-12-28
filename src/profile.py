@@ -98,7 +98,9 @@ class ProfilePage(ProfileActions, Adw.Bin):
         # constructed with revealed=self._signed_in() and never animated
         # after, and the switcher bar above goes into the same slot as a
         # bare widget. One bar type for one slot.
-        self.action_bar = Gtk.Box(spacing=6, halign=Gtk.Align.END)
+        self.action_bar = Gtk.Box(spacing=6, halign=Gtk.Align.END,
+                                  margin_top=6, margin_bottom=6,
+                                  margin_start=12, margin_end=12)
         self.action_bar.append(self.follow_button)
         if self._signed_in():
             label = _('More Options')

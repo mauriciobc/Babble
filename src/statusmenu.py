@@ -50,7 +50,8 @@ class StatusMenuButton(_PostBound, Gtk.MenuButton):
     The actions and the menu are built when the menu opens: a list binds
     rows far more often than anyone opens their menu. *actions* is the
     post's StatusActions; its buttons carry the toggle state, the menu's
-    icon row runs their handlers and shows when that bar is hidden.
+    icon row runs their handlers and shows when that bar is hidden and
+    no rail stands in for it (``actions_beside``).
 
     Actions that change the post in place emit ``refresh`` (the host
     redraws it); ``translated`` follows it once a translation arrived,
@@ -80,6 +81,8 @@ class StatusMenuButton(_PostBound, Gtk.MenuButton):
             self.add_css_class(css)
         uihelpers.set_accessible_label(self, _('More Options'))
         self.actions = actions
+        # Whether the hover rail shows these actions beside the post.
+        self.actions_beside = False
         self._menu_actions = None
         self.set_create_popup_func(_open_status_menu, self.weak_ref())
 
@@ -164,6 +167,7 @@ class StatusMenuButton(_PostBound, Gtk.MenuButton):
         # Phanpy keeps the post actions in this menu when the card has
         # no action bar: an icon row above the rest.
         if signed_in and self.actions is not None \
+                and not self.actions_beside \
                 and not self.actions.get_visible():
             menu.append_item(self._action_section(status))
 

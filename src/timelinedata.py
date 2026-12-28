@@ -365,13 +365,6 @@ class BoostCarouselItem(StatusItem):
         return updated
 
 
-def filter_boosts(statuses):
-    """Drop boosts: statuses that only wrap another post in ``reblog``.
-
-    Returns a new list; *statuses* is left alone."""
-    return [s for s in statuses if not s.get('reblog')]
-
-
 def shown_text(status):
     """The text a translation is of: the shown post's body and warning."""
     shown = status.get('reblog') or status

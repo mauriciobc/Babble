@@ -110,7 +110,7 @@ def make_engine(*, newer=(), hashtag=None, search=None,
             return list(newer_hashtag(tag, min_id, count))
         return list((hashtag or {}).get(tag) or ())
 
-    def search_statuses(query):
+    def search_statuses(query, timeout=None):
         calls['search'].append(query)
         return list(search(query)) if search is not None else []
 

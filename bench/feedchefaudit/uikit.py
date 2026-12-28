@@ -37,6 +37,7 @@ from src.feedchef.recipe import (Modifier, default_recipe,  # noqa: F401
 from src.feedchefnewrecipe import NewRecipeDialog  # noqa: F401
 from src.testkit.feedchefkit import (  # noqa: F401
     Client, check, descendants, failures, find, install_ui_stubs, pump)
+from src.testkit.feedchefkit import RecomposeFromCook
 from src.testkit.feedchefkit import freed as _freed
 from src.testkit.feedchefkit import pump_until as _pump_until
 
@@ -142,7 +143,7 @@ BRAIN = {'fn': lambda recipe, variant, max_id, peek: None}
 ENGINES = []
 
 
-class FakeEngine:
+class FakeEngine(RecomposeFromCook):
     def __init__(self):
         ENGINES.append(self)
         self.shut = False
@@ -150,7 +151,7 @@ class FakeEngine:
     def init_preload(self, max_degrees=1):
         pass
 
-    def cancel(self):
+    def cancel(self, *, window=True):
         pass
 
     def shutdown(self):

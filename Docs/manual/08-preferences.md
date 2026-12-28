@@ -1,7 +1,7 @@
 # 8 — Preferences: complete reference
 
 > **Document:** `BABBLE-MAN-001` — chapter 8 — v1.1 — approved
-> **Software described:** Babble 0.4.0 · **Date:** 2026-12-08 · **Parent:** [The Babble User Manual](README.md)
+> **Software described:** Babble 0.5.0 · **Date:** 2026-12-23 · **Parent:** [The Babble User Manual](README.md)
 
 This chapter is **reference** material: it lists every preference, what it does, and when it takes effect. There is no step-by-step here — for that, see the feature chapters.
 
@@ -24,7 +24,7 @@ The pages are `Appearance`, `Reading`, `Home`, `Timelines`, `Posting` and `Notif
 | `Text Size` | Set the text size used in the interface | List: `Small`, `Normal`, `Large` | The text size of the interface. There are shortcuts for this: **Ctrl++**, **Ctrl+-** and **Ctrl+0**. |
 | `Large Line Height` | Increase the line height in posts | Switch | More spaced-out lines in the body of posts. |
 | `Dimmed Trivial Notifications` | Notifications like favorites and boosts will be less visible | Switch | Favorites, boosts and followers appear less prominently on the notifications page. |
-| `Translucent Sidebar` | Blur the desktop behind the sidebar. Needs a compositor that supports background blur | Switch | A blurred background in the sidebar. Depends on the compositor. |
+| `Translucent Background` | Blur the desktop behind the window, around the page. Needs a compositor that supports background blur | Switch | A blurred background around the page, in the sidebar and in the header. Depends on the compositor. |
 
 ### `Images and Emojis` group
 
@@ -45,13 +45,12 @@ The pages are `Appearance`, `Reading`, `Home`, `Timelines`, `Posting` and `Notif
 | `Link Preview Cards` | — | Switch (on) | Shows the link preview card. |
 | `Bluesky Posts` | Bluesky links open in Babble, which contacts Bluesky’s servers | Switch (on) | Opens Bluesky posts inside the application, and asks Bluesky for the post a post quotes when the server kept no preview of it. Off, it opens in the browser. **When on, the application contacts Bluesky’s servers.** |
 | `Interaction Counters` | Reply, boost and favorite counts on post actions | Switch (on) | Shows the counts in the action bar. |
-| `Post Actions on Timelines` | Actions stay available in each post’s menu | Switch (off) | When off, the action bar disappears from the timelines and the buttons move to the post’s `More Options` menu. |
+| `Post Actions on Timelines` | Actions stay available in each post’s menu | Switch (off) | When off, the action bar disappears from the timelines. With a pointer, the buttons appear beside the post under it, when the window has room; otherwise they are in the post’s `More Options` menu. |
 
 ### `Media` group
 
 | Preference | Subtitle | Control | Effect |
 |---|---|---|---|
-| `Letterboxed Media` | Scale down and letterbox media to fill the image containers instead of cropping them | Switch | The media is fitted whole, with bars, instead of being cropped. |
 | `Photo Viewer` | How a photo opens in the viewer: as a box over the window, or filling it | Two options: `Box`, `Window` | How the image opens in the viewer: as a box over the window, or filling it. |
 | `Media From Other Servers` | Loading media your server has no copy of lets the author’s server see your IP address | List: `Ask Each Time`, `Always Load`, `Never Load` | Consent for media your server does not have. See [5.7](05-media.md#57-media-hosted-on-another-server). |
 | `Sensitive Media` | Reveal sensitive media instead of hiding it behind a warning | Switch | Reveals sensitive media automatically. |

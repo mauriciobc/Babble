@@ -24,9 +24,11 @@ from src.feedchef import contract, heat, quality
 from src.feedchef.audit import ENGINE_REV, Recorder
 from src.feedchef.auditconst import ENGINE_REV as REV_CONST
 from src.feedchef.kitchen import (
-    BOOST_CAP, EMPTY_TRENDS, EPSILON, FRESH_GAMMA, FRESH_TAU_PER_H,
-    SERVER_TREND, TREND_CAP, ServerTrendContext, freshness_factor, order_statuses,
-    score_statuses, trending_factor,
+    EMPTY_TRENDS, ServerTrendContext, order_statuses, score_statuses,
+)
+from src.feedchef.kitchenfactors import (
+    BOOST_CAP, EPSILON, FRESH_GAMMA, FRESH_TAU_PER_H, SERVER_TREND,
+    TREND_CAP, freshness_factor, trending_factor,
 )
 from src.feedchef.recipe import (
     CONNECTION_SCALE, FeedRecipe, KitchenConfig, Modifier, connection_points,

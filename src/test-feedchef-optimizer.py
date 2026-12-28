@@ -123,7 +123,8 @@ mid, plan = optimizer.next_cook(state, recipe)
 check('before the reader says yes every cook is the original, untagged',
       mid is state and plan.tag is None and plan.arm == 'A'
       and plan.recipe is recipe
-      and optimizer.accept(optimizer.decline(state))['phase'] == 'declined')
+      and optimizer.accept({**state, 'phase': optimizer.DECLINED})['phase']
+      == 'declined')
 heat_only = plain(scope='home', mods=[Modifier(
     type='heat', percentile_threshold=50)])
 found = advice.recommend(heat_only, metrics(total=20, high=10))

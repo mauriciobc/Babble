@@ -44,7 +44,7 @@ from src import (appsettings, feedback, sysstate)
 from src.testkit import peekkit
 from src.testkit.peekkit import (FakeMonitor, PeekEngine,
                                  status)
-from src.feedchef import auditreport, smartmerge
+from src.feedchef import auditreport, cookreport, smartmerge
 from src.feedchef import decisionlog as logmod
 from src.feedchef import storage as storagemod
 from src.feedchef.engine import FeedEngine
@@ -384,13 +384,13 @@ plain = auditreport.explain_post(
 check('Why This Post: a post of a shown page says nothing of the kind',
       not [row for section in plain for row in section.rows
            if row.title == 'Arrived'])
-report = auditreport.cook_report([first.logger.record, record])
+report = cookreport.cook_report([first.logger.record, record])
 check('Kitchen Report: a shown peek counts as a page of the cook',
       report.pages == 2 and report.selected == 4)
 unseen = copy.deepcopy(record)
 unseen['outcome'] = {'status': 'peek', 'error': ''}
 check('Kitchen Report: a peek nobody was shown is not a page of the cook',
-      auditreport.cook_report([first.logger.record, unseen]).pages == 1)
+      cookreport.cook_report([first.logger.record, unseen]).pages == 1)
 engine.shutdown()
 engine._reach_executor.shutdown(wait=True)
 logmod.set_root(os.path.join(_TMP, 'logs-ui'))

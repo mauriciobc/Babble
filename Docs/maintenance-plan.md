@@ -59,6 +59,15 @@ against the tree first; several were already fixed on `main`.
   the `media engine` check that the pipeline is at NULL before the
   last unref. The avoidance is at Babble's layer; no upstream fix is
   claimed.
+  **A6 was incomplete** (corrected 2026-12-23): `media progressive`
+  hung again in CI on Dec 7, 17 and 23, inside the `set_state(NULL)` that
+  #158 added. `EngineStream` could still call `start()`/`pause()` while a
+  stop was in flight; GstPlay queued them behind the stop, so the pipeline
+  was going back to PAUSED when the STOPPED arrived and was torn down
+  mid-start. `Engine` now passes nothing on while it stops, pinned by
+  three checks in `media engine`. Under CPU load, switching clips and
+  closing tore down a restarting pipeline in 61 of 120 closes before and
+  0 of 300 after.
   **A7 investigated** (16 consecutive passes, solo and under load; no
   reproduction): the harness `spin()` drain was unbounded -- a source
   that stays pending (WebKit load churn) held it past its deadline --
@@ -210,7 +219,7 @@ Add an entry only when a CI failure passes on rerun.
 
 | Test | Note |
 |---|---|
-| `plugin panel` | Hangs about 1 in 5 runs historically (plan A7). Investigated 2026-12-08: 16 consecutive passes solo and under `-j4` load, no reproduction. Two latent hang mechanisms fixed anyway: unbounded `spin()` pending-drain (now bounded in the four plugin tests) and `plugin_web_env` missing the `fakeaudiosink` rank. A second failure mode, an assertion rather than a hang: `FAIL - the column is freed after the panel closes, though the plugin called toast and open_link` (exit 1 in about 9s). Seen on `main` 2026-12-03 (run 47171261086) and on PR #192 2026-12-08 (run 48114460639 at 06a1915); the next run on the PR (48122611710 at 722716b) passed. If it recurs, suspect the bounded drain first: each `spin()` may now process fewer pending events before the column-freed check. |
+| `plugin panel` | Hangs about 1 in 5 runs historically (plan A7). Investigated 2026-12-08: 16 consecutive passes solo and under `-j4` load, no reproduction. Two latent hang mechanisms fixed anyway: unbounded `spin()` pending-drain (now bounded in the four plugin tests) and `plugin_web_env` missing the `fakeaudiosink` rank. A second failure mode, an assertion rather than a hang: `FAIL - the column is freed after the panel closes, though the plugin called toast and open_link` (exit 1 in about 9s). Seen on `main` 2026-12-03 (run 47171261086) and on PR #192 2026-12-08 (run 48114460639 at 06a1915); the next run on the PR (48122611710 at 722716b) passed. It recurred on `main` 2026-12-23 (run 51412198674) despite a longer wait. **Cause found and fixed**: the test's own `tcolumn` variable. A column closed while loading is reused by the next panel, so with slow loads the test still held the column it expected to be freed (reproduced with a 0.6 s page delay). A recurrence is a new problem, possibly a real leak. The hang is still open. |
 | `media progressive` | Intermittent under load. (The A6 teardown deadlock that hung it in CI is fixed — see below.) |
 | `compose transactions` | Runs alone (`is_parallel: false`): a real race under load. |
 | `navigation window` | Known flake from the pre-existing list. |

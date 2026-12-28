@@ -141,7 +141,7 @@ async fetch.
 async D-Bus hops that each queued behind a first-frame redraw — token arriving
 133–581 ms after `present()` for a 7 ms lookup. Moving it to a worker thread
 brought it to 46–101 ms. `src/test-streaming.py` pins that the read runs on a
-worker thread, answers on the main one, and does not wait on `Secret.Service.get`.
+worker thread and answers on the main one.
 
 **Stall surface [R]:** none on the main loop any more. `Secret.password_lookup_sync`
 blocks only the worker. But **everything downstream is gated on this callback** —
@@ -722,7 +722,7 @@ the collections, the media, the preview card, and `actions.bind`.
   _render_body(item, bank)                    statusrow.py:576
         ├─ html = translation.content or status.content
         ├─ segments = parse_content(html)          statustext.py
-        ├─ content.set_emoji_size(32 if 'enlarge-custom-emojis' else 20)
+        ├─ content.set_emoji_size(24 if 'enlarge-custom-emojis' else 20)
         ├─ (shown, collapsible) = _collapse_view(segments)   timelinebase.py:231
         │     ├─ hashtag/link-only posts ─► one summary line
         │     └─ > 700 chars or > 14 breaks ─► truncated behind Show More

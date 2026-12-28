@@ -49,6 +49,7 @@ from . import mediapolicy
 from . import appsettings, uihelpers
 from .weakconnect import connect_weak, weak_method
 from .remotemedia import media_url
+from .stripscroll import Strip
 
 # A tile must have at least this share of itself inside the viewport.
 MIN_VISIBLE = 0.5
@@ -65,8 +66,9 @@ def inline_enabled():
     return appsettings.settings().get_boolean('inline-animated-media')
 
 
-def visible_fraction(tile, viewport):
-    """The share of *tile* that lies inside *viewport*'s own bounds, 0..1."""
+def visible_fraction(tile, viewport, strip=None):
+    """The share of *tile* that lies inside *viewport*'s own bounds, 0..1,
+    and inside those of the carousel *strip* it slides in."""
     found, rect = tile.compute_bounds(viewport)
     if not found:
         return 0.0
@@ -77,16 +79,29 @@ def visible_fraction(tile, viewport):
     top = max(rect.get_y(), 0.0)
     right = min(rect.get_x() + width, float(viewport.get_width()))
     bottom = min(rect.get_y() + height, float(viewport.get_height()))
+    if strip is not None:
+        found, clip = strip.compute_bounds(viewport)
+        if not found:
+            return 0.0
+        left = max(left, clip.get_x())
+        right = min(right, clip.get_x() + clip.get_width())
     if right <= left or bottom <= top:
         return 0.0
     return (right - left) * (bottom - top) / (width * height)
 
 
-def _scrolled_ancestor(widget):
+def _scrollers(widget):
+    """``(page, strip)``: the scrolled window that scrolls *widget* up and
+    down, and the carousel strip it slides in, either of them None."""
+    strip = None
     node = widget.get_parent()
-    while node is not None and not isinstance(node, Gtk.ScrolledWindow):
+    while node is not None:
+        if isinstance(node, Strip):
+            strip = node
+        elif isinstance(node, Gtk.ScrolledWindow):
+            break
         node = node.get_parent()
-    return node
+    return node, strip
 
 
 class GifvTile(Gtk.Overlay):
@@ -282,13 +297,15 @@ class InlinePlayer(GObject.Object):
         self.schedule()
 
     def _watch_tile(self, tile):
-        scrolled = _scrolled_ancestor(tile)
-        if scrolled is not None:
-            self._watch(scrolled.get_vadjustment())
+        page, strip = _scrollers(tile)
+        if page is not None:
+            self._watch(page.get_vadjustment())
+        if strip is not None:
+            self._watch(strip.get_hadjustment())
 
     def _watch(self, adjustment):
-        """Follow a scrolled window's vertical adjustment, once. Only
-        while the key is on: off, a scroll costs the player nothing."""
+        """Follow a scrolling adjustment, once. Only while the key is on:
+        off, a scroll costs the player nothing."""
         key = hash(adjustment)
         known = self._watched.get(key)
         if known is not None and known[0]() is adjustment:
@@ -437,9 +454,9 @@ class InlinePlayer(GObject.Object):
             if not self._may_fetch(tile, state) or not (
                     tile.token == self._active or tile.poster_ready()):
                 continue
-            scrolled = _scrolled_ancestor(tile)
+            page, strip = _scrollers(tile)
             fraction = visible_fraction(
-                tile, scrolled if scrolled is not None else root)
+                tile, page if page is not None else root, strip)
             if fraction < MIN_VISIBLE - 1e-6:
                 if self._pinned == tile.token:
                     self._pinned = 0

@@ -49,6 +49,11 @@ class StatusRow(StatusFold, Gtk.Overlay):
     ICON_FAVOURITE = StatusActions.ICON_FAVOURITE
     ICON_BOOKMARK = StatusActions.ICON_BOOKMARK
 
+    # How far the images of a post may reach past the text on each side,
+    # (start, end): the card's padding (17) and `main`'s margin (4), see
+    # style.css. A carousel runs to the card's edges.
+    MEDIA_BLEED = (21, 21)
+
     MENU_ACTIONS = StatusMenuButton.MENU_ACTIONS
     MENU_TOGGLES = StatusMenuButton.MENU_TOGGLES
 
@@ -212,7 +217,7 @@ class StatusRow(StatusFold, Gtk.Overlay):
         self.cw_label = None
         self.cw_toggle = None
 
-        guarded = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        guarded = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.guarded = guarded
         self.guarded_revealer = None
         main.append(guarded)
@@ -232,7 +237,6 @@ class StatusRow(StatusFold, Gtk.Overlay):
         self.post_meta.add_css_class('caption')
         self.post_meta.add_css_class('dimmed')
         self.post_meta.set_visible(False)
-        guarded.append(self.post_meta)
 
         self.translation_box = None
         self.translation_label = None
@@ -252,7 +256,11 @@ class StatusRow(StatusFold, Gtk.Overlay):
         guarded.append(self.card_box)
 
         self.media_box = MediaBox()
+        self.media_box.set_bleed(*self.MEDIA_BLEED)
         guarded.append(self.media_box)
+        # Below the media, so nothing comes between the text and its
+        # pictures.
+        guarded.append(self.post_meta)
 
         # The row redraws itself whole after a toggle (refresh), so the
         # bar does not follow the item on its own.
@@ -323,7 +331,7 @@ class StatusRow(StatusFold, Gtk.Overlay):
                          self._overflow.toggle_translation)
             box.append(original)
             self.translation_box = box
-            self.guarded.insert_child_after(box, self.post_meta)
+            self.guarded.insert_child_after(box, self.expand_button)
         return self.translation_box
 
     def _ensure_carousel(self):
@@ -352,6 +360,11 @@ class StatusRow(StatusFold, Gtk.Overlay):
             self.set_visible(False)
         elif name == 'restored':
             self.set_visible(True)
+
+    def set_actions_beside(self, beside):
+        """Whether the hover rail shows this post's actions beside it:
+        the menu then leaves them out."""
+        self._overflow.actions_beside = beside
 
     def _on_edited_clicked(self, _button):
         self._overflow.show_history()
@@ -589,7 +602,7 @@ class StatusRow(StatusFold, Gtk.Overlay):
         segments = parse_content(html, wants_inline_dropped(status))
         self.content.link_mentions = status.get('mentions')
         self.content.set_emoji_size(
-            32 if _flag('enlarge-custom-emojis') else 20)
+            24 if _flag('enlarge-custom-emojis') else 20)
         shown, collapsible = _collapse_view(segments)
         expanded = bool(item.ui.get('expanded'))
         if collapsible and not expanded:

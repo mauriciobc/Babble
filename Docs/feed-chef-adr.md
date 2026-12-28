@@ -198,7 +198,13 @@ v1.
     `author_counts` to every page and keeps `FeedResult.author_counts` only
     for a page it showed (a cancelled cook is not counted), and a refresh
     resets them. The person is the account that put the post in the feed
-    (the booster for a boost, as in Java); the builder says so.
+    (the booster for a boost, as in Java); the builder says so. A
+    time-window emission is the one exception: it re-cooks the fast path's
+    posts and starts its cap baselines empty because it replaces the list
+    rather than appending to it. Its own page check holds the cap; the
+    audit's cook-level rule counts appended pages only
+    (`_cook_cap_counts`), so a post re-cooked by twenty emissions is not
+    counted twenty times.
 15. **Posts in other languages are not judged; a post with no declared
     language is judged on a confident guess** (maintainer's decision,
     2026-11-23). `sentiment.score_status` reads a post in English (VADER) or
@@ -834,8 +840,9 @@ Logs.
 
 **In the app.** The record is read in two places, both worded by
 `src/feedchef/auditreport.py` (GTK-free: it takes the app's gettext and
-ngettext as a `Words`, English by default), which `bench/feedchefaudit/show.py`
-also uses, so the command line and the dialogs say the same thing.
+ngettext as a `Words`, English by default), with `auditlayout.py` owning the
+`Row`/`Section` shape and the renderer; `bench/feedchefaudit/show.py` uses
+the same pair, so the command line and the dialogs say the same thing.
 `src/feedchefexplain.py` lays the rows out and holds no page, client or source.
 
 - **Why This Post?** is an entry of the post menu of a recipe's timeline
@@ -874,7 +881,9 @@ known and built elsewhere, so no file has to hold both:
   (`trends_executor`, `server_trends`, `stagger`, `await_follow_list`).
   `gather` is a sequence of `_start_fetches`, `_more_like_this`,
   `_wait_fetches` and `_fetched_posts`. `FeedEngine._process_sync` is the
-  sequence of them. The audit calls stay in the stage that owns the fact.
+  sequence of them. The final guard (`check_promises` and its page-level
+  list) is `stagesguard.py`; `guard` calls it. The audit calls stay in the
+  stage that owns the fact.
 - `src/feedchef/audit.py`: the event sinks (`Recorder`, filling a trace),
   `NullAudit`, `recipe_hash` and `write_private`. No caller changed.
 - `src/feedchef/auditbuild.py`: the record building, as functions of the
@@ -1031,14 +1040,16 @@ the two halves that touch the page (`SourcePeek` for `FeedChefSource`,
   included hashtag, which page one asks for as always) every five minutes for
   each open recipe page that is on screen, none while paused. Page one is
   never fetched more often than that, and the cook runs off the main thread.
-- **When the pill shows.** The mean and the population standard deviation of
-  the cached scores of the posts on screen (the rows the list reports as laid
-  out inside the viewport; the top five rows when it has not been laid out),
-  and the pill only if at least one new post scores above mean + 1 SD. With no
-  visible post that has a score there is nothing to compare with and no pill
-  (Java would use 0.0). Otherwise the result is held
-  silently, and a refresh shows those posts in order anyway. The label is
-  "N New Posts Worth Seeing" (`ngettext`).
+- **When the pill shows.** The strict 90th percentile (linear interpolation)
+  of the age-free quality of the posts on screen (the rows the list reports as
+  laid out inside the viewport; the top five rows when it has not been laid
+  out), and the pill only if at least one new post's age-free quality is
+  strictly above it. Freshness is not part of the comparison: a new post is
+  newer by construction. With no visible post that has a quality there is
+  nothing to compare with and no pill (Java would use 0.0); when every visible
+  quality is equal, only a strictly greater new post clears it. Otherwise the
+  result is held silently, and a refresh shows those posts in order anyway.
+  The label is "N New Posts Worth Seeing" (`ngettext`).
 - **The click.** The held posts go on top and only the first
   `RERANK_WINDOW_SIZE` = 50 posts are ordered again, by the recipe's own
   order rule (`kitchen.order_statuses`, so the v1 tie rules: newer first, then
@@ -1421,9 +1432,12 @@ module load; source/page glue that needs `Gio.Task` lives in the root module
 `gi` in the engine package).
 
 **The engine (display-free, `src/feedchef/`).** `engine.py` (the worker, the
-cancellation and the `process_feed` entry) runs the stages of `stages.py`; the
-audit is `audit.py` (sinks) plus `auditbuild.py` (the record) and is worded by
-`auditreport.py`; `words.py` is the `Words` every text module takes.
+cancellation and the `process_feed` entry) runs the stages of `stages.py`,
+with the final contract guard in `stagesguard.py`; the kitchen's stage table
+is `kitchen.py` and its per-post arithmetic `kitchenfactors.py`; the audit is
+`audit.py` (sinks) plus `auditbuild.py` (the record) and is worded by
+`auditreport.py`, with `auditlayout.py` owning the row/section shape and the
+renderer; `words.py` is the `Words` every text module takes.
 
 **The screens (`src/feedchef*.py`).** A page or dialog does not inherit a
 concern of its own as a mixin of its private state: it owns a controller
@@ -1613,3 +1627,41 @@ test (search the suites for `proof:`):
   still shares status dicts with the main thread by design (the
   identity invariant edits rely on), and clustering keeps its
   disclosed k·max condensation.
+
+## Outcome gate and ranking freeze (2026-12)
+
+The outcome harness was a printed report, and the rule that a ranking
+change lists old -> new lived in a working note. #199 changed the score
+space, the `full` configuration's top-10 engagement fell from 30.35 to
+20.45 and matched-universe recall from 0.958 to 0.792, and the five
+ranking PRs after it shipped without a table. That is no longer left to
+review discipline:
+
+* `bench/feedchefaudit/outcome-baseline.json` commits the means of the
+  twelve seeded worlds for every configuration, the engine revision and
+  the harness version.
+* `src/test-feedchef-outcome-gate.py` (meson `feedchef outcome gate`)
+  runs the real harness and fails when any committed metric moves beyond
+  its tolerance, when a configuration disappears, or when `ENGINE_REV`
+  changes without a new baseline. It also proves itself against the
+  pre-#199 full row.
+* Regenerating is deliberate:
+  `python3 bench/feedchef_audit.py outcome --write-baseline`. The
+  baseline diff is the old -> new table the change must carry.
+  `outcome --json PATH` writes the same numbers for review.
+
+The gate records the #199 trade rather than hiding it:
+
+| Configuration | #193 | #194 | #199 and HEAD | Decision |
+|---|---:|---:|---:|---|
+| freshness-6h top-10 engagement | 16.49 | 34.44 | 20.50 | Kept: still above chronological (16.49); the hyperbolic fade does not zero an old engaged post |
+| sentiment top-10 engagement | 34.61 | 34.61 | 28.32 | Kept: the trend x sentiment cap and log-scale weight make a no-reaction post unable to outrank a reacted one |
+| full top-10 engagement | 30.35 | 27.41 | 20.45 | Recorded as a known cost, not a silent gain |
+| full matched-universe recall | 0.958 | 0.979 | 0.792 | Recorded as a known cost; revisit at the pulse gate |
+
+**Ranking freeze.** Until the pulse journal's pre-registered gate is
+readable (seven days, five samples in every waking hour), no new ranking
+constant, modifier or report ships. A change that must move a number
+updates the baseline, names the old -> new value and its reason in the
+ADR, and bumps `ENGINE_REV` only once. The next ranking decision is made
+from field data, not from another synthetic pass.

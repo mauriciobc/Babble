@@ -66,7 +66,7 @@ def _recomposition_engine(newer):
         fetch_scope=lambda max_id, count: [],
         fetch_newer_scope=lambda min_id, count: list(newer),
         fetch_newer_hashtag=lambda tag, min_id, count: [],
-        search_statuses=lambda query: [],
+        search_statuses=lambda query, timeout=None: [],
         fetch_trends=lambda: kitchenmod.EMPTY_TRENDS,
         fetch_following_page=lambda max_id: ([], None))
     engine.clock = lambda: fuzz.NOW

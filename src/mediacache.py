@@ -19,7 +19,8 @@ from . import imagecache
 from .textemoji import (InlineEmojiText)
 
 """Avatar and media decode, and the two texture caches."""
-from .timelinebase import AVATAR_DECODE_SIZE, MEDIA_TEXTURE_CACHE_SIZE
+from .timelinebase import (AVATAR_DECODE_SIZE, MEDIA_TEXTURE_CACHE_BYTES,
+                           MEDIA_TEXTURE_CACHE_SIZE)
 
 # Bound decoded allocation as well as the encoded HTTP response. This
 # still accommodates 16 MP originals while avoiding pathological headers.
@@ -368,12 +369,28 @@ def _media_decode_for_key(data, key, cancellable, done):
                                               error and error.message))
 
 
+def _texture_weight(key, texture):
+    """The bytes a picture decoded for a box holds. The media viewer's
+    full-size textures (keyed by URL alone) are not budgeted: one would
+    push every picture of the timeline out."""
+    if not isinstance(key, tuple):
+        return 0
+    opaque = texture.get_format() in (Gdk.MemoryFormat.R8G8B8,
+                                      Gdk.MemoryFormat.B8G8R8)
+    return texture.get_width() * texture.get_height() * (3 if opaque else 4)
+
+
+def _texture_budget():
+    return MEDIA_TEXTURE_CACHE_BYTES * _display_scale() ** 2
+
+
 class _TextureCache:
     """Decoded media textures shared between rows by URL and box."""
 
     # Bounded: scrolling a media-heavy timeline would otherwise keep
     # every attachment ever decoded alive for the life of the process.
-    store = imagecache.Store(MEDIA_TEXTURE_CACHE_SIZE)
+    store = imagecache.Store(MEDIA_TEXTURE_CACHE_SIZE, _texture_weight,
+                             _texture_budget)
     fetcher = None
 
     @classmethod

@@ -41,9 +41,15 @@
       de um serviço de chaveiro em execução, como o GNOME Keyring ou o
       KeePassXC. Se não houver nenhum, o aplicativo avisa ao iniciar e ao
       entrar, e mantém a conta que já tinha. Comece um serviço de chaveiro
-      e reinicie o Babble. Em um Flatpak, o aplicativo precisa da
-      permissão para falar com <code>org.freedesktop.secrets</code>.
+      e reinicie o Babble.
     </p>
+    <p>
+      Em um Flatpak, o Babble normalmente guarda os logins em um arquivo
+      criptografado próprio. Em um ambiente sem o portal de segredos, ele
+      precisa da sua permissão para usar o chaveiro do sistema. Rode este
+      comando em um terminal e reinicie o Babble:
+    </p>
+    <screen>flatpak override --user --talk-name=org.freedesktop.secrets io.github.mauriciobc.Babble</screen>
   </section>
 
   <section id="server">

@@ -26,9 +26,6 @@ from .words import ENGLISH, Words
 
 # How many cooks the shown average looks at (the window of ``mean_score``).
 WINDOW = 10
-# A badge needs a few cooks before it judges the score (one bad cook is not
-# a trend); the other reasons read the latest cook alone.
-BADGE_MIN_COOKS = 3
 # The latest cook shows fewer posts than this (moshidon's fallback rule 1).
 FEW_POSTS = 5
 # The latest cook's share of Low posts above which it is "mostly low"

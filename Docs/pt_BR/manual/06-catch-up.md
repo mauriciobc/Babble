@@ -1,7 +1,7 @@
 # 6 — Catch Up: recuperar o que você perdeu
 
 > **Documento:** `BABBLE-MAN-001` — capítulo 6 — v1.1 — aprovado
-> **Software descrito:** Babble 0.4.0 · **Data:** 2026-12-08 · **Pai:** [Manual do Usuário do Babble](README.md)
+> **Software descrito:** Babble 0.5.0 · **Data:** 2026-12-23 · **Pai:** [Manual do Usuário do Babble](README.md)
 
 O `Catch Up` é um resumo único do que você perdeu na sua timeline `Home` desde um momento à sua escolha, salvo como um instantâneo que nunca muda depois disso. É a resposta do Babble para a pergunta que toda rede social deixa para trás: *o que eu perdi?*
 
@@ -49,7 +49,7 @@ O botão `Show More` expande a grade — quantas páginas aparecem é lembrado p
 
 ## 6.4 A lista de todas as publicações
 
-Abaixo da grade, a seção `All posts` lista **todas** as publicações do instantâneo, uma por linha, de forma compacta: avatar, nome, uma linha de resumo (o texto do aviso de conteúdo, quando há um; o corpo, quando não), até três miniaturas, as contagens de respostas, impulsos e favoritos, a hora relativa e a marca `Thread` nas publicações que iniciaram um fio.
+Abaixo da grade, a seção `All Posts` lista **todas** as publicações do instantâneo, uma por linha, de forma compacta: avatar, nome, uma linha de resumo (o texto do aviso de conteúdo, quando há um; o corpo, quando não), até três miniaturas, as contagens de respostas, impulsos e favoritos, a hora relativa e a marca `Thread` nas publicações que iniciaram um fio.
 
 Clicar em uma linha abre o fio.
 

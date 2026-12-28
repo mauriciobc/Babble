@@ -32,7 +32,7 @@ Prints ok - / FAIL - lines and exits non-zero if any failed.
 import http.server
 import os
 # Never the user's real dconf: a test that builds a window restores the
-# real stored account, and one that finds no keyring entry forgets it.
+# real stored account.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 import sys
 import threading
@@ -64,12 +64,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     served = 0
     missing = set()
+    agents = set()
 
     def log_message(self, *_args):
         pass
 
     def do_GET(self):
         Handler.served += 1
+        Handler.agents.add(self.headers.get('User-Agent') or '')
         if self.path == '/oversize-length':
             body = b'x' * 128
             self.send_response(200)
@@ -155,6 +157,23 @@ def main():
             on_failure=lambda key, reason: failures.append((key, reason)),
             **options)
 
+    store = imagecache.Store(8, lambda key, value: value,
+                             lambda: 10)
+    for key, weight in (('a', 4), ('b', 4), ('c', 4)):
+        store.put(key, weight)
+    check('a budget drops the least recently used past it',
+          list(store.keys()) == ['b', 'c'], str(list(store.keys())))
+    store.get('b')
+    store.put('d', 4)
+    check('... in the order of use', list(store.keys()) == ['b', 'd'])
+    store.put('e', 99)
+    check('... and keeps the newest whatever it weighs',
+          list(store.keys()) == ['e'])
+    store.clear()
+    store.put('f', 8)
+    check('a cleared store starts its total again',
+          list(store.keys()) == ['f'])
+
     # --- 1. a cancel during the decode must not strand the key ---------
     entered = threading.Event()
     release = threading.Event()
@@ -177,6 +196,10 @@ def main():
                   cancellable=cancellable)
 
     check('the decode started', wait_for(entered.is_set))
+    # Wikimedia answers 403 to a request that names no client.
+    check('an image request names Babble',
+          Handler.agents and all(agent.startswith('Babble/')
+                                 for agent in Handler.agents), Handler.agents)
     cancellable.cancel()                  # a rebind, mid-decode
     release.set()
     pump(0.6)

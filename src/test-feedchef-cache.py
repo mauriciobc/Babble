@@ -25,7 +25,7 @@ _TMP = bootstrap('babble-feedchef-cache-')
 
 from gi.repository import Adw, GLib
 
-from src import (feedback, feedchefbuilder, feedchefexplain,
+from src import (feedback, feedchefbuilder, feedchefcache, feedchefexplain,
                  feedcheflist, feedchefpages, feedchefsource, postcache)
 from src.feedchef import candidates as candmod
 from src.feedchef import decisionlog
@@ -38,6 +38,9 @@ BUNDLES, app = register_app()
 storagemod.set_root(os.path.join(_TMP, 'recipes'))
 postcache.set_root(os.path.join(_TMP, 'posts'))
 decisionlog.set_root(os.path.join(_TMP, 'logs'))
+# Saves are flushed by hand: at its real second, an earlier page's timer can
+# fire inside a section that counts writes. The last section sets it short.
+feedchefcache.DEBOUNCE_MS = 10 * 60 * 1000
 
 STUBS = install_ui_stubs(engine=None, lists=False, toasts=False)
 QUEUE = STUBS.queue
@@ -210,12 +213,10 @@ check('save: posts, paging and score_model are stored',
       [p['id'] for p in found['posts']] == ['00003', '00002', '00001']
       and (found['source']['cursor'], found['source']['score_model']) == ('00001', 2))
 pump_until(lambda: not page.cache._writing)
-check('save: the debounce source is gone once flushed', page.cache._debounce
-      == 0)
+check('save: the timer is gone once flushed', page.cache._debounce == 0)
 
 # --- restore: the page loads while a worker reads ------------------------
 
-QUEUE[:] = []
 again = open_page(recipe, restore=True)
 engine = FakeEngine.made[-1]
 check('restore: the page shows loading until the worker answers',
@@ -781,14 +782,12 @@ check('window end: the snapshot first says there is more',
       snapshot_of(ended)['source']['has_more'] is True)
 token = page.source._window_token = object()
 page.source._window_running = True
+feedchefcache.DEBOUNCE_MS = 10
 page.source._on_window_done(token, SimpleNamespace(
     cursor='00001', has_more=False, stopped_reason='empty_page'), False)
-check('window end: a window that ends asks for a save',
-      page.cache._debounce != 0)
-page.cache.flush()
-pump_until(lambda: not page.cache._writing)
-check('window end: the snapshot then says there is no more',
-      snapshot_of(ended)['source']['has_more'] is False)
+check('window end: the timer it arms writes that there is no more',
+      page.cache._debounce != 0 and pump_until(
+          lambda: snapshot_of(ended)['source']['has_more'] is False))
 
 window.set_content(None)
 FakeEngine.made.clear()

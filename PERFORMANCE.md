@@ -419,3 +419,21 @@ Key off, same session: main `stall_max_ms` [22.4, 22.8, 23.0, 19.7, 22.7], this 
 **The ~1.3 s outlier.** With the GL sink and the key on it showed in 2 of 5 runs of `061be78` (1297.6 and 1292.8 ms), and on main in 0, 1 (1307.7 ms, wall 2364.5 ms) and 0 of 5 runs in three sessions; with the appsink engine it showed in 0 of 15 runs (the same three sessions). It was not caught in the act (a probe with a main-thread watchdog perturbs the run and found none in 10), so the cause is still not known; it only appears on the path that creates a GL context.
 
 **Why key on still fails `limits-inline.json`.** `stall_max_ms` 32.4 against a ceiling of about 31: the longest dispatch is now the `Gst` typelib import (25 ms), which cannot be split. `retained_mb` +14 MB: the GStreamer libraries and plugin registry stay mapped after the engine is released, which is not a leak. Measured with this tree, an inline engine created, loaded, played 0.5 s and released ten times in one process (RSS in MB, after each cycle): 307.1, 307.8, 308.1, 308.5, 308.6, 308.7, 308.8, 308.9, 308.8, 308.9 from a start of 296.9, so the first cycle costs +10.2 MB and cycles two to ten together +1.8 MB; with the GL sink (main) 378.2 for the first, 379.3 for the tenth, from 297.2, so +81.0 and +1.1. A leak check that asks `retained_mb` to stay within +5 MB of a run that never loaded GStreamer cannot tell the first from a leak; one that compares the retained memory after N engines with after one (growth per extra engine under 1 MB) can.
+
+## Allocator threshold (2026-12-24)
+
+The pictures of #229 are larger, and the bench went over its memory limits against main before it (`d4090d2`). Live pixels explained about 5 MB of the peak; the rest was freed memory on glibc's heaps. glibc raises its mmap threshold whenever a large block is freed, so pictures end up on a heap and leave holes there. `src/allocator.py` fixes the threshold at 256 KB once the window is realized.
+
+Default GPU renderer (Vulkan), medians, `GSK_RENDERER` unset:
+
+| Metric | before #229 | #229 | with `allocator.py` | limit over before #229 |
+|---|---|---|---|---|
+| `peak_rss_mb` | 270.3 | 279.9 | 274.5 | 3% and +8 |
+| `rss_growth_mb` | 182.3 | 193.2 | 185.4 | 5% and +5 |
+| `retained_mb` | 182.3 | 193.2 | 173.8 | 5% and +5 |
+
+The first and last columns are two alternating runs, the middle one three runs from the same session. `main_ms` was 1423 before and 1538 with the change, inside its limit.
+
+**Not under cairo.** There GTK allocates a buffer the size of the window for each frame. With a fixed threshold that buffer is mapped every time: `cpu_ms` rose from 2689 to 3580, at any threshold from 128 KB to 1 MB. So cairo keeps glibc's default, and a bench run with `GSK_RENDERER=cairo` still shows #229's increase.
+
+`malloc_trim` after every 16 MB decoded was also tried; it lowered the peak by about 2 to 4 MB only.

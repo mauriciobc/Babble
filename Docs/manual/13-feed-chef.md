@@ -1,7 +1,7 @@
 # 13 — Feed Chef: recipe timelines
 
 > **Document:** `BABBLE-MAN-001` — chapter 13 — v1.2 — approved
-> **Software described:** Babble 0.4.0 · **Date:** 2026-12-12 · **Parent:** [The Babble User Manual](README.md)
+> **Software described:** Babble 0.5.0 · **Date:** 2026-12-23 · **Parent:** [The Babble User Manual](README.md)
 
 `Feed Chef` is an ongoing timeline built from recipes you design, kept up to date and ordered your way. Unlike `Catch Up`, which looks back over what you already follow, it keeps cooking new posts through a *recipe* you control.
 
@@ -108,7 +108,7 @@ A recipe ranks each post as a product of four weights.
 
 **Popular.** The badge goes to a post whose score is strictly above the 90th percentile of the positive scores on that page. When about a tenth of the page ties for the highest score, nobody is badged.
 
-**New posts worth seeing.** Every five minutes, while the timeline is on screen, a new post is offered behind the pill when it scores above the mean plus one standard deviation of the posts on screen.
+**New posts worth seeing.** Every five minutes, while the timeline is on screen, a new post is offered behind the pill when its age-free quality is strictly above the 90th percentile of the posts on screen. With no scored post on screen, or when every score is equal, nothing is offered unless a new post is strictly greater.
 
 **A focus.** `More Like This` matches a word of the post to a focus term when the Jaccard overlap of their character-trigram sets is at least one half. A shared ending such as “ing”, by itself, is not a match.
 

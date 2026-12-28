@@ -515,7 +515,9 @@
                                         </object>
                                       </child>
                                       <property name="content">
-                                        <object class="AdwBin" id="home_bin"/>
+                                        <object class="AdwBin" id="home_bin">
+                                          <property name="overflow">hidden</property>
+                                        </object>
                                       </property>
                                     </object>
                                   </property>
@@ -537,7 +539,9 @@
                                         </object>
                                       </child>
                                       <property name="content">
-                                        <object class="AdwBin" id="notifications_bin"/>
+                                        <object class="AdwBin" id="notifications_bin">
+                                          <property name="overflow">hidden</property>
+                                        </object>
                                       </property>
                                     </object>
                                   </property>

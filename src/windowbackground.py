@@ -22,7 +22,8 @@ from .weakconnect import connect_weak, weak_method
 
 class WindowBackground:
     def _setup_streaming(self):
-        self.notifications_badge = Gtk.Label(visible=False)
+        self.notifications_badge = Gtk.Label(visible=False,
+                                             valign=Gtk.Align.CENTER)
         self.notifications_badge.add_css_class('notifications-badge')
         self.notifications_badge.add_css_class('caption-heading')
         self.notifications_badge.add_css_class('numeric')

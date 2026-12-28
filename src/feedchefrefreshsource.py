@@ -435,9 +435,6 @@ class SourceRefresh:
                 self._cursor = entry.cursor
             self._has_more = bool(entry.has_more and self._cursor)
 
-    def _visible_protect(self):
-        return set(self.visible_ids)
-
     def _note_reconciliation(self, logger, metadata, reconciliation):
         """Put the additive ``reconciliation`` delta on the accepted record
         (and rewrite its file with it), so a stream/window change that

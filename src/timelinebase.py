@@ -12,7 +12,7 @@ gi.require_version('Graphene', '1.0')
 
 from .i18n import gettext as _, ngettext as _ngettext
 
-from gi.repository import (GLib, Gio,
+from gi.repository import (GLib, GObject, Gio,
                            )
 
 from . import filterrules
@@ -22,7 +22,7 @@ from .entities import (QUOTE_POLICIES as QUOTE_POLICY_CODES,
 from . import appsettings, pagenav, pages
 from . import statustext
 from .statustext import (format_time, is_hashtag, parse_content,
-                         shorten_url_text)
+                         segments_text, shorten_url_text)
 
 """Shared timeline constants and the small helpers every seam uses."""
 
@@ -69,14 +69,20 @@ AVATAR_CACHE_SIZE = 256
 # at full size, a full avatar cache held ~156 MB.
 AVATAR_DECODE_SIZE = 96
 MEDIA_TEXTURE_CACHE_SIZE = 48
+# And at most this many bytes of the pictures decoded for posts, times the
+# square of the display scale: a post's pictures are large.
+MEDIA_TEXTURE_CACHE_BYTES = 16 * 1024 * 1024
 # Gtk.ListView keeps up to ~200 list items alive per page whatever the
 # scroll position, and each unmapped one holds its built StatusRow cards.
 # Only this many unmapped shells, across all pages, keep theirs; the
 # least recently unmapped drop them and rebuild if scrolled back to.
 CARD_SHELLS_KEPT = 100
 
-# Envelope shape for :meth:`api.core.finish_paged`.
-_EMPTY_PAGED_ENVELOPE = GLib.Variant('s', '{"data": [], "link": ""}')
+
+def empty_paged_envelope():
+    """The result of a page with no posts, as :func:`api.core.finish_paged`
+    reads it."""
+    return GObject.Value(GObject.TYPE_PYOBJECT, {'data': [], 'link': ''})
 
 
 def decodable_attachment_url(attachment):
@@ -249,16 +255,8 @@ def can_quote(status):
 
 def plain_text(html_text, limit=None):
     """Readable plain text of status HTML, optionally truncated."""
-    parts = []
-    for segment in parse_content(html_text):
-        if segment['text'] == '\n':
-            parts.append('\n')
-        else:
-            if parts and parts[-1] != '\n':
-                parts.append(' ')
-            parts.append(shorten_url_text(segment['text'])
-                         if segment['href'] else segment['text'])
-    text = ''.join(parts).strip()
+    text = segments_text(parse_content(html_text),
+                         link_text=shorten_url_text).strip()
     if limit and len(text) > limit:
         text = text[:limit].rsplit(' ', 1)[0] + '…'
     return text

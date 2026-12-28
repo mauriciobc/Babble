@@ -50,11 +50,6 @@ def set_instance_emoji_bank(bank):
     _instance_bank = bank if bank is not None else {}
 
 
-def instance_emoji_bank():
-    """The instance-wide bank (empty until it has been fetched)."""
-    return _instance_bank
-
-
 def lookup_emoji(emojis, shortcode):
     """Image URL for *shortcode*: the payload bank first, so a remote
     post keeps the emoji its own instance drew, then the instance-wide
@@ -159,7 +154,7 @@ class EmojiTextures:
             from .mediacache import _decode_async
             cls.fetcher = imagecache.Fetcher(
                 cls.store,
-                # An inline emoji is drawn at 20-32 px; the server's file
+                # An inline emoji is drawn at 14-24 px; the server's file
                 # is usually that size already, so decode it whole rather
                 # than scaling a header down to nothing.
                 lambda data, key, cancellable, done: _decode_async(
@@ -223,6 +218,9 @@ class InlineEmojiText(Gtk.TextView):
             self.set_wrap_mode(Gtk.WrapMode.NONE)
         else:
             self.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            # Gtk.TextView clips to its bounds, which cuts an emoji that
+            # grows under the pointer (style.css) on the outer lines.
+            self.set_overflow(Gtk.Overflow.VISIBLE)
         self.set_left_margin(0)
         self.set_right_margin(0)
         self.set_top_margin(0)
@@ -230,6 +228,16 @@ class InlineEmojiText(Gtk.TextView):
         self.set_pixels_below_lines(0)
         self._buffer = Gtk.TextBuffer()
         self.set_buffer(self._buffer)
+        self._style_tags = {
+            'bold': self._buffer.create_tag(
+                'markdown-bold', weight=Pango.Weight.BOLD),
+            'italic': self._buffer.create_tag(
+                'markdown-italic', style=Pango.Style.ITALIC),
+            'strike': self._buffer.create_tag(
+                'markdown-strike', strikethrough=True),
+            'code': self._buffer.create_tag(
+                'markdown-code', family='monospace'),
+        }
         self.add_css_class('inline')
         self.add_css_class('inline-emoji-text')
 
@@ -327,9 +335,16 @@ class InlineEmojiText(Gtk.TextView):
 
     def do_size_allocate(self, width, height, baseline):
         Gtk.TextView.do_size_allocate(self, width, height, baseline)
+        if self.get_wrap_mode() == Gtk.WrapMode.NONE:
+            # A line squeezed below its text's width needs the clip to
+            # stay off its neighbours; one that fits must not cut an
+            # emoji growing under the pointer.
+            natural = self.do_measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+            self.set_overflow(Gtk.Overflow.HIDDEN if natural > width
+                              else Gtk.Overflow.VISIBLE)
+            return
         if width == self._checked_width \
-                or self._height_override is not None \
-                or self.get_wrap_mode() == Gtk.WrapMode.NONE:
+                or self._height_override is not None:
             return
         self._checked_width = width
         # The height this was allocated was measured at another width:
@@ -358,6 +373,14 @@ class InlineEmojiText(Gtk.TextView):
             layout = self.create_pango_layout(
                 buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True))
             layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+            root = self.get_root()
+            if self.has_css_class('body') and root is not None \
+                    and root.has_css_class('large-line-height'):
+                # The layout does not carry CSS line-height; without it
+                # a new row measures short and the list then shifts.
+                attrs = Pango.AttrList()
+                attrs.insert(Pango.attr_line_height_new(1.4))
+                layout.set_attributes(attrs)
             self._estimate_layout = layout
         return layout
 
@@ -391,102 +414,121 @@ class InlineEmojiText(Gtk.TextView):
         for tag in self._link_tags.values():
             tag.set_property('foreground-rgba', color)
 
-    def set_segments(self, segments, emojis=None):
-        """Render *segments*; emojis maps shortcode -> image URL."""
-        emojis = emojis or {}
-        buf = self._buffer
+    def _clear_run(self):
         # Drop the previous run's tags: create_tag adds them to the
         # buffer's tag table and nothing else removes them, so a recycled
         # timeline row would grow the table on every rebind.
-        table = buf.get_tag_table()
+        table = self._buffer.get_tag_table()
         for tag in self._link_tags.values():
             table.remove(tag)
-        buf.set_text('', -1)
+        self._buffer.set_text('', -1)
         self._link_tags = {}
         self._link_hashtags = {}
         self._estimate_layout = None
         self._links = []
-        plain = []
-        pending_breaks = 0
-        previous_space_after = True
-        helpers = self._context()
 
-        def link_tag(href):
-            tag = self._link_tags.get(href)
-            if tag is None:
-                tag = buf.create_tag(None,
-                                     underline=Pango.Underline.SINGLE)
-                tag.babble_href = href
-                self._link_tags[href] = tag
-            return tag
+    def _link_tag(self, href):
+        tag = self._link_tags.get(href)
+        if tag is None:
+            tag = self._buffer.create_tag(None,
+                                          underline=Pango.Underline.SINGLE)
+            tag.babble_href = href
+            self._link_tags[href] = tag
+        return tag
 
-        def put(text, tag=None):
-            start = buf.get_char_count()
-            buf.insert(buf.get_end_iter(), text, -1)
-            plain.append(text)
-            if tag is not None:
-                end = buf.get_char_count()
-                buf.apply_tag(tag, buf.get_iter_at_offset(start),
-                              buf.get_iter_at_offset(end))
-                self._links.append((start, end, tag.babble_href))
+    def _put(self, text, tag=None, style_tags=()):
+        """Append *text* under the link *tag* and *style_tags*."""
+        buf = self._buffer
+        start = buf.get_char_count()
+        buf.insert(buf.get_end_iter(), text, -1)
+        if tag is None and not style_tags:
+            return
+        end = buf.get_char_count()
+        begin_it = buf.get_iter_at_offset(start)
+        end_it = buf.get_iter_at_offset(end)
+        if tag is not None:
+            buf.apply_tag(tag, begin_it, end_it)
+            self._links.append((start, end, tag.babble_href))
+        for style_tag in style_tags:
+            buf.apply_tag(style_tag, begin_it, end_it)
 
-        def emoji_anchor(url, shortcode):
-            image = emojianim.EmojiImage(
-                accessible_role=Gtk.AccessibleRole.PRESENTATION)
-            image.set_pixel_size(self._emoji_size)
-            image.add_css_class('custom-emoji')
-            # The shortcode as a tooltip, like the reference frontend's
-            # title attribute: a bare emoji image gives no other hint of
-            # what it stands for.
-            image.set_tooltip_text(':%s:' % shortcode)
-            image.bind(url)
-            anchor = self._buffer.create_child_anchor(
-                self._buffer.get_end_iter())
-            self.add_child_at_anchor(image, anchor)
-            image.set_visible(True)
+    def _put_emoji(self, url, shortcode):
+        image = emojianim.EmojiImage(
+            accessible_role=Gtk.AccessibleRole.PRESENTATION)
+        image.set_pixel_size(self._emoji_size)
+        image.add_css_class('custom-emoji')
+        # The shortcode as a tooltip, like the reference frontend's
+        # title attribute: a bare emoji image gives no other hint of
+        # what it stands for.
+        image.set_tooltip_text(':%s:' % shortcode)
+        image.bind(url)
+        anchor = self._buffer.create_child_anchor(self._buffer.get_end_iter())
+        self.add_child_at_anchor(image, anchor)
+        image.set_visible(True)
 
+    def _put_with_emojis(self, text, emojis, tag, style_tags):
+        """:meth:`_put`, with an image for each shortcode *emojis* has."""
+        position = 0
+        for match in EMOJI_RE.finditer(text):
+            if match.start() > position:
+                self._put(text[position:match.start()], tag, style_tags)
+            url = lookup_emoji(emojis, match.group(1))
+            if url:
+                self._put_emoji(url, match.group(1))
+            else:
+                self._put(match.group(0), tag, style_tags)
+            position = match.end()
+        if position < len(text):
+            self._put(text[position:], tag, style_tags)
+
+    def _put_segment(self, segment, emojis):
+        """Append one segment; the plain text it stands for."""
+        text, href = segment['text'], segment['href']
+        if segment.get('hashtag') and href:
+            # A name cannot contain whitespace; take the first token
+            # in case the same-href merge joined two anchors.
+            name = text.strip().lstrip('#＃').split(None, 1)[0].strip()
+            if name:
+                self._link_hashtags[href] = name
+        tag = self._link_tag(href) if href else None
+        style_tags = [self._style_tags[key]
+                      for key in ('bold', 'italic', 'strike')
+                      if segment.get(key)]
+        if segment.get('code') or segment.get('code_block'):
+            style_tags.append(self._style_tags['code'])
+            self._put(text, tag, style_tags)
+            return text
+        if self._shorten_links and href:
+            text = self._context().shorten_url_text(text)
+        self._put_with_emojis(text, emojis, tag, style_tags)
+        return text
+
+    def set_segments(self, segments, emojis=None):
+        """Render *segments*; emojis maps shortcode -> image URL."""
+        self._clear_run()
+        plain = ''
+        breaks = 0
+        space_after = True
         for segment in segments:
-            text = segment['text']
-            if text == '\n':
+            if segment['text'] == '\n':
                 if segment.get('br'):
-                    pending_breaks += 1
+                    breaks += 1
                 else:
-                    pending_breaks = max(
-                        pending_breaks, 2 if self._paragraph_gap else 1)
+                    breaks = max(breaks, 2 if self._paragraph_gap else 1)
                 continue
-            if plain:
-                if pending_breaks:
-                    put('\n' * pending_breaks)
-                elif plain[-1][-1:] not in ('', '\n', ' ') and (
-                        segment.get('sp_before', True)
-                        or previous_space_after):
-                    put(' ')
-            pending_breaks = 0
-            previous_space_after = segment.get('sp_after', True)
-            if segment.get('hashtag') and segment.get('href'):
-                # A name cannot contain whitespace; take the first token
-                # in case the same-href merge joined two anchors.
-                name = text.strip().lstrip('#＃').split(None, 1)[0].strip()
-                if name:
-                    self._link_hashtags[segment['href']] = name
-            tag = link_tag(segment['href']) if segment['href'] else None
-            if self._shorten_links and segment['href']:
-                text = helpers.shorten_url_text(text)
-            position = 0
-            for match in EMOJI_RE.finditer(text):
-                if match.start() > position:
-                    put(text[position:match.start()], tag)
-                url = lookup_emoji(emojis, match.group(1))
-                if url:
-                    emoji_anchor(url, match.group(1))
-                    plain.append(match.group(0))
-                else:
-                    put(match.group(0), tag)
-                position = match.end()
-            if position < len(text):
-                put(text[position:], tag)
+            gap = ''
+            if plain and breaks:
+                gap = '\n' * breaks
+            elif plain and plain[-1] not in '\n ' and (
+                    segment.get('sp_before', True) or space_after):
+                gap = ' '
+            if gap:
+                self._put(gap)
+            breaks = 0
+            space_after = segment.get('sp_after', True)
+            plain += gap + self._put_segment(segment, emojis or {})
 
-        self._raw = ''.join(plain).strip()
+        self._raw = plain.strip()
         self.update_property([Gtk.AccessibleProperty.LABEL], [self._raw])
         self.set_focusable(bool(self._links))
         self.set_cursor_visible(bool(self._links))

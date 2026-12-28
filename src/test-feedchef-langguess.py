@@ -138,7 +138,7 @@ if HAVE:
         account_key='g#1', self_account_id='me',
         ui_idle=lambda cb: cb(),
         fetch_scope=lambda m, c: [post(EN, sid='1'), post(NEG, sid='2')],
-        search_statuses=lambda q: [])
+        search_statuses=lambda q, timeout=None: [])
     done, box = threading.Event(), []
     engine.process_feed(guessed, on_done=lambda r: (box.append(r), done.set()),
                         on_error=lambda e: (box.append(e), done.set()))
@@ -375,7 +375,7 @@ if HAVE:
     engine = FeedEngine(
         account_key='g#2', self_account_id='me',
         fetch_scope=lambda m, c: [post(ES, sid='1'), post(EN, sid='2')],
-        search_statuses=lambda q: [])
+        search_statuses=lambda q, timeout=None: [])
     broken = engine.process_feed_sync(guessed, count=10)
     engine.shutdown()
     sentiment.score_status = real_score

@@ -547,9 +547,8 @@ def run():
             view._select_visibility('private')
             view._select_language('de')
             view.thread_toggle.set_active(True)
-            if dialog.get_parent() is None:
-                dialog.present(window)
-                until(lambda: view.get_mapped())
+            dialog.present(window)
+            until(lambda: view.get_mapped())
             view.text_view.grab_focus()
             count = server.posts
             view.on_post_clicked(None)
@@ -568,8 +567,7 @@ def run():
                   and payload['visibility'] == 'private')
         view.reset()
         for delete_result in (200, 404):
-            if dialog.get_parent() is None:
-                dialog.present(window)
+            dialog.present(window)
             transaction_post = {'id': 'old-cleanup',
                                 'scheduled_at': '2099-01-01T12:00:00Z',
                                 'params': {'text': 'replacement', 'language': 'de'}}
@@ -619,8 +617,7 @@ def run():
                   and all(row[1] == '/api/v1/scheduled_statuses/old-cleanup'
                           for row in wire if row[0] == 'DELETE')
                   and completed == [True] and 'old-cleanup' not in server.entries)
-        if dialog.get_parent() is None:
-            dialog.present(window)
+        dialog.present(window)
         server.post_status = 403
         view.start_scheduled({'id': 'not-accepted', 'params': {'text': 'refused'}})
         wire_start = len(server.wire)
@@ -678,8 +675,7 @@ def run():
             """Start a post held on the server (or, with *upload_phase*,
             one still uploading, whose request is never sent), abandon the
             session passing the window, then answer."""
-            if dialog.get_parent() is None:
-                dialog.present(window)
+            dialog.present(window)
             until(lambda: view.get_mapped())
             view.reset()
             appsettings.settings().set_strv('local-drafts', [])
@@ -766,8 +762,7 @@ def run():
         del window.navigation_view
         del window.add_toast
         appsettings.settings().set_strv('local-drafts', [])
-        if dialog.get_parent() is None:
-            dialog.present(window)
+        dialog.present(window)
         view.reset()
         appsettings.settings().set_strv('local-drafts', [])
         thread_tracker(server, client, window)

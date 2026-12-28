@@ -119,7 +119,6 @@ DECLINED = 'declined'
 OFF = 'off'
 ABORTED = 'aborted'
 PHASES = (PROPOSED, RUNNING, KEPT, REVERTED, DECLINED, OFF, ABORTED)
-ENDED = (KEPT, REVERTED, DECLINED, OFF, ABORTED)
 # What a refresh rewrites by itself, and a name: not part of whose
 # experiment it is.
 _VOLATILE = ('active_focus_keywords', 'active_focus_weights',
@@ -224,12 +223,6 @@ def expired(state: dict[str, Any] | None, now: float | None = None) -> bool:
 
 def _expire(state: dict[str, Any]) -> dict[str, Any]:
     return {**state, 'phase': ABORTED, 'outcome': 'expired'}
-
-
-def decline(state: dict[str, Any]) -> dict[str, Any]:
-    """The reader said no: the state is kept (so the same change is not
-    proposed again) and nothing ever runs."""
-    return {**state, 'phase': DECLINED} if state['phase'] == PROPOSED else state
 
 
 def done(state: dict[str, Any]) -> int:

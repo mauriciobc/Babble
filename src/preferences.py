@@ -341,8 +341,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
                      _('Dimmed Trivial _Notifications'),
                      _('Notifications like favorites and boosts will be less visible'))
         self._switch(appearance, 'translucent-sidebar',
-                     _('T_ranslucent Sidebar'),
-                     _('Blur the desktop behind the sidebar. '
+                     _('T_ranslucent Background'),
+                     _('Blur the desktop behind the window, around the page. '
                        'Needs a compositor that supports background blur'))
         page.add(appearance)
 
@@ -382,9 +382,6 @@ class PreferencesDialog(Adw.PreferencesDialog):
         page.add(posts)
 
         media = Adw.PreferencesGroup(title=_('Media'))
-        self._switch(media, 'letterbox-media', _('Letterboxed _Media'),
-                     _('Scale down and letterbox media to fill the '
-                       'image containers instead of cropping them'))
         self._toggle_enum(
             media, 'media-viewer-mode', _('Photo _Viewer'),
             MEDIA_VIEWER_MODES,

@@ -83,7 +83,10 @@ def session():
     """The process-wide Soup session every image fetch shares."""
     global _session
     if _session is None:
-        _session = Soup.Session()
+        from .mastodon import user_agent
+        # Some image hosts (Wikimedia's, for one) refuse a request that
+        # names no client.
+        _session = Soup.Session(user_agent=user_agent())
         _session.set_timeout(HTTP_TIMEOUT_SECONDS)
     return _session
 
@@ -107,11 +110,19 @@ def get_message(method, url):
 class Store:
     """A bounded LRU of decoded textures, keyed however its owner likes."""
 
-    __slots__ = ('_textures', 'limit')
+    __slots__ = ('_textures', 'limit', '_weigh', '_budget', '_weights',
+                 '_total')
 
-    def __init__(self, limit):
+    def __init__(self, limit, weigh=None, budget=None):
+        """At most *limit* textures; with *weigh* ``(key, texture)``,
+        also at most *budget()* of what it returns. The newest texture is
+        kept whatever it weighs."""
         self._textures = collections.OrderedDict()
         self.limit = limit
+        self._weigh = weigh
+        self._budget = budget
+        self._weights = {}
+        self._total = 0
 
     def get(self, key):
         """The texture for *key*, marking it most recently used."""
@@ -128,8 +139,15 @@ class Store:
         limit."""
         self._textures[key] = texture
         self._textures.move_to_end(key)
-        while len(self._textures) > self.limit:
-            self._textures.popitem(last=False)
+        if self._weigh is not None:
+            weight = self._weigh(key, texture)
+            self._total += weight - self._weights.get(key, 0)
+            self._weights[key] = weight
+        while len(self._textures) > self.limit \
+                or (self._weigh is not None and len(self._textures) > 1
+                    and self._total > self._budget()):
+            oldest, _texture = self._textures.popitem(last=False)
+            self._total -= self._weights.pop(oldest, 0)
 
     def __len__(self):
         return len(self._textures)
@@ -147,6 +165,8 @@ class Store:
         """Drop everything. For a test, or a sign-out that wants the
         memory back rather than keeping it for an account it has left."""
         self._textures.clear()
+        self._weights.clear()
+        self._total = 0
 
 
 def _watch_cancelled(cancellable, callback, *user_data):

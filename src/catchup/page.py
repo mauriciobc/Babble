@@ -105,7 +105,6 @@ class CatchUpPage(PageControls, Adw.Bin):
         self._idles = set()
         self._toast_id = 0
         self._toast_text = ''
-        self._menu_buttons = []
         self._period_buttons = []
         self._highlights = None
         self._highlights_tried = False

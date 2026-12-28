@@ -45,6 +45,7 @@ local development manifest only — see [flathub.md](flathub.md).
 
 ```sh
 flatpak-builder --user --install --force-clean \
+    --install-deps-from=flathub \
     build-flatpak build-aux/flatpak/io.github.mauriciobc.Babble.json
 flatpak run io.github.mauriciobc.Babble
 ```

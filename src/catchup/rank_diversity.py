@@ -134,6 +134,71 @@ def _sparsify_dense(dense):
     return SparseVector(indices, [dense[d] for d in indices])
 
 
+# q_i = score_i / max_score, as vm-ranker normalises. If the scorer
+# emitted nothing positive, that ratio is meaningless: use min-max.
+def _normalised(scores):
+    low, high = min(scores), max(scores)
+    if high > EPSILON:
+        return [score / high for score in scores]
+    span = high - low
+    return [(score - low) / span if span > EPSILON else 0.5
+            for score in scores]
+
+
+# The pool's vectors as (index, value) pairs in each vector's own order:
+# the dot product of _fold adds in that order, and so must any faster form
+# of it. Precomputed embeddings are only usable at exactly the right width.
+def _pool_pairs(candidates, pool, embeddings):
+    if (embeddings is not None
+            and all(i < len(embeddings) and embeddings[i] is not None
+                    and len(embeddings[i]) == EMBEDDING_DIM for i in pool)):
+        vectors = [_sparsify_dense(embeddings[i]) for i in pool]
+    else:
+        features = [extract_candidate_features(candidates[i].status)
+                    for i in pool]
+        idf = compute_token_idf(features)
+        vectors = [sparse_embed(f, idf) for f in features]
+    return [list(zip(v.indices, v.values, strict=True)) for v in vectors]
+
+
+# Fold the freshly placed vector into every remaining candidate's running
+# penalty. The embeddings are unit-norm, so the dot product is the cosine.
+def _fold(mode, chosen, pairs, taken, penalties):
+    scratch_get = dict(chosen).get
+    for p, vector in enumerate(pairs):
+        if taken[p]:
+            continue
+        dot = 0
+        for index, value in vector:
+            s = scratch_get(index)
+            if s is not None:
+                dot += s * value
+
+        # Squared, so anti-correlation penalises too.
+        squared = dot * dot
+        if mode == 'dpp':
+            penalties[p] -= math.log(max(1 - squared, _MIN_RESIDUAL))
+        elif mode == 'residual':
+            penalties[p] += squared
+        elif dot > penalties[p]:
+            penalties[p] = dot
+
+
+# The position of the best value among those not taken, the first of equals;
+# -1 when none compares (a NaN never does).
+def _best(q, penalties, taken, gain, weight):
+    best = -1
+    best_value = -math.inf
+    for p, done in enumerate(taken):
+        if done:
+            continue
+        value = gain * q[p] - weight * penalties[p]
+        if value > best_value:
+            best_value = value
+            best = p
+    return best
+
+
 # diversityRerank in diversity.ts: greedy DPP diversity reorder, the
 # closed form of vm-ranker's objective under the orthogonality
 # approximation:
@@ -176,83 +241,24 @@ def diversity_rerank(candidates, *, penalty='dpp',
     if m < 2 or inert:
         return [candidates[i] for i in pool + overflow]
 
-    # q_i = score_i / max_score, as vm-ranker normalises. If the scorer
-    # emitted nothing positive, that ratio is meaningless: use min-max.
-    low = min(scores[i] for i in pool)
-    high = max(scores[i] for i in pool)
-    if high > EPSILON:
-        q = [scores[pool[p]] / high for p in range(m)]
-    else:
-        span = high - low
-        q = [(scores[pool[p]] - low) / span if span > EPSILON else 0.5
-             for p in range(m)]
-
-    # Precomputed embeddings are only usable at exactly the right width.
-    if (embeddings is not None
-            and all(i < len(embeddings) and embeddings[i] is not None
-                    and len(embeddings[i]) == EMBEDDING_DIM for i in pool)):
-        vectors = [_sparsify_dense(embeddings[i]) for i in pool]
-    else:
-        features = [extract_candidate_features(candidates[i].status)
-                    for i in pool]
-        idf = compute_token_idf(features)
-        vectors = [sparse_embed(f, idf) for f in features]
-
+    q = _normalised([scores[i] for i in pool])
+    pairs = _pool_pairs(candidates, pool, embeddings)
     limit = max(0, min(m, limit))
-    # (index, value) pairs in each vector's own order: the dot product below
-    # adds in that order, and so must any faster form of it.
-    pairs = [list(zip(v.indices, v.values, strict=True)) for v in vectors]
     taken = [False] * m
+    # Holds -sum log(1 - cos^2) for 'dpp', and the raw linear aggregate for
+    # the other two.
     penalties = [0.0] * m
+    gain, weight = (q_coefficient, 1) if mode == 'dpp' else (1, lam)
     placed = []
 
-    for _step in range(limit):
-        best = -1
-        best_value = -math.inf
-        for p in range(m):
-            if taken[p]:
-                continue
-            # penalties already holds -sum log(1 - cos^2) for 'dpp', and
-            # the raw linear aggregate for the other two.
-            if mode == 'dpp':
-                value = q_coefficient * q[p] - penalties[p]
-            else:
-                value = q[p] - lam * penalties[p]
-            if value > best_value:
-                best_value = value
-                best = p
+    while len(placed) < limit:
+        best = _best(q, penalties, taken, gain, weight)
         if best < 0:
             break
-
         taken[best] = True
         placed.append(pool[best])
-
-        if len(placed) == limit:
-            break
-
-        # Fold the freshly placed vector into every remaining candidate's
-        # running penalty. The embeddings are unit-norm, so the dot
-        # product is the cosine.
-        chosen = pairs[best]
-        if chosen:
-            scratch_get = dict(chosen).get
-            for p in range(m):
-                if taken[p]:
-                    continue
-                dot = 0
-                for index, value in pairs[p]:
-                    s = scratch_get(index)
-                    if s is not None:
-                        dot += s * value
-
-                # Squared, so anti-correlation penalises too.
-                squared = dot * dot
-                if mode == 'dpp':
-                    penalties[p] -= math.log(max(1 - squared, _MIN_RESIDUAL))
-                elif mode == 'residual':
-                    penalties[p] += squared
-                elif dot > penalties[p]:
-                    penalties[p] = dot
+        if pairs[best] and len(placed) < limit:
+            _fold(mode, pairs[best], pairs, taken, penalties)
 
     # Whatever the loop did not place keeps its score order.
     rest = [pool[p] for p in range(m) if not taken[p]]

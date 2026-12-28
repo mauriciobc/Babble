@@ -141,7 +141,7 @@ All [R].
 
 **`bench/rank_eval.py`**: a script, not installed, that imports `src.*` the
 way `bench/timeline_bench.py` does. Of Catch Up's modules it imports only
-`src.catchup.rank`; affinity comes from the new `src/affinity.py` (§4). It has
+`src.catchup.rank`; affinity comes from the new `bench/rankeval/affinity.py` (§4). It has
 two commands.
 
 **`collect`** runs hourly, from a systemd user timer or by hand. Each run:
@@ -221,7 +221,7 @@ The gate numbers are proposals. They are fixed before collection starts
 (§8), and not adjusted after the results are seen.
 
 **Stage 0: the affinity module (new code).**
-- Port Elk's `deriveAffinities` into a new `src/affinity.py`. It is pure,
+- Port Elk's `deriveAffinities` into a new `bench/rankeval/affinity.py`. It is pure,
   imports no GTK or GLib, and returns a `ForYouSignals`.
 - Strengths, mutual multiplier and half-life follow the bootstrap
   `CATCH-UP.md` §4.8 phase 2 describes: follow 5, reply 4, bookmark 3,
@@ -283,7 +283,7 @@ was never edited, so there is nothing to roll back in it.
 
 **Current boundary after the Catch Up package cutover:**
 
-- `src/affinity.py`, `bench/rank_eval.py` and ranked-place modules may import
+- `bench/rankeval/affinity.py`, `bench/rank_eval.py` and ranked-place modules may import
   `src.catchup.rank`, `rank_model` and `rank_text`.
 - Catch Up may not import the ranked-place modules.
 - The three rank modules may import the standard library and their sibling
@@ -297,7 +297,7 @@ acceptance criteria.
 
 | Module | Holds | GTK |
 |---|---|---|
-| `src/affinity.py` | The port of Elk's `deriveAffinities`: server data in, `ForYouSignals` out (stage 0) | No; no GLib either |
+| `bench/rankeval/affinity.py` | The port of Elk's `deriveAffinities`: server data in, `ForYouSignals` out (stage 0) | No; no GLib either |
 | `src/rankedfeed.py` | The source, the pool, the home fetch loop, the relationships and affinity fetches, the interleaver, the counters and a small thread helper | No widgets; GLib/Gio for requests and the worker |
 | `src/rankedstore.py` | Persistence of the pool, the list, the affinity cache, the counters and "Not interested", in one SQLite database (stdlib `sqlite3`) | No; GLib for the cache directory |
 | `bench/rank_eval.py` | The harness (§3) | No |

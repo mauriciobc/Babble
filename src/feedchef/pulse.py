@@ -29,6 +29,7 @@ from typing import Any
 
 from . import decisionlog
 from . import kitchen as kitchenmod
+from . import kitchenfactors
 from . import optimizer
 from .auditconst import ENGINE_REV
 from .recipe import BUZZ_DEFAULT, buzz_threshold
@@ -175,7 +176,7 @@ def heat_fields(posts, server, now, theta) -> tuple[dict, dict]:
     best = []
     for status in posts:
         content = content_of(status)
-        best.append(kitchenmod._tag_trend(status, heat))
+        best.append(kitchenfactors.tag_trend(status, heat))
         if theta is not None and best[-1] >= theta:
             local += 1
         names = {str((tag or {}).get('name') or '').lower()

@@ -14,6 +14,7 @@ tampered records are in ``selfcases``, ``recompositioncases`` and
 
 import os
 import random
+import sys
 import tempfile
 
 from feedchefaudit import evaluate as evalmod
@@ -26,6 +27,7 @@ from feedchefaudit.selfcases import (_cli, _cook_strict, _copy, _write,
                                      _variant_tag, heat_cases,
                                      negative_cases, negative_cases_more,
                                      new_cases, peek_cases)
+from feedchefaudit.verifiercases import verifier_cases
 from src.feedchef import audit as auditmod
 from src.feedchef import decisionlog, deps
 from src.feedchef import network_reach as reachmod
@@ -59,7 +61,18 @@ def run_self_test(out=print):
     return 1 if checks.failures else 0
 
 
+def _unwired():
+    """Case modules of this package that nothing here imported: a merge
+    once dropped one, and its cases went unrun without a failure."""
+    folder = os.path.dirname(os.path.abspath(__file__))
+    return [name for name in sorted(os.listdir(folder))
+            if name.endswith('cases.py')
+            and 'feedchefaudit.' + name[:-3] not in sys.modules]
+
+
 def _run(checks, tmp):
+    left = _unwired()
+    checks('every case module is wired in (%s)' % ' '.join(left), not left)
     for seed in range(SEEDS):
         rng = random.Random(7000 + seed)
         recipe = fuzz.random_recipe(rng)
@@ -128,5 +141,6 @@ def _run(checks, tmp):
     negative_cases_more(checks, loaded, tmp)
     new_cases(checks, os.path.join(tmp, 'logs'))
     heat_cases(checks, os.path.join(tmp, 'logs'))
+    verifier_cases(checks, loaded, os.path.join(tmp, 'logs'))
     committed_cases(checks, tmp)
     privacy_cases(checks, tmp)

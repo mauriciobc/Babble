@@ -25,6 +25,9 @@ O inventário completo de recursos. O [README](../README.md) traz a versão curt
   enquanto você rola. A coluna web faz o mesmo com páginas da web:
   `Minimize to Picture-in-Picture` leva a página — com o vídeo que ela está
   tocando — para um cartão flutuante que fica visível enquanto você lê.
+- Formatação Markdown em linha nas publicações (**negrito**, *itálico*,
+  ~~riscado~~, `code` e blocos de código), além da formatação HTML enviada
+  pelos servidores.
 - Anúncios da instância, com reações.
 - O seu #Wrapstodon do ano, se o seu servidor tiver um para você.
 

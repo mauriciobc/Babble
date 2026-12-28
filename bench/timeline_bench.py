@@ -164,7 +164,8 @@ def run(port, anchor):
         Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
     from src.mastodon import MastodonClient
-    from src import statusrow, statusrun, timelinedata, timelinepage
+    from src import (allocator, statusrow, statusrun, timelinedata,
+                     timelinepage)
 
     if os.environ.get('BENCH_INLINE'):
         # The opt-in cost: Play Animated GIFs in Timelines on. Off, the
@@ -196,6 +197,8 @@ def run(port, anchor):
     page = timelinepage.TimelinePage(client, mode='public')
     window.set_child(page)
     window.present()
+    # As main.py does.
+    allocator.return_large_blocks(window)
     frames = [0, 0]
 
     def on_after_paint(_clock, root):

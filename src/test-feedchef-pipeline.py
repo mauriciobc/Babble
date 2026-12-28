@@ -115,7 +115,7 @@ old = status('old', fav=10,
 check('freshness stays positive past the fade-out',
       0 < freshness_factor(old, fresh_mod) < 0.5)
 # --- proof: malformed counts and unbounded stored modifiers ---
-from src.feedchef import kitchen as kitchenmod
+from src.feedchef import kitchen as kitchenmod, kitchenfactors as factormod
 from src.feedchef.textutil import parse_count as _parse_count
 check('proof: malformed counts are 0 (no cancellation, no exception)',
       base_score(status('neg', fav=-5, reblog=2)) == 5.0
@@ -133,7 +133,7 @@ _nan_trend = Modifier(type='trending', growth_threshold=float('nan'))
 check('proof: trending multiplier caps; non-finite threshold never fires',
       kitchenmod.trending_factor(_hot, {'hot': 500.0},
                                  kitchenmod.EMPTY_TRENDS, _trend)
-      == kitchenmod.TREND_CAP
+      == factormod.TREND_CAP
       and kitchenmod.trending_factor(_hot, {'hot': 500.0},
                                      kitchenmod.EMPTY_TRENDS,
                                      _nan_trend) is None)

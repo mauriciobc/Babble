@@ -27,7 +27,7 @@ from .capabilities import (ANNUAL_REPORT_STATE_API_VERSION,
                            NOTIFICATION_POLICY_API_VERSION)
 from .mastodon import summarize_error_markup
 from .pages import PagedPosts
-from .statustext import parse_content
+from .statustext import parse_content, segments_text
 from .timelinebase import id_key
 
 _log = logging.getLogger(__name__)
@@ -475,8 +475,6 @@ class NotificationController:
         silent (a banner is never worth an error dialog)."""
         if not self.client.token:
             return
-        # Client stubs in the OAuth tests run login without the generic
-        # request API.
         api_announcements.index_async(
             self.client, callback=self.on_announcements_loaded)
 
@@ -492,10 +490,9 @@ class NotificationController:
             return
         from .notificationmodel import _instance_domain
         domain = _instance_domain(self.client.instance)
-        text = ' '.join(
-            segment['text'] for segment
-            in parse_content(unread.get('content') or '')
-            if segment['text'] != '\n') or unread.get('title') or ''
+        text = segments_text(parse_content(unread.get('content') or ''),
+                             newline=' ').strip() \
+            or unread.get('title') or ''
         self.banner.set_title(_('%(domain)s: %(text)s')
                               % {'domain': domain, 'text': text})
 

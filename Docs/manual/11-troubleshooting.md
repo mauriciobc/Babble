@@ -1,7 +1,7 @@
 # 11 — Troubleshooting
 
 > **Document:** `BABBLE-MAN-001` — chapter 11 — v1.0 — approved
-> **Software described:** Babble 0.4.0 · **Date:** 2026-11-24 · **Parent:** [The Babble User Manual](README.md)
+> **Software described:** Babble 0.5.0 · **Date:** 2026-12-23 · **Parent:** [The Babble User Manual](README.md)
 
 Each item below carries the **symptom** (what you see), the **likely cause** and the **action** that fixes it. If the symptom is not here, [chapter 10](10-reference.md) has the list of messages by area.
 
@@ -31,10 +31,12 @@ Each item below carries the **symptom** (what you see), the **likely cause** and
 | Symptom | Likely cause | Action |
 |---|---|---|
 | The application says it found no keyring service | No keyring service is running | Turn on GNOME Keyring (or KeePassXC, or another compatible service) and **restart Babble**. |
-| The login is asked for every time the application opens | The keyring is running, but the application cannot talk to it | Check that the service is unlocked. Under Flatpak, the application needs the permission to talk to `org.freedesktop.secrets`. |
-| The notice says the service exists, but the account does not come back | The account entry was deleted from the keyring from outside | Sign in again from the welcome screen. Babble forgets the account instead of trying forever. |
+| The same notice, under Flatpak, shows a command | The desktop has no secret portal, and Babble has no permission to use the system keyring | Run `flatpak override --user --talk-name=org.freedesktop.secrets io.github.mauriciobc.Babble` in a terminal and **restart Babble**. |
+| The login is asked for every time the application opens | The keyring is running, but the application cannot talk to it | Check that the service is unlocked. |
+| The notice says the service exists, but the account does not come back | The account entry was deleted from the keyring from outside | Sign in again from the login page, which already names the server. Babble keeps the account, and opens another one that still has its login, if there is one. |
+| A banner says the server signed the account out | The access was revoked on the server, for example from its website | Press `Log In Again`. |
 
-Babble keeps every account in the system keyring. What it stores there is a **token**, not your password: revoking the access means revoking the token on the server.
+Babble keeps every account in the system keyring. Under Flatpak, on a desktop with the secret portal, it keeps them in an encrypted file of its own instead, and needs no permission. What it stores there is a **token**, not your password: revoking the access means revoking the token on the server.
 
 ## 11.4 The timelines do not update
 
@@ -74,7 +76,7 @@ This log is the best source when a plugin fails: the `Plugins` page shows the su
 | The video shows `Load Video` instead of playing | The connection is marked as metered, or the setting is `Never` | Click `Load Video`, or change `Load Media Automatically`. |
 | The GIF does not play on its own | Reduced motion, animations off, power saving, or `Autoplay Animated Media` off | Check the four conditions in [5.8](05-media.md#58-autoplay-and-loading). |
 | The GIF does not play inside the timeline | `Play Animated GIFs in Timelines` is off | Turn the preference on. Only the most visible GIF plays, one at a time. |
-| The image is cropped | The default scaling crops the media to fill the space | Turn on `Letterboxed Media`. |
+| The image is cropped | The slides of a carousel share one shape, and are cropped around their focal point | Click the picture: the viewer shows it whole. |
 | The viewer says `Playback is not available on this system` | The system has no video decoders | Open the file in the browser. |
 
 ## 11.8 A post disappeared

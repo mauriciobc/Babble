@@ -94,7 +94,8 @@ class PagedPosts:
 
     Which cursor each uses is a constructor argument rather than a
     difference between two copies: ``min_id`` for the notification list
-    (Mastodon requires it there), ``since_id`` for a timeline.
+    and the server's timelines, ``since_id`` for a source of its own, such
+    as a recipe.
     """
 
     # One page size for every status list (timelines and notifications).
@@ -111,7 +112,7 @@ class PagedPosts:
 
     model = None
 
-    def _paging_init(self, newer_cursor='since_id'):
+    def _paging_init(self, newer_cursor):
         self._scope = RequestScope()
         # The newest request. begin() supersedes every earlier one, so it
         # is the only ticket that can still be wanted.

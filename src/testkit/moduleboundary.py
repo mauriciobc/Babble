@@ -631,7 +631,7 @@ def violations(sources: dict[str, str]) -> list[str]:
             if is_feedchef_path(path) and module in FEEDCHEF_FORBIDDEN:
                 found.append('R1: %s:%d imports %s'
                              % (path, line, module))
-            if path == 'src/affinity.py' and module in RANK:
+            if path == 'bench/rankeval/affinity.py' and module in RANK:
                 found.append('R5: %s:%d imports rank module %s'
                              % (path, line, module))
             if (is_catchup_importer(path) and module in ('navigation',

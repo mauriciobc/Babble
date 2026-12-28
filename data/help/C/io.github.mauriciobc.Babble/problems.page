@@ -24,8 +24,13 @@
   <section id="login">
     <title>Logins</title>
     <p>
-      If a login disappears from the keyring, Babble forgets that account
-      rather than retrying forever. Sign in again from the welcome screen.
+      If a login disappears from the keyring, Babble keeps the account and
+      opens another one that still has its login. If there is none, sign in
+      again from the login page, which already names the server.
+    </p>
+    <p>
+      If the access was revoked on the server, Babble says so in a banner.
+      Press <gui>Log In Again</gui> to authorize it again.
     </p>
   </section>
 
@@ -36,9 +41,14 @@
       service such as GNOME Keyring or KeePassXC to be running. If none is,
       Babble says so when it starts or when you sign in, and keeps the
       account it already has. Start a keyring service and restart Babble.
-      In a Flatpak, the app needs permission to talk to
-      <code>org.freedesktop.secrets</code>.
     </p>
+    <p>
+      In a Flatpak, Babble normally keeps logins in an encrypted file of its
+      own. On a desktop without the secret portal it needs your permission
+      to use the system keyring. Run this command in a terminal, then
+      restart Babble:
+    </p>
+    <screen>flatpak override --user --talk-name=org.freedesktop.secrets io.github.mauriciobc.Babble</screen>
   </section>
 
   <section id="server">

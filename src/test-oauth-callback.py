@@ -94,9 +94,8 @@ check('the account is signed in',
 check('the token reached the secret store',
       client.stored == ('42', 'test-token'))
 check('signing in activates the instance emoji bank',
-      textemoji.instance_emoji_bank() == {
-          'blobwave': 'https://example.social/custom/blobwave.png',
-          'hushpup': 'https://example.social/custom/hushpup.png'})
+      textemoji.lookup_emoji({}, 'blobwave')
+      == 'https://example.social/custom/blobwave.png')
 check('emoji hidden from the picker still resolve when rendered',
       textemoji.lookup_emoji({}, 'hushpup')
       == 'https://example.social/custom/hushpup.png')

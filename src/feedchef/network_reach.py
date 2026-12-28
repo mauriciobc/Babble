@@ -372,6 +372,65 @@ def _account_pages(fetch, account_id: str, cap: int
     return found, pages, False
 
 
+class _Stopped(Exception):
+    """The walk was cancelled: nothing it found is kept."""
+
+
+def _read_level(fetch, frontier, per, budget, stopped):
+    """The following of each account of *frontier*, until *budget* requests
+    are spent: ``(ids, requests, complete)``."""
+    spent = 0
+    complete = True
+    following: list[str] = []
+    for account in frontier:
+        if spent >= budget:
+            return following, spent, False
+        if stopped():
+            raise _Stopped
+        try:
+            found, used, whole = _account_pages(fetch, account, per)
+        except Exception as error:
+            if stopped():
+                raise _Stopped from None
+            log.warning('feedchef: following of %s failed: %s',
+                        account, error)
+            spent += 1
+            complete = False
+            continue
+        if stopped():
+            raise _Stopped
+        spent += used
+        complete = complete and whole
+        following.extend(found)
+    return following, spent, complete
+
+
+def _walk_deeper(degrees, first, wanted, *, fetch, per, budget, rng, stopped):
+    """Add to *degrees* the accounts *first* leads to, down to degree
+    *wanted*; whether the walk read all of them."""
+    whole = True
+    frontier = first
+    for depth in range(2, wanted + 1):
+        # Sorted first so a seeded rng gives the same order whatever
+        # the set iteration order was.
+        frontier = sorted(frontier)
+        rng.shuffle(frontier)
+        found, spent, complete = _read_level(fetch, frontier, per, budget,
+                                             stopped)
+        budget -= spent
+        whole = whole and complete
+        frontier = [sid for sid in dict.fromkeys(found)
+                    if sid not in degrees]
+        degrees.update(dict.fromkeys(frontier, depth))
+        if not frontier:
+            break
+        if budget <= 0:
+            # The requested depth was reached (nothing deeper was
+            # asked): complete. Otherwise the next level is missing.
+            return whole and depth == wanted
+    return whole
+
+
 def preload_following(
     calculator: NetworkReachCalculator,
     fetch_page: FollowingPageFn,
@@ -434,51 +493,16 @@ def preload_following(
     walked = wanted if (fetch_account_following is not None
                         or not all_ids) else 1
     if fetch_account_following is not None and wanted > 1 and all_ids:
-        budget = max(0, int(page_budget))
-        per = max(1, int(pages_per_account))
-        rng = rng if rng is not None else random.Random()
-        frontier = sorted(all_ids)
-        for depth in range(2, wanted + 1):
-            # Sorted first so a seeded rng gives the same order whatever
-            # the set iteration order was.
-            frontier = sorted(frontier)
-            rng.shuffle(frontier)
-            following = []
-            for account in frontier:
-                if budget <= 0:
-                    truncated = True
-                    break
-                if stopped():
-                    return
-                try:
-                    found, used, complete = _account_pages(
-                        fetch_account_following, account, per)
-                except Exception as error:
-                    if stopped():
-                        return
-                    log.warning('feedchef: following of %s failed: %s',
-                                account, error)
-                    budget -= 1
-                    truncated = True
-                    continue
-                if stopped():
-                    return
-                budget -= used
-                if not complete:
-                    truncated = True
-                for sid in found:
-                    if sid not in degrees:
-                        degrees[sid] = depth
-                        following.append(sid)
-            frontier = following
-            if not frontier:
-                break
-            if budget <= 0:
-                # The requested depth was reached (nothing deeper was
-                # asked): complete. Otherwise the next level is missing.
-                if depth < wanted:
-                    truncated = True
-                break
+        try:
+            whole = _walk_deeper(
+                degrees, all_ids, wanted, fetch=fetch_account_following,
+                per=max(1, int(pages_per_account)),
+                budget=max(0, int(page_budget)),
+                rng=rng if rng is not None else random.Random(),
+                stopped=stopped)
+        except _Stopped:
+            return
+        truncated = truncated or not whole
     if stopped():
         return
     if truncated:

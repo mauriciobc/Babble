@@ -36,9 +36,13 @@ and WP3 are independent and can run in parallel worktrees.
   the dev build with a refresh-heavy session and read the log
   (`feedchef:` lines, contract errors) before calling the PR ready.
 - **Baselines move on purpose.** When an outcome or golden number
-  changes, the PR body lists old → new and says why. Re-run
-  `bench/feedchef_audit.py outcome` and `outcome --field-shaped` and
-  paste both tables.
+  changes, the PR body lists old → new and says why. The `feedchef
+  outcome gate` test compares the twelve seeded worlds with
+  `bench/feedchefaudit/outcome-baseline.json`; it fails on any movement
+  beyond tolerance or on an `ENGINE_REV` bump without a baseline update.
+  Regenerate with `bench/feedchef_audit.py outcome --write-baseline` and
+  paste that diff. Also run `outcome --field-shaped` and `field` and
+  paste both tables when the change is reader-facing.
 - **Docs.** `Docs/manual/13-feed-chef.md` and
   `Docs/pt_BR/manual/13-feed-chef.md` change together (`documentation`
   test); new UI strings go through `po/` (scan for glued msgstr).

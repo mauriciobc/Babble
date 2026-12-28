@@ -1,7 +1,7 @@
 # 11 — Solução de problemas
 
 > **Documento:** `BABBLE-MAN-001` — capítulo 11 — v1.0 — aprovado
-> **Software descrito:** Babble 0.4.0 · **Data:** 2026-11-24 · **Pai:** [Manual do Usuário do Babble](README.md)
+> **Software descrito:** Babble 0.5.0 · **Data:** 2026-12-23 · **Pai:** [Manual do Usuário do Babble](README.md)
 
 Cada item abaixo traz o **sintoma** (o que você vê), a **causa provável** e a **ação** que resolve. Se o sintoma não estiver aqui, o [capítulo 10](10-referencia.md) tem a lista de mensagens por área.
 
@@ -31,10 +31,12 @@ Cada item abaixo traz o **sintoma** (o que você vê), a **causa provável** e a
 | Sintoma | Causa provável | Ação |
 |---|---|---|
 | O aplicativo avisa que não encontrou um serviço de chaveiro | Nenhum serviço de chaveiro está rodando | Ligue o GNOME Keyring (ou o KeePassXC, ou outro serviço compatível) e **reinicie o Babble**. |
-| O login é pedido toda vez que o aplicativo abre | O chaveiro está rodando, mas o aplicativo não consegue falar com ele | Verifique se o serviço está desbloqueado. No Flatpak, o aplicativo precisa da permissão para falar com `org.freedesktop.secrets`. |
-| O aviso diz que o serviço existe, mas a conta não volta | A entrada da conta foi apagada do chaveiro por fora | Entre de novo pela tela de boas-vindas. O Babble esquece a conta em vez de tentar para sempre. |
+| O mesmo aviso, no Flatpak, mostra um comando | O ambiente não tem o portal de segredos, e o Babble não tem permissão para usar o chaveiro do sistema | Rode `flatpak override --user --talk-name=org.freedesktop.secrets io.github.mauriciobc.Babble` em um terminal e **reinicie o Babble**. |
+| O login é pedido toda vez que o aplicativo abre | O chaveiro está rodando, mas o aplicativo não consegue falar com ele | Verifique se o serviço está desbloqueado. |
+| O aviso diz que o serviço existe, mas a conta não volta | A entrada da conta foi apagada do chaveiro por fora | Entre de novo pela página de login, que já indica o servidor. O Babble mantém a conta e abre outra que ainda tenha o login, se houver. |
+| Um aviso diz que o servidor encerrou a sessão da conta | O acesso foi revogado no servidor, por exemplo pelo site | Pressione `Log In Again`. |
 
-O Babble mantém todas as contas no chaveiro do sistema. O que ele guarda ali é um **token**, não a sua senha: revogar o acesso é questão de revogar o token no servidor.
+O Babble mantém todas as contas no chaveiro do sistema. No Flatpak, em um ambiente com o portal de segredos, ele as guarda em um arquivo criptografado próprio e não precisa de permissão. O que ele guarda ali é um **token**, não a sua senha: revogar o acesso é questão de revogar o token no servidor.
 
 ## 11.4 As timelines não atualizam
 
@@ -74,7 +76,7 @@ Esse log é a melhor fonte quando um plugin falha: a página `Plugins` mostra o 
 | O vídeo mostra `Load Video` em vez de tocar | A conexão está marcada como limitada, ou a configuração é `Never` | Clique em `Load Video`, ou mude `Load Media Automatically`. |
 | O GIF não toca sozinho | Movimento reduzido, animações desligadas, economia de energia, ou `Autoplay Animated Media` desligada | Verifique as quatro condições em [5.8](05-midia.md#58-reprodução-automática-e-carregamento). |
 | O GIF não toca dentro da timeline | `Play Animated GIFs in Timelines` está desligada | Ligue a preferência. Só o GIF mais visível toca, um de cada vez. |
-| A imagem está cortada | O ajuste padrão corta a mídia para preencher o espaço | Ligue `Letterboxed Media`. |
+| A imagem está cortada | Os quadros de um carrossel têm todos o mesmo formato, e são cortados em torno do ponto focal | Clique na imagem: o visualizador mostra ela inteira. |
 | O visualizador diz `Playback is not available on this system` | O sistema não tem os decodificadores de vídeo | Abra o arquivo no navegador. |
 
 ## 11.8 Uma publicação sumiu

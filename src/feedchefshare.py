@@ -94,7 +94,7 @@ class FeedChefShareDialog(CloseWhenFeedChefOff, ToastDialog):
         self.qr_group = Adw.PreferencesGroup()
         self.qr_stack = Gtk.Stack(halign=Gtk.Align.CENTER,
                                   margin_top=6, margin_bottom=6)
-        spinner = Gtk.Spinner(spinning=True, halign=Gtk.Align.CENTER,
+        spinner = Adw.Spinner(halign=Gtk.Align.CENTER,
                               valign=Gtk.Align.CENTER)
         spinner.set_size_request(48, 48)
         self.qr_stack.add_named(spinner, 'wait')

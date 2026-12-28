@@ -191,19 +191,16 @@ class ProfileHeader(GObject.Object):
 
         # Identity row sits in the space under the banner, to the right
         # of the avatar's protruding lower half.
-        identity_row = Adw.WrapBox(child_spacing=12, line_spacing=6)
-        identity_row.set_margin_top(4)
-        identity_row.set_margin_bottom(4)
-        identity_row.set_margin_start(16)
-        identity_row.set_margin_end(4)
-
-        identity_block = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
-                                 spacing=12)
+        # It takes the whole row: at its natural width the name wrapped
+        # with room to spare.
+        identity_row = Gtk.Box(spacing=12, margin_top=4, margin_bottom=4,
+                               margin_start=16, margin_end=4)
         spacer = Gtk.Box()
         spacer.set_size_request(64, -1)  # avatar size
-        identity_block.append(spacer)
+        identity_row.append(spacer)
 
-        identity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        identity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2,
+                           hexpand=True)
         identity.set_valign(Gtk.Align.CENTER)
 
         # Display name keeps the title typography; custom emoji from the
@@ -233,8 +230,7 @@ class ProfileHeader(GObject.Object):
                 date.add_css_class('dimmed')
                 dates.append(date)
         identity.append(dates)
-        identity_block.append(identity)
-        identity_row.append(identity_block)
+        identity_row.append(identity)
 
         hero.append(identity_row)
 
@@ -419,6 +415,7 @@ class ProfileHeader(GObject.Object):
         lists, posts jumps to the Posts tab."""
         page = self.page
         stats = Adw.WrapBox(child_spacing=4, line_spacing=2)
+        stats.add_css_class('profile-stats')
         stats.set_margin_top(2)
         posts = account.get('statuses_count') or 0
         following = account.get('following_count') or 0

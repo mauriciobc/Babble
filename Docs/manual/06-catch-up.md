@@ -1,7 +1,7 @@
 # 6 — Catch Up: recovering what you missed
 
 > **Document:** `BABBLE-MAN-001` — chapter 6 — v1.1 — approved
-> **Software described:** Babble 0.4.0 · **Date:** 2026-12-08 · **Parent:** [The Babble User Manual](README.md)
+> **Software described:** Babble 0.5.0 · **Date:** 2026-12-23 · **Parent:** [The Babble User Manual](README.md)
 
 `Catch Up` is a one-off digest of what you missed in your `Home` timeline since a moment you choose, saved as a snapshot that never changes afterwards. It is Babble's answer to the question every social network leaves behind: *what did I miss?*
 
@@ -49,7 +49,7 @@ The `Show More` button expands the grid — how many pages appear is remembered 
 
 ## 6.4 The list of all posts
 
-Below the grid, the `All posts` section lists **all** the posts in the snapshot, one per row, in a compact form: avatar, name, a one-line summary (the content warning text, when there is one; the body, when there is not), up to three thumbnails, the counts of replies, boosts and favorites, the relative time and the `Thread` mark on posts that started a thread.
+Below the grid, the `All Posts` section lists **all** the posts in the snapshot, one per row, in a compact form: avatar, name, a one-line summary (the content warning text, when there is one; the body, when there is not), up to three thumbnails, the counts of replies, boosts and favorites, the relative time and the `Thread` mark on posts that started a thread.
 
 Clicking a row opens the thread.
 

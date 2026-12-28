@@ -249,7 +249,7 @@ def _fetchers(rebuilt):
                 if isinstance(slot, dict) else rebuilt.statuses[slot]
                 for slot in slots]
 
-    def search(query):
+    def search(query, timeout=None):
         return posts(sources['focus'].get(query.lstrip('#'), []))
 
     return (lambda max_id, count: posts(sources['scope']),

@@ -505,7 +505,7 @@ engine = FeedEngine(
     account_key='focus#1', self_account_id=ME,
     fetch_scope=lambda max_id, count: [
         post('s1', 'scope', 'en', tags=[{'name': 'coffee'}])],
-    search_statuses=lambda query: [
+    search_statuses=lambda query, timeout=None: [
         post('m1', 'focus', 'en', tags=[{'name': 'cats'}]),
         post('m2', 'focus', 'en', tags=[{'name': 'cats'},
                                        {'name': 'coffee'}])])

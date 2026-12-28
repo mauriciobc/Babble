@@ -10,6 +10,7 @@ posts it spared) and read the recomposition facts evaluate needs, so
 
 from src.feedchef import cluster as clustermod
 from src.feedchef import kitchen as kitchenmod
+from src.feedchef.auditconst import REV_CLUSTER_SMOOTH
 
 
 def protected_ids(rebuilt):
@@ -90,7 +91,7 @@ def cluster_keep(rebuilt):
         clustermod.strategy_of(mods[0].cluster_strategy),
         clustermod.max_per_cluster(mods[0].max_per_cluster),
         score_of, kitchenmod._tie_key,
-        legacy=isinstance(rev, int) and rev < 17)
+        legacy=isinstance(rev, int) and rev < REV_CLUSTER_SMOOTH)
     selected = {entries[index]['id'] for index in keep}
     protected = protected_ids(rebuilt)
     spared = {entry['id'] for entry in entries

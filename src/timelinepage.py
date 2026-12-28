@@ -29,6 +29,7 @@ from .mastodon import summarize_error_markup
 
 """The scrolling timeline page and its API source."""
 from .homefilters import HomeFilters
+from .hoveractions import HoverActions
 from .timelinetags import FollowedTags
 from .readingposition import ReadingPosition
 from .statusrun import StatusRunRow, RunModel
@@ -219,7 +220,7 @@ class TimelinePage(ReadingPosition, HomeFilters, FollowedTags, PagedPosts,
 
         # Shown while a pull-to-refresh is in flight, so the pull has an
         # answer even when nothing new comes back.
-        self.refresh_spinner = Gtk.Spinner(spinning=False)
+        self.refresh_spinner = Adw.Spinner()
         self.refresh_spinner.set_size_request(24, 24)
         self.refresh_spinner.add_css_class('card')
         self.refresh_revealer = Gtk.Revealer(
@@ -254,6 +255,7 @@ class TimelinePage(ReadingPosition, HomeFilters, FollowedTags, PagedPosts,
         self._scrolled = scrolled
         adjustment = scrolled.get_vadjustment()
         connect_weak(adjustment, 'value-changed', self.on_scroll_position)
+        HoverActions(client).attach(self.overlay, self.list_view, adjustment)
         # The adjustment only changes when there is something to scroll.
         # The edge signals also fire when the reader scrolls at the end of
         # a list too short to move, which is when nothing else asks.
@@ -692,7 +694,6 @@ class TimelinePage(ReadingPosition, HomeFilters, FollowedTags, PagedPosts,
         """A pull at the top: refresh, with a spinner until it ends."""
         if self.model.loading or self._load_started is False:
             return
-        self.refresh_spinner.start()
         self.refresh_revealer.set_reveal_child(True)
         self.refresh()
         if not self.model.loading:
@@ -700,7 +701,6 @@ class TimelinePage(ReadingPosition, HomeFilters, FollowedTags, PagedPosts,
 
     def _pull_done(self):
         self.refresh_revealer.set_reveal_child(False)
-        self.refresh_spinner.stop()
 
     def on_scroll_position(self, adjustment):
         if self.on_scroll_near_end(adjustment):

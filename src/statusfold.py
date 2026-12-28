@@ -55,6 +55,7 @@ class StatusFold:
             holder.insert_child_after(revealer, self.guarded)
             holder.remove(self.guarded)
             revealer.set_child(self.guarded)
+            uihelpers.unclip_when_open(revealer)
             self.guarded_revealer = revealer
         return self.cw_box
 

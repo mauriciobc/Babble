@@ -1,7 +1,7 @@
 # 5 — Media: attaching, viewing, saving
 
 > **Document:** `BABBLE-MAN-001` — chapter 5 — v1.0 — approved
-> **Software described:** Babble 0.4.0 · **Date:** 2026-11-24 · **Parent:** [The Babble User Manual](README.md)
+> **Software described:** Babble 0.5.0 · **Date:** 2026-12-23 · **Parent:** [The Babble User Manual](README.md)
 
 Media is everything that is not text: images, videos, animated GIFs and audio. This chapter runs from "how do I attach this" to "how do I save that", and passes through the decision Babble takes on your behalf when the media is not on your server.
 
@@ -226,3 +226,19 @@ The **`Sensitive Media`** preference (`show-sensitive-media`) reveals the media 
 When a post has a link, the server may return a **preview** — an image, a title and a description of a page. Babble shows that card below the post. The **`Link Preview Cards`** preference turns the display off.
 
 The preview card also appears in the trending news of `Explore`, and the `News` tab shows who is talking about the link: `By {source}`, `{n} person talking` / `{n} people talking`, or `Shared by {account}`.
+
+## 5.11 Pictures in a post
+
+Images, videos and animated GIFs keep their own proportions in a post, within limits, and their size follows the width of the column:
+
+| Attachments | Layout |
+|---|---|
+| One | The picture at its own shape. A tall picture is narrower than the column, and centered in it. |
+| Two | Side by side, at the same height. Two wide pictures become a carousel when side by side would make them too small, as in a narrow window. |
+| Three or more | A carousel of equal slides, shaped after the first picture. Every attachment is there. |
+
+A picture that has to be cropped keeps in view the focal point its author chose. While a picture loads, a blurred preview of it stands in its place, when the server provides one.
+
+In a carousel, move with a swipe on a touch screen or touchpad, with **Shift** and the mouse wheel, or with the `Previous Attachment` and `Next Attachment` buttons over the pictures, which show only when there is something in that direction. The mouse wheel alone scrolls the timeline. **Tab** moves from one picture to the next and brings it into view; **Enter** or **Space** opens the viewer at that picture.
+
+A picture with a description has an `ALT` button, whose tooltip is `Show or Hide Description`. It opens the whole description, which can be selected and copied; **Esc** closes it.

@@ -637,7 +637,7 @@ engine = FeedEngine(
     account_key='relevance#1', self_account_id='me',
     ui_idle=lambda cb: cb(),  # no main loop here: await on the worker
     fetch_scope=lambda max_id, count: [dict(p) for p in mock],
-    search_statuses=lambda query: [])
+    search_statuses=lambda query, timeout=None: [])
 done = threading.Event()
 box = []
 focused = default_recipe()

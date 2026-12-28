@@ -260,7 +260,7 @@ class _FakeEngine:
     def __init__(self):
         self.calls = []
 
-    def cancel(self):
+    def cancel(self, *, window=True):
         pass
 
     def process_feed(self, recipe, **kwargs):
@@ -318,10 +318,11 @@ for case in range(TIMED):
     cells = {}
     for flag in (False, True, False, True, False, True):
         logmod.clear()
-        started = time.perf_counter()
+        # CPU time: the wall clock also counts what other tests run meanwhile.
+        started = time.process_time()
         pages = fuzz.cook(world, recipe, case, pages=1, count=40,
                           audit=flag, now=fuzz.NOW, hide=hide_some)
-        cells.setdefault(flag, []).append(time.perf_counter() - started)
+        cells.setdefault(flag, []).append(time.process_time() - started)
     deltas.append((min(cells[True]) - min(cells[False])) * 1000.0)
     shown.append(len(pages[0].items))
 deltas.sort()
@@ -386,7 +387,7 @@ class Fixed:
             account_key='h#me', self_account_id='me',
             fetch_scope=lambda max_id, count: list(self.scope),
             fetch_hashtag=lambda tag, count: list(self.tags.get(tag, [])),
-            search_statuses=lambda query: list(self.focus),
+            search_statuses=lambda query, timeout=None: list(self.focus),
             fetch_trends=lambda: kitchenmod.ServerTrendContext(
                 trending_hashtags={}, trending_status_ids=set()),
             fetch_following_page=lambda max_id: (

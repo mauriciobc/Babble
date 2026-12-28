@@ -108,7 +108,7 @@ class PageEngine:
     def init_preload(self, max_degrees=1):
         self.preloads += 1
 
-    def cancel(self):
+    def cancel(self, *, window=True):
         self.cancelled += 1
 
     def shutdown(self):
@@ -612,7 +612,7 @@ class DoneEngine:
     def init_preload(self, max_degrees=1):
         pass
 
-    def cancel(self):
+    def cancel(self, *, window=True):
         pass
 
     def shutdown(self):

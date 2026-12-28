@@ -215,8 +215,12 @@ jobs:
         # helper dies with "Cannot spawn a message bus without a
         # machine-id" before the first module builds. The flag drops an
         # optimization, not a check.
+        #
+        # --install-deps-from: the image has the SDK, but not the Rust
+        # extension kmedoids is compiled with.
         run: |
           flatpak-builder --force-clean --disable-rofiles-fuse \
+            --install-deps-from=flathub \
             --mirror-screenshots-url=https://dl.flathub.org/media \
             --compose-url-policy=full \
             --repo=repo builddir \

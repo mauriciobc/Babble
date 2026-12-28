@@ -14,7 +14,6 @@ that cannot be bound leaves the login on ``babble://``.
 
 Exits 77 (skip) when no display is available."""
 
-import json
 import os
 import sys
 import time
@@ -35,7 +34,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Adw, Gio, GLib, Gtk, Soup
+from gi.repository import Adw, Gio, GLib, GObject, Gtk, Soup
 
 if not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
     print('SKIP - no display available for widget rendering')
@@ -104,8 +103,8 @@ class StubClient(MastodonClient):
                 'Operation was cancelled', 'g-io-error-quark',
                 int(Gio.IOErrorEnum.CANCELLED)))
             return task
-        task.return_value(GLib.Variant('s', json.dumps(
-            {'data': data, 'link': ''})))
+        task.return_value(GObject.Value(
+            GObject.TYPE_PYOBJECT, {'data': data, 'link': ''}))
         return task
 
 

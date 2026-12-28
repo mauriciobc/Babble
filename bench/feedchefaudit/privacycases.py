@@ -77,7 +77,7 @@ def _engine(*, tags=None, scope=None):
         fetch_scope=scope or (lambda max_id, count: []),
         fetch_newer_scope=lambda min_id, count: [],
         fetch_newer_hashtag=tags or (lambda tag, min_id, count: []),
-        search_statuses=lambda query: [],
+        search_statuses=lambda query, timeout=None: [],
         fetch_trends=lambda: kitchenmod.EMPTY_TRENDS,
         fetch_following_page=lambda max_id: ([], None))
     engine.clock = lambda: fuzz.NOW

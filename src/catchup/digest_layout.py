@@ -340,6 +340,65 @@ class _Band:
         return pos
 
 
+def _place_hero(band, queue, tiers, page):
+    """The page's first hero, taken out of *queue*, as a list of tiles."""
+    at = next((i for i, p in enumerate(queue)
+               if tiers[p['id']] == 'hero'), None)
+    if at is None:
+        return []
+    span = post_span(queue[at], 'hero', band.columns, first_hero=True)
+    if not band.place(*span):
+        return []
+    return [Tile('post', queue.pop(at), *span, tier='hero', page=page)]
+
+
+def _place_accents(band, news_q, tag_q, page):
+    """The page's news and hashtag tiles, taken out of their queues.
+
+    They are accents: caps per page, not quotas, and together at most a
+    third of the page. The kind with first claim alternates page by page
+    so both show up early."""
+    columns = band.columns
+    allowance = page_cells(columns) // NON_POST_SHARE
+    if columns == 1:
+        allowance = min(allowance, 2)
+    accents = [(news_q, 'news', MAX_NEWS_PER_PAGE, news_span),
+               (tag_q, 'hashtag', MAX_TAGS_PER_PAGE, hashtag_span)]
+    if page % 2:
+        accents.reverse()
+    tiles = []
+    for source, kind, budget, spanner in accents:
+        for _ in range(budget):
+            if not source or (columns == 1 and tiles):
+                break
+            span = spanner(source[0], columns)
+            if span[0] * span[1] > allowance and kind == 'news':
+                span = clamp_span(2, 1, columns)    # 2 x 2 -> 2 x 1
+            if span[0] * span[1] > allowance or not band.place(*span):
+                break
+            allowance -= span[0] * span[1]
+            tiles.append(Tile(kind, source.pop(0), *span, page=page))
+    return tiles
+
+
+def _place_posts(band, queue, tiers, page):
+    """The posts of *queue* that fit the page, and those that wait."""
+    tiles, waiting = [], []
+    for post in queue:
+        tier = tiers[post['id']]
+        span = post_span(post, tier, band.columns)
+        if tier == 'compact' and band.free >= 2 and not waiting:
+            promoted = post_span(post, tier, band.columns, room=True)
+            if promoted != span and band.find(*promoted):
+                span = promoted
+        if (band.free <= 0 or (waiting and span != (1, 1))
+                or not band.place(*span)):
+            waiting.append(post)
+            continue
+        tiles.append(Tile('post', post, *span, tier=tier, page=page))
+    return tiles, waiting
+
+
 def allocate(posts, scores, news, tags, columns, pages=INITIAL_PAGES):
     """Tiles for up to ``pages`` pages (6.1, 6.2), in page order.
 
@@ -366,56 +425,10 @@ def allocate(posts, scores, news, tags, columns, pages=INITIAL_PAGES):
     page = 0
     while page < pages and (queue or page == 0):
         band = _Band(columns)
-        here = []
-
-        hero = next((p for p in queue if tiers[p['id']] == 'hero'), None)
-        if hero is not None:
-            span = post_span(hero, 'hero', columns, first_hero=True)
-            if band.place(*span):
-                del queue[next(i for i, p in enumerate(queue)
-                               if p is hero)]
-                here.append(Tile('post', hero, *span, tier='hero',
-                                 page=page))
-        # News and hashtags are accents: caps per page, not quotas, and
-        # together at most a third of the page. The kind with first claim
-        # alternates page by page so both show up early.
-        allowance = cells // NON_POST_SHARE
-        if columns == 1:
-            allowance = min(allowance, 2)
-        accents = [(news_q, 'news', MAX_NEWS_PER_PAGE, news_span),
-                   (tag_q, 'hashtag', MAX_TAGS_PER_PAGE, hashtag_span)]
-        if page % 2:
-            accents.reverse()
-        taken = 0
-        for source, kind, budget, spanner in accents:
-            for _ in range(budget):
-                if not source or (columns == 1 and taken):
-                    break
-                span = spanner(source[0], columns)
-                if span[0] * span[1] > allowance and kind == 'news':
-                    span = clamp_span(2, 1, columns)    # 2 x 2 -> 2 x 1
-                if span[0] * span[1] > allowance or not band.place(*span):
-                    break
-                allowance -= span[0] * span[1]
-                taken += 1
-                here.append(Tile(kind, source.pop(0), *span, page=page))
-
-        waiting = []
-        stuck = False
-        for post in queue:
-            tier = tiers[post['id']]
-            span = post_span(post, tier, columns)
-            if tier == 'compact' and band.free >= 2 and not stuck:
-                promoted = post_span(post, tier, columns, room=True)
-                if promoted != span and band.find(*promoted):
-                    span = promoted
-            if (band.free <= 0 or (stuck and span != (1, 1))
-                    or not band.place(*span)):
-                waiting.append(post)
-                stuck = True
-                continue
-            here.append(Tile('post', post, *span, tier=tier, page=page))
-        queue = waiting
+        here = _place_hero(band, queue, tiers, page)
+        here += _place_accents(band, news_q, tag_q, page)
+        posts_here, queue = _place_posts(band, queue, tiers, page)
+        here += posts_here
         if not here:
             break
         tiles.extend(here)

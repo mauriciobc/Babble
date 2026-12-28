@@ -48,16 +48,15 @@ install_data(
   # install-data:start (test-file-size.py --write-install-data edits between the markers)
   '__init__.py',
   'accountrows.py',
-  'fintrace.py',
   'adminaccounts.py',
   'adminbase.py',
   'adminfederation.py',
   'adminreports.py',
+  'allocator.py',
   'accounts.py',
   'appsettings.py',
   'backgroundwork.py',
   'admin.py',
-  'affinity.py',
   'announcements.py',
   'auth.py',
   'charts.py',
@@ -130,7 +129,11 @@ install_data(
   'mastodon.py',
   'mediaengine.py',
   'mediaexport.py',
+  'blurhash.py',
   'mediainline.py',
+  'medialayout.py',
+  'mediatiles.py',
+  'stripscroll.py',
   'mediaplayback.py',
   'mediapip.py',
   'mediapolicy.py',
@@ -191,6 +194,7 @@ install_data(
   'blueskycard.py',
   'blueskythread.py',
   'bskytext.py',
+  'statusmarkdown.py',
   'statustext.py',
   'statusviews.py',
   'streaming.py',
@@ -206,6 +210,7 @@ install_data(
   'timelinesource.py',
   'timelinetags.py',
   'homefilters.py',
+  'hoveractions.py',
   'readingposition.py',
   'requestscope.py',
   'rowdecor.py',
@@ -257,8 +262,10 @@ install_data(
   'feedchef/advice.py',
   'feedchef/audit.py',
   'feedchef/auditconst.py',
+  'feedchef/auditlayout.py',
   'feedchef/auditbuild.py',
   'feedchef/auditreport.py',
+  'feedchef/cookreport.py',
   'feedchef/candidates.py',
   'feedchef/cluster.py',
   'feedchef/contract.py',
@@ -272,6 +279,7 @@ install_data(
   'feedchef/history.py',
   'feedchef/icons.py',
   'feedchef/kitchen.py',
+  'feedchef/kitchenfactors.py',
   'feedchef/langguess.py',
   'feedchef/livecook.py',
   'feedchef/network_reach.py',
@@ -292,6 +300,7 @@ install_data(
   'feedchef/sharecodec.py',
   'feedchef/smartmerge.py',
   'feedchef/stages.py',
+  'feedchef/stagesguard.py',
   'feedchef/storage.py',
   'feedchef/templates.py',
   'feedchef/textutil.py',
@@ -457,10 +466,32 @@ fatal_test_env.set('LC_ALL', 'C')
 fatal_test_env.set('GSK_RENDERER', 'cairo')
 fatal_test_env.set('G_DEBUG', 'fatal-criticals')
 
+# Tests use Mesa's EGL where there is a choice, as CI does. Meson runs
+# them with MALLOC_PERTURB_, and NVIDIA's EGL reads freed memory in its
+# exit handler: a GTK program that played one video through
+# gtk4paintablesink then dies on exit, with no Babble code in it.
+mesa_egl = '/usr/share/glvnd/egl_vendor.d/50_mesa.json'
+if import('fs').exists(mesa_egl)
+  test_env.set('__EGL_VENDOR_LIBRARY_FILENAMES', mesa_egl)
+  fatal_test_env.set('__EGL_VENDOR_LIBRARY_FILENAMES', mesa_egl)
+endif
+
 test('timeline render', python,
   args: [files('test-timeline.py')],
   env: test_env,
   timeout: 120,
+)
+
+test('emoji line height', python,
+  args: [files('test-emoji-line-height.py')],
+  env: test_env,
+  timeout: 60,
+)
+
+test('emoji hover clip', python,
+  args: [files('test-emoji-hover-clip.py')],
+  env: test_env,
+  timeout: 60,
 )
 
 test('palette', python,
@@ -477,6 +508,11 @@ test('palette', python,
 test('timeline memory', python,
   args: [files('test-timeline-memory.py')],
   is_parallel: false,
+  env: fatal_test_env,
+  timeout: 60,
+)
+test('hover actions', python,
+  args: [files('test-hover-actions.py')],
   env: fatal_test_env,
   timeout: 60,
 )
@@ -543,6 +579,13 @@ test('keyring errors', own_bus,
   env: fatal_test_env,
   timeout: 60,
 )
+# Reads, writes and clears reach one store: libsecret's file store, as in
+# a Flatpak with the secret portal. Needs no display.
+test('keyring store', python,
+  args: [files('test-keyring-store.py')],
+  env: test_env,
+  timeout: 60,
+)
 test('thread profile render', python,
   args: [files('test-thread-profile.py')],
   env: fatal_test_env,
@@ -594,11 +637,8 @@ test('compose spell', python,
   env: test_env,
   timeout: 120,
 )
-# Alone: under load it hits a real race (SIGABRT, "Trying to close
-# BabbleComposeDialog ... that's not presented"); until that is fixed.
 test('compose transactions', python,
   args: [files('test-compose-transactions.py')],
-  is_parallel: false,
   env: fatal_test_env,
   timeout: 120,
 )
@@ -645,6 +685,19 @@ test('oauth callback app', own_bus,
 )
 test('oauth callback session', python,
   args: [files('test-oauth-callback-session.py')],
+  env: fatal_test_env,
+  timeout: 120,
+)
+test('launcher', python,
+  args: [files('test-launcher.py')],
+  env: test_env,
+)
+test('icon names', python,
+  args: [files('test-icon-names.py')],
+  env: test_env,
+)
+test('login session', python,
+  args: [files('test-login-session.py')],
   env: fatal_test_env,
   timeout: 120,
 )
@@ -849,6 +902,34 @@ test('web pip', python,
   env: web_test_env,
   timeout: 300,
 )
+test('media layout', python,
+  args: [files('test-medialayout.py')],
+  env: test_env,
+  timeout: 60,
+)
+test('allocator', python,
+  args: [files('test-allocator.py')],
+  env: test_env,
+  timeout: 60,
+)
+test('blurhash', python,
+  args: [files('test-blurhash.py')],
+  env: test_env,
+  timeout: 60,
+)
+test('media hostile', python,
+  args: [files('test-media-hostile.py')],
+  env: test_env,
+  timeout: 60,
+)
+# Runs alone: there is one pointer and one keyboard focus on the display,
+# and another test's window would take them under -jN.
+test('media pointer', python,
+  args: [files('test-media-pointer.py')],
+  is_parallel: false,
+  env: test_env,
+  timeout: 60,
+)
 test('mediabox keyboard', python,
   args: [files('test-mediabox.py')],
   env: fatal_test_env,
@@ -898,6 +979,12 @@ test('hashtag links', python,
 test('status text', python,
   args: [files('test-statustext.py')],
   env: test_env,
+  timeout: 60,
+)
+# Needs a display: markdown formatting reaches the post widgets.
+test('markdown styling', python,
+  args: [files('test-markdown.py')],
+  env: fatal_test_env,
   timeout: 60,
 )
 # Needs no display and no network: Bluesky URL forms, the card, facets.
@@ -1181,6 +1268,30 @@ test('feedchef audit privacy', python,
   env: test_env,
   timeout: 60,
 )
+# Needs no display: the cook-level cap counts appended pages and skips a
+# window emission, which re-cooks the fast path and replaces the list; summing
+# those emissions turned a three-per-emission cap into sixty.
+test('feedchef audit cap', python,
+  args: [files('test-feedchef-audit-cap.py')],
+  env: test_env,
+  timeout: 60,
+)
+# Needs no display: a stricter ratchet on the Feed Chef core. Modules over
+# 760 lines must be split or pinned at their current size; the pinned ones
+# may not grow until they are split.
+test('feedchef size', python,
+  args: [files('test-feedchef-size.py')],
+  env: test_env,
+  timeout: 60,
+)
+# Needs no display: the legacy revision gates live in auditconst, and no
+# package or bench module compares a record revision with a bare number. The
+# scanner is proved on the shape it replaced.
+test('feedchef legacy', python,
+  args: [files('test-feedchef-legacy.py')],
+  env: test_env,
+  timeout: 60,
+)
 # Needs no display: Java's relevance sort (TF-IDF, cosine, the reference
 # vector of a focus), the freshness floor of 0.2 under trending, and the
 # fading focus, ported from Java's tests; the relevance runs on the worker.
@@ -1316,6 +1427,14 @@ test('feedchef scoremodel', python,
   args: [files('test-feedchef-scoremodel.py')],
   env: test_env,
   timeout: 60,
+)
+# Needs no display: the committed reader-outcome baseline. A ranking change
+# or metric movement beyond tolerance fails until the baseline is regenerated
+# and its old -> new diff is part of the change.
+test('feedchef outcome gate', python,
+  args: [files('test-feedchef-outcome-gate.py')],
+  env: test_env,
+  timeout: 120,
 )
 # Needs no display: the heat steps and their fallback, the Hot badge's
 # percentile, the recipe in one sentence, the chef a share fills in, Relax

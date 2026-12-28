@@ -101,12 +101,12 @@ class RefreshResult:
     # The exact ids counted as new while merging the deltas (N2). The
     # source recomputes ``new_shown`` from them after its journal replay,
     # so a new post a live delete removed is not announced; empty for a
-    # result that did not carry the set (an older or fake one).
+    # result that did not carry the set.
     new_ids: frozenset[str] = frozenset()
     # The per-included-hashtag resume mark this pull reached (N11): every
     # included tag, even when its point is None (the beginning, N15), and
     # the newest id it answered, monotonic. The source commits a copy only
-    # when it accepts the pull; an empty map for an older fake.
+    # when it accepts the pull.
     hashtag_marks: dict[str, str | None] = field(default_factory=dict)
 
 
@@ -324,18 +324,13 @@ def gather_deltas(engine, recipe, *, min_id: str | None, count: int,
     futures = [scope_future] + [future for _tag, _state, future
                                 in tag_futures]
 
-    # The pantry's remaining budget reaches the real bridge (which ends and
-    # cancels its request at the deadline), while a fake that takes only a
-    # query still works (N16).
+    # The pantry's remaining budget reaches the bridge, which ends and
+    # cancels its request at the deadline (N16).
     search = engine.search_statuses
-    search_takes_timeout = search is not None and pantrymod.takes_timeout(
-        search)
 
     def watched(query, timeout=None):
         try:
-            if timeout is not None and search_takes_timeout:
-                return search(query, timeout=timeout)
-            return search(query)
+            return search(query, timeout=timeout)
         except Exception as error:
             soft.append('focus:%s' % error)
             logger.add_error('refresh:focus:%s' % error)

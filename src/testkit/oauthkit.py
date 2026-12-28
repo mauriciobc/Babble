@@ -16,7 +16,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Soup', '3.0')
 
-from gi.repository import Gio, GLib
+from gi.repository import Gio, GLib, GObject
 
 from src.mastodon import MastodonClient
 from src.oauthpkce import OAUTH_REDIRECT
@@ -63,7 +63,7 @@ class StubTask:
             raise self.error
         return (True, GLib.Variant('s', self.value))
 
-class StubClient:
+class StubClient(GObject.Object):
     """MastodonClient stand-in for the token exchange.
 
     An authorization code is good for exactly one exchange, so only the
@@ -72,6 +72,10 @@ class StubClient:
     network; the pages the shell builds after a login get an unfinished
     task instead.
     """
+
+    __gsignals__ = {
+        'unauthorized': (GObject.SignalFlags.RUN_FIRST, None, ()),
+    }
 
     TOKEN = '{"access_token": "test-token"}'
     ACCOUNT = ('{"id": "42", "acct": "me@example.social",'
@@ -91,6 +95,7 @@ class StubClient:
 
     def __init__(self, fail_token=False, fail_verify=False, deferred=False,
                  state=STATE):
+        super().__init__()
         self.instance = 'https://example.social'
         self.client_id = 'client-id'
         self.client_secret = 'client-secret'
@@ -110,11 +115,19 @@ class StubClient:
         # the production code cannot catch a defect in that code.
         return _real_client.parse_callback_uri(uri)
 
-    def get_authorize_url(self, redirect_uri=None, scopes=None):
+    def get_authorize_url(self, redirect_uri=None, scopes=None, prompt=None):
         self.scopes = scopes
         return 'https://example.social/oauth/authorize?state=%s' % self._state
 
     # OAuth
+
+    adopt_client_credentials = MastodonClient.adopt_client_credentials
+
+    def revoke_token_async(self, token, callback=None, cancellable=None):
+        self.reply(callback, StubTask('{}'))
+
+    def revoke_token_finish(self, result):
+        return self._finish(result)
 
     def request_token_async(self, code, callback=None, cancellable=None,
                             redirect_uri=None):
@@ -129,6 +142,9 @@ class StubClient:
 
     def invalid_response(self, what):
         return MastodonClient.invalid_response(self, what)
+
+    def load_stored_login(self, account_id, callback, cancellable=None):
+        callback(None)
 
     def store_secret_token(self, account_id, token, callback=None,
                            cancellable=None):
@@ -146,6 +162,9 @@ class StubClient:
         self.client_credentials = (account_id, client_id, client_secret)
         if callback is not None:
             callback(None)
+
+    def instance_info_async(self, callback=None, cancellable=None):
+        """Never answers: the login does not wait for it."""
 
     # Requests the pages the shell builds after a successful login send.
     UNANSWERED = ('/timelines/home', '/notifications',

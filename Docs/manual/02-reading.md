@@ -1,7 +1,7 @@
 # 2 — Reading: timelines, threads, profiles and search
 
 > **Document:** `BABBLE-MAN-001` — chapter 2 — v1.0 — approved
-> **Software described:** Babble 0.4.0 · **Date:** 2026-11-24 · **Parent:** [The Babble User Manual](README.md)
+> **Software described:** Babble 0.5.0 · **Date:** 2026-12-23 · **Parent:** [The Babble User Manual](README.md)
 
 This chapter is the heart of the manual: the six answers to the question "where does what I read come from".
 
@@ -118,7 +118,7 @@ Every post has an action bar at the bottom, with five buttons:
 
 The counts (`12 boosts`, `4 favorites`) appear only when the **Interaction Counters** preference is on.
 
-When **Post Actions on Timelines** is off — the default — the action bar disappears from the timelines and the buttons move to the post's `More Options` menu, as a row of icons. On thread pages, the bar always appears.
+When **Post Actions on Timelines** is off — the default — the action bar disappears from the timelines and the buttons appear beside the post under the pointer. With the keyboard or touch, or when the window has no room beside the post, they are in the post's `More Options` menu, as a row of icons. On thread pages, the bar always appears.
 
 ### Before you boost
 

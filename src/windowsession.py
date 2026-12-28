@@ -24,7 +24,7 @@ from . import emojichooser
 from . import feedback
 from .api import accounts as api_accounts
 from .capabilities import COLLECTIONS_API_VERSION
-from .keyringstore import clear_secret_async
+from .keyringstore import clear_secret_async, permission_command
 from .mastodon import MastodonClient, keyring_problem
 from .mediacache import AvatarCache
 from .statustext import relative_time
@@ -46,15 +46,29 @@ class WindowSession:
             return
         self._activate_account(account, login_only=True)
 
-    def _activate_account(self, account, login_only=False):
+    def _restore_another(self, account, tried):
+        """The restore of *account* found no login: restore the next
+        stored account not in *tried* (keys), or ask for a login on the
+        server of the account that was active."""
+        tried = (*tried, account_store.account_key(account))
+        stored = account_store.read_accounts(self.settings)
+        for other in stored:
+            if account_store.account_key(other) not in tried:
+                self._activate_account(other, login_only=True, tried=tried)
+                return
+        active = self.get_stored_account() or account
+        self.instance_entry.set_text(self._instance_domain(active['instance']))
+        self.main_stack.set_visible_child_name('login')
+
+    def _activate_account(self, account, login_only=False, tried=()):
         """Read *account*'s token from the keyring and make it the
-        session.
+        session. *tried* are the accounts a restore found no login for.
 
         The read is an out-of-process round trip, so a second restore or
         switch can start before the first answers. Only the newest
         lookup may touch the session: a stale reply that returned a
         token would show the wrong account, and one that returned None
-        would forget an account that is in fact signed in.
+        would report a login missing that is in fact there.
         """
         account_id = account['id']
         client = MastodonClient(account['instance'])
@@ -84,22 +98,25 @@ class WindowSession:
                     % account.get('acct', ''))
                 return
             if token is None:
+                # The entry stays, with its Catch Up snapshots: signing in
+                # again takes it back, and only the reader removes an
+                # account.
+                self.show_toast(
+                    _('The login for @%s is gone from the keyring')
+                    % account.get('acct', ''))
                 if login_only:
-                    # The whole account, not just an id: another
-                    # instance may hold the same id.
-                    self.remove_account(account)
-                    self.main_stack.set_visible_child_name('login')
-                else:
-                    self.show_toast(
-                        _('The login for @%s is gone from the keyring')
-                        % account.get('acct', ''))
+                    self._restore_another(account, tried)
                 return
             if not login_only:
+                # An authorization in flight belongs to the session being
+                # dropped, so its requests are cancelled rather than left
+                # to land on the account replacing this one.
+                self.auth.cancel()
                 self._teardown_session()
             client.token = token
             self.client = client
             self.account = account
-            if not login_only:
+            if not login_only or tried:
                 # The paired key, so a second account with the same id on
                 # another instance cannot take the selection with it.
                 self.settings.set_string(
@@ -110,19 +127,28 @@ class WindowSession:
         # later and the shell is built then.
         client.load_secret_token(account_id, loaded)
 
-    def present_no_keyring(self):
-        """Say once per session that no keyring is running, and what to
-        do. Returns the dialog, or None when it was already shown."""
-        if self._no_keyring_shown:
+    def present_no_keyring(self, again=False):
+        """Say once per session that no keyring can be reached, and what to
+        do; *again* says it regardless, for a sign-in that just failed.
+        Returns the dialog, or None when it was already shown."""
+        if self._no_keyring_shown and not again:
             return None
         self._no_keyring_shown = True
-        dialog = Adw.AlertDialog.new(
-            _('No Keyring Found'),
-            _('Babble keeps your login in the system keyring, and no '
-              'keyring service is running. Start one, such as GNOME '
-              'Keyring or KeePassXC, then restart Babble.'))
+        command = permission_command()
+        if command is None:
+            body = _('Babble keeps your login in the system keyring, and no '
+                     'keyring service is running. Start one, such as GNOME '
+                     'Keyring or KeePassXC, then restart Babble.')
+        else:
+            # Translators: a terminal command follows on its own line.
+            body = _('On this desktop, Babble needs your permission to keep '
+                     'your login in the system keyring. Run this command in '
+                     'a terminal, then restart Babble:') + '\n\n' + command
+        dialog = Adw.AlertDialog.new(_('No Keyring Found'), body)
         dialog.add_response('close', _('_Close'))
         dialog.add_response('help', _('_Learn More'))
+        if command is not None:
+            dialog.add_response('copy', _('_Copy'))
         dialog.set_default_response('close')
         dialog.set_close_response('close')
         connect_weak(dialog, 'response', self._on_no_keyring_response)
@@ -132,21 +158,15 @@ class WindowSession:
     def _on_no_keyring_response(self, _dialog, response):
         if response == 'help':
             self.open_help()
+        elif response == 'copy':
+            self.get_clipboard().set(permission_command() or '')
+            self.show_toast(_('Copied command to clipboard'))
 
     def get_stored_account(self):
         return account_store.active_account(self.settings)
 
     def store_account(self, account):
         account_store.save_account(self.settings, account, activate=True)
-
-    def remove_account(self, account):
-        """Forget *account* -- the id together with its instance.
-
-        Forgetting by id alone would delete every stored account carrying
-        that id, including another instance's.
-        """
-        account_store.forget_account(self.settings, account['id'],
-                                      account['instance'])
 
     def _update_session_actions(self):
         signed_in = self.client is not None and self.account is not None
@@ -190,10 +210,6 @@ class WindowSession:
     def _teardown_session(self):
         """Drop every page, stream and dialog tied to the current
         client, before another account takes over."""
-        # An authorization in flight belongs to the session being
-        # dropped, so its requests are cancelled rather than left to
-        # land on the account replacing this one.
-        self.auth.cancel()
         self.streaming.stop()
         self._stream_dropped = False
         emojichooser.deactivate_instance_emojis()
@@ -321,6 +337,7 @@ class WindowSession:
         # Local removal never waits for keyring deletion or server revocation.
         if not self._is_active(account):
             return
+        self.auth.cancel()
         self._teardown_session()
         self.account = None
         self.client = None
@@ -338,6 +355,7 @@ class WindowSession:
         self.main_stack.set_visible_child_name('login')
 
     def show_shell(self):
+        self.login_banner.set_revealed(False)
         name = account_store.plain_name(self.account)
         handle = account_store.full_handle(self.account)
         self.account_name_label.set_label(name)
@@ -381,8 +399,6 @@ class WindowSession:
         """Instance details (limits, streaming URL, API level) and the
         fresh account entity (role, display name)."""
         client = self.client
-        if not hasattr(client, 'instance_info_async'):
-            return
 
         def info_done(_client, result, _data=None):
             try:
@@ -395,6 +411,7 @@ class WindowSession:
                 self._sync_streaming()
 
         client.instance_info_async(callback=info_done)
+        connect_weak(client, 'unauthorized', self._on_unauthorized)
 
         def account_done(_client, result, _data=None):
             try:

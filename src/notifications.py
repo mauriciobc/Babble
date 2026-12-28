@@ -29,7 +29,7 @@ from .notificationpolicy import (
     present_notification_policy)
 from .pages import PagedList, PagedPosts
 from .weakconnect import connect_weak
-from .statustext import parse_content
+from .statustext import parse_content, segments_text
 from .timelinebase import COLUMN_WIDTH, status_filter
 from .timelinepage import _RefreshGesture
 
@@ -251,7 +251,7 @@ class NotificationsPage(NotificationController, PagedPosts, Adw.Bin):
             more.append(_('Notification _Settings'), 'notifs.policy')
         more.append(_('_Announcements'), 'notifs.announcements')
         menu.append_section(None, more)
-        self.menu_button = Gtk.MenuButton(icon_name='open-menu-symbolic',
+        self.menu_button = Gtk.MenuButton(icon_name='view-more-symbolic',
                                           menu_model=menu)
         self.menu_button.add_css_class('flat')
         uihelpers.set_accessible_label(self.menu_button,
@@ -407,9 +407,8 @@ class NotificationRequestRow(Adw.ActionRow):
             return _('Filtered: %s') % rule[1] if rule[1] else _('Filtered')
         if status.get('spoiler_text'):
             return _('CW: %s') % status['spoiler_text']
-        text = ' '.join(s['text'] for s in
-                        parse_content(status.get('content') or '')
-                        if s['text'] != '\n')
+        text = segments_text(parse_content(status.get('content') or ''),
+                             newline=' ')
         return text.strip()
 
     def on_activate(self):

@@ -1,7 +1,7 @@
 # 12 — Glossary, index and support
 
 > **Document:** `BABBLE-MAN-001` — chapter 12 — v1.1 — approved
-> **Software described:** Babble 0.4.0 · **Date:** 2026-12-08 · **Parent:** [The Babble User Manual](README.md)
+> **Software described:** Babble 0.5.0 · **Date:** 2026-12-23 · **Parent:** [The Babble User Manual](README.md)
 
 ## 12.1 Glossary
 

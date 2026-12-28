@@ -103,6 +103,7 @@ class WebColumn(Adw.Bin):
         self.stack = Gtk.Stack()
         self.stack.add_named(self.view, 'page')
         self.stack.add_named(self._build_error_page(), 'error')
+        self.stack.set_overflow(Gtk.Overflow.HIDDEN)
         toolbar.set_content(self.stack)
         self.set_child(toolbar)
         self._add_shortcuts()

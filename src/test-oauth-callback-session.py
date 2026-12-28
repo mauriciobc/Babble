@@ -67,6 +67,7 @@ from testkit import oauthkit as kit
 from testkit.oauthkit import (AdminScopeClient,
     BrowserLauncher)
 
+from src import accounts
 from src import linkrouting
 from src import textemoji
 from src.oauthpkce import (ADMIN_SCOPES,
@@ -217,10 +218,8 @@ import src.windowsession as windowsession_module
 _real_client_class = windowsession_module.MastodonClient
 windowsession_module.MastodonClient = DeferredTokenClient
 try:
-    # Which accounts the window decided to forget, if any. The whole
-    # account, so another instance's account with the same id survives.
-    forgotten = []
-    win.remove_account = lambda acc: forgotten.append(acc)
+    # Nothing below may forget an account, so what is stored is compared.
+    stored = accounts.read_accounts(win.settings)
     win._activate_account(
         {'id': '1', 'instance': 'https://a.example', 'acct': 'first'},
         login_only=True)
@@ -261,11 +260,10 @@ try:
     check('a stale empty reply keeps the shell visible',
           win.main_stack.get_visible_child_name() == 'shell')
     check('a stale empty reply does not forget the account',
-          forgotten == [])
+          accounts.read_accounts(win.settings) == stored)
 
     # A locked or unreachable keyring is not "no login". Deleting the
     # account (and its Catch-Up snapshots) on GError was the bug.
-    forgotten.clear()
     toast_count = len(toasts)
     win._activate_account(
         {'id': '9', 'instance': 'https://k.example', 'acct': 'kept'},
@@ -276,7 +274,7 @@ try:
                    int(Gio.IOErrorEnum.FAILED)))
     pump()
     check('a keyring error does not forget the account',
-          forgotten == [])
+          accounts.read_accounts(win.settings) == stored)
     check('a keyring error reports that the keyring failed',
           any('keyring' in t.lower() for t in toasts[toast_count:]))
     check('a keyring error leaves the login page up',

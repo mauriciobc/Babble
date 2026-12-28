@@ -1,8 +1,9 @@
 # Third-party Python libraries (Feed Chef)
 
 Feed Chef uses four optional Python libraries that Babble does not vendor.
-They are installed from PyPI (CI), from pinned wheels (the local development
-Flatpak manifest, module `python-deps`) or by the distribution. Without
+They come from PyPI (CI), from the local development Flatpak
+manifest (numpy and kmedoids compiled from source, the other two from
+pinned pure Python wheels) or by the distribution. Without
 them the feature degrades and its tests skip (`src/feedchef/deps.py`; the
 build reports which are present with a `message()`, never an error).
 
@@ -32,4 +33,4 @@ library's licence file; the wheels do, under `*.dist-info/licenses/`.
 Pins: `py3langid==0.4.0`, `kmedoids==0.5.5`, `segno==1.6.6` in
 `.github/workflows/ci.yml`; numpy comes from the distribution there and is
 pinned to 2.5.5 in `build-aux/flatpak/io.github.mauriciobc.Babble.json`
-(local development only, GNOME 51 runtime, Python 3.14, `cp314` wheels).
+(local development only, GNOME 51 runtime).

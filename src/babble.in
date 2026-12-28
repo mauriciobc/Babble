@@ -12,15 +12,18 @@ VERSION = '@VERSION@'
 pkgdatadir = '@pkgdatadir@'
 localedir = '@localedir@'
 
-# Prefer the installed data directory; fall back to the build tree so an
-# uninstalled run works. The modules are a package named `babble`, so the
-# build-tree case binds that name to the source directory directly.
-if os.path.isdir(pkgdatadir):
+# Meson writes the bundle beside the build tree's copy of this launcher and
+# installs it to pkgdatadir, so a bundle here means an uninstalled run: it
+# uses the build tree even when Babble is also installed. The modules are a
+# package named `babble`, so that case binds the name to the source directory.
+_here = os.path.dirname(os.path.abspath(__file__))
+_bundle = os.path.join(_here, 'babble.gresource')
+if not os.path.exists(_bundle):
+    _bundle = os.path.join(pkgdatadir, 'babble.gresource')
     sys.path.insert(1, pkgdatadir)
 else:
     import importlib.util
-    _srcdir = os.path.normpath(os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src'))
+    _srcdir = os.path.normpath(os.path.join(_here, '..', '..', 'src'))
     _spec = importlib.util.spec_from_file_location(
         'babble', os.path.join(_srcdir, '__init__.py'),
         submodule_search_locations=[_srcdir])
@@ -70,14 +73,7 @@ if __name__ == '__main__':
 
     from gi.repository import Gio
 
-    # An uninstalled build has no pkgdatadir yet; fall back to the
-    # gresource meson just generated so dev runs never load a stale
-    # installed copy.
-    bundle = os.path.join(pkgdatadir, 'babble.gresource')
-    if not os.path.exists(bundle):
-        bundle = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), 'babble.gresource')
-    resource = Gio.Resource.load(bundle)
+    resource = Gio.Resource.load(_bundle)
     resource._register()
 
     # Babble's own language preference overrides the session's. It has

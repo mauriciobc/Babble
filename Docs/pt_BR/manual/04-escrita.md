@@ -1,7 +1,7 @@
 # 4 — Escrita: o compositor, enquetes, citações e rascunhos
 
 > **Documento:** `BABBLE-MAN-001` — capítulo 4 — v1.0 — aprovado
-> **Software descrito:** Babble 0.4.0 · **Data:** 2026-11-24 · **Pai:** [Manual do Usuário do Babble](README.md)
+> **Software descrito:** Babble 0.5.0 · **Data:** 2026-12-23 · **Pai:** [Manual do Usuário do Babble](README.md)
 
 O compositor do Babble é uma caixa de diálogo sobre a janela principal. Ela guarda o que você escreveu, verifica a ortografia, completa menções e hashtags e sabe o que o seu servidor aceita.
 

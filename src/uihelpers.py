@@ -31,6 +31,20 @@ def reveal(revealer, shown, animate=False):
     revealer.set_reveal_child(shown)
 
 
+def unclip_when_open(revealer):
+    """Let *revealer*'s child draw past it once it is fully open: a
+    revealer clips, and a post's carousel reaches to the card's edges."""
+    revealer.connect('notify::reveal-child', _sync_clip)
+    revealer.connect('notify::child-revealed', _sync_clip)
+    _sync_clip(revealer, None)
+
+
+def _sync_clip(revealer, _pspec):
+    shown = revealer.get_reveal_child() and revealer.get_child_revealed()
+    revealer.set_overflow(Gtk.Overflow.VISIBLE if shown
+                          else Gtk.Overflow.HIDDEN)
+
+
 def flash_class(widget, css_class, ms=300):
     """Add *css_class* to *widget* for *ms* milliseconds, to play a CSS
     keyframe animation once. A state selector such as ``:checked`` would

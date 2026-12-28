@@ -13,7 +13,7 @@ only honest state is a cold one.
 
 import os
 # Never the user's real dconf: a test that builds a window restores the
-# real stored account, and one that finds no keyring entry forgets it.
+# real stored account.
 os.environ.setdefault('GSETTINGS_BACKEND', 'memory')
 import subprocess
 import sys

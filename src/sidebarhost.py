@@ -65,6 +65,7 @@ class SidebarHost:
     def on_collapsed(self, split_view, _param):
         window = self.window
         collapsed = split_view.get_collapsed()
+        self.sync_floating_panes()
         if collapsed:
             self._overlay_open = False
         self.sync_mode()
@@ -80,6 +81,15 @@ class SidebarHost:
             window.settings.get_boolean('sidebar-hidden'), collapsed,
             self._overlay_open)
         self.defer_visibility()
+
+    def sync_floating_panes(self):
+        """Draw a split view's panes as rounded panes on the canvas while
+        they stand side by side; collapsed, they go edge to edge."""
+        for split in (self.window.split_view, self.window.web_split):
+            if split.get_collapsed():
+                split.remove_css_class('floating-panes')
+            else:
+                split.add_css_class('floating-panes')
 
     def defer_visibility(self, *_args):
         self.cancel_visibility()
@@ -155,6 +165,11 @@ class SidebarHost:
         window.sidebar_stack.set_visible_child_name(
             'icons' if rail else 'full')
         window.sidebar_compose_button.set_visible(not rail)
+        # Alone above the rail, the menu button spans its column.
+        if rail:
+            window.sidebar_header.add_css_class('rail-header')
+        else:
+            window.sidebar_header.remove_css_class('rail-header')
         # The mode button serves the full sidebar and the rail alike. A
         # dropdown arrow adds about 16px, which a 64px rail has no room
         # for, so the rail gets the bare icon, centred.

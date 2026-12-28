@@ -229,6 +229,8 @@ class MediaViewer(RemoteGate, MediaPlayback, MediaExport, MediaViewerChrome,
 
     def _on_zoom_fit_clicked(self, _button):
         self.picture.zoom_fit()
+        # The button hides itself: keep the keyboard on the picture.
+        self.picture.grab_focus()
 
     def go_next(self):
         if self.index + 1 < len(self.attachments):
@@ -335,6 +337,8 @@ class MediaViewer(RemoteGate, MediaPlayback, MediaExport, MediaViewerChrome,
 
         description = (attachment.get('description') or '').strip()
         self.alt_box.set_visible(bool(description))
+        # Without a description beside them, the zoom controls take the row.
+        self.zoom_controls.set_hexpand(not description)
         self.alt_label.set_text(description)
         self.picture.update_property(
             [Gtk.AccessibleProperty.LABEL],
@@ -401,7 +405,7 @@ class MediaViewer(RemoteGate, MediaPlayback, MediaExport, MediaViewerChrome,
             locale.format_string('%d%%', round(scale * 100)))
         self.zoom_in_button.set_sensitive(self.picture.can_zoom_in())
         self.zoom_out_button.set_sensitive(self.picture.can_zoom_out())
-        self.zoom_fit_button.set_sensitive(not self.picture.fitted)
+        self.zoom_fit_button.set_visible(not self.picture.fitted)
 
     # Actions
     def toggle_fullscreen(self):
@@ -559,6 +563,7 @@ class MediaViewer(RemoteGate, MediaPlayback, MediaExport, MediaViewerChrome,
         mediainline.viewer_closed(self.window)
         if self.window is not None:
             self.window.disconnect(self._fullscreen_handler)
+            self.window.remove_css_class('media-viewer-open')
             if self._we_fullscreened:
                 self.window.unfullscreen()
                 self._we_fullscreened = False
@@ -650,6 +655,8 @@ def present_media(parent_widget, attachments, index=0, status_url=None,
         host.present()
         return viewer
     overlay.add_overlay(viewer)
+    # style.css makes a translucent window solid under the viewer.
+    window.add_css_class('media-viewer-open')
     viewer.set_visible(True)
     viewer._sync_viewer_to_window(window)
     viewer.grab_focus()

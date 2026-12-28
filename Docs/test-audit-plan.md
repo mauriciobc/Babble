@@ -86,7 +86,7 @@ media 92 s, compose 65 s, nareal 64 s.
    | `feedchef refresh` (70) | **70 of 70** — children cover pool cap/transport/UI; the newer-than-mark, soft hashtag failure, protected-post and D4 semantics are only here | KEEP |
    | `compose replies/drafts/mentions` (136) | **0 exact dups** with `compose widgets` (66) | KEEP; merging saves only 3 × 0.61 s floor (measured import+Adw floor) and pushes the file to ~1,190 lines, over the 800-line test rule `file size rule` enforces (`PENDING_TEST_SPLITS` exists precisely for that) |
    | `thread profile render` (30) | **30 of 30** unique; runs under mutter in 9.7 s (measured) — the own-Xvfb costs ~nothing, screenshots are skipped without an X display | KEEP |
-   | `affinity` (76) | different module (`src/affinity.py`, For You signals port) than `catchup rank affinity` (the Catch Up ranker port) with its own GOLDEN tables | KEEP as-is; the first draft's "same weights re-proven" was false |
+   | `affinity` (76) | different module (`bench/rankeval/affinity.py`, For You signals port) than `catchup rank affinity` (the Catch Up ranker port) with its own GOLDEN tables | KEEP as-is; the first draft's "same weights re-proven" was false |
    | `feedchef cache cost` (9) | 8 of 9 are structural (no main-thread fingerprinting, O(1) revision, worker builds hidden half) — only one is the 5 ms bound | KEEP |
 
 9. **The "slow = flaky" premise was wrong.** Git history shows flake-fix

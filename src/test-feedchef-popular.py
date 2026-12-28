@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(srcdir), 'bench'))
 from src.testkit.feedchefkit import check, failures
 from src.feedchef import audit as auditmod
 from src.feedchef import auditbuild
-from src.feedchef import auditreport
+from src.feedchef import auditreport, cookreport
 from src.feedchef import heat
 from src.feedchef import pantry as pantrymod
 from src.feedchef import quality
@@ -199,7 +199,7 @@ check('the cook summary says the floor trimmed, and an old stepped row '
 
 
 def _report_title(row):
-    report = auditreport.cook_report([{
+    report = cookreport.cook_report([{
         'outcome': {'status': 'ok'}, 'summary': {}, 'heat': [row],
         'recipe': {'snapshot': {
             'pantry': {'scope': 'home'}, 'diet': {'hard_filters': {}},

@@ -21,7 +21,7 @@ except (ValueError, ImportError):
     GnomeDesktop = None
 
 from . import feedback, postcache
-from .feedchef import auditreport, decisionlog
+from .feedchef import auditreport, cookreport, decisionlog
 from .feedchef.words import Words
 from .feedchefqualityview import QualityReport
 from .i18n import gettext as _, ngettext
@@ -121,10 +121,10 @@ class KitchenReportDialog(feedback.ToastDialog):
         self.alert = None
         self.quality = None
         if quality_only and quality is not None:
-            self.report = auditreport.cook_report([], WORDS)
+            self.report = cookreport.cook_report([], WORDS)
             self.quality = QualityReport(self, quality, WORDS, focus_quality)
             return
-        self.report = auditreport.cook_report(records, WORDS, actions)
+        self.report = cookreport.cook_report(records, WORDS, actions)
         if not self.report.pages:
             self._show_empty()
             return
@@ -196,7 +196,7 @@ class KitchenReportDialog(feedback.ToastDialog):
         # part of the history the reader just asked to delete.
         postcache.forget_all()
         # The counts above are gone with the logs: show none.
-        self.report = auditreport.cook_report([], WORDS)
+        self.report = cookreport.cook_report([], WORDS)
         self._show_empty()
         if failed:
             self.toast(_('Some audit logs could not be deleted'))
