@@ -41,7 +41,11 @@ This app was developed using AI, and is built upon the brilliant codebases of Tu
 
 ## Getting it
 
-To run Babble, build it from source:
+The [releases page](https://github.com/mauriciobc/Babble/releases) has a
+Flatpak for any distribution, packages for Fedora, Ubuntu and Arch Linux, and
+an AppImage.
+
+To run Babble from source instead:
 
 ```sh
 meson setup build && meson compile -C build

@@ -1,0 +1,223 @@
+name: Release
+
+# A v* tag builds every download and attaches them to a draft release, whose
+# notes come from the metainfo. Publishing the draft is left to a person.
+# A manual run, or a pull request that touches the packaging, builds and
+# checks the same files and leaves them as workflow artifacts.
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - build-aux/release/**
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  notes:
+    name: Release notes
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag and write the notes
+        # A tag that disagrees with meson.build, or a version with no
+        # metainfo entry, fails here before anything is built.
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            python3 build-aux/release/notes.py --tag "$GITHUB_REF_NAME" > notes.md
+          else
+            python3 build-aux/release/notes.py > notes.md
+          fi
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+      - id: version
+        run: echo "version=$(python3 build-aux/release/notes.py --version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: notes.md
+
+  tests:
+    name: Tests
+    # A pull request already runs them through ci.yml.
+    if: github.ref_type == 'tag'
+    needs: notes
+    uses: ./.github/workflows/ci.yml
+
+  flatpak:
+    name: Flatpak (${{ matrix.arch }})
+    needs: notes
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    # The image and the builder flags are explained in ci.yml.
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+    env:
+      BUNDLE: Babble-${{ needs.notes.outputs.version }}-${{ matrix.arch }}.flatpak
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          flatpak-builder --force-clean --disable-rofiles-fuse \
+            --install-deps-from=flathub --default-branch=stable \
+            --repo=repo builddir \
+            build-aux/flatpak/io.github.mauriciobc.Babble.json
+      - name: Bundle
+        # --runtime-repo lets the installer fetch the GNOME runtime from
+        # Flathub on a machine that does not have it.
+        run: |
+          flatpak build-bundle repo "$BUNDLE" io.github.mauriciobc.Babble stable \
+            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Check that the bundle installs
+        run: |
+          flatpak install --system --noninteractive --bundle "$BUNDLE"
+          flatpak info io.github.mauriciobc.Babble
+      - uses: actions/upload-artifact@v4
+        with:
+          name: download-flatpak-${{ matrix.arch }}
+          path: ${{ env.BUNDLE }}
+          if-no-files-found: error
+
+  packages:
+    name: Native packages
+    needs: notes
+    runs-on: ubuntu-latest
+    container: docker.io/library/fedora:45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          dnf install -y gtk4-devel libadwaita-devel gtksourceview5-devel \
+            libspelling-devel glib2-devel python3-gobject python3-pip \
+            meson gettext desktop-file-utils appstream
+      - run: build-aux/release/packages.sh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: download-packages
+          path: dist/*
+          if-no-files-found: error
+
+  check-packages:
+    name: Install on ${{ matrix.image }}
+    needs: packages
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: fedora:45
+            install: dnf install -y mutter dbus-daemon ./dist/*.rpm
+          - image: ubuntu:26.10
+            install: apt-get update && apt-get install -y mutter dbus libglib2.0-bin ./dist/*.deb
+          - image: debian:testing
+            install: apt-get update && apt-get install -y mutter dbus libglib2.0-bin ./dist/*.deb
+          - image: archlinux:base
+            install: pacman -Syu --noconfirm mutter && pacman -U --noconfirm dist/*.pkg.tar.zst
+    runs-on: ubuntu-latest
+    # The unprivileged default stops the sandbox glycin decodes images in.
+    container:
+      image: docker.io/library/${{ matrix.image }}
+      options: --privileged
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: download-packages
+          path: dist
+      - run: ${{ matrix.install }}
+      - name: Check the libraries
+        run: build-aux/release/smoke.sh --libraries
+      - name: Start Babble
+        run: build-aux/release/smoke.sh babble
+
+  appimage:
+    name: AppImage
+    needs: packages
+    runs-on: ubuntu-latest
+    container: docker.io/library/archlinux:base-devel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: download-packages
+          path: packages
+      - run: build-aux/release/appimage.sh packages/*.pkg.tar.zst dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: download-appimage
+          path: dist/*.AppImage*
+          if-no-files-found: error
+
+  check-appimage:
+    name: Start the AppImage
+    needs: appimage
+    runs-on: ubuntu-latest
+    # Ubuntu 24.04 has GTK 4.14: Babble can only start here on the
+    # libraries the AppImage carries.
+    container:
+      image: docker.io/library/ubuntu:24.04
+      options: --privileged
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: download-appimage
+          path: dist
+      - run: apt-get update && apt-get install -y mutter dbus libglib2.0-bin python3
+      - name: Start Babble
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          chmod +x dist/*.AppImage
+          build-aux/release/smoke.sh dist/*.AppImage
+      - name: Check the libraries it carries
+        run: |
+          appimage=$(ls dist/*.AppImage)
+          "$appimage" --appimage-extract > /dev/null
+          PYTHON=$PWD/AppDir/bin/python3 BABBLE_DATADIR=$PWD/AppDir/share/babble \
+            build-aux/release/smoke.sh --libraries
+
+  release:
+    name: Draft release
+    if: github.ref_type == 'tag'
+    needs: [tests, flatpak, check-packages, check-appimage]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: notes
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: download-*
+          merge-multiple: true
+          path: dist
+      - run: cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+      - name: Create the draft
+        # A re-run refreshes the files of the release it made before.
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --clobber dist/*
+          else
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+              --title "Babble ${GITHUB_REF_NAME#v}" --notes-file notes.md dist/*
+          fi
