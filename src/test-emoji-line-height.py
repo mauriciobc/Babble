@@ -103,4 +103,83 @@ check('an emoji keeps the large line height too', len(set(large)) == 1,
 check('a new body is measured with the large line height',
       abs(estimate - sum(large)) <= 3, '%r, %r' % (estimate, large))
 
+
+def header_line_height(view, *window_classes):
+    """Height *view* is given on the first layout of a header: a single
+    line stacked over a handle, beside a fixed-height avatar. The shape
+    matters; alone in a window the view is never squeezed."""
+    handle = Gtk.Label(label='@lorimeyers@bolha.one', hexpand=True)
+    handle.add_css_class('caption')
+    names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
+                    valign=Gtk.Align.CENTER)
+    names.append(view)
+    names.append(handle)
+    opener = Gtk.Box(spacing=10)
+    opener.append(Gtk.Label(label='avatar', width_request=46,
+                            height_request=46))
+    opener.append(names)
+    window = Gtk.Window(child=opener, default_width=400, default_height=200)
+    for name in window_classes:
+        window.add_css_class(name)
+    window.present()
+    settle()
+    height = view.get_height()
+    window.destroy()
+    return height
+
+
+def display_name(text, emoji_size=18, classes=()):
+    view = textemoji.InlineEmojiText(emoji_size=emoji_size, single_line=True)
+    for name in classes:
+        view.add_css_class(name)
+    view.set_segments([{'text': text, 'href': None}], {'a': 'x'})
+    return view
+
+
+# The plain Gtk.Label a row shows when the name has no emoji: the
+# height every header line must match, from a widget that cannot have
+# the defect.
+def plain_name(*window_classes):
+    label = Gtk.Label(label='Lori', halign=Gtk.Align.START)
+    label.add_css_class('heading')
+    return header_line_height(label, *window_classes)
+
+
+wanted = plain_name()
+for text in ('Lori :a:', ':a:', ':a: :a: :a:'):
+    given = header_line_height(display_name(text, classes=('heading',)))
+    check('a display name %r is as tall as a plain one on the first layout'
+          % text, given == wanted, '%d, %d' % (given, wanted))
+
+byline = header_line_height(
+    display_name('Booster :a: boosted', emoji_size=14))
+check('a boost byline is as tall as a plain one on the first layout',
+      byline == header_line_height(
+          display_name('Booster boosted', emoji_size=14)),
+      str(byline))
+
+spaced = header_line_height(display_name('Lori :a:', classes=('heading',)),
+                            'large-line-height')
+check('Large Line Height reaches a display name on the first layout too',
+      spaced > plain_name(), str(spaced))
+
+# The preference can go off while a row is on screen; the height kept
+# for the first layout must not hold the line open.
+name = display_name('Lori :a:', classes=('heading',))
+window = Gtk.Window(child=Gtk.Box(valign=Gtk.Align.START), default_width=400,
+                    default_height=200)
+window.get_child().append(name)
+window.add_css_class('large-line-height')
+window.present()
+settle()
+tall = name.measure(Gtk.Orientation.VERTICAL, -1)[1]
+window.remove_css_class('large-line-height')
+settle()
+name.queue_resize()
+settle()
+short = name.measure(Gtk.Orientation.VERTICAL, -1)[1]
+window.destroy()
+check('turning Large Line Height off shrinks a display name on screen',
+      short < tall and short == wanted, '%d, %d, %d' % (tall, short, wanted))
+
 sys.exit(1 if failures else 0)
