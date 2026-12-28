@@ -5,7 +5,7 @@ Babble's strings live in this directory. Four languages are shipped: `de`,
 
 **All four catalogues are machine-assisted and need review by native
 speakers.** You are welcome — corrections are the point. The catalogues
-are nearly complete (see
+are complete (see
 [translation status](../Docs/localization.md#translation-status)), so
 reviewing and refining existing translations is the highest-value thing
 to look at.
@@ -27,7 +27,12 @@ Check your work before sending it:
 msgfmt --check --check-format -o /dev/null po/<lang>.po
 ```
 
-That is the same check CI runs, as the `po check <lang>` test. It catches a
+That is the same check CI runs, as the `po check <lang>` test. CI also
+runs `po sync`, which fails when `babble.pot` is not what the source
+extracts or a catalogue is missing, adding, or leaving fuzzy or
+untranslated any message; the fix is always `babble-pot`, then
+`babble-update-po`, then translating what is empty. Never paste a
+string into one `.po` by hand. It catches a
 translation whose format specifiers (`%s`, `%d`, …) do not match the
 original — a mistake that would otherwise only surface as a runtime error.
 

@@ -7,18 +7,17 @@ iniciar.
 
 ## Estado das traduções
 
-Gerado a partir de `msgfmt --statistics` em 2026-12-23. **Os quatro catálogos
+Gerado a partir de `msgfmt --statistics` em 2026-12-27. **Os quatro catálogos
 são assistidos por máquina e ainda precisam de revisão de falantes nativos**.
 
 | Idioma | Traduzidas | Fuzzy | Não traduzidas |
 |---|---|---|---|
-| `de` | 2477 | 0 | 2 |
-| `es` | 2477 | 0 | 2 |
-| `fr` | 2477 | 0 | 2 |
-| `pt_BR` | 2479 | 0 | 0 |
+| `de` | 2476 | 0 | 0 |
+| `es` | 2476 | 0 | 0 |
+| `fr` | 2476 | 0 | 0 |
+| `pt_BR` | 2476 | 0 | 0 |
 
-Duas strings ainda não foram traduzidas em alemão, espanhol e francês; elas
-aparecem em inglês. Não há entradas fuzzy. Entradas fuzzy são palpites
+Não sobrou nenhuma entrada fuzzy ou não traduzida. Entradas fuzzy são palpites
 de máquina trazidos de uma execução anterior de `babble-update-po`, quando uma
 string é renomeada; elas não são usadas em execução (veja abaixo).
 

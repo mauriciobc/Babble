@@ -10381,7 +10381,7 @@ msgstr "Babble conserve votre connexion dans le trousseau du système, et aucun 
 #. Translators: a terminal command follows on its own line.
 #: src/windowsession.py:144
 msgid "On this desktop, Babble needs your permission to keep your login in the system keyring. Run this command in a terminal, then restart Babble:"
-msgstr ""
+msgstr "Sur ce bureau, Babble a besoin de votre autorisation pour conserver votre connexion dans le trousseau système. Exécutez cette commande dans un terminal, puis redémarrez Babble :"
 
 #: src/windowsession.py:147
 msgid "No Keyring Found"
@@ -10393,7 +10393,7 @@ msgstr "_En savoir plus"
 
 #: src/windowsession.py:163
 msgid "Copied command to clipboard"
-msgstr ""
+msgstr "Commande copiée dans le presse-papiers"
 
 #. Translators: a draft saved earlier is offered for
 #. restoring; %s is a compact age like "5m"

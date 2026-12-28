@@ -10381,7 +10381,7 @@ msgstr "Babble guarda tu inicio de sesión en el llavero del sistema, y no hay n
 #. Translators: a terminal command follows on its own line.
 #: src/windowsession.py:144
 msgid "On this desktop, Babble needs your permission to keep your login in the system keyring. Run this command in a terminal, then restart Babble:"
-msgstr ""
+msgstr "En este escritorio, Babble necesita su permiso para guardar su inicio de sesión en el llavero del sistema. Ejecute este comando en una terminal y luego reinicie Babble:"
 
 #: src/windowsession.py:147
 msgid "No Keyring Found"
@@ -10393,7 +10393,7 @@ msgstr "_Más información"
 
 #: src/windowsession.py:163
 msgid "Copied command to clipboard"
-msgstr ""
+msgstr "Comando copiado al portapapeles"
 
 #. Translators: a draft saved earlier is offered for
 #. restoring; %s is a compact age like "5m"

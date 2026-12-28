@@ -10381,7 +10381,7 @@ msgstr "Babble speichert deine Anmeldung im System-Schlüsselbund, und es läuft
 #. Translators: a terminal command follows on its own line.
 #: src/windowsession.py:144
 msgid "On this desktop, Babble needs your permission to keep your login in the system keyring. Run this command in a terminal, then restart Babble:"
-msgstr ""
+msgstr "Auf diesem Desktop benötigt Babble Ihre Erlaubnis, um Ihre Anmeldung im System-Schlüsselbund zu speichern. Führen Sie diesen Befehl in einem Terminal aus und starten Sie Babble anschließend neu:"
 
 #: src/windowsession.py:147
 msgid "No Keyring Found"
@@ -10393,7 +10393,7 @@ msgstr "_Mehr erfahren"
 
 #: src/windowsession.py:163
 msgid "Copied command to clipboard"
-msgstr ""
+msgstr "Befehl in die Zwischenablage kopiert"
 
 #. Translators: a draft saved earlier is offered for
 #. restoring; %s is a compact age like "5m"

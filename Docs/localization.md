@@ -7,18 +7,17 @@ starts.
 
 ## Translation status
 
-Generated from `msgfmt --statistics` on 2026-12-23. **All four catalogues are
+Generated from `msgfmt --statistics` on 2026-12-27. **All four catalogues are
 machine-assisted and still need review by native speakers**.
 
 | Language | Translated | Fuzzy | Untranslated |
 |---|---|---|---|
-| `de` | 2477 | 0 | 2 |
-| `es` | 2477 | 0 | 2 |
-| `fr` | 2477 | 0 | 2 |
-| `pt_BR` | 2479 | 0 | 0 |
+| `de` | 2476 | 0 | 0 |
+| `es` | 2476 | 0 | 0 |
+| `fr` | 2476 | 0 | 0 |
+| `pt_BR` | 2476 | 0 | 0 |
 
-Two strings are not translated yet in German, Spanish and French; they
-show in English. There are no fuzzy entries. Fuzzy entries are
+There are no fuzzy or untranslated entries left. Fuzzy entries are
 machine guesses carried over from an earlier run of `babble-update-po`
 when a string is renamed; they are not used at runtime (see below).
 
