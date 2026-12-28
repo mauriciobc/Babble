@@ -1,7 +1,7 @@
 # 4 — Writing: the composer, polls, quotes and drafts
 
 > **Document:** `BABBLE-MAN-001` — chapter 4 — v1.0 — approved
-> **Software described:** Babble 0.5.0 · **Date:** 2026-12-23 · **Parent:** [The Babble User Manual](README.md)
+> **Software described:** Babble 0.5.1 · **Date:** 2026-12-28 · **Parent:** [The Babble User Manual](README.md)
 
 The Babble composer is a dialog on top of the main window. It keeps what you have written, checks the spelling, completes mentions and hashtags, and knows what your server accepts.
 

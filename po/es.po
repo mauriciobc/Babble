@@ -454,6 +454,34 @@ msgid "Writing a post, with a poll and the language picker"
 msgstr "Escribiendo una publicación, con una encuesta y el selector de idioma"
 
 #: data/io.github.mauriciobc.Babble.metainfo.xml.in:65
+msgid "Pictures in posts keep their own shape. A single picture is shown whole, two stand side by side, and more become a carousel you can swipe."
+msgstr "Las imágenes de las publicaciones conservan su propia forma. Una sola imagen se muestra entera, dos aparecen una al lado de la otra y, si hay más, forman un carrusel que puedes deslizar."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:72
+msgid "The ALT button on a picture opens its full description."
+msgstr "El botón ALT de una imagen abre su descripción completa."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:73
+msgid "The Letterboxed Media preference is gone, since a single picture is now always shown whole."
+msgstr "La preferencia de «Multimedia con bandas» ha desaparecido, ya que ahora una sola imagen siempre se muestra entera."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:74
+msgid "Names and lines with custom emoji are as tall as the others and are no longer cut off."
+msgstr "Los nombres y las líneas con emojis personalizados tienen la misma altura que los demás y ya no aparecen cortados."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:75
+msgid "Large Line Height now also applies to the text of posts."
+msgstr "«Altura de línea mayor» ahora también se aplica al texto de las publicaciones."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:76
+msgid "Closing the media viewer soon after changing videos no longer freezes Babble."
+msgstr "Cerrar el visor multimedia justo después de cambiar de vídeo ya no bloquea Babble."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:77
+msgid "Inside a Flatpak, a saved login is found again, and Babble shows how to allow the keyring on desktops that need it."
+msgstr "Dentro de un Flatpak, un inicio de sesión guardado se vuelve a encontrar, y Babble muestra cómo permitir el llavero en los escritorios que lo necesitan."
+
+#: data/io.github.mauriciobc.Babble.metainfo.xml.in:65
 msgid "Babble has a new look. The sidebar and the page are rounded panes on one background, posts sit on a soft tint and lift under the pointer, and the media viewer keeps its zoom controls below the picture."
 msgstr "Babble tiene un nuevo aspecto. La barra lateral y la página son paneles redondeados sobre un mismo fondo, las publicaciones llevan un tono suave y se elevan bajo el puntero, y el visor multimedia muestra sus controles de zoom debajo de la imagen."
 

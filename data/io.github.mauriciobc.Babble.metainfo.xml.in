@@ -60,6 +60,24 @@
   </supports>
   <translation type="gettext">babble</translation>
   <releases>
+    <release version="0.5.1" date="2026-12-28">
+      <description>
+        <p>
+          Pictures in posts keep their own shape. A single
+          picture is shown whole, two stand side by side, and
+          more become a carousel you can swipe.
+        </p>
+        <p>Other changes:</p>
+        <ul>
+          <li>The ALT button on a picture opens its full description.</li>
+          <li>The Letterboxed Media preference is gone, since a single picture is now always shown whole.</li>
+          <li>Names and lines with custom emoji are as tall as the others and are no longer cut off.</li>
+          <li>Large Line Height now also applies to the text of posts.</li>
+          <li>Closing the media viewer soon after changing videos no longer freezes Babble.</li>
+          <li>Inside a Flatpak, a saved login is found again, and Babble shows how to allow the keyring on desktops that need it.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-12-23">
       <description>
         <p>
