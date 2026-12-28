@@ -52,6 +52,34 @@ flatpak run io.github.mauriciobc.Babble
 A CI compila esse manifesto a cada push, então uma URL de código-fonte
 renomeada ou um tarball movido falha ali, e não na máquina de alguém.
 
+## Lançamentos
+
+Enviar uma tag `v*` executa o `.github/workflows/release.yml`. Ele roda a suíte
+de testes, gera os arquivos abaixo, inicia o Babble a partir de cada pacote
+nativo e do AppImage, e anexa os arquivos a um lançamento em **rascunho**. Nada
+fica público até você publicar o rascunho.
+
+| Arquivo | Funciona em | Gerado por |
+|---|---|---|
+| `.flatpak` (x86_64, aarch64) | Qualquer distribuição com Flatpak e Flathub | o manifesto acima |
+| `.rpm` | Fedora 45 ou mais recente | `build-aux/release/packages.sh` |
+| `.deb` | Ubuntu 26.10 ou mais recente, Debian testing | `build-aux/release/packages.sh` |
+| `.pkg.tar.zst` | Arch Linux | `build-aux/release/packages.sh` |
+| `.AppImage` | Distribuições sem o GNOME 51 | `build-aux/release/appimage.sh` |
+
+Antes de criar a tag, defina a versão no `meson.build` e acrescente a entrada
+`<release>` dela ao metainfo: as notas do lançamento são essa entrada, e uma tag
+que não corresponda a um dos dois interrompe o workflow. Um pull request que
+altere `build-aux/release/` gera e verifica os mesmos arquivos como artefatos do
+workflow, sem criar um lançamento.
+
+Os pacotes levam py3langid, segno e kmedoids dentro de `/usr/share/babble`,
+porque nenhuma distribuição empacota os três. Quando um deles mudar de versão,
+atualize o `build-aux/release/requirements.txt` junto com o manifesto do
+Flatpak. Quando uma distribuição passar a um Python mais novo, acrescente ali o
+wheel do kmedoids e a versão ao `packages.sh`; até lá, só faltam os
+agrupamentos de gosto do Feed Chef.
+
 ## Testes
 
 `meson test -C build` roda tudo: os testes do meson mais os validadores de

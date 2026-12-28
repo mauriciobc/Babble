@@ -1,7 +1,8 @@
 # Third-party Python libraries (Feed Chef)
 
 Feed Chef uses four optional Python libraries that Babble does not vendor.
-They come from PyPI (CI), from the local development Flatpak
+They come from PyPI (CI, and the release packages, which carry py3langid,
+segno and kmedoids with their licence files), from the local development Flatpak
 manifest (numpy and kmedoids compiled from source, the other two from
 pinned pure Python wheels) or by the distribution. Without
 them the feature degrades and its tests skip (`src/feedchef/deps.py`; the

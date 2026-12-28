@@ -1,0 +1,89 @@
+# Native packages, built by packages.sh from one staged tree.
+# Schemas, icon cache and desktop database need no scripts: all three
+# distributions refresh them with package manager triggers.
+name: babble
+arch: amd64
+version: ${VERSION}
+release: 1
+section: net
+maintainer: mauriciobc <mauriciobc@users.noreply.github.com>
+description: |-
+  Mastodon client for GNOME
+  Follow your home timeline, catch up on notifications, read whole threads
+  and write posts without leaving the desktop.
+homepage: https://github.com/mauriciobc/Babble
+license: GPL-3.0-or-later
+contents:
+  - src: stage/usr
+    dst: /usr
+    type: tree
+overrides:
+  rpm:
+    depends:
+      - python3 >= 3.13
+      - python3-gobject
+      - python3-numpy
+      - gtk4 >= 4.24
+      - libadwaita >= 1.10
+      - libsoup3
+      - libsecret
+      - gtksourceview5
+      - libspelling >= 0.4
+      - libpeas >= 2
+      - libpeas-loader-python
+      - webkitgtk6.0
+      - gnome-desktop4
+      - gstreamer1-plugins-base
+      - gstreamer1-plugins-good
+      - gstreamer1-plugins-bad-free
+      - gstreamer1-plugins-bad-free-libs
+      - gstreamer1-plugin-gtk4
+      - glycin-libs
+      - glycin-gtk4-libs
+      - glycin-loaders
+    recommends:
+      - yelp
+  deb:
+    depends:
+      - python3 (>= 3.13)
+      - python3-gi
+      - python3-numpy
+      - gir1.2-gtk-4.0 (>= 4.24)
+      - gir1.2-adw-1 (>= 1.10)
+      - gir1.2-soup-3.0
+      - gir1.2-secret-1
+      - gir1.2-gtksource-5
+      - gir1.2-spelling-1 (>= 0.4)
+      - gir1.2-peas-2
+      - gir1.2-webkit-6.0
+      - gir1.2-gnomedesktop-4.0
+      - gir1.2-gst-plugins-base-1.0
+      - gir1.2-gst-plugins-bad-1.0
+      - gstreamer1.0-plugins-good
+      - gstreamer1.0-gtk4
+      - gir1.2-gly-2
+      - gir1.2-glygtk4-2
+      - glycin-loaders
+    recommends:
+      - gstreamer1.0-libav
+      - yelp
+  archlinux:
+    depends:
+      - python>=3.13
+      - python-gobject
+      - python-numpy
+      - gtk4>=1:4.24
+      - libadwaita>=1:1.10
+      - libsoup3
+      - libsecret
+      - gtksourceview5
+      - libspelling>=0.4
+      - libpeas-2
+      - webkitgtk-6.0
+      - gnome-desktop-4
+      - gst-plugins-base
+      - gst-plugins-good
+      - gst-plugins-bad
+      - gst-plugin-gtk4
+      - glycin
+      - glycin-gtk4

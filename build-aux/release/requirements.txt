@@ -1,0 +1,9 @@
+# The Feed Chef modules no distribution packages everywhere, carried inside
+# the release packages. Same versions as the Flatpak manifest and ci.yml.
+# kmedoids lists one hash per Python the packages support (3.13 to 3.15).
+py3langid==0.4.0 --hash=sha256:c25bd038147951ba3a89efe9ec12cc7d2116cb6f311ff8af84ade398a8bc0616
+segno==1.6.6 --hash=sha256:28c7d081ed0cf935e0411293a465efd4d500704072cdb039778a2ab8736190c7
+kmedoids==0.5.5 \
+    --hash=sha256:f2173aefdfd584c6bdc801203cfff7a3113bf9bfabd72566d823e6734a014897 \
+    --hash=sha256:df7f17cfdf0c105a2f321236d05ae85695daabf31e78f0e9e2340a6e8c3e39da \
+    --hash=sha256:f6fc253859a594c01b57a0df046903a45cb91fb553d5600deb580d6bef3811ae

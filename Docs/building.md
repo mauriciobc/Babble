@@ -53,6 +53,34 @@ flatpak run io.github.mauriciobc.Babble
 CI builds this manifest on every push, so a renamed source URL or a moved
 tarball fails there rather than on someone's machine.
 
+## Releases
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`. It runs the test
+suite, builds the downloads below, starts Babble from each native package and
+from the AppImage, and attaches the files to a **draft** release. Nothing is
+public until you publish the draft.
+
+| File | Runs on | Built by |
+|---|---|---|
+| `.flatpak` (x86_64, aarch64) | Any distribution with Flatpak and Flathub | the manifest above |
+| `.rpm` | Fedora 45 or later | `build-aux/release/packages.sh` |
+| `.deb` | Ubuntu 26.10 or later, Debian testing | `build-aux/release/packages.sh` |
+| `.pkg.tar.zst` | Arch Linux | `build-aux/release/packages.sh` |
+| `.AppImage` | Distributions without GNOME 51 | `build-aux/release/appimage.sh` |
+
+Before tagging, set the version in `meson.build` and add its `<release>`
+entry to the metainfo: the release notes are that entry, and a tag that does
+not match either one stops the workflow. A pull request that touches
+`build-aux/release/` builds and checks the same files as workflow artifacts,
+without a release.
+
+The packages carry py3langid, segno and kmedoids inside
+`/usr/share/babble`, because no distribution packages all three. When one of
+them changes version, update `build-aux/release/requirements.txt` with the
+Flatpak manifest. When a distribution moves to a newer Python, add its
+kmedoids wheel there and its version to `packages.sh`; until then only the
+taste clusters of Feed Chef are missing.
+
 ## Tests
 
 `meson test -C build` runs everything: the meson tests plus the
