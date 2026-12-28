@@ -307,9 +307,24 @@ class InlineEmojiText(Gtk.TextView):
                 + images * self._emoji_size + self.get_left_margin() \
                 + self.get_right_margin()
             return 0, natural, -1, -1
-        if orientation != Gtk.Orientation.VERTICAL \
-                or self.get_width() > 0 \
-                or self.get_wrap_mode() == Gtk.WrapMode.NONE:
+        if orientation != Gtk.Orientation.VERTICAL:
+            minimum, natural, _b, _b = Gtk.TextView.do_measure(
+                self, orientation, for_size)
+            return minimum, natural, -1, -1
+        if self.get_wrap_mode() == Gtk.WrapMode.NONE:
+            # A single line is as tall as its text, whatever its emoji
+            # reserve. The margins that drop an emoji into the descent
+            # (style.css) make it measure smaller than the line, and the
+            # first layout, taken before the view has a width, stood the
+            # text on that and cut it off.
+            text = self._estimate()
+            text.set_width(-1)
+            height = text.get_pixel_size()[1] + self.get_top_margin() \
+                + self.get_bottom_margin()
+            minimum, natural, _b, _b = Gtk.TextView.do_measure(
+                self, orientation, for_size)
+            return max(minimum, height), max(natural, height), -1, -1
+        if self.get_width() > 0:
             minimum, natural, _b, _b = Gtk.TextView.do_measure(
                 self, orientation, for_size)
             # Chained through PyGObject the baselines come back as 0;
@@ -374,7 +389,7 @@ class InlineEmojiText(Gtk.TextView):
                 buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True))
             layout.set_wrap(Pango.WrapMode.WORD_CHAR)
             root = self.get_root()
-            if self.has_css_class('body') and root is not None \
+            if root is not None \
                     and root.has_css_class('large-line-height'):
                 # The layout does not carry CSS line-height; without it
                 # a new row measures short and the list then shifts.
