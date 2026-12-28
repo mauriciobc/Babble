@@ -200,6 +200,7 @@ class InlineEmojiText(Gtk.TextView):
         self._style_ids = []
         # Pango layout of the current text for do_measure's estimate.
         self._estimate_layout = None
+        self._estimate_spaced = False
         # Width the height was last checked against in do_size_allocate.
         self._checked_width = 0
         # Height forced by the show more / less animation.
@@ -383,20 +384,22 @@ class InlineEmojiText(Gtk.TextView):
         """Pango layout of the plain text, for measuring before (or
         instead of) Gtk.TextView's own layout."""
         layout = self._estimate_layout
-        if layout is None:
+        root = self.get_root()
+        spaced = root is not None and root.has_css_class('large-line-height')
+        # The preference can change while the row is on screen.
+        if layout is None or spaced != self._estimate_spaced:
             buf = self._buffer
             layout = self.create_pango_layout(
                 buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True))
             layout.set_wrap(Pango.WrapMode.WORD_CHAR)
-            root = self.get_root()
-            if root is not None \
-                    and root.has_css_class('large-line-height'):
+            if spaced:
                 # The layout does not carry CSS line-height; without it
                 # a new row measures short and the list then shifts.
                 attrs = Pango.AttrList()
                 attrs.insert(Pango.attr_line_height_new(1.4))
                 layout.set_attributes(attrs)
             self._estimate_layout = layout
+            self._estimate_spaced = spaced
         return layout
 
     def _context(self):

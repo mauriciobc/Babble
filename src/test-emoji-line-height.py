@@ -163,4 +163,23 @@ spaced = header_line_height(display_name('Lori :a:', classes=('heading',)),
 check('Large Line Height reaches a display name on the first layout too',
       spaced > plain_name(), str(spaced))
 
+# The preference can go off while a row is on screen; the height kept
+# for the first layout must not hold the line open.
+name = display_name('Lori :a:', classes=('heading',))
+window = Gtk.Window(child=Gtk.Box(valign=Gtk.Align.START), default_width=400,
+                    default_height=200)
+window.get_child().append(name)
+window.add_css_class('large-line-height')
+window.present()
+settle()
+tall = name.measure(Gtk.Orientation.VERTICAL, -1)[1]
+window.remove_css_class('large-line-height')
+settle()
+name.queue_resize()
+settle()
+short = name.measure(Gtk.Orientation.VERTICAL, -1)[1]
+window.destroy()
+check('turning Large Line Height off shrinks a display name on screen',
+      short < tall and short == wanted, '%d, %d, %d' % (tall, short, wanted))
+
 sys.exit(1 if failures else 0)
