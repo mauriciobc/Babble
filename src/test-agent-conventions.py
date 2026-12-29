@@ -344,6 +344,124 @@ caught('require_version consistency', 'two versions of one namespace',
            "gi.require_version('Gtk', '4.2')\n")))
 
 
+# --- reachable production modules ------------------------------------------
+
+def _module_name(rel):
+    """Dotted name under src/ (e.g. 'src/feedchef/engine.py' ->
+    'feedchef.engine', 'src/catchup/__init__.py' -> 'catchup')."""
+    name = rel[len('src/'):-len('.py')].replace('/', '.')
+    if name.endswith('.__init__'):
+        return name[:-len('.__init__')]
+    return name
+
+
+def _strip_root(name):
+    if name in ('babble', 'src'):
+        return ''
+    for prefix in ('babble.', 'src.'):
+        if name.startswith(prefix):
+            return name[len(prefix):]
+    return name
+
+
+def _module_imports(rel, text, known):
+    """Every module in *known* that *rel* imports (including lazy imports
+    inside functions and ``__getattr__``)."""
+    is_src = rel.startswith('src/')
+    if is_src:
+        mod = _module_name(rel)
+        if rel == 'src/__init__.py':
+            pkg = ''
+        elif rel.endswith('/__init__.py'):
+            pkg = mod
+        else:
+            pkg = mod.rpartition('.')[0]
+    else:
+        pkg = ''
+
+    targets = set()
+
+    def add(name):
+        if not name:
+            return
+        if name in known:
+            targets.add(name)
+        parts = name.split('.')
+        for i in range(1, len(parts)):
+            parent = '.'.join(parts[:i])
+            if parent in known:
+                targets.add(parent)
+
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                add(_strip_root(alias.name))
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ''
+            if node.level > 0 and is_src:
+                parts = pkg.split('.') if pkg else []
+                up = node.level - 1
+                if up:
+                    parts = parts[:-up]
+                if base:
+                    parts.append(base)
+                base = '.'.join(parts)
+            else:
+                base = _strip_root(base)
+            add(base)
+            for alias in node.names:
+                if alias.name != '*':
+                    add((base + '.' + alias.name) if base else alias.name)
+    return targets
+
+
+def unreachable_modules(module_sources, roots=('main', '__init__')):
+    """Installed ``src/`` modules never reached by static imports from
+    ``src/main.py`` (or from a plugin under ``plugins/``)."""
+    prod = {_module_name(rel): rel for rel in module_sources
+            if rel.startswith('src/')}
+    edges = {mod: set() for mod in prod}
+    queue = [r for r in roots if r in prod]
+    for rel, text in module_sources.items():
+        targets = _module_imports(rel, text, prod)
+        if rel.startswith('src/'):
+            edges[_module_name(rel)].update(targets)
+        else:
+            queue.extend(targets)
+    reached = set()
+    while queue:
+        mod = queue.pop()
+        if mod in reached:
+            continue
+        reached.add(mod)
+        queue.extend(edges[mod] - reached)
+    return sorted(rel for mod, rel in prod.items() if mod not in reached)
+
+
+all_sources = dict(sources())
+unreached = unreachable_modules(all_sources)
+check('every production module under src/ is reachable from main',
+      not unreached, ', '.join(unreached))
+caught('reachable modules', 'an unimported module under src/',
+       unreachable_modules({
+           'src/main.py': 'from . import used\n',
+           'src/used.py': '',
+           'src/orphan.py': '',
+       }))
+check('reachable modules follows lazy __getattr__ and plugin imports',
+      not unreachable_modules({
+          'src/main.py': 'from . import pkg\n',
+          'src/pkg/__init__.py': (
+              'def __getattr__(name):\n'
+              '    from .lazy import x\n'
+              '    return x\n'
+          ),
+          'src/pkg/lazy.py': 'x = 1\n',
+          'src/helper.py': '',
+          'plugins/p/p.py': 'from babble import helper\n',
+      }))
+
+
 if failures:
     print('%d failure(s)' % failures)
     sys.exit(1)
